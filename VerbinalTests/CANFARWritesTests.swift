@@ -16,11 +16,11 @@ import VerbinalKit
 final class CANFARWritesTests: XCTestCase {
 
     private final class FakeSessions: SessionLaunching, SessionEnding, @unchecked Sendable {
-        var launched: [String] = []
-        var listed: [ListedSession]
+        @Guarded var launched: [String] = []
+        let listed: [ListedSession]
         let answer: String?
         init(listed: [ListedSession] = [], answer: String? = "new1") { (self.listed, self.answer) = (listed, answer) }
-        func launchSession(_ params: SessionLaunchParams) async throws -> String? { launched.append(params.name); return answer }
+        func launchSession(_ params: SessionLaunchParams) async throws -> String? { $launched.withValue { $0.append(params.name) }; return answer }
         func listing() async throws -> [ListedSession] { listed }
         func deleteSession(id: String) async throws {}
         func deleteDesktopApp(session: String, app: String) async throws {}
@@ -63,13 +63,13 @@ final class CANFARWritesTests: XCTestCase {
 
     /// The apply is told it is a retry once the same proposal has failed.
     func testAnApplyAfterAFailureIsARetry() async throws {
-        final class Seen: @unchecked Sendable { var retries: [Bool] = [] }
+        final class Seen: Sendable { let retries = Locked<[Bool]>([]) }
         struct FailsOnce: ProposalApplier {
             let kind = "launch_session"
             let seen: Seen
             func apply(_ proposal: PendingProposal) async throws {
-                seen.retries.append(ApplyAttempt.isRetry)
-                if seen.retries.count == 1 { throw ProposalApplyError.backendError("timed out") }
+                let tries = seen.retries.withValue { $0.append(ApplyAttempt.isRetry); return $0.count }
+                if tries == 1 { throw ProposalApplyError.backendError("timed out") }
             }
         }
         let seen = Seen()
@@ -78,22 +78,28 @@ final class CANFARWritesTests: XCTestCase {
         agents.register(appliers: [FailsOnce(seen: seen)])
         let proposal = await store.enqueue(PendingProposal(toolName: "launch_session", kind: "launch_session", summary: "Launch",
                                                            payload: Data("{}".utf8), origin: .external(clientID: "t")))
-        try await Task.sleep(for: .milliseconds(50))
-        _ = try? await agents.applyProposal(proposal.id, by: .autoApply)
+        do {
+            try await agents.applyProposal(proposal.id, by: .autoApply)
+            XCTFail("the first apply fails")
+        } catch ProposalApplyError.backendError(let why) {
+            XCTAssertEqual(why, "timed out")
+        }
         try await agents.applyProposal(proposal.id, by: .person)
-        XCTAssertEqual(seen.retries, [false, true])
+        XCTAssertEqual(seen.retries.value, [false, true])
     }
 
     func testARetriedDeleteOfWhatIsGoneIsDone() async throws {
         let applier = DeleteSessionApplier(delete: { id, _ in throw NoSuchSession(id: id) },
-                                           activity: AgentActivityStore(fileName: "test-activity-\(UUID().uuidString).json"))
+                                           activity: AgentActivityStore(fileName: temporaryStoreName("activity")))
         let proposal = PendingProposal(toolName: "delete_session", kind: "delete_session", summary: "Delete",
                                        payload: try JSONEncoder().encode(DeleteSessionTool.Payload(id: "gone1", app: nil)),
                                        origin: .external(clientID: "t"))
         do {
             try await applier.apply(proposal)
             XCTFail("a first delete of an id the platform does not list is refused")
-        } catch {}
+        } catch ProposalApplyError.backendError(let why) {
+            XCTAssertTrue(why.hasPrefix("delete failed: "), why)
+        }
         try await ApplyAttempt.$isRetry.withValue(true) { try await applier.apply(proposal) }
     }
 
@@ -117,11 +123,11 @@ final class CANFARWritesTests: XCTestCase {
     /// and launches only those the failed attempt did not.
     func testABatchRetryLaunchesOnlyTheMissingReplicas() async throws {
         final class Jobs: HeadlessLaunching, @unchecked Sendable {
-            var listed: [HeadlessJob]
-            var skipped: [Set<Int>] = []
+            let listed: [HeadlessJob]
+            @Guarded var skipped: [Set<Int>] = []
             init(_ listed: [HeadlessJob]) { self.listed = listed }
             func launchHeadlessJob(_ params: HeadlessLaunchParams) async throws -> [String] {
-                skipped.append(params.alreadyLaunched)
+                $skipped.withValue { $0.append(params.alreadyLaunched) }
                 return (0..<params.replicas).filter { !params.alreadyLaunched.contains($0) }.map { "new\($0)" }
             }
             func getHeadlessJobs() async throws -> [HeadlessJob] { listed }

@@ -16,12 +16,7 @@ import VerbinalKit
 final class CutoutEditorTests: XCTestCase {
 
     private func source(_ id: String = "cadc:CFHTSG/G.fits", band: Bool = false) -> SodaCutoutSource {
-        SodaCutoutSource(descriptor: SodaDescriptor(
-            accessURL: "https://ws-cadc.canfar.net/caom2ops/sync", artifactID: id,
-            parameters: band ? ["ID", "CIRCLE", "POLYGON", "BAND"] : ["ID", "CIRCLE", "POLYGON"],
-            footprint: .box(ra: 10.68, dec: 41.27, width: 0.44, height: 0.44),
-            boundingCircle: .circle(ra: 10.68, dec: 41.27, radius: 0.31),
-            bandMin: band ? 4e-7 : nil, bandMax: band ? 6e-7 : nil), wholeFileBytes: 1_600_000_000)
+        .megaPipe(id, band: band)
     }
 
     private func editor(hints: CutoutHints? = nil, initial: CutoutSpec? = nil,

@@ -65,13 +65,7 @@ final class PortalCacheServiceTests: XCTestCase {
     }
 
     override func tearDown() {
-        let appSupport = Optional(AppSupport.directory)
-        if let dir = appSupport?.appendingPathComponent("Verbinal") {
-            let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
-            for file in files where file.lastPathComponent.hasPrefix("test_portal_") {
-                try? FileManager.default.removeItem(at: file)
-            }
-        }
+        removeStoreFiles(beginning: "test_portal_")
         super.tearDown()
     }
 
@@ -183,54 +177,55 @@ final class PortalCacheServiceTests: XCTestCase {
         XCTAssertNil(svc.cacheTimestamp)
     }
 
-    func testClearRemovesCacheFile() {
+    /// A cache as an earlier launch kept it; returns its file.
+    private func keep(_ cache: PortalImageCache, as fileName: String) throws -> URL {
+        let dir = AppSupport.directory.appendingPathComponent("Verbinal", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let fileURL = dir.appendingPathComponent(fileName)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try encoder.encode(cache).write(to: fileURL)
+        return fileURL
+    }
+
+    func testClearRemovesCacheFile() throws {
         // Pre-populate the cache by decoding a hand-crafted PortalImageCache directly
         let fileName = "test_portal_cache_clear_\(UUID().uuidString).json"
-        let svc = PortalImageCacheService(fileName: fileName)
-
-        let appSupport = Optional(AppSupport.directory)!
-        let dir = appSupport.appendingPathComponent("Verbinal", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let fileURL = dir.appendingPathComponent(fileName)
-
-        let sampleCache = PortalImageCache(
+        let fileURL = try keep(PortalImageCache(
             username: "alice",
             images: [],
             context: nil,
             repositories: ["images.canfar.net"],
             fetchedAt: Date()
-        )
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        let data = try? encoder.encode(sampleCache)
-        try? data?.write(to: fileURL)
+        ), as: fileName)
 
-        // Re-create service so it reads from disk
+        // The service reads it from disk
         let svc2 = PortalImageCacheService(fileName: fileName)
         XCTAssertNotNil(svc2.cache)
 
         svc2.clear()
         XCTAssertNil(svc2.cache)
         XCTAssertFalse(FileManager.default.fileExists(atPath: fileURL.path))
-        _ = svc
     }
 
-    func testIsStaleRespectsMaxAge() {
-        // Cache max age of 1 second — after sleep, should be stale.
-        let svc = makeCacheService(cacheMaxAge: 1)
-        XCTAssertTrue(svc.isStale, "Empty cache is stale")
-
-        // Can't easily inject a fresh cache without mocking ImageService.
-        // Just verify the default-age cache is stale out of the box.
+    func testIsStaleRespectsMaxAge() throws {
+        func kept(fetchedAgo: TimeInterval) throws -> PortalImageCacheService {
+            let fileName = "test_portal_cache_age_\(UUID().uuidString).json"
+            // With its context: a cache without one is stale however new.
+            let context = SessionContext(cores: ResourceOptions(default: 2, options: [2]),
+                                         memoryGB: ResourceOptions(default: 4, options: [4]), gpus: nil)
+            _ = try keep(PortalImageCache(username: "alice", images: [], context: context, repositories: [],
+                                          fetchedAt: Date().addingTimeInterval(-fetchedAgo)), as: fileName)
+            let svc = PortalImageCacheService(fileName: fileName, cacheMaxAge: 3600)
+            XCTAssertNotNil(svc.cache, "read from disk")
+            return svc
+        }
+        XCTAssertFalse(try kept(fetchedAgo: 0).isStale, "younger than its max age")
+        XCTAssertTrue(try kept(fetchedAgo: 7200).isStale, "older than its max age")
     }
 
     func testPortalImageCachePersistenceRoundTrip() throws {
         let fileName = "test_portal_cache_rt_\(UUID().uuidString).json"
-
-        let appSupport = Optional(AppSupport.directory)!
-        let dir = appSupport.appendingPathComponent("Verbinal", isDirectory: true)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let fileURL = dir.appendingPathComponent(fileName)
 
         let cache = PortalImageCache(
             username: "alice",
@@ -239,10 +234,7 @@ final class PortalCacheServiceTests: XCTestCase {
             repositories: ["images.canfar.net"],
             fetchedAt: Date()
         )
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        let data = try encoder.encode(cache)
-        try data.write(to: fileURL)
+        _ = try keep(cache, as: fileName)
 
         let svc = PortalImageCacheService(fileName: fileName)
         XCTAssertNotNil(svc.cache)

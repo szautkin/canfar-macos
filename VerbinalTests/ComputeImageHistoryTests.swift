@@ -51,7 +51,8 @@ final class ComputeImageHistoryTests: XCTestCase {
 
     func testItIsFilledFromTheRunsOnceThenKept() {
         let place = "VerbinalTests-\(UUID().uuidString)"
-        addTeardownBlock { self.persistence(place).delete() }
+        let folder = persistence(place).fileURL?.deletingLastPathComponent()
+        addTeardownBlock { if let folder { try? FileManager.default.removeItem(at: folder) } }
         let start = Date(timeIntervalSince1970: 1_800_000_000)
         let seeded = ComputeImageHistory(persistence: persistence(place), seed: {
             [(image: self.openscience, at: start), (image: self.execution, at: start + self.day), (image: self.openscience, at: start - self.day)]

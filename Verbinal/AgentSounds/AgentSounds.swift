@@ -58,27 +58,30 @@ final class AgentSounds {
     /// One player per cue, reused: replaying rewinds it rather than
     /// stacking a second sound over the first.
     @ObservationIgnored private var players: [AgentCue: AVAudioPlayer] = [:]
+    @ObservationIgnored private let quiet: Duration
     @ObservationIgnored private let persists: Bool
     @ObservationIgnored private let defaults: UserDefaults
     /// Where a test hears the cues instead of the speaker.
     @ObservationIgnored private let heard: (@MainActor (AgentCue) -> Void)?
 
-    /// `enabledOverride` and `heard` are for tests: in memory, and silent.
-    init(enabledOverride: Bool? = nil, defaults: UserDefaults = .standard,
+    /// `enabledOverride`, `heard` and `quietAfter` are for tests: in memory,
+    /// silent, and not waiting seconds.
+    init(enabledOverride: Bool? = nil, defaults: UserDefaults = .standard, quietAfter: Duration = AgentSounds.quietAfter,
          heard: (@MainActor (AgentCue) -> Void)? = nil) {
         self.defaults = defaults
         persists = enabledOverride == nil
         if persists { defaults.register(defaults: [Self.enabledKey: true]) }
         isEnabled = enabledOverride ?? defaults.bool(forKey: Self.enabledKey)
         self.heard = heard
+        quiet = quietAfter
     }
 
     /// An agent called a tool.
     func agentCalled() {
         if let cue = tracker.activity() { cueIfEnabled(cue) }
         quietTimer?.cancel()
-        quietTimer = Task { [weak self] in
-            try? await Task.sleep(for: Self.quietAfter)
+        quietTimer = Task { [weak self, quiet] in
+            try? await Task.sleep(for: quiet)
             guard !Task.isCancelled, let self, let cue = self.tracker.idle() else { return }
             self.cueIfEnabled(cue)
         }

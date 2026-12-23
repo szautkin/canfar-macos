@@ -115,7 +115,7 @@ final class ScreenOracleTests: XCTestCase {
                    Screen(mode: .research, size: least, french: true, long: true)),
         OracleCase("Spec Viewer at the least, in French", Screen(mode: .specViewer, size: least, french: true, long: false)),
         // Found 2026-12-16 by U1 listed: going to the Portal ran the window's height away.
-        OracleCase("The Portal, gone to from Research", Screen(mode: .portal, size: CGSize(width: 1200, height: 800),
+        OracleCase("The Portal, gone to from Research", Screen(mode: .portal, size: LaidOut.held(CGSize(width: 1200, height: 800)),
                                                                french: false, long: false, from: .research)),
     ]
 
@@ -194,6 +194,20 @@ final class ScreenOracleTests: XCTestCase {
         LaidOut.window(overlapping, room) { host in
             Oracle.calibrate("U1: a control over another") { try Self.seen("over another", in: host) }
         }
+        // Panes and what is in them, set by hand: SwiftUI would lay them out right.
+        let narrow = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
+        narrow.addSubview(NSSplitView(frame: NSRect(x: 0, y: 0, width: 600, height: 200)))
+        Oracle.calibrate("U1: panes wider than their room") { try Self.seen("panes wider than their room", in: narrow) }
+        let split = NSSplitView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
+        split.isVertical = true
+        let pane = NSView(frame: NSRect(x: 0, y: 0, width: 200, height: 200))
+        split.addArrangedSubview(pane)
+        split.addArrangedSubview(NSView(frame: NSRect(x: 200, y: 0, width: 200, height: 200)))
+        split.adjustSubviews()
+        let spilling = NSButton(title: "Spills", target: nil, action: nil)
+        spilling.frame = NSRect(x: pane.bounds.width - 20, y: 10, width: 100, height: 30)
+        pane.addSubview(spilling)
+        Oracle.calibrate("U1: a control past its pane") { try Self.seen("past its pane", in: split) }
         let a = Self.element("research/popUp/Sort", kind: .popUp, name: "Sort",
                              frame: CGRect(x: 10, y: 40, width: 120, height: 22))
         let b = Self.element("research/segment/Files", kind: .segment, name: "Files",

@@ -71,7 +71,7 @@ final class JSONManifestStoreTests: XCTestCase {
 
     func testFailureOutcomeRoundTrips() async throws {
         let store = makeStore()
-        let when = Date()
+        let when = Date(timeIntervalSince1970: 1_700_000_000)
         try await store.setFailure(
             imageID: "images.canfar.net/skaha/broken:1",
             category: .jobSubmitFailed,
@@ -248,13 +248,12 @@ final class JSONManifestStoreTests: XCTestCase {
     func testConcurrentSetManifestDoesNotCorruptCache() async throws {
         let store = makeStore()
         let count = 50
-        await withTaskGroup(of: Void.self) { group in
-            for i in 0..<count {
-                group.addTask {
-                    try? await store.setManifest(self.manifest(id: "concurrent:\(i)",
-                                                                python: ["pkg-\(i)"]))
-                }
+        let manifests = (0..<count).map { manifest(id: "concurrent:\($0)", python: ["pkg-\($0)"]) }
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for one in manifests {
+                group.addTask { try await store.setManifest(one) }
             }
+            try await group.waitForAll()
         }
         let storeCount = await store.count()
         XCTAssertEqual(storeCount, count)
@@ -291,6 +290,8 @@ final class JSONManifestStoreTests: XCTestCase {
         let store = makeStore()
         try await store.setManifest(manifest(id: "x:1"))
         await store.bootstrap()
+        // A file written since the first load: a second load would take it in.
+        try await makeStore().setManifest(manifest(id: "y:1"))
         await store.bootstrap()
         let oneCount = await store.count()
         XCTAssertEqual(oneCount, 1)

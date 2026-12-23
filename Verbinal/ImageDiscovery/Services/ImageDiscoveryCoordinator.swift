@@ -140,6 +140,8 @@ actor ImageDiscoveryCoordinator {
 
     /// How often to re-list jobs while polling.
     let pollInterval: TimeInterval
+    /// The delays between launches that hit Skaha's job-not-found race.
+    let skahaRaceBackoffsSec: [UInt64]
 
 
     /// Coalescing map: image id → in-flight discovery task.
@@ -183,6 +185,7 @@ actor ImageDiscoveryCoordinator {
         imageTypesLookup: (@Sendable (String) async -> [String]?)? = nil,
         registryAuthProvider: (@Sendable () async -> String?)? = nil,
         inspectorImageResolver: (@Sendable () async -> String)? = nil,
+        skahaRaceBackoffsSec: [UInt64] = ImageDiscoveryCoordinator.defaultSkahaRaceBackoffsSec,
         tasks: TaskRegistry = .shared,
         changes: ChangeLog = .shared,
         recordJob: (@Sendable (JobRecord) async -> Void)? = nil
@@ -201,6 +204,7 @@ actor ImageDiscoveryCoordinator {
         self.imageTypesLookup = imageTypesLookup
         self.registryAuthProvider = registryAuthProvider
         self.inspectorImageResolver = inspectorImageResolver
+        self.skahaRaceBackoffsSec = skahaRaceBackoffsSec
     }
 
     // MARK: - Single-image discovery

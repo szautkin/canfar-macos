@@ -97,30 +97,38 @@ final class RetryPolicyTests: XCTestCase {
                 throw NetworkError.httpError(404, "missing")
             }
             XCTFail("Expected throw")
+        } catch NetworkError.httpError(let code, _) {
+            XCTAssertEqual(code, 404)
         } catch {
-            // expected
+            XCTFail("Wrong error: \(error)")
         }
         XCTAssertEqual(counter.value, 1,
                        "404 is not transient — should not retry")
     }
 
-    func testRetryingSurfacesCancellation() async {
-        let task = Task {
-            try await retrying(fast) {
+    func testRetryingSurfacesCancellation() async throws {
+        // A backoff far longer than the test: only cancelling ends it.
+        var slow = fast
+        slow.initialDelay = .seconds(30)
+        slow.maxDelay = .seconds(30)
+        slow.overallBudget = nil
+        let attempts = Locked(0)
+        let task = Task { [slow] in
+            try await retrying(slow) { () async throws -> Int in
+                attempts.increment()
                 throw NetworkError.httpError(503, "")
             }
         }
+        try await eventually("the first attempt ran") { attempts.value == 1 }
         task.cancel()
         do {
             _ = try await task.value
             XCTFail("Expected cancellation")
         } catch is CancellationError {
-            // expected
         } catch {
-            // The retrying loop sleeps between attempts; on cancel during a
-            // retry sleep we get CancellationError. If we manage to land in
-            // the operation closure it'd throw 503 first — accept either.
+            XCTFail("Expected CancellationError, got \(error)")
         }
+        XCTAssertEqual(attempts.value, 1)
     }
 
     // MARK: - Backoff math (nextDelay)
@@ -243,7 +251,7 @@ final class RetryPolicyTests: XCTestCase {
     /// Plan 21 D5: a TAP search on a dead CADC waited out its 120 s timeout
     /// and tried again. On the long-request policy a timeout is final; a
     /// dropped connection or a 5xx is still tried again.
-    func testALongRequestThatTimedOutIsNotTriedAgain() async {
+    func testALongRequestThatTimedOutIsNotTriedAgain() async throws {
         var long = fast
         long.retriesTimeouts = false
         let timeouts = Locked(0)
@@ -253,11 +261,13 @@ final class RetryPolicyTests: XCTestCase {
                 throw URLError(.timedOut)
             }
             XCTFail("it throws")
-        } catch {}
+        } catch {
+            XCTAssertEqual((error as? URLError)?.code, .timedOut, "\(error)")
+        }
         XCTAssertEqual(timeouts.value, 1)
 
         let drops = Locked(0)
-        let answer = try? await retrying(long) { () async throws -> Int in
+        let answer = try await retrying(long) { () async throws -> Int in
             if drops.increment() < 2 { throw URLError(.networkConnectionLost) }
             return 7
         }

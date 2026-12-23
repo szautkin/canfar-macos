@@ -14,8 +14,8 @@ final class ObservationNoteStoreTests: XCTestCase {
 
     /// Fresh in-memory DB per store, with the legacy-JSON importer disabled so a
     /// developer's real notes file is never read into a test.
-    private func makeStore() -> ObservationNoteStore {
-        ObservationNoteStore(database: try! AppDatabase.makeInMemory(), legacyNotesSource: nil)
+    private func makeStore() throws -> ObservationNoteStore {
+        ObservationNoteStore(database: try AppDatabase.makeInMemory(), legacyNotesSource: nil)
     }
 
     // MARK: - ObservationNote (pure)
@@ -47,8 +47,8 @@ final class ObservationNoteStoreTests: XCTestCase {
 
     // MARK: - Store CRUD
 
-    func testSaveAndRetrieve() {
-        let store = makeStore()
+    func testSaveAndRetrieve() throws {
+        let store = try makeStore()
         let note = ObservationNote(
             publisherID: "ivo://cadc.nrc.ca/CFHT?2468000",
             text: "Good seeing",
@@ -64,8 +64,8 @@ final class ObservationNoteStoreTests: XCTestCase {
         XCTAssertEqual(retrieved?.tags, ["usable", "astrometry"])
     }
 
-    func testSavingEmptyNoteRemovesIt() {
-        let store = makeStore()
+    func testSavingEmptyNoteRemovesIt() throws {
+        let store = try makeStore()
         let note = ObservationNote(publisherID: "ivo://a", text: "hello")
         store.save(note)
         XCTAssertNotNil(store.note(for: "ivo://a"))
@@ -74,8 +74,8 @@ final class ObservationNoteStoreTests: XCTestCase {
         XCTAssertNil(store.note(for: "ivo://a"), "Empty note should be removed automatically")
     }
 
-    func testSaveUpdatesModifiedAt() {
-        let store = makeStore()
+    func testSaveUpdatesModifiedAt() throws {
+        let store = try makeStore()
         let original = ObservationNote(
             publisherID: "ivo://a",
             text: "v1",
@@ -85,24 +85,24 @@ final class ObservationNoteStoreTests: XCTestCase {
 
         let fetched1 = store.note(for: "ivo://a")
         XCTAssertNotNil(fetched1)
-        XCTAssertGreaterThan(fetched1!.modifiedAt.timeIntervalSince1970, 0, "save() should stamp modifiedAt")
+        XCTAssertGreaterThan(try XCTUnwrap(fetched1).modifiedAt.timeIntervalSince1970, 0, "save() should stamp modifiedAt")
     }
 
-    func testRemove() {
-        let store = makeStore()
+    func testRemove() throws {
+        let store = try makeStore()
         store.save(ObservationNote(publisherID: "ivo://a", text: "hi"))
         store.remove(publisherID: "ivo://a")
         XCTAssertNil(store.note(for: "ivo://a"))
     }
 
-    func testRemoveUnknownPublisherIDIsNoop() {
-        let store = makeStore()
+    func testRemoveUnknownPublisherIDIsNoop() throws {
+        let store = try makeStore()
         store.remove(publisherID: "ivo://does-not-exist")
         XCTAssertEqual(store.notes.count, 0)
     }
 
-    func testMultipleNotesKeyedByPublisherID() {
-        let store = makeStore()
+    func testMultipleNotesKeyedByPublisherID() throws {
+        let store = try makeStore()
         store.save(ObservationNote(publisherID: "ivo://a", text: "A"))
         store.save(ObservationNote(publisherID: "ivo://b", text: "B", rating: 5))
 
@@ -123,30 +123,30 @@ final class ObservationNoteStoreTests: XCTestCase {
 
     // MARK: - Full-text search
 
-    func testSearchFindsNoteByTextWord() {
-        let store = makeStore()
+    func testSearchFindsNoteByTextWord() throws {
+        let store = try makeStore()
         store.save(ObservationNote(publisherID: "ivo://a", text: "spiral galaxy reduction"))
         store.save(ObservationNote(publisherID: "ivo://b", text: "calibration frame"))
         XCTAssertEqual(store.searchPublisherIDs(matching: "spiral"), ["ivo://a"])
         XCTAssertEqual(store.searchPublisherIDs(matching: "galax"), ["ivo://a"], "prefix match")
     }
 
-    func testSearchFindsNoteByTag() {
-        let store = makeStore()
+    func testSearchFindsNoteByTag() throws {
+        let store = try makeStore()
         store.save(ObservationNote(publisherID: "ivo://a", text: "x", tags: ["usable", "calibration"]))
         XCTAssertEqual(store.searchPublisherIDs(matching: "calibration"), ["ivo://a"])
     }
 
-    func testSearchExcludesRemovedNotes() {
-        let store = makeStore()
+    func testSearchExcludesRemovedNotes() throws {
+        let store = try makeStore()
         store.save(ObservationNote(publisherID: "ivo://a", text: "uniquetoken here"))
         XCTAssertEqual(store.searchPublisherIDs(matching: "uniquetoken"), ["ivo://a"])
         store.remove(publisherID: "ivo://a")
         XCTAssertEqual(store.searchPublisherIDs(matching: "uniquetoken"), [], "soft-deleted notes drop out of search")
     }
 
-    func testSearchEmptyQueryReturnsNothing() {
-        let store = makeStore()
+    func testSearchEmptyQueryReturnsNothing() throws {
+        let store = try makeStore()
         store.save(ObservationNote(publisherID: "ivo://a", text: "content"))
         XCTAssertEqual(store.searchPublisherIDs(matching: "   "), [])
     }
@@ -159,7 +159,8 @@ final class ObservationNoteStoreTests: XCTestCase {
         let legacy = DiskPersistence<[String: ObservationNote]>(
             subdirectory: sub, fileName: "observation_notes.json", logger: logger
         )
-        let dir = legacy.fileURL!.deletingLastPathComponent()
+        let file = try XCTUnwrap(legacy.fileURL)
+        let dir = file.deletingLastPathComponent()
         defer { try? FileManager.default.removeItem(at: dir) }
 
         legacy.write([
@@ -176,8 +177,8 @@ final class ObservationNoteStoreTests: XCTestCase {
         XCTAssertEqual(store.notes.count, 1)
 
         // The JSON was moved aside (kept as backup, not deleted).
-        XCTAssertFalse(FileManager.default.fileExists(atPath: legacy.fileURL!.path))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: legacy.fileURL!.appendingPathExtension("migrated").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.appendingPathExtension("migrated").path))
 
         // One-shot: a second store on the same DB does not double-import.
         let store2 = ObservationNoteStore(database: db, legacyNotesSource: legacy)

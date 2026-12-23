@@ -47,15 +47,14 @@ final class SearchSortFilterTests: XCTestCase {
         model.toggleSort("collection") // ascending
         model.toggleSort("collection") // descending
         let sorted = model.displayedRows
-        XCTAssertEqual(collection(of: sorted[0], model: model), "JWST")
+        XCTAssertEqual(sorted.map { collection(of: $0, model: model) }, ["JWST", "JWST", "HST", "CFHT"])
     }
 
     func testSortByCalLevelNumeric() {
         let model = makeModel()
         model.toggleSort("callev")
         let sorted = model.displayedRows
-        XCTAssertEqual(model.columns.value(in: sorted[0], forID: "callev"), "1")
-        XCTAssertEqual(model.columns.value(in: sorted[1], forID: "callev"), "2")
+        XCTAssertEqual(sorted.map { model.columns.value(in: $0, forID: "callev") }, ["1", "2", "2", "3"])
     }
 
     func testSortHasDeterministicTiebreaker() {
@@ -240,7 +239,7 @@ final class SearchSortFilterTests: XCTestCase {
         let model = makeModel()
         model.rowsPerPage = 2
         model.currentPage = 1
-        XCTAssertEqual(model.displayedRows.count, 2)
+        XCTAssertEqual(model.displayedRows.map { targetName(of: $0, model: model) }, ["M51", "M101"])
     }
 
     func testPaginationAllRows() {

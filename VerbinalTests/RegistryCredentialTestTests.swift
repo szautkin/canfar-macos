@@ -165,8 +165,11 @@ final class RegistryCredentialTestTests: XCTestCase {
                 return (resp, Data())
             }
             if url.path.contains("/service/token") {
-                // The Basic auth header must be present.
-                XCTAssertNotNil(req.value(forHTTPHeaderField: "Authorization"))
+                // The Basic header carries the name and secret, for the registry's service.
+                XCTAssertEqual(req.value(forHTTPHeaderField: "Authorization"),
+                               "Basic " + Data("alice:supersecret".utf8).base64EncodedString())
+                let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+                XCTAssertEqual(query?.first { $0.name == "service" }?.value, "harbor-registry")
                 let resp = HTTPURLResponse(
                     url: url, statusCode: 200, httpVersion: nil,
                     headerFields: ["Content-Type": "application/json"]

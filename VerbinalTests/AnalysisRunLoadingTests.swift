@@ -18,12 +18,7 @@ final class AnalysisRunLoadingTests: XCTestCase {
     private var folder: URL!
     private let fit = SpectrumAnalyses.fitLineProfile
 
-    override func setUpWithError() throws {
-        folder = FileManager.default.temporaryDirectory.appendingPathComponent("run-loading-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    }
-
-    override func tearDownWithError() throws { try? FileManager.default.removeItem(at: folder) }
+    override func setUpWithError() throws { folder = try temporaryFolder("run-loading") }
 
     private func opened(_ names: [String] = ["a", "b"]) async throws -> AppState {
         let state = AppState()
@@ -164,7 +159,7 @@ final class AnalysisRunLoadingTests: XCTestCase {
         let model = analyses.inspector
         model.chosen = fit.id
         model.start { try await analyses.run(request, rerun: true) }
-        for _ in 0..<100 where model.lastFailure == nil { try await Task.sleep(for: .milliseconds(10)) }
+        try await eventually("the failure to be shown") { model.lastFailure != nil }
         XCTAssertEqual(model.lastFailure?.problem.message, "The analysis stopped: ValueError.")
         XCTAssertEqual(model.lastFailure?.details, "Traceback: bad unit", "its Details")
         model.chosen = SpectrumAnalyses.normalizeContinuum.id
@@ -183,7 +178,10 @@ final class AnalysisRunLoadingTests: XCTestCase {
         let never = Analyses(runner: AnalysisRunner(catalog: .standard, engines: [blocked]), canfar: state.analyses.canfar,
                              environment: state.analyses.environment)
         never.keepFailed = { kept.append($0) }
-        _ = try? await never.run(request, rerun: true)
+        do {
+            _ = try await never.run(request, rerun: true)
+            XCTFail("signed out: nothing is sent")
+        } catch AnalysisFailure.blocked(.signedOut) {}
         XCTAssertEqual(kept.count, 1, "one never sent is no run")
     }
 

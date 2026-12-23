@@ -22,7 +22,7 @@ final class BooleanValueTests: XCTestCase {
     }
 
     func testUnknownLiteralsReturnNil() {
-        for literal in ["", "maybe", "null", "null", "2", "tru", "fals", "yep"] {
+        for literal in ["", "maybe", "null", "none", "2", "tru", "fals", "yep"] {
             XCTAssertNil(BooleanValue.parse(literal), "Expected nil from \(literal)")
         }
     }

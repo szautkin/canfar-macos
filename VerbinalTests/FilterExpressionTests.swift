@@ -79,5 +79,20 @@ final class FilterExpressionTests: XCTestCase {
         XCTAssertTrue(FilterExpression.Comparison.greater.matches(5, against: 3))
         XCTAssertTrue(FilterExpression.Comparison.greaterOrEqual.matches(5, against: 5))
         XCTAssertTrue(FilterExpression.Comparison.equal.matches(5, against: 5))
+
+        XCTAssertTrue(FilterExpression.Comparison.lessOrEqual.matches(4, against: 5))
+        XCTAssertFalse(FilterExpression.Comparison.lessOrEqual.matches(6, against: 5))
+        XCTAssertFalse(FilterExpression.Comparison.greater.matches(3, against: 5))
+        XCTAssertFalse(FilterExpression.Comparison.greater.matches(5, against: 5))
+        XCTAssertTrue(FilterExpression.Comparison.greaterOrEqual.matches(6, against: 5))
+        XCTAssertFalse(FilterExpression.Comparison.greaterOrEqual.matches(4, against: 5))
+        XCTAssertFalse(FilterExpression.Comparison.equal.matches(4, against: 5))
+    }
+
+    /// An operator with no number after it is words to look for.
+    func testAHalfWrittenComparisonIsASubstring() {
+        for typed in ["<", ">=", "=", "<abc", "1.", ">1e999"] {
+            XCTAssertEqual(FilterExpression.parse(typed, numericEligible: true), .substring(typed), typed)
+        }
     }
 }

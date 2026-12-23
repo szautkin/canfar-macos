@@ -19,12 +19,17 @@ final class RecentFilesTests: XCTestCase {
     override func tearDown() {
         UserDefaults().removePersistentDomain(forName: suite)
         files.forEach { try? FileManager.default.removeItem(at: $0) }
+        super.tearDown()
     }
 
     /// Not in the temporary folder: what is there never enters recents.
     private func file(_ name: String) throws -> URL {
         let caches = try XCTUnwrap(FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first)
-        let url = caches.appendingPathComponent("\(UUID().uuidString)-\(name)")
+        // A folder of the test run's own, gone with its files.
+        let folder = caches.appendingPathComponent("verbinal-\(suite)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        if !files.contains(folder) { files.append(folder) }
+        let url = folder.appendingPathComponent("\(UUID().uuidString)-\(name)")
         try Data("SIMPLE".utf8).write(to: url)
         files.append(url)
         return url

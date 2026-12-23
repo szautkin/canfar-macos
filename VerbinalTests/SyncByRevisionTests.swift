@@ -15,8 +15,8 @@ final class SyncByRevisionTests: XCTestCase {
     typealias FakeResearch = StorageSyncTests.FakeResearch
 
     private var directory: URL!
-    private let key = "ivo://cadc.nrc.ca/CFHT?1525350/1525350p"
-    private var path: String { ".verbinal/research/" + ResearchItem.fileName(for: key) }
+    private let key = SyncFixtures.key
+    private let path = SyncFixtures.path
 
     override func setUp() {
         super.setUp()
@@ -34,20 +34,6 @@ final class SyncByRevisionTests: XCTestCase {
         ]), stateFile: directory.appendingPathComponent("state-\(device).json"))
     }
 
-    private func remote() async -> FakeVOSpace {
-        let remote = FakeVOSpace()
-        let manifest = #"{ "format": "verbinal.vospace-manifest", "version": 1, "kinds": { "research": { "folder": ".verbinal/research", "format": 1, "since": "2026-10-17T12:00:00Z" } } }"#
-        await remote.put(StorageManifest.path, Data(manifest.utf8))
-        return remote
-    }
-
-    private func item(note: String = "first", rating: Int = 3, tags: [String] = ["usable"], at seconds: TimeInterval = 100) -> ResearchItem {
-        ResearchItem(recordKey: key, changedAt: Date(timeIntervalSince1970: seconds),
-                     details: .init(publisherID: key, collection: "CFHT", observationID: "1525350", targetName: "M31",
-                                    instrument: "MegaPrime", filter: "r", ra: "", dec: "", startDate: "", calLevel: "2"),
-                     note: .init(text: note, rating: rating, tags: tags))
-    }
-
     private func stored(_ remote: FakeVOSpace) async throws -> (item: ResearchItem, revision: SyncRevision) {
         let item = try ResearchItem.decode(try await remote.read(path))
         return (item, SyncRevision(of: item))
@@ -55,9 +41,9 @@ final class SyncByRevisionTests: XCTestCase {
 
     /// Two devices, both synced once with the record.
     private func twoDevices() async -> (FakeVOSpace, FakeResearch, StorageSync, FakeResearch, StorageSync) {
-        let remote = await remote()
+        let remote = await SyncFixtures.remote()
         let a = FakeResearch(), b = FakeResearch()
-        await a.set(item())
+        await a.set(SyncFixtures.item())
         let syncA = sync(remote, a, "a"), syncB = sync(remote, b, "b")
         await syncA.sync(.signedIn)
         await syncB.sync(.signedIn)
@@ -73,7 +59,7 @@ final class SyncByRevisionTests: XCTestCase {
         XCTAssertEqual(first.base, 0)
         XCTAssertNotNil(first.device)
 
-        await b.set(item(note: "from B"))
+        await b.set(SyncFixtures.item(note: "from B"))
         await syncB.sync(.changed)
         let second = try await stored(remote)
         XCTAssertEqual(second.revision.rev, 2)
@@ -85,14 +71,14 @@ final class SyncByRevisionTests: XCTestCase {
 
     /// Plan 44's files, written before revisions, are revision 0.
     func testAFileWithoutAHistoryIsRevisionZero() async throws {
-        let remote = await remote()
-        await remote.put(path, item(note: "from before").encoded())
+        let remote = await SyncFixtures.remote()
+        await remote.put(path, SyncFixtures.item(note: "from before").encoded())
         let here = FakeResearch()
         let storage = sync(remote, here, "a")
         await storage.sync(.signedIn)
         let taken = await here.records[key]?.note?.text
         XCTAssertEqual(taken, "from before")
-        await here.set(item(note: "changed here"))
+        await here.set(SyncFixtures.item(note: "changed here"))
         await storage.sync(.changed)
         let written = try await stored(remote).revision
         XCTAssertEqual(written.rev, 1)
@@ -103,8 +89,8 @@ final class SyncByRevisionTests: XCTestCase {
 
     func testDifferentFieldsChangedOnTwoDevicesBothStay() async throws {
         let (_, a, syncA, b, syncB) = await twoDevices()
-        await a.set(item(rating: 5))
-        await b.set(item(tags: ["usable", "candidate"]))
+        await a.set(SyncFixtures.item(rating: 5))
+        await b.set(SyncFixtures.item(tags: ["usable", "candidate"]))
         await syncA.sync(.changed)
         await syncB.sync(.changed)
         await syncA.sync(.asked)
@@ -124,7 +110,7 @@ final class SyncByRevisionTests: XCTestCase {
         let (_, a, syncA, b, syncB) = await twoDevices()
         await a.drop(key)
         await syncA.sync(.changed)
-        await b.set(item(note: "changed on B"))
+        await b.set(SyncFixtures.item(note: "changed on B"))
         await syncB.sync(.changed)
         let onB = await b.records[key]?.note?.text
         XCTAssertEqual(onB, "changed on B", "kept")
@@ -137,7 +123,7 @@ final class SyncByRevisionTests: XCTestCase {
 
     func testRemovedHereChangedThereBringsItBack() async throws {
         let (_, a, syncA, b, syncB) = await twoDevices()
-        await b.set(item(note: "changed on B"))
+        await b.set(SyncFixtures.item(note: "changed on B"))
         await syncB.sync(.changed)
         await a.drop(key)
         await syncA.sync(.changed)
@@ -165,7 +151,7 @@ final class SyncByRevisionTests: XCTestCase {
         let (remote, _, _, _, _) = await twoDevices()
         let other = "ivo://cadc.nrc.ca/CFHT?2388466/2388466p"
         let fresh = FakeResearch()
-        var own = item(note: "only on C")
+        var own = SyncFixtures.item(note: "only on C")
         own.recordKey = other
         own.details.publisherID = other
         await fresh.set(own)
@@ -183,13 +169,13 @@ final class SyncByRevisionTests: XCTestCase {
     /// another device's — this device's change is merged, not lost.
     func testAWriteTakenOverUnseenIsMergedAtTheNextSync() async throws {
         let (remote, a, syncA, _, _) = await twoDevices()
-        await a.set(item(rating: 5))
+        await a.set(SyncFixtures.item(rating: 5))
         await syncA.sync(.changed)
         let mine = try await stored(remote)
         XCTAssertEqual(mine.revision.rev, 2)
 
         // Another device, from revision 1, writes revision 2 over it.
-        let theirs = item(tags: ["usable", "candidate"])
+        let theirs = SyncFixtures.item(tags: ["usable", "candidate"])
         let sibling = SyncRevision(rev: 2, base: 1, baseHash: nil, device: "other", deviceName: "Other Mac", hash: theirs.content)
         await remote.put(path, CollectionSync.encoded(theirs, with: sibling))
 
@@ -207,9 +193,9 @@ final class SyncByRevisionTests: XCTestCase {
 
     func testThePersonsChoiceGoesEverywhere() async throws {
         let (_, a, syncA, b, syncB) = await twoDevices()
-        await b.set(item(note: "from B"))
+        await b.set(SyncFixtures.item(note: "from B"))
         await syncB.sync(.changed)
-        await a.set(item(note: "from A"))
+        await a.set(SyncFixtures.item(note: "from A"))
         await syncA.sync(.changed)
         let found = await syncA.status().conflicts.first
         let conflict = try XCTUnwrap(found)

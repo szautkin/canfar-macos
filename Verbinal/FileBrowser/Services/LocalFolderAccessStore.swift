@@ -106,10 +106,11 @@ final class LocalFolderAccessStore {
     /// Map a user-facing Downloads path onto the container Downloads
     /// (the location the sandbox can actually read). Other paths pass
     /// through unchanged; `userFacingPath` maps the other way.
-    nonisolated static func resolveSandboxPath(_ url: URL) -> URL {
+    nonisolated static func resolveSandboxPath(_ url: URL, container: URL = downloadsRoot,
+                                               user: URL = userFacingDownloadsRoot) -> URL {
         let target = url.standardizedFileURL.path
-        let user = userFacingDownloadsRoot.standardizedFileURL.path
-        let container = downloadsRoot.standardizedFileURL.path
+        let user = user.standardizedFileURL.path
+        let container = container.standardizedFileURL.path
         if user != container {
             if isDescendant(target, of: user) {
                 let rest = String(target.dropFirst(user.count))

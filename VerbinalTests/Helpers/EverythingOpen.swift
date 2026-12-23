@@ -38,7 +38,9 @@ enum EverythingOpen {
             test.addTeardownBlock { @MainActor in store.remove(kept) }
             if index == 0 { state.researchModel.selectedObservation = kept }
         }
-        await state.cubeViewer.open(url: try FITSTestFixtures.writeCube())
+        let cube = try FITSTestFixtures.writeCube()
+        test.addTeardownBlock { try? FileManager.default.removeItem(at: cube) }
+        await state.cubeViewer.open(url: cube)
         let target = try XCTUnwrap(state.cubeViewer.markTarget)
         try state.marks.add(Mark(id: "m1", kind: .circle, anchor: .init(space: .data, x: 1, y: 0.5, z: 2),
                                  extent: .square(1), author: .user, createdAt: Date()), to: target)
@@ -50,11 +52,12 @@ enum EverythingOpen {
         var text = "wavelength [nm],flux (Jy),err\n"
         for i in 0..<2000 { text += "\(600 + Double(i) * 0.05),\(1 + sin(Double(i) / 30)),0.05\n" }
         try Data(text.utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
         for viewer in [state.specViewer, state.remoteAnalysis.workspace] {
             await viewer.open(url)
-            for _ in 0..<200 where viewer.plot == nil { try await Task.sleep(for: .milliseconds(10)) }
+            for _ in 0..<500 where viewer.plot == nil { try await Task.sleep(for: .milliseconds(10)) }
+            _ = try XCTUnwrap(viewer.plot, "the spectrum did not load")
         }
-        try? FileManager.default.removeItem(at: url)
         return state
     }
 

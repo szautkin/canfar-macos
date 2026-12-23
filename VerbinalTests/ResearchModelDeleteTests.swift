@@ -14,8 +14,7 @@ import XCTest
 final class ResearchModelDeleteTests: XCTestCase {
 
     private func makeModel() -> (ResearchModel, ObservationStore) {
-        let store = ObservationStore(fileName: "test-research-\(UUID().uuidString).json",
-                                     spotlight: nil)
+        let store = ObservationStore(fileName: temporaryStoreName("research"), spotlight: nil)
         let model = ResearchModel(
             observationStore: store,
             downloadService: DownloadService(),
@@ -48,7 +47,7 @@ final class ResearchModelDeleteTests: XCTestCase {
         store.clear()
     }
 
-    func testDeleteRemovesFromStoreAndClearsSelection() async {
+    func testDeleteRemovesFromStoreAndClearsSelection() async throws {
         let (model, store) = makeModel()
         let obs = makeObservation()
         store.save(obs)
@@ -58,9 +57,7 @@ final class ResearchModelDeleteTests: XCTestCase {
         model.deleteObservation(obs)
 
         // deleteObservation spawns a Task; drain it deterministically.
-        for _ in 0..<200 where !store.observations.isEmpty {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
+        try await eventually("the row is removed") { store.observations.isEmpty }
         XCTAssertTrue(store.observations.isEmpty, "row removed from the store")
         XCTAssertNil(model.selectedObservation, "selection cleared when it matched")
         store.clear()
@@ -69,7 +66,7 @@ final class ResearchModelDeleteTests: XCTestCase {
     /// Ticket 051: deleting an observation whose backing file is already gone
     /// must remove the row without surfacing an error to the user — the
     /// no-op/logged-failure deletion path stays silent in the UI.
-    func testDeleteMissingBackingFileDoesNotSurfaceError() async {
+    func testDeleteMissingBackingFileDoesNotSurfaceError() async throws {
         let (model, store) = makeModel()
         let obs = makeObservation()  // localPath points at a non-existent temp file
         store.save(obs)
@@ -77,15 +74,13 @@ final class ResearchModelDeleteTests: XCTestCase {
 
         model.deleteObservation(obs)
 
-        for _ in 0..<200 where !store.observations.isEmpty {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
+        try await eventually("the row is removed") { store.observations.isEmpty }
         XCTAssertTrue(store.observations.isEmpty, "row removed despite missing file")
         XCTAssertNil(model.downloadProblem, "missing-file deletion must not surface an error to the user")
         store.clear()
     }
 
-    func testDeleteLeavesUnrelatedSelectionIntact() async {
+    func testDeleteLeavesUnrelatedSelectionIntact() async throws {
         let (model, store) = makeModel()
         let toDelete = makeObservation()
         let other = makeObservation()
@@ -94,9 +89,7 @@ final class ResearchModelDeleteTests: XCTestCase {
 
         model.deleteObservation(toDelete)
 
-        for _ in 0..<200 where store.observations.contains(where: { $0.id == toDelete.id }) {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
+        try await eventually("the deleted row is gone") { !store.observations.contains(where: { $0.id == toDelete.id }) }
         XCTAssertFalse(store.observations.contains(where: { $0.id == toDelete.id }))
         XCTAssertEqual(model.selectedObservation?.id, other.id,
                        "selection must not be cleared when it didn't match the deleted row")
@@ -106,7 +99,7 @@ final class ResearchModelDeleteTests: XCTestCase {
     /// P1-E: filtering also matches the NOTE text/tags (FTS), so the user can
     /// find a download by what they wrote about it — even when the observation's
     /// own metadata doesn't contain the query.
-    func testFilterAlsoMatchesNoteText() async {
+    func testFilterAlsoMatchesNoteText() async throws {
         let (model, store) = makeModel()
         let obs = makeObservation()   // empty metadata — won't substring-match "spiral"
         store.save(obs)
@@ -114,16 +107,12 @@ final class ResearchModelDeleteTests: XCTestCase {
 
         model.filterText = "spiral"
         // Debounced FTS refresh — poll the (readable) matched set.
-        for _ in 0..<100 where model.noteMatchedPublisherIDs.isEmpty {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
+        try await eventually("the note is matched") { !model.noteMatchedPublisherIDs.isEmpty }
         XCTAssertTrue(model.filteredObservations.contains { $0.id == obs.id },
                       "an observation whose NOTE matches is included even if its metadata doesn't")
 
         model.filterText = "nomatchtoken"
-        for _ in 0..<100 where !model.noteMatchedPublisherIDs.isEmpty {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
+        try await eventually("no note is matched") { model.noteMatchedPublisherIDs.isEmpty }
         XCTAssertFalse(model.filteredObservations.contains { $0.id == obs.id },
                        "a non-matching query drops the note-only match")
         store.clear()

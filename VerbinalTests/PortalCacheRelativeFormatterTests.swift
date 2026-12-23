@@ -26,11 +26,11 @@ final class PortalCacheRelativeFormatterTests: XCTestCase {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
         let fiveMinutesAgo = now.addingTimeInterval(-5 * 60)
         let result = PortalCacheRelativeFormatter.string(for: fiveMinutesAgo, relativeTo: now)
-        // `.full` unitsStyle yields e.g. "5 minutes ago" in the en locale.
-        XCTAssertTrue(
-            result.localizedCaseInsensitiveContains("minute"),
-            "Expected a minutes-based relative string, got: \(result)"
-        )
+        // The words are the machine's language's: held to the full style's, "5 minutes ago" in English.
+        let full = RelativeDateTimeFormatter()
+        full.unitsStyle = .full
+        XCTAssertEqual(result, full.localizedString(for: fiveMinutesAgo, relativeTo: now))
+        XCTAssertTrue(result.contains("5"), "minutes, not seconds or hours: \(result)")
     }
 
     func testRelativeStringIsStableForSameInputs() {

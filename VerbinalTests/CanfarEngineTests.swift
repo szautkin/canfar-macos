@@ -48,11 +48,11 @@ final class CanfarEngineTests: XCTestCase {
 
     /// The account's user site, as storage says when it last changed.
     private final class SiteFolder: ComputeFolderChanges, @unchecked Sendable {
-        var changed: Date? = Date(timeIntervalSince1970: 1_800_000_000)
-        var fails = false
-        private(set) var asked: [String] = []
+        @Guarded var changed: Date? = Date(timeIntervalSince1970: 1_800_000_000)
+        @Guarded var fails = false
+        @Guarded private(set) var asked: [String] = []
         func folderChanged(username: String, path: String) async throws -> Date? {
-            asked.append(path)
+            $asked.withValue { $0.append(path) }
             if fails { throw URLError(.timedOut) }
             return changed
         }
@@ -346,7 +346,12 @@ final class CanfarEngineTests: XCTestCase {
 
         // A run that fails otherwise leaves no scratch behind.
         arc.answer = { _, _ in .init(status: "timeout") }
-        _ = try? await runner(engine()).run(request(), rerun: true)
+        do {
+            _ = try await runner(engine()).run(request(), rerun: true)
+            XCTFail("no envelope")
+        } catch {
+            XCTAssertEqual(error.code, "timeout")
+        }
         XCTAssertEqual(arc.removed, [scratch, scratch])
     }
 
@@ -406,7 +411,12 @@ final class CanfarEngineTests: XCTestCase {
         arc.answer = { _, _ in
             .init(stdout: #"{"analysis":"spec_fit_line_profile","version":"\#(SpectrumAnalyses.fitLineProfile.version)","status":"failed","problem":{"code":"recipeFailed","text":"The analysis stopped: ImportError: undefined symbol."}}"# + "\n")
         }
-        _ = try? await runner(engine()).run(request(), rerun: true)
+        do {
+            _ = try await runner(engine()).run(request(), rerun: true)
+            XCTFail("the import failed")
+        } catch {
+            XCTAssertEqual(error.code, "recipeFailed")
+        }
         XCTAssertEqual(environment.state(of: image, manifest: package.manifestHash), .stale(report, .importFailed))
     }
 
@@ -426,7 +436,7 @@ final class CanfarEngineTests: XCTestCase {
         XCTAssertEqual(RemoteComputeView.title(of: run), "You · Check the compute environment · ok")
         let folder = try XCTUnwrap(run.purpose?.workdir)
         XCTAssertTrue(folder.hasPrefix(".verbinal/exec/scratch/check-"), folder)
-        for _ in 0..<50 where arc.removed.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        try await eventually("the scratch to be removed") { !arc.removed.isEmpty }
         XCTAssertEqual(arc.removed, [folder], "its scratch removed after it")
     }
 
@@ -690,28 +700,28 @@ final class FakeArc: ComputeFiles, @unchecked Sendable {
 
     private let lock = NSLock()
     private var stored: [String: Data] = [:]
-    var uploadOrder: [String] = []
-    var answer: (Sent, (String, String) -> Void) -> Answer = { _, _ in Answer() }
+    @Guarded var uploadOrder: [String] = []
+    @Guarded var answer: (Sent, (String, String) -> Void) -> Answer = { _, _ in Answer() }
 
     func uploadFile(username: String, remotePath: String, fileURL: URL) async throws {
         let data = try Data(contentsOf: fileURL)
         lock.withLock {
             stored[remotePath] = data
-            uploadOrder.append(remotePath)
+            $uploadOrder.withValue { $0.append(remotePath) }
         }
         if remotePath.hasPrefix(RunCodeContract.inboxDir) { respond(to: data) }
     }
 
     func ensureFolder(username: String, path: String) async throws {}
 
-    private(set) var removed: [String] = []
+    @Guarded private(set) var removed: [String] = []
     func put(_ path: String, _ data: Data) { lock.withLock { stored[path] = data } }
 
     func removeFolder(username: String, path: String) async throws {
         // As the network does: a cancelled task's request is not sent.
         try Task.checkCancellation()
         lock.withLock {
-            removed.append(path)
+            $removed.withValue { $0.append(path) }
             stored = stored.filter { !$0.key.hasPrefix(path + "/") }
         }
     }
@@ -728,11 +738,14 @@ final class FakeArc: ComputeFiles, @unchecked Sendable {
 
     /// Reads the stub's request path, then the request, and writes the out file.
     private func respond(to data: Data) {
-        guard let request = try? JSONDecoder().decode(RunCodeContract.Request.self, from: data),
-              let start = request.code.range(of: "main(os.path.expanduser(\"~/"),
+        // The person's files land in the inbox too: only a run's request is answered.
+        guard let request = try? JSONDecoder().decode(RunCodeContract.Request.self, from: data) else {
+            return XCTFail("what landed in the inbox is not a run's request")
+        }
+        guard let start = request.code.range(of: "main(os.path.expanduser(\"~/"),
               let end = request.code.range(of: "\")))", range: start.upperBound..<request.code.endIndex) else { return }
         let path = String(request.code[start.upperBound..<end.lowerBound]).replacingOccurrences(of: "\\\"", with: "\"")
-        guard let sent = json(path) else { return }
+        guard let sent = json(path) else { return XCTFail("the request \(path) the stub names was not sent") }
         let workdir = (sent["workdir"] as? String ?? "").replacingOccurrences(of: "~/", with: "")
         let answer = answer(Sent(analysis: sent["analysis"] as? String ?? "", version: sent["version"] as? String ?? "",
                                  result: sent["result"] as? String ?? "", workdirFromHome: workdir,
@@ -741,7 +754,7 @@ final class FakeArc: ComputeFiles, @unchecked Sendable {
         }
         let out: [String: Any] = ["id": request.id, "status": answer.status, "exit_code": 0, "stdout": answer.stdout,
                                   "stderr": answer.stderr, "truncated": answer.truncated, "duration_ms": 1200]
-        let file = try? JSONSerialization.data(withJSONObject: out)
+        guard let file = try? JSONSerialization.data(withJSONObject: out) else { return XCTFail("the answer is not JSON") }
         lock.withLock { stored[RunCodeContract.outPath(id: request.id)] = file }
     }
 

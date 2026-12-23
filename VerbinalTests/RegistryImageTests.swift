@@ -206,8 +206,8 @@ final class RegistryImageTests: XCTestCase {
 
     func testTheCardShowsAddedImagesInTheirOwnTabAndInTheirTypes() async {
         let store = UserImageStore(persistence: nil)
-        let card = CanfarImagesModel(imageService: ImageService(network: NetworkClient(session: .shared)), coordinator: nil,
-                                     recentLaunchStore: RecentLaunchStore(), portalSettingsService: PortalSettingsService(),
+        let card = CanfarImagesModel(imageService: ImageService(network: NetworkClient(session: MockURLProtocol.mockSession())), coordinator: nil,
+                                     recentLaunchStore: RecentLaunchStore(fileName: temporaryStoreName("card-launches")), portalSettingsService: PortalSettingsService(fileName: temporaryStoreName("card-settings")),
                                      userImages: store, username: "u")
         store.add(RegistryImage(id: "h/me/tool:1", types: ["headless"]))
         store.add(RegistryImage(id: "h/me/bare:1", types: []))
@@ -224,8 +224,8 @@ final class RegistryImageTests: XCTestCase {
     func testTheCardSaysWhyTheCatalogueFailedAndALaterLoadClearsIt() async throws {
         defer { MockURLProtocol.requestHandler = nil }
         let card = CanfarImagesModel(imageService: ImageService(network: NetworkClient(session: MockURLProtocol.mockSession())),
-                                     coordinator: nil, recentLaunchStore: RecentLaunchStore(),
-                                     portalSettingsService: PortalSettingsService(), userImages: nil, username: "u")
+                                     coordinator: nil, recentLaunchStore: RecentLaunchStore(fileName: temporaryStoreName("card-launches")),
+                                     portalSettingsService: PortalSettingsService(fileName: temporaryStoreName("card-settings")), userImages: nil, username: "u")
         MockURLProtocol.requestHandler = { request in
             (HTTPURLResponse(url: request.url!, statusCode: 500, httpVersion: nil, headerFields: nil)!, Data("down".utf8))
         }
@@ -288,11 +288,13 @@ final class RegistryImageTests: XCTestCase {
         do {
             _ = try await AddRegistryImageTool().plan(.init(imageID: "h/p/a"), context: ctx)
             XCTFail("no tag")
-        } catch {}
+        } catch ToolFailureReason.invalidArgument(let why) {
+            XCTAssertTrue(why.contains("tag"), why)
+        }
 
         let store = UserImageStore(persistence: nil)
         let applier = AddRegistryImageApplier(add: { image in await store.add(image) },
-                                              activity: AgentActivityStore(fileName: "test-activity-\(UUID().uuidString).json"))
+                                              activity: AgentActivityStore(fileName: temporaryStoreName("activity")))
         let proposal = PendingProposal(toolName: "add_registry_image", kind: "add_registry_image", summary: plan.summary,
                                        payload: plan.payload, origin: .external(clientID: "t"))
         let first = try JSONDecoder().decode(AutoAppliedAck.Extra.self, from: try await applier.applyReturningResult(proposal))
@@ -314,7 +316,7 @@ final class RegistryImageTests: XCTestCase {
 
         let plan = try await tool.plan(.init(imageID: "h/p/a:1"), context: ctx)
         let applier = RemoveRegistryImageApplier(remove: { id in await store.remove(id) },
-                                                 activity: AgentActivityStore(fileName: "test-activity-\(UUID().uuidString).json"))
+                                                 activity: AgentActivityStore(fileName: temporaryStoreName("activity")))
         let proposal = PendingProposal(toolName: "remove_registry_image", kind: "remove_registry_image", summary: plan.summary,
                                        payload: plan.payload, origin: .external(clientID: "t"))
         try await applier.apply(proposal)

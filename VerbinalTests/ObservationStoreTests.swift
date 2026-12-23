@@ -13,8 +13,7 @@ final class ObservationStoreTests: XCTestCase {
 
     private func makeStore() -> ObservationStore {
         // Disable Spotlight so the test suite never touches the real index.
-        let fileName = "test_observations_\(UUID().uuidString).json"
-        return ObservationStore(fileName: fileName, spotlight: nil)
+        ObservationStore(fileName: temporaryStoreName("observations"), spotlight: nil)
     }
 
     private func makeObservation(
@@ -35,17 +34,6 @@ final class ObservationStoreTests: XCTestCase {
             calLevel: "2",
             localPath: "\(collection)/prod1"
         )
-    }
-
-    override func tearDown() {
-        let appSupport = Optional(AppSupport.directory)
-        if let dir = appSupport?.appendingPathComponent("Verbinal") {
-            let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
-            for file in files where file.lastPathComponent.hasPrefix("test_observations_") {
-                try? FileManager.default.removeItem(at: file)
-            }
-        }
-        super.tearDown()
     }
 
     /// Plan 15 O4 (QA L9): newest first, and a re-download comes to the top.
@@ -118,26 +106,29 @@ final class ObservationStoreTests: XCTestCase {
             "startDate": "59000.0",
             "calLevel": "2",
             "localPath": "JWST/legacy",
-            "downloadedAt": ISO8601DateFormatter().string(from: Date()),
+            "downloadedAt": "2024-05-06T07:08:09Z",
         ]
         let data = try JSONSerialization.data(withJSONObject: legacy)
-        // JSONSerialization writes ISO8601 strings; round-trip via JSONEncoder/Decoder
-        // requires matching strategies. Use the schema's actual representation:
-        let obs = makeObservation()
-        var withBlob = obs
-        withBlob.bookmarkData = nil
-        let blob = try JSONEncoder().encode(withBlob)
-        let decoded = try JSONDecoder().decode(DownloadedObservation.self, from: blob)
+        // As the file is read: ISO 8601 dates.
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let decoded = try decoder.decode(DownloadedObservation.self, from: data)
         XCTAssertNil(decoded.bookmarkData)
-        // Touch `data` so the simulated payload isn't unused (real legacy decode
-        // happens in the round-trip above; this just guards the test helper).
-        XCTAssertGreaterThan(data.count, 0)
+        XCTAssertEqual(decoded.publisherID, "ivo://cadc.nrc.ca/JWST?legacy")
+        XCTAssertEqual(decoded.observationID, "legacy")
+        XCTAssertEqual(decoded.targetName, "Legacy")
+        XCTAssertEqual(decoded.localPath, "JWST/legacy")
+        XCTAssertEqual(decoded.downloadedAt, Date(timeIntervalSince1970: 1_714_979_289))
     }
 
     func testRemove() {
         let store = makeStore()
-        store.save(makeObservation(publisherID: "ivo://a", collection: "A"))
-        store.save(makeObservation(publisherID: "ivo://b", collection: "B"))
+        var a = makeObservation(publisherID: "ivo://a", collection: "A")
+        a.downloadedAt = Date(timeIntervalSince1970: 100)
+        var b = makeObservation(publisherID: "ivo://b", collection: "B")
+        b.downloadedAt = Date(timeIntervalSince1970: 200)
+        store.save(a)
+        store.save(b)
         XCTAssertEqual(store.observations.count, 2)
 
         store.remove(store.observations[0])
@@ -171,25 +162,20 @@ final class ObservationStoreTests: XCTestCase {
     }
 
     func testDiskPersistence() {
-        let fileName = "test_observations_persist_\(UUID().uuidString).json"
+        let fileName = temporaryStoreName("observations-persist")
 
-        let store1 = ObservationStore(fileName: fileName)
+        let store1 = ObservationStore(fileName: fileName, spotlight: nil)
         store1.save(makeObservation(publisherID: "ivo://persist", target: "Persisted"))
 
-        let store2 = ObservationStore(fileName: fileName)
-        // Note: file validation will filter out observations whose files don't exist
-        // So we can't test persistence for observations with non-existent files
-        // Instead verify the store was at least readable
-        XCTAssertTrue(store2.observations.count <= 1)
-
-        let appSupport = Optional(AppSupport.directory)
-        if let dir = appSupport?.appendingPathComponent("Verbinal") {
-            try? FileManager.default.removeItem(at: dir.appendingPathComponent(fileName))
-        }
+        // Nothing is pruned on load, though its file is not there.
+        let store2 = ObservationStore(fileName: fileName, spotlight: nil)
+        XCTAssertEqual(store2.observations.count, 1)
+        XCTAssertEqual(store2.observations.first?.publisherID, "ivo://persist")
+        XCTAssertEqual(store2.observations.first?.targetName, "Persisted")
     }
 
     func testObservationLookupReloadsFromDiskOnMiss() {
-        let fileName = "test_observations_\(UUID().uuidString).json"
+        let fileName = temporaryStoreName("observations")
         let stale = ObservationStore(fileName: fileName, spotlight: nil)
         XCTAssertTrue(stale.observations.isEmpty)
 
@@ -220,6 +206,9 @@ final class ObservationStoreTests: XCTestCase {
         obs.localPath = url.path
         XCTAssertTrue(obs.fileExists)
         XCTAssertEqual(obs.resolvedReadableURL?.standardizedFileURL.path, url.standardizedFileURL.path)
+        // "~" is the person's home, not the sandbox's.
+        XCTAssertEqual(LocalFolderAccessStore.expandedPath("~/x.fits"),
+                       LocalFolderAccessStore.realUserHome().appendingPathComponent("x.fits").path)
         obs.localPath = "/tmp/verbinal-missing-\(UUID().uuidString).fits"
         XCTAssertFalse(obs.fileExists)
     }

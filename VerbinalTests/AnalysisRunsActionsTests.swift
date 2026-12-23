@@ -18,8 +18,7 @@ final class AnalysisRunsActionsTests: XCTestCase {
     private var context: AIToolContext { AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(), budget: ProposalBudget()) }
 
     private func project(_ state: AppState, runs ids: [String]) async throws -> String {
-        let name = "Runs_\(UUID().uuidString.prefix(6))"
-        try await state.projectSession.createProject(named: name, in: .mac, adding: true)
+        let name = try await FixtureProject.open(state, prefix: "Runs", removedAfter: self).name
         for (index, id) in ids.enumerated() {
             let runner = AnalysisRunner(catalog: .standard, engines: [FixtureEngine(kind: .canfar)],
                                         cache: ProjectRunLog(projects: state.projectSession.projects), newRunID: { id })
@@ -39,7 +38,6 @@ final class AnalysisRunsActionsTests: XCTestCase {
     func testEveryRunOfAnAnalysisGoesIntoOneTableInTheProject() async throws {
         let state = AppState()
         let name = try await project(state, runs: ["20261109-160000-0001", "20261109-160000-0002"])
-        defer { try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(name)) }
         let at = try await state.exportAnalysisTable(.init(analysis: fit.id, format: "csv", to: .project, place: "mac"))
         XCTAssertTrue(at.hasSuffix("\(name)/products/spec_fit_line_profile_runs.csv"), at)
         let lines = try String(contentsOfFile: at, encoding: .utf8).split(separator: "\n").map(String.init)
@@ -50,7 +48,6 @@ final class AnalysisRunsActionsTests: XCTestCase {
     func testADeletedRunTakesItsFolderAndProductsAndLeavesTheOthers() async throws {
         let state = AppState()
         let name = try await project(state, runs: ["20261109-170000-0001", "20261109-170000-0002"])
-        defer { try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(name)) }
         let folder = MacProjectPlace.standard.root.appendingPathComponent(name)
         _ = try await state.exportAnalysisRun(.init(run: "20261109-170000-0001", what: .values, format: "csv", to: .project, place: "mac"))
         _ = try await state.exportAnalysisRun(.init(run: "20261109-170000-0002", what: .values, format: "csv", to: .project, place: "mac"))
@@ -75,8 +72,7 @@ final class AnalysisRunsActionsTests: XCTestCase {
     /// A project's file is read from storage, where anyone it is shared with may have written it.
     func testARunsIdOrProductThatLeavesItsFolderIsRefused() async throws {
         let state = AppState()
-        let name = try await project(state, runs: ["20261109-190000-0001"])
-        defer { try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(name)) }
+        _ = try await project(state, runs: ["20261109-190000-0001"])
         let read = await state.projectSession.projects.run(id: "20261109-190000-0001")
         let run = try XCTUnwrap(read)
         do {
@@ -98,8 +94,7 @@ final class AnalysisRunsActionsTests: XCTestCase {
 
     func testAFailedRunIsRefusedForExportAndCanStillBeDeleted() async throws {
         let state = AppState()
-        let name = try await project(state, runs: ["20261109-200000-0001"])
-        defer { try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(name)) }
+        _ = try await project(state, runs: ["20261109-200000-0001"])
         await keepFailed(state, id: "20261109-200000-0002")
         XCTAssertThrowsError(try state.analysisRunPlace("20261109-200000-0002"))
         XCTAssertNoThrow(try state.analysisRunPlace("20261109-200000-0002", toExport: false))
@@ -107,8 +102,7 @@ final class AnalysisRunsActionsTests: XCTestCase {
 
     func testAnAssistantsDeleteIsARemovalFromWhereTheRunIsAndWaits() async throws {
         let state = AppState()
-        let name = try await project(state, runs: ["20261109-180000-0001"])
-        defer { try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(name)) }
+        _ = try await project(state, runs: ["20261109-180000-0001"])
         XCTAssertEqual(DeleteAnalysisRunTool.verbClass, .destructive)
         XCTAssertEqual(ChangeCatalog.kind(ofTool: "delete_analysis_run"), .removeFromStorage)
         let tool = DeleteAnalysisRunTool { [state] id in try await state.analysisRunRemoval(id) }

@@ -1,0 +1,237 @@
+{
+ "batch": "P8-B16",
+ "findings": [
+  {
+   "id": "NR-P8-108",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/SyncAttributionOracleTests.swift",
+   "title": "Unbounded polling loop in World.idle() with swallowed cancellation",
+   "status": "fixed",
+   "note": "idle() had no bound and swallowed cancellation; it now fails with Oracle.require after 300 looks and sleeps with try.",
+   "tests": [
+    "SyncAttributionOracleTests"
+   ]
+  },
+  {
+   "id": "NR-P8-109",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/SyncOracleTests.swift",
+   "title": "CallGate single-slot continuation overwrite hazard, uncleaned waiters, and mutating getter",
+   "status": "fixed",
+   "note": "Not reachable today (no TaskGroup or async let in StorageSync; end() follows both finishes), but a second wait of one Mac would have hung the run: it now fails with words. The order's indices come from 0...1 and hand-written cases and the turn getter is deterministic: unchanged.",
+   "tests": [
+    "SyncOracleTests"
+   ]
+  },
+  {
+   "id": "NR-P8-110",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/TransientNameTests.swift",
+   "title": "Data race on unsynchronized @unchecked Sendable Asked.names and brittle mirror index defaults[2]",
+   "status": "fixed",
+   "note": "The recorded names are behind the shared Locked and mirrors are picked by id. MockURLProtocol.requestHandler is locked by another batch's change.",
+   "tests": [
+    "TransientNameTests"
+   ]
+  },
+  {
+   "id": "NR-P8-198",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/SyncAttributionOracleTests.swift",
+   "title": "Premature context.reach markers and flaky 150ms Task.sleep race in SyncAttributionOracleTests",
+   "status": "fixed",
+   "note": "The 150 ms sleeps are a bounded wait for sync.queued to hold the change; 'queued behind a sync' and 'woken by ... change' are reached only when seen (queued; a run began after the change). held() stays a bounded poll: FakeVOSpace.whenHeld has no bound. Laws, cases, generators and calibration unchanged.",
+   "tests": [
+    "SyncAttributionOracleTests"
+   ]
+  },
+  {
+   "id": "NR-P8-199",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/SyncOracleTests.swift",
+   "title": "Swallowed decode errors map corrupt storage files to .absent and mask failures",
+   "status": "fixed",
+   "note": "A stored file that cannot be read, a state or file that cannot be made 1.4.3's, and a conflict on a file that is no item now fail the test with words instead of reading as absent or being skipped. No law, model or generator changed.",
+   "tests": [
+    "SyncOracleTests"
+   ]
+  },
+  {
+   "id": "NR-P8-200",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/ToolDeadlineTests.swift",
+   "title": "ToolDeadlineTests silently skips get_preview_image and non-JSONReadTool read tools and omits per-tool ceiling check",
+   "status": "fixed",
+   "note": "get_preview_image and run_code_output are now checked (a test protocol for their own deadlines), every read deadline is under the router's ceiling for its class, and a reasoned name that matches no tool fails.",
+   "tests": [
+    "ToolDeadlineTests"
+   ]
+  },
+  {
+   "id": "NR-P8-201",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/ToolTimeoutTests.swift",
+   "title": "ToolTimeoutTests never asserts task cancellation or bounded return time, and mutates DecisionLog.shared",
+   "status": "fixed",
+   "note": "Both tests assert the work was cancelled and not waited for (60 s sleep, under 30 s), and the primitive takes a fresh DecisionLog. The JSONReadTool path has no log to pass.",
+   "tests": [
+    "ToolTimeoutTests"
+   ]
+  },
+  {
+   "id": "NR-P8-202",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/TransientNameTests.swift",
+   "title": "Tautological testNEDAloneIsNotAnsweredBySesame passes even if Sesame is called; empty catch blocks",
+   "status": "fixed",
+   "note": "The NED test now has Sesame able to answer, records the hosts and checks the error, so a fallback to Sesame fails it; the 200-miss test checks its error.",
+   "tests": [
+    "TransientNameTests"
+   ]
+  },
+  {
+   "id": "NR-P8-291",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "VerbinalTests/ToolRefusalWordsTests.swift",
+   "title": "TaskRegistry.shared mutation without guaranteed cleanup in testACallCarriedOnIsShownFromWhenItWasMade",
+   "status": "fixed",
+   "note": "Only a line this call added is matched, and it is ended before anything can throw. carryOn keeps the app's registry: injecting one would change app source for no behaviour.",
+   "tests": [
+    "ToolRefusalWordsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-323",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "VerbinalTests/SyncByRevisionTests.swift",
+   "title": "Duplicated VOSpace manifest, ResearchItem factory, and two-device sync setup",
+   "status": "fixed",
+   "note": "The manifest, key and item builder are one SyncFixtures helper, used by both files and by the inline third copy. The two bootstraps stay apart: one wires the app's model, the other bare syncs.",
+   "tests": [
+    "SyncByRevisionTests",
+    "SyncConflictsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-349",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "VerbinalTests/SyncOracleTests.swift",
+   "title": "Cubic graph traversal in descendantsOrSelf and uncleaned per-run temp directories across 6x re-run cases",
+   "status": "partial",
+   "note": "Each played history's folder is removed as soon as it has played. descendantsOrSelf is the oracle's model: needs-lead (invert replaced/mayHaveReplaced once and walk forward, proved by the calibrations). The cases replayed per law are by design.",
+   "tests": [
+    "SyncOracleTests"
+   ]
+  },
+  {
+   "id": "NR-P8-350",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "VerbinalTests/ToolShapesTests.swift",
+   "title": "Repeated full AppState() instantiation on every tool(_:) schema lookup",
+   "status": "fixed",
+   "note": "ToolShapesTests makes the tool list once a test. ToolRefusalWordsTests makes one AppState per test, each with its own router: left.",
+   "tests": [
+    "ToolShapesTests"
+   ]
+  },
+  {
+   "id": "NR-P8-465",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/SyncAttributionOracleTests.swift",
+   "title": "ChangeLog.shared mutation, leaked SavedQueryStore files, and 3x redundant slow oracle runs",
+   "status": "partial",
+   "note": "The world's SavedQueryStore now has its own ChangeLog and its file is removed with the world. F1/F2/F3 each playing its own seeded histories is how the oracle is made (a law, its seed): left.",
+   "tests": [
+    "SyncAttributionOracleTests"
+   ]
+  },
+  {
+   "id": "NR-P8-466",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/SyncOracleTests.swift",
+   "title": "testS5NeverAClock omits all 51 hand-crafted regression cases",
+   "status": "needs-lead",
+   "note": "Real: S5 has no hand-made cases. Adding them changes what a law replays. Proposal: testS5NeverAClock passes cases: SyncCases.all, each copied with shift = .init(mac: 0, seconds: -315_360_000), then run the oracle."
+  },
+  {
+   "id": "NR-P8-467",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/ToastManagerTests.swift",
+   "title": "ToastManagerTests omits auto-dismiss/cancellation behavior and leaks 4-second Tasks",
+   "status": "fixed",
+   "note": "Added: a toast goes after its duration, a replaced toast's timer leaves the next one, a plain toast after an error is no error. 'Sleeping tasks retain the manager' was wrong (weak self, with its own test), and a late timer after dismiss() can only set nil again: nothing to observe.",
+   "tests": [
+    "ToastManagerTests"
+   ]
+  },
+  {
+   "id": "NR-P8-468",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/ToolMapTests.swift",
+   "title": "testSearchNeedsMostWordsAndRanksNameHitsFirst discards ordering via Set and never tests ranking or 2-of-3 matching",
+   "status": "fixed",
+   "note": "Order is asserted with a description-only hit that sorts first by name, plus a two-of-three words query and filler stripping.",
+   "tests": [
+    "ToolMapTests"
+   ]
+  },
+  {
+   "id": "NR-P8-469",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/ToolShapesTests.swift",
+   "title": "Weak stringified ToolResult assertions and uncleaned AgentActivityStore file",
+   "status": "fixed",
+   "note": "Unit refusals are matched as .failed(.invalidArgument), the export test asserts its activity entry and removes the store's file.",
+   "tests": [
+    "ToolShapesTests"
+   ]
+  },
+  {
+   "id": "NR-P8-515",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "VerbinalTests/SyncConflictsTests.swift",
+   "title": "Implicit self.directory mutation in loop and untyped error-string assertions",
+   "status": "fixed",
+   "note": "devices(in:) takes the folder, so the test no longer mutates self.directory; refusals are matched as ToolFailureReason.invalidArgument.",
+   "tests": [
+    "SyncConflictsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-516",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "VerbinalTests/SyncOracleTests.swift",
+   "title": "Monolithic 2,317-line SyncOracleTests file conflates 7 subsystems",
+   "status": "needs-lead",
+   "note": "Real size, but a restructure of an oracle, not hygiene. Proposal: move, without edits, into VerbinalTests/SyncOracle/{Laws,Histories,Cases,Model,World,Tests}.swift, keep the class name SyncOracleTests, update docs/oracles.md and scripts/oracle-gaps if they name the file."
+  },
+  {
+   "id": "NR-P8-524",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "VerbinalTests/TestCaptures.swift",
+   "title": "TestCaptures.save handles empty env var poorly and silently swallows write errors",
+   "status": "fixed",
+   "note": "An empty folder name is ignored, the folder is made, and a failed write fails the test."
+  }
+ ]
+}

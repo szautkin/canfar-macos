@@ -14,13 +14,21 @@ import VerbinalKit
 /// itself, the picture was dropped, and the tab still said open.
 @MainActor
 final class ViewerOpeningTests: XCTestCase {
+    /// Registered as each file is written, so one that fails to write leaves none of the others.
+    private func removedAfter(_ url: URL) -> URL {
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        return url
+    }
+
     /// Open means drawn (plan 38): an open whose caller goes away still
     /// draws, or says it could not — never open with nothing to show.
     func testAFITSOpenWhoseCallerIsCancelledStillDraws() async throws {
-        let url = try FITSTestFixtures.writeImage()
-        defer { try? FileManager.default.removeItem(at: url) }
+        let url = removedAfter(try FITSTestFixtures.writeImage())
         let model = FITSViewerModel()
         let caller = Task { await model.open(url: url) }
+        // Let it start: cancelled before it has, the open sees nothing of a caller going away.
+        await Task.yield()
+        XCTAssertTrue(model.document.state.isOpening, "\(model.document.state)")
         caller.cancel()
         await caller.value
         XCTAssertTrue(model.document.state.isOpen, "\(model.document.state)")
@@ -28,10 +36,12 @@ final class ViewerOpeningTests: XCTestCase {
     }
 
     func testACubeOpenWhoseCallerIsCancelledStillDraws() async throws {
-        let url = try FITSTestFixtures.writeCube()
-        defer { try? FileManager.default.removeItem(at: url) }
+        let url = removedAfter(try FITSTestFixtures.writeCube())
         let model = CubeViewerModel()
         let caller = Task { await model.open(url: url) }
+        // Let it start: cancelled before it has, the open sees nothing of a caller going away.
+        await Task.yield()
+        XCTAssertTrue(model.document.state.isOpening, "\(model.document.state)")
         caller.cancel()
         await caller.value
         XCTAssertTrue(model.document.state.isOpen, "\(model.document.state)")
@@ -42,11 +52,10 @@ final class ViewerOpeningTests: XCTestCase {
 
     func testEachFileGoesToTheViewerItIsFor() async throws {
         let state = AppState()
-        let image = try FITSTestFixtures.writeImage(), cube = try FITSTestFixtures.writeCube()
-        let x1d = try FITSTestFixtures.writeSpectrumTable()
-        let csv = FileManager.default.temporaryDirectory.appendingPathComponent("route-\(UUID().uuidString).csv")
+        let image = removedAfter(try FITSTestFixtures.writeImage()), cube = removedAfter(try FITSTestFixtures.writeCube())
+        let x1d = removedAfter(try FITSTestFixtures.writeSpectrumTable())
+        let csv = removedAfter(FileManager.default.temporaryDirectory.appendingPathComponent("route-\(UUID().uuidString).csv"))
         try Data("wavelength [nm],flux\n500,1\n501,2\n".utf8).write(to: csv)
-        defer { for url in [image, cube, x1d, csv] { try? FileManager.default.removeItem(at: url) } }
         let route = { (url: URL) in await state.fileViewer(for: url) }
         let routedImage = await route(image), routedCube = await route(cube)
         let routedX1d = await route(x1d), routedCSV = await route(csv)
@@ -61,9 +70,8 @@ final class ViewerOpeningTests: XCTestCase {
     /// Research's Open, to each viewer: the file is open and drawn there.
     func testResearchOpensInEachViewer() async throws {
         let state = AppState()
-        let image = try FITSTestFixtures.writeImage(), cube = try FITSTestFixtures.writeCube()
-        let x1d = try FITSTestFixtures.writeSpectrumTable()
-        defer { for url in [image, cube, x1d] { try? FileManager.default.removeItem(at: url) } }
+        let image = removedAfter(try FITSTestFixtures.writeImage()), cube = removedAfter(try FITSTestFixtures.writeCube())
+        let x1d = removedAfter(try FITSTestFixtures.writeSpectrumTable())
 
         await state.open(image).value
         XCTAssertEqual(state.currentMode, .fitsViewer)
@@ -75,7 +83,7 @@ final class ViewerOpeningTests: XCTestCase {
 
         await state.open(cube).value
         XCTAssertEqual(state.pendingViewerChoiceURL, cube, "Open As asks")
-        await state.openPendingViewerChoiceAsCube()?.value
+        try await XCTUnwrap(state.openPendingViewerChoiceAsCube()).value
         XCTAssertEqual(state.currentMode, .cubeViewer)
         XCTAssertNotNil(state.cubeTabHost.activeTab.sliceImage)
 

@@ -13,27 +13,29 @@ final class ExportServiceTests: XCTestCase {
 
     // MARK: - Test helpers
 
-    private func makeTempDir() -> URL {
+    /// A folder of this test's own, removed when it ends.
+    private func makeTempDir() throws -> URL {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("verbinal-export-tests-\(UUID().uuidString)")
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
         return dir
     }
 
     private func makeObservationStore() -> ObservationStore {
-        ObservationStore(fileName: "test_export_obs_\(UUID().uuidString).json")
+        ObservationStore(fileName: temporaryStoreName("export-obs"), spotlight: nil)
     }
 
-    private func makeNoteStore() -> ObservationNoteStore {
-        ObservationNoteStore(database: try! AppDatabase.makeInMemory(), legacyNotesSource: nil)
+    private func makeNoteStore() throws -> ObservationNoteStore {
+        ObservationNoteStore(database: try AppDatabase.makeInMemory(), legacyNotesSource: nil)
     }
 
     private func makeSavedQueryStore() -> SavedQueryStore {
-        SavedQueryStore(fileName: "test_export_saved_\(UUID().uuidString).json")
+        SavedQueryStore(fileName: temporaryStoreName("export-saved"))
     }
 
     private func makeRecentSearchStore() -> RecentSearchStore {
-        RecentSearchStore(fileName: "test_export_recent_\(UUID().uuidString).json")
+        RecentSearchStore(fileName: temporaryStoreName("export-recent"))
     }
 
     private func sampleObservation(publisherID: String = "ivo://cadc.nrc.ca/CFHT?2468000") -> DownloadedObservation {
@@ -52,21 +54,10 @@ final class ExportServiceTests: XCTestCase {
         )
     }
 
-    override func tearDown() {
-        let appSupport = Optional(AppSupport.directory)
-        if let dir = appSupport?.appendingPathComponent("Verbinal") {
-            let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
-            for file in files where file.lastPathComponent.hasPrefix("test_export_") {
-                try? FileManager.default.removeItem(at: file)
-            }
-        }
-        // Clean up temp export dirs
-        let tmpRoot = FileManager.default.temporaryDirectory
-        let contents = (try? FileManager.default.contentsOfDirectory(at: tmpRoot, includingPropertiesForKeys: nil)) ?? []
-        for url in contents where url.lastPathComponent.hasPrefix("verbinal-export-tests-") {
-            try? FileManager.default.removeItem(at: url)
-        }
-        super.tearDown()
+    private func exported<T: Decodable>(_ type: T.Type, _ file: String, of output: ExportModuleOutput) throws -> T {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(type, from: try XCTUnwrap(output.jsonFiles[file], file))
     }
 
     // MARK: - ResearchExporter.itemCountLabel (pure function)
@@ -86,7 +77,7 @@ final class ExportServiceTests: XCTestCase {
 
     func testResearchExportProducesJSONAndMarkdown() async throws {
         let obsStore = makeObservationStore()
-        let noteStore = makeNoteStore()
+        let noteStore = try makeNoteStore()
         obsStore.save(sampleObservation())
 
         let exporter = ResearchExporter(observationStore: obsStore, noteStore: noteStore)
@@ -101,7 +92,7 @@ final class ExportServiceTests: XCTestCase {
 
     func testResearchExportOmitsNotesWhenOptionDisabled() async throws {
         let obsStore = makeObservationStore()
-        let noteStore = makeNoteStore()
+        let noteStore = try makeNoteStore()
         obsStore.save(sampleObservation())
 
         let exporter = ResearchExporter(observationStore: obsStore, noteStore: noteStore)
@@ -116,7 +107,7 @@ final class ExportServiceTests: XCTestCase {
 
     func testResearchExportNotesMarkdownContainsObservationSections() async throws {
         let obsStore = makeObservationStore()
-        let noteStore = makeNoteStore()
+        let noteStore = try makeNoteStore()
         let obs = sampleObservation()
         obsStore.save(obs)
 
@@ -142,7 +133,7 @@ final class ExportServiceTests: XCTestCase {
 
     func testResearchExportAttachesFilesWhenOptionEnabled() async throws {
         let obsStore = makeObservationStore()
-        let noteStore = makeNoteStore()
+        let noteStore = try makeNoteStore()
 
         // Create a real temporary file the exporter can attach
         let tmpFile = FileManager.default.temporaryDirectory
@@ -169,14 +160,16 @@ final class ExportServiceTests: XCTestCase {
         let saved = makeSavedQueryStore()
         let recent = makeRecentSearchStore()
         saved.save(SavedQuery(name: "All M31", adql: "SELECT * FROM caom2.Observation WHERE targetName = 'M31'"))
+        recent.save(RecentSearch(name: "Last night", formSnapshot: SearchFormSnapshot(), adql: "SELECT 2"))
 
         let exporter = SearchExporter(savedQueryStore: saved, recentSearchStore: recent)
         let output = try await exporter.export(options: ExportOptions())
 
-        XCTAssertNotNil(output.jsonFiles["saved_queries.json"])
-        XCTAssertNotNil(output.jsonFiles["recent_searches.json"])
+        XCTAssertEqual(try exported([SavedQuery].self, "saved_queries.json", of: output).map(\.name), ["All M31"])
+        XCTAssertEqual(try exported([RecentSearch].self, "recent_searches.json", of: output).map(\.adql), ["SELECT 2"])
         XCTAssertNotNil(output.markdownFiles["queries.md"])
         XCTAssertEqual(output.itemCounts["saved_queries"], 1)
+        XCTAssertEqual(output.itemCounts["recent_searches"], 1)
     }
 
     func testSearchExportMarkdownContainsADQLCodeBlock() async throws {
@@ -199,11 +192,12 @@ final class ExportServiceTests: XCTestCase {
         saved.save(SavedQuery(name: "q", adql: "SELECT 1"))
 
         let exporter = SearchExporter(savedQueryStore: saved, recentSearchStore: recent)
+        recent.save(RecentSearch(name: "history", formSnapshot: SearchFormSnapshot(), adql: "SELECT 2"))
         var options = ExportOptions()
         options.includeSearchHistory = false
         let output = try await exporter.export(options: options)
 
-        XCTAssertNotNil(output.jsonFiles["saved_queries.json"])
+        XCTAssertEqual(try exported([SavedQuery].self, "saved_queries.json", of: output).map(\.adql), ["SELECT 1"])
         XCTAssertNil(output.jsonFiles["recent_searches.json"])
         XCTAssertNil(output.itemCounts["recent_searches"])
     }
@@ -212,12 +206,12 @@ final class ExportServiceTests: XCTestCase {
 
     func testExportAllCreatesBundleStructure() async throws {
         let obsStore = makeObservationStore()
-        let noteStore = makeNoteStore()
+        let noteStore = try makeNoteStore()
         obsStore.save(sampleObservation())
 
         let exporter = ResearchExporter(observationStore: obsStore, noteStore: noteStore)
         let service = ExportService()
-        let tmpDir = makeTempDir()
+        let tmpDir = try makeTempDir()
 
         let bundleURL = await service.exportAll(to: tmpDir, modules: [exporter])
         guard let bundleURL else {
@@ -237,12 +231,12 @@ final class ExportServiceTests: XCTestCase {
 
     func testExportAllManifestClaudeHintsAreDerivedFromActualFiles() async throws {
         let obsStore = makeObservationStore()
-        let noteStore = makeNoteStore()
+        let noteStore = try makeNoteStore()
         obsStore.save(sampleObservation())
 
         let exporter = ResearchExporter(observationStore: obsStore, noteStore: noteStore)
         let service = ExportService()
-        let tmpDir = makeTempDir()
+        let tmpDir = try makeTempDir()
 
         let bundleURL = await service.exportAll(to: tmpDir, modules: [exporter])
         guard let bundleURL else { return XCTFail("exportAll failed") }
@@ -265,7 +259,7 @@ final class ExportServiceTests: XCTestCase {
 
     func testExportAllWithMultipleModulesListsAllFiles() async throws {
         let obsStore = makeObservationStore()
-        let noteStore = makeNoteStore()
+        let noteStore = try makeNoteStore()
         let saved = makeSavedQueryStore()
         let recent = makeRecentSearchStore()
 
@@ -276,7 +270,7 @@ final class ExportServiceTests: XCTestCase {
         let search = SearchExporter(savedQueryStore: saved, recentSearchStore: recent)
 
         let service = ExportService()
-        let tmpDir = makeTempDir()
+        let tmpDir = try makeTempDir()
         let bundleURL = await service.exportAll(to: tmpDir, modules: [research, search])
         guard let bundleURL else { return XCTFail("exportAll failed") }
 
@@ -287,11 +281,11 @@ final class ExportServiceTests: XCTestCase {
 
     func testExportAllReadmeContainsModuleListing() async throws {
         let obsStore = makeObservationStore()
-        let noteStore = makeNoteStore()
+        let noteStore = try makeNoteStore()
         obsStore.save(sampleObservation())
 
         let service = ExportService()
-        let tmpDir = makeTempDir()
+        let tmpDir = try makeTempDir()
         let bundleURL = await service.exportAll(
             to: tmpDir,
             modules: [ResearchExporter(observationStore: obsStore, noteStore: noteStore)]
@@ -307,10 +301,10 @@ final class ExportServiceTests: XCTestCase {
 
     func testExportAllWithEmptyStoresStillProducesValidBundle() async throws {
         let obsStore = makeObservationStore()
-        let noteStore = makeNoteStore()
+        let noteStore = try makeNoteStore()
 
         let service = ExportService()
-        let tmpDir = makeTempDir()
+        let tmpDir = try makeTempDir()
         let bundleURL = await service.exportAll(
             to: tmpDir,
             modules: [ResearchExporter(observationStore: obsStore, noteStore: noteStore)]
@@ -326,7 +320,7 @@ final class ExportServiceTests: XCTestCase {
 
     #if os(macOS)
     func testZipFolderCreatesValidArchive() throws {
-        let srcDir = makeTempDir()
+        let srcDir = try makeTempDir()
         try "observation metadata".write(
             to: srcDir.appendingPathComponent("a.json"),
             atomically: true, encoding: .utf8
@@ -339,11 +333,23 @@ final class ExportServiceTests: XCTestCase {
         let zipURL = try ExportService.zipFolder(at: srcDir)
         defer { try? FileManager.default.removeItem(at: zipURL) }
 
-        XCTAssertTrue(FileManager.default.fileExists(atPath: zipURL.path))
-        XCTAssertTrue(zipURL.pathExtension == "zip")
-        let attrs = try FileManager.default.attributesOfItem(atPath: zipURL.path)
-        let size = attrs[.size] as? UInt64 ?? 0
-        XCTAssertGreaterThan(size, 0, "Zip archive should be non-empty")
+        XCTAssertEqual(zipURL.pathExtension, "zip")
+        let folder = srcDir.lastPathComponent
+        XCTAssertEqual(try unzipped("\(folder)/a.json", of: zipURL), "observation metadata")
+        XCTAssertEqual(try unzipped("\(folder)/b.md", of: zipURL), "# notes")
+    }
+
+    private func unzipped(_ entry: String, of archive: URL) throws -> String {
+        let unzip = Process()
+        unzip.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
+        unzip.arguments = ["-p", archive.path, entry]
+        let out = Pipe()
+        unzip.standardOutput = out
+        try unzip.run()
+        let data = try out.fileHandleForReading.readToEnd() ?? Data()
+        unzip.waitUntilExit()
+        XCTAssertEqual(unzip.terminationStatus, 0, "no \(entry) in the archive")
+        return String(decoding: data, as: UTF8.self)
     }
     #endif
 
@@ -356,7 +362,7 @@ final class ExportServiceTests: XCTestCase {
         func export(options: ExportOptions) async throws -> ExportModuleOutput { output }
     }
 
-    func testExportFailsWhenAttachedFileMissing() async {
+    func testExportFailsWhenAttachedFileMissing() async throws {
         var out = ExportModuleOutput()
         out.jsonFiles = ["data.json": Data("{}".utf8)]
         out.attachedFiles = [FileManager.default.temporaryDirectory
@@ -365,7 +371,7 @@ final class ExportServiceTests: XCTestCase {
         var options = ExportOptions()
         options.includeFileCopies = true
 
-        let url = await service.exportAll(to: makeTempDir(), modules: [StubModule(output: out)], options: options)
+        let url = await service.exportAll(to: try makeTempDir(), modules: [StubModule(output: out)], options: options)
 
         XCTAssertNil(url, "export must fail when an attached file can't be copied")
         XCTAssertTrue(service.export.problem?.message.contains("could not be copied") ?? false,
@@ -389,7 +395,7 @@ final class ExportServiceTests: XCTestCase {
         ]
         let service = ExportService()
         let bundleURL = await service.exportAll(
-            to: makeTempDir(),
+            to: try makeTempDir(),
             modules: [StubModule(output: out)]
         )
         guard let bundleURL else { return XCTFail("export failed: \(service.export.problem?.message ?? "nil")") }
@@ -411,11 +417,10 @@ final class ExportServiceTests: XCTestCase {
             ],
             "Per-module files must be sorted for reproducible output regardless of dictionary order"
         )
-        XCTAssertEqual(files, files.sorted(), "files array must be in sorted order")
     }
 
     func testExportCopiesAttachedFilesWhenPresent() async throws {
-        let work = makeTempDir()
+        let work = try makeTempDir()
         let src = work.appendingPathComponent("real.fits")
         try Data("x".utf8).write(to: src)
         var out = ExportModuleOutput()
@@ -425,7 +430,7 @@ final class ExportServiceTests: XCTestCase {
         var options = ExportOptions()
         options.includeFileCopies = true
 
-        let bundleURL = await service.exportAll(to: makeTempDir(), modules: [StubModule(output: out)], options: options)
+        let bundleURL = await service.exportAll(to: try makeTempDir(), modules: [StubModule(output: out)], options: options)
         guard let bundleURL else { return XCTFail("export failed: \(service.export.problem?.message ?? "nil")") }
         XCTAssertTrue(
             FileManager.default.fileExists(atPath: bundleURL.appendingPathComponent("stub/files/real.fits").path),
@@ -434,8 +439,8 @@ final class ExportServiceTests: XCTestCase {
     }
 
     func testAttachedFilesOfOneNameAreAllCopied() async throws {
-        let first = makeTempDir().appendingPathComponent("cube.fits")
-        let second = makeTempDir().appendingPathComponent("cube.fits")
+        let first = try makeTempDir().appendingPathComponent("cube.fits")
+        let second = try makeTempDir().appendingPathComponent("cube.fits")
         try Data("1".utf8).write(to: first)
         try Data("2".utf8).write(to: second)
         var out = ExportModuleOutput()
@@ -444,7 +449,7 @@ final class ExportServiceTests: XCTestCase {
         options.includeFileCopies = true
 
         let service = ExportService()
-        let bundle = await service.exportAll(to: makeTempDir(), modules: [StubModule(output: out)], options: options)
+        let bundle = await service.exportAll(to: try makeTempDir(), modules: [StubModule(output: out)], options: options)
 
         let files = try XCTUnwrap(bundle, service.export.problem?.message ?? "").appendingPathComponent("stub/files")
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: files.path).sorted(), ["cube-2.fits", "cube.fits"])
@@ -454,7 +459,7 @@ final class ExportServiceTests: XCTestCase {
     func testAFileNameThatWouldLeaveItsFolderFailsTheExport() async throws {
         var out = ExportModuleOutput()
         out.jsonFiles = ["items/../../../escaped.json": Data("{}".utf8)]
-        let destination = makeTempDir()
+        let destination = try makeTempDir()
 
         let service = ExportService()
         let bundle = await service.exportAll(to: destination, modules: [StubModule(output: out)])
@@ -468,8 +473,8 @@ final class ExportServiceTests: XCTestCase {
     /// is copied, and no bookmark leaves this Mac.
     func testResearchExportKeepsEveryNoteAndFile() async throws {
         let obsStore = makeObservationStore()
-        let noteStore = makeNoteStore()
-        let extra = makeTempDir().appendingPathComponent("extra.fits")
+        let noteStore = try makeNoteStore()
+        let extra = try makeTempDir().appendingPathComponent("extra.fits")
         try Data("x".utf8).write(to: extra)
         var record = sampleObservation()
         record.files = [KeptFile(name: "extra.fits", localPath: extra.path, bookmarkData: Data("b".utf8), downloadedAt: Date())]

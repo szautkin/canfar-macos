@@ -22,39 +22,38 @@ final class LaunchFormGPULayoutTests: XCTestCase {
 
     private func model(offer: GPUOffer) -> SessionLaunchModel {
         let model = SessionLaunchModel(sessionService: NoLaunch(),
-                                       imageService: ImageService(network: NetworkClient(session: .shared)),
-                                       recentLaunchStore: RecentLaunchStore())
+                                       imageService: ImageService(network: NetworkClient(session: MockURLProtocol.mockSession())),
+                                       recentLaunchStore: RecentLaunchStore(fileName: temporaryStoreName("launches")))
         model.coreOptions = [1, 2, 4]
         model.ramOptions = [4, 8, 16]
         model.gpuOffer = offer
         return model
     }
 
+    private func batchModel() -> HeadlessLaunchModel {
+        HeadlessLaunchModel(headlessService: HeadlessService(network: NetworkClient(session: MockURLProtocol.mockSession())),
+                            recentLaunchStore: RecentLaunchStore(fileName: temporaryStoreName("launches")))
+    }
+
     /// The form in a window as wide as its sheet at its narrowest (620);
-    /// `body` reads its elements by id and by name, and the controls that
-    /// spill out of the window.
+    /// `body` reads its elements, by id too, and their names, and the controls
+    /// that spill out of the window.
     private func form(_ model: SessionLaunchModel, batch: HeadlessLaunchModel? = nil, tab: AppState.LaunchFormTab? = nil,
                       capture: String,
-                      _ body: (_ byID: [String: UIElement], _ names: [String], _ spilled: [String]) throws -> Void) async throws {
+                      _ body: (_ elements: [UIElement], _ byID: [String: UIElement], _ names: [String],
+                               _ spilled: [String]) throws -> Void) async throws {
         let state = AppState(marks: MarkStore(persistence: nil))
         if batch != nil { state.launchFormTab = .headless }
         if let tab { state.launchFormTab = tab }
-        let window = NSWindow(contentRect: NSRect(x: 120, y: 80, width: 620, height: 640), styleMask: [.titled],
-                              backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        let host = NSHostingView(rootView: ScrollView { LaunchFormView(model: model, headlessModel: batch).padding(20) }
+        let window = ShownWindow.open(ScrollView { LaunchFormView(model: model, headlessModel: batch).padding(20) }
             .environment(state)
-            .uiWindowPlace(.main))
-        window.contentView = host
-        window.makeKeyAndOrderFront(nil)
-        defer { window.close() }
+            .uiWindowPlace(.main), size: CGSize(width: 620, height: 640))
+        defer { ShownWindow.close(window) }
+        let host = try XCTUnwrap(window.contentView)
         let source = AXElementSource(screenName: { _, _, _ in "portal" })
         await source.ready()
-        try await Task.sleep(for: .milliseconds(900))
+        let elements = try await ShownWindow.settled(window, by: source).1
         await TestCaptures.save(window, as: capture)
-        let snapshot = source.snapshot()
-        let ref = try XCTUnwrap(snapshot.windows.first { $0.number == window.windowNumber })
-        let elements = snapshot.elements(in: ref.index)
         var spilled: [String] = []
         func walk(_ view: NSView) {
             if view is NSControl, !view.isHiddenOrHasHiddenAncestor {
@@ -64,13 +63,13 @@ final class LaunchFormGPULayoutTests: XCTestCase {
             view.subviews.forEach(walk)
         }
         walk(host)
-        try body(Dictionary(elements.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }),
+        try body(elements, Dictionary(elements.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }),
                  elements.compactMap(\.name), spilled)
     }
 
     func testTheCheckboxIsEnabledWhereGPUsAreOffered() async throws {
         try await AXReadable.require()
-        try await form(model(offer: GPUOffer(options: Array(1...7))), capture: "launch-gpu-offered") { byID, _, spilled in
+        try await form(model(offer: GPUOffer(options: Array(1...7))), capture: "launch-gpu-offered") { _, byID, _, spilled in
             let box = try XCTUnwrap(byID["portal.launch.gpu"], "\(byID.keys.sorted())")
             XCTAssertEqual(box.name, "Use a GPU")
             XCTAssertTrue(box.enabled)
@@ -81,7 +80,7 @@ final class LaunchFormGPULayoutTests: XCTestCase {
 
     func testTheCheckboxIsGreyWhereNoneAreOffered() async throws {
         try await AXReadable.require()
-        try await form(model(offer: .none), capture: "launch-gpu-none") { byID, _, _ in
+        try await form(model(offer: .none), capture: "launch-gpu-none") { _, byID, _, _ in
             let box = try XCTUnwrap(byID["portal.launch.gpu"])
             XCTAssertFalse(box.enabled)
             XCTAssertEqual(box.help, "This platform offers no GPUs")
@@ -94,7 +93,7 @@ final class LaunchFormGPULayoutTests: XCTestCase {
         try await AXReadable.require()
         let model = model(offer: GPUOffer(options: Array(1...7)))
         model.usesAGPU = true
-        try await form(model, capture: "launch-gpu-ticked") { _, names, spilled in
+        try await form(model, capture: "launch-gpu-ticked") { _, _, names, spilled in
             XCTAssertTrue(names.contains("CPU Cores"), "\(names)")
             XCTAssertFalse(names.contains("GPUs"), "no stepper for an interactive session")
             XCTAssertEqual(spilled, [])
@@ -106,12 +105,11 @@ final class LaunchFormGPULayoutTests: XCTestCase {
     func testTheBatchTabsStepperFollowsTheOffer() async throws {
         try await AXReadable.require()
         for offer in [GPUOffer(options: Array(1...7)), .none] {
-            let batch = HeadlessLaunchModel(headlessService: HeadlessService(network: NetworkClient(session: .shared)),
-                                            recentLaunchStore: RecentLaunchStore())
+            let batch = batchModel()
             batch.resourceType = .fixed
-            try await form(model(offer: offer), batch: batch, capture: offer.offersAny ? "batch-gpus" : "batch-no-gpus") { byID, _, spilled in
+            try await form(model(offer: offer), batch: batch, capture: offer.offersAny ? "batch-gpus" : "batch-no-gpus") { elements, byID, _, spilled in
                 XCTAssertEqual(spilled, [])
-                let stepper = try XCTUnwrap(byID.values.first { $0.name == "GPUs" && $0.kind == .stepper }, "\(byID.values.compactMap(\.name))")
+                let stepper = try XCTUnwrap(elements.first { $0.name == "GPUs" && $0.kind == .stepper }, "\(elements.compactMap(\.name))")
                 XCTAssertEqual(stepper.enabled, offer.offersAny)
                 XCTAssertEqual(stepper.help, offer.offersAny ? "0, or one of the counts the platform offers" : "This platform offers no GPUs")
                 XCTAssertNil(byID["portal.launch.gpu"], "no checkbox on the batch tab")
@@ -126,9 +124,9 @@ final class LaunchFormGPULayoutTests: XCTestCase {
         for offer in [GPUOffer(options: Array(1...7)), .none] {
             let model = model(offer: offer)
             model.resourceType = .fixed
-            try await form(model, tab: .advanced, capture: offer.offersAny ? "advanced-gpus" : "advanced-no-gpus") { byID, _, spilled in
+            try await form(model, tab: .advanced, capture: offer.offersAny ? "advanced-gpus" : "advanced-no-gpus") { elements, byID, _, spilled in
                 XCTAssertEqual(spilled, [])
-                let stepper = try XCTUnwrap(byID.values.first { $0.name == "GPUs" && $0.kind == .stepper }, "\(byID.values.compactMap(\.name))")
+                let stepper = try XCTUnwrap(elements.first { $0.name == "GPUs" && $0.kind == .stepper }, "\(elements.compactMap(\.name))")
                 XCTAssertEqual(stepper.enabled, offer.offersAny)
                 XCTAssertNil(byID["portal.launch.gpu"], "no checkbox on the Advanced tab")
             }
@@ -143,13 +141,12 @@ final class LaunchFormGPULayoutTests: XCTestCase {
         let offer = GPUOffer(options: Array(1...7))
         let session = model(offer: offer)
         session.resourceType = .fixed
-        let batch = HeadlessLaunchModel(headlessService: HeadlessService(network: NetworkClient(session: .shared)),
-                                        recentLaunchStore: RecentLaunchStore())
+        let batch = batchModel()
         batch.resourceType = .fixed
         let tabs: [(AppState.LaunchFormTab, HeadlessLaunchModel?)] = [(.advanced, nil), (.headless, batch)]
         for (tab, batch) in tabs {
-            try await form(session, batch: batch, tab: tab, capture: "gpu-column-\(tab)") { byID, _, _ in
-                let steppers = byID.values.filter { $0.kind == .stepper }
+            try await form(session, batch: batch, tab: tab, capture: "gpu-column-\(tab)") { elements, _, _, _ in
+                let steppers = elements.filter { $0.kind == .stepper }
                 let cores = try XCTUnwrap(steppers.first { $0.name == "CPU Cores" }, "\(tab)")
                 let gpus = try XCTUnwrap(steppers.first { $0.name == "GPUs" }, "\(tab)")
                 XCTAssertEqual(gpus.frame.minX, cores.frame.minX, accuracy: 1, "\(tab): \(gpus.frame) under \(cores.frame)")

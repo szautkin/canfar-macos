@@ -269,7 +269,9 @@ final class SyncAttributionOracleTests: XCTestCase {
         let history: History
         let remote = StorageSyncTests.FakeVOSpace()
         let seen = Seen()
-        let saved = SavedQueryStore(fileName: "test-attribution-\(UUID().uuidString).json")
+        let savedFile = "test-attribution-\(UUID().uuidString).json"
+        /// Its changes are its own: none reaches the app's log.
+        lazy var saved = SavedQueryStore(fileName: savedFile, changes: ChangeLog())
         let decisions = DecisionLog()
         lazy var model = StorageSyncModel(tasks: TaskRegistry(), decisions: decisions)
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("attribution-\(UUID().uuidString)")
@@ -278,11 +280,18 @@ final class SyncAttributionOracleTests: XCTestCase {
         var made = 0
         var tags: Set<String> = []
         var lastChange = Date.distantPast
+        /// Who changed what since the last quiet, and how much had been seen then: a sync was woken
+        /// once a run began after it.
+        var wakes: [(who: Who, after: Int)] = []
 
         init(_ history: History) { self.history = history }
 
         func run(_ context: OracleContext) async throws -> Seeing {
-            defer { model.signedOut(); try? FileManager.default.removeItem(at: directory) }
+            defer {
+                model.signedOut()
+                try? FileManager.default.removeItem(at: directory)
+                try? FileManager.default.removeItem(at: AppSupport.directory.appendingPathComponent("Verbinal/\(savedFile)"))
+            }
             let manifest = #"{ "format": "verbinal.vospace-manifest", "version": 1, "kinds": { "savedQueries": "#
                 + #"{ "folder": ".verbinal/queries", "format": 1, "since": "2026-10-09T12:00:00Z" } } }"#
             await remote.put(StorageManifest.path, Data(manifest.utf8))
@@ -303,36 +312,36 @@ final class SyncAttributionOracleTests: XCTestCase {
             for step in history.steps {
                 switch step {
                 case .change(let who, let items):
-                    change(who, items, context)
+                    change(who, items)
                 case .ask(let who):
-                    await idle()
+                    try await idle(context)
                     await ask(who, context)
                 case .askThenChange(let who, let then, let items):
-                    await idle()
+                    try await idle(context)
                     await remote.hold(Self.folder)
                     let tag = tag(who, asking: true)
                     seen.add(.askBegan(tag))
                     let asked = acting(tag) { model.run(.asked) }
-                    try await held(context)
-                    change(then, items, context)
-                    try? await Task.sleep(for: .milliseconds(150))
+                    try await held()
+                    change(then, items)
+                    try await queuedBehind(context)
                     await remote.release(Self.folder)
                     await asked?.value
                     seen.add(.askEnded)
                     reachAsk(who, context)
                 case .changeThenChange(let who, let items, let then, let more):
-                    await idle()
+                    try await idle(context)
                     await remote.hold(Self.folder)
-                    change(who, items, context)
-                    try await held(context)
-                    change(then, more, context)
-                    try? await Task.sleep(for: .milliseconds(150))
+                    change(who, items)
+                    try await held()
+                    change(then, more)
+                    try await queuedBehind(context)
                     await remote.release(Self.folder)
                 case .settle:
-                    await idle()
+                    try await idle(context)
                 }
             }
-            await idle()
+            try await idle(context)
             let seeing = SyncAttributionOracleTests.owned(seen.all, session: session, tags: tags)
             if seeing.owned.contains(where: { $0.call.bar != nil }) { context.reach("on the bar") }
             return seeing
@@ -356,7 +365,8 @@ final class SyncAttributionOracleTests: XCTestCase {
             Initiator.$current.withValue(tag.by) { Cause.$current.withValue(tag.cause) { work() } }
         }
 
-        func change(_ who: Who, _ items: Int, _ context: OracleContext) {
+        func change(_ who: Who, _ items: Int) {
+            wakes.append((who, seen.all.count))
             acting(tag(who, asking: false)) {
                 for _ in 0..<items {
                     made += 1
@@ -364,7 +374,6 @@ final class SyncAttributionOracleTests: XCTestCase {
                 }
             }
             lastChange = Date()
-            context.reach(who == .assistant ? "a sync woken by an assistant's change" : "a sync woken by the person's change")
         }
 
         func ask(_ who: Who, _ context: OracleContext) async {
@@ -380,27 +389,41 @@ final class SyncAttributionOracleTests: XCTestCase {
         }
 
         /// Waits until a sync is held at the folder: it is running.
-        func held(_ context: OracleContext) async throws {
+        func held() async throws {
+            try await wait("a sync runs, held at \(Self.folder)") { await remote.isHeld(Self.folder) }
+        }
+
+        /// Waits until the change made while the sync is held is queued to go after it.
+        func queuedBehind(_ context: OracleContext) async throws {
+            try await wait("the change is queued behind the running sync") { await sync.queued?.isEmpty != true }
+            context.reach("a change queued behind a sync")
+        }
+
+        private func wait(_ what: String, until done: () async -> Bool) async throws {
             for _ in 0..<250 {
-                if await remote.isHeld(Self.folder) {
-                    context.reach("a change queued behind a sync")
-                    return
-                }
-                try? await Task.sleep(for: .milliseconds(20))
+                if await done() { return }
+                try await Task.sleep(for: .milliseconds(20))
             }
             await remote.release(Self.folder)
-            try Oracle.require(false, "The world: a sync runs, held at \(Self.folder)", observed: "none came in 5 s")
+            try Oracle.require(false, "The world: \(what)", observed: "not in 5 s")
         }
 
         /// Nothing waits to go and nothing runs, three looks in a row.
-        func idle() async {
-            var quiet = 0
+        func idle(_ context: OracleContext) async throws {
+            var quiet = 0, looks = 0
             while quiet < 3 {
-                try? await Task.sleep(for: .milliseconds(30))
+                looks += 1
+                try Oracle.require(looks <= 300, "The world: the sync comes to rest", observed: "still busy after 300 looks")
+                try await Task.sleep(for: .milliseconds(30))
                 let settled = Date().timeIntervalSince(lastChange) > 0.2
                 let running = await sync.status().running
                 quiet = settled && !running ? quiet + 1 : 0
             }
+            let entries = seen.all
+            for wake in wakes where entries.dropFirst(wake.after).contains(where: { if case .began = $0 { true } else { false } }) {
+                context.reach(wake.who == .assistant ? "a sync woken by an assistant's change" : "a sync woken by the person's change")
+            }
+            wakes = []
         }
     }
 

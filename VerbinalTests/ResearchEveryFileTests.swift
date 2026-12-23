@@ -73,8 +73,10 @@ final class ResearchEveryFileTests: XCTestCase {
     /// Open In reaches each file: TOI-1235's `_x1d` opens in Spec Viewer.
     func testEachFileOpensInItsViewer() async throws {
         let state = AppState()
-        let spectrum = try FITSTestFixtures.writeSpectrumTable(), image = try FITSTestFixtures.writeImage()
-        defer { for url in [spectrum, image] { try? FileManager.default.removeItem(at: url) } }
+        let spectrum = try FITSTestFixtures.writeSpectrumTable()
+        addTeardownBlock { try? FileManager.default.removeItem(at: spectrum) }
+        let image = try FITSTestFixtures.writeImage()
+        addTeardownBlock { try? FileManager.default.removeItem(at: image) }
         let kept = KeptFile(name: spectrum.lastPathComponent, localPath: spectrum.path, bookmarkData: nil, size: nil,
                             downloadedAt: Date())
         let toi = record(main: image.path, files: [kept])

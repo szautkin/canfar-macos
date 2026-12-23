@@ -64,8 +64,8 @@ final class GetReadyNextTests: XCTestCase {
     }
 
     func testTheImageListScrollsAfterAFewRowsAndTakesOnlyItsRoomBefore() {
-        XCTAssertEqual(min(2 * GetReadySheet.imageRowHeight + 16, GetReadySheet.imageListHeight), 104, "two rows: their room")
-        XCTAssertEqual(min(14 * GetReadySheet.imageRowHeight + 16, GetReadySheet.imageListHeight), GetReadySheet.imageListHeight,
+        XCTAssertEqual(GetReadySheet.imageListHeight(rows: 2), 104, "two rows: their room")
+        XCTAssertEqual(GetReadySheet.imageListHeight(rows: 14), GetReadySheet.imageListHeight,
                        "fourteen: the list scrolls, the steps stay in sight")
     }
 }

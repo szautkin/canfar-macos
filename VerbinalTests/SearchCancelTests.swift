@@ -16,7 +16,7 @@ final class SearchCancelTests: XCTestCase {
     private let csv = "observationID,collection\nobs-1,JWST\nobs-2,HST\n"
     /// Holds the next TAP request open until the test releases it.
     private let release = DispatchSemaphore(value: 0)
-    private var holdRequests = false
+    private let holdRequests = Locked(false)
 
     override func tearDown() {
         release.signal()
@@ -27,9 +27,9 @@ final class SearchCancelTests: XCTestCase {
     private func makeModel() -> SearchFormModel {
         let body = Data(csv.utf8)
         let release = release
-        let hold = { [unowned self] in self.holdRequests }
+        let hold = holdRequests
         MockURLProtocol.requestHandler = { request in
-            if hold() { _ = release.wait(timeout: .now() + 5) }
+            if hold.value { _ = release.wait(timeout: .now() + 5) }
             return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, body)
         }
         return SearchFormModel(
@@ -38,18 +38,17 @@ final class SearchCancelTests: XCTestCase {
             savedQueryStore: SavedQueryStore(fileName: "test-saved-\(UUID().uuidString).json"))
     }
 
-    private func waitUntilSearching(_ model: SearchFormModel) async {
-        for _ in 0..<200 where !model.isSearching { try? await Task.sleep(for: .milliseconds(5)) }
+    private func waitUntilSearching(_ model: SearchFormModel) async throws {
+        try await eventually("the search runs") { model.isSearching }
     }
 
     /// Plan 15 R2 (QA L13): what the checker is sure is wrong is not sent,
     /// whoever runs it.
     func testAQueryTheCheckerRefusesIsNotSent() async {
         let model = makeModel()
-        final class Sent: @unchecked Sendable { var count = 0 }
-        let sent = Sent()
+        let sent = Locked(0)
         MockURLProtocol.requestHandler = { request in
-            sent.count += 1
+            sent.increment()
             return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data())
         }
         let outcome = await model.executeRawQuery("SELECT * FROM caom2.Plane LIMIT 5", fromEditor: true)
@@ -58,7 +57,7 @@ final class SearchCancelTests: XCTestCase {
         let report = AppState.report(outcome)
         XCTAssertFalse(report.executed, "a refused query was not executed (plan 17 G9)")
         XCTAssertEqual(report.searchError, message)
-        XCTAssertEqual(sent.count, 0, "nothing went to the server")
+        XCTAssertEqual(sent.value, 0, "nothing went to the server")
         XCTAssertNotNil(model.searchError)
         XCTAssertTrue(model.recentSearchStore.searches.isEmpty)
     }
@@ -73,16 +72,16 @@ final class SearchCancelTests: XCTestCase {
         XCTAssertFalse(model.isSearching)
     }
 
-    func testCancelStopsTheSearchKeepsTheRowsShownAndSavesNoRecent() async {
+    func testCancelStopsTheSearchKeepsTheRowsShownAndSavesNoRecent() async throws {
         let model = makeModel()
         model.formState.observationID = "obs"
         await model.executeSearch()
         let recents = model.recentSearchStore.searches.count
 
-        holdRequests = true
+        holdRequests.set(true)
         model.formState.observationID = "other"
         let running = Task { await model.executeSearch() }
-        await waitUntilSearching(model)
+        try await waitUntilSearching(model)
         XCTAssertTrue(model.isSearching)
         model.cancelSearch()
         release.signal()
@@ -104,16 +103,16 @@ final class SearchCancelTests: XCTestCase {
         await model.executeSearch()
         XCTAssertEqual(model.readiness, .ready)
 
-        holdRequests = true
+        holdRequests.set(true)
         model.formState.observationID = "other"
         let running = Task { await model.executeSearch() }
-        await waitUntilSearching(model)
+        try await waitUntilSearching(model)
         XCTAssertEqual(model.readiness, .searching)
         // As the app wires it: the state read with the rows, in one turn.
         let tool = GetSearchResultsTool(snapshot: { args in
             await MainActor.run { AppState.searchResults(of: model, args: args) }
         })
-        let ctx = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 9))
+        let ctx = AIToolContext.test()
         guard case .data(let data) = await tool.invoke(arguments: Data("{}".utf8), context: ctx) else { return XCTFail() }
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         XCTAssertEqual(object["state"] as? String, "searching", "the rows are the previous search's")
@@ -129,11 +128,11 @@ final class SearchCancelTests: XCTestCase {
         XCTAssertEqual(model.readiness, .failed)
     }
 
-    func testTheADQLEditorCancelsTheSameWay() async {
+    func testTheADQLEditorCancelsTheSameWay() async throws {
         let model = makeModel()
-        holdRequests = true
+        holdRequests.set(true)
         let running = Task { await model.executeRawQuery("SELECT TOP 1 * FROM caom2.Observation") }
-        await waitUntilSearching(model)
+        try await waitUntilSearching(model)
         model.cancelSearch()
         release.signal()
         let outcome = await running.value
@@ -141,19 +140,18 @@ final class SearchCancelTests: XCTestCase {
         XCTAssertFalse(model.isSearching)
     }
 
-    func testANewerSearchSupersedesARunningOne() async {
+    func testANewerSearchSupersedesARunningOne() async throws {
         let model = makeModel()
-        holdRequests = true
+        holdRequests.set(true)
         let first = Task { await model.executeRawQuery("SELECT 1") }
-        await waitUntilSearching(model)
-        holdRequests = false
+        try await waitUntilSearching(model)
+        holdRequests.set(false)
         let newer = Task { await model.executeRawQuery("SELECT 2") }
         // The newer search cancels the first as it starts; then free the
         // loader thread the first request's handler is holding.
-        try? await Task.sleep(for: .milliseconds(50))
+        let superseded = await first.value
         release.signal()
         let second = await newer.value
-        let superseded = await first.value
         XCTAssertEqual(second, .completed(rows: 2))
         XCTAssertEqual(superseded, .cancelled)
         XCTAssertFalse(model.isSearching, "the newer search owned the spinner and finished")
@@ -182,20 +180,18 @@ final class SearchCancelTests: XCTestCase {
     func testCancelSearchToolReportsWhetherAnythingWasRunning() async throws {
         for running in [true, false] {
             let tool = CancelSearchTool(cancel: { running })
-            let result = await tool.invoke(arguments: Data("{}".utf8), context: AIToolContext(
-                origin: .external(clientID: "test"), proposals: InMemoryProposalStore(),
-                budget: ProposalBudget(limit: 9)))
+            let result = await tool.invoke(arguments: Data("{}".utf8), context: AIToolContext.test())
             guard case .data(let bytes) = result else { return XCTFail("expected data, got \(result)") }
             let body = try JSONSerialization.jsonObject(with: bytes) as? [String: Any]
             XCTAssertEqual(body?["cancelled"] as? Bool, running)
         }
     }
-    func testARefusedSearchSupersedesTheRunningOne() async {
+    func testARefusedSearchSupersedesTheRunningOne() async throws {
         let model = makeModel()
-        holdRequests = true
+        holdRequests.set(true)
         model.formState.observationID = "obs"
         let running = Task { await model.executeSearch() }
-        await waitUntilSearching(model)
+        try await waitUntilSearching(model)
         _ = await model.executeRawQuery("SELECT * FROM caom2.Plane LIMIT 5")
         release.signal()
 

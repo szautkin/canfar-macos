@@ -1,0 +1,288 @@
+{
+ "batch": "P8-B11",
+ "findings": [
+  {
+   "id": "NR-P8-091",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/PortalCardsLayoutTests.swift",
+   "title": "Blocking Thread.sleep in MockURLProtocol and fixed Task.sleep windows cause slow, racy layout tests",
+   "status": "fixed",
+   "note": "The timed Thread.sleep hold is a gate the test lets go (bounded at 30 s), and fixed sleeps are bounded waits for the card to be reloading or done and still.",
+   "tests": [
+    "PortalCardsLayoutTests"
+   ]
+  },
+  {
+   "id": "NR-P8-092",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/ProposalApplyStateTests.swift",
+   "title": "Timing-dependent registration/probe sleeps and swallowed applyProposal error",
+   "status": "fixed",
+   "note": "The sleep after register is gone (an apply waits for registration, testAnApplyWaitsForTheAppliersBeingRegistered); the probe is held on a stream until the test lets it fail, the wait is bounded, the thrown error is asserted, and the test uses its own defaults.",
+   "tests": [
+    "ProposalApplyStateTests.testABackgroundProbeReadsApplyingThenFailedWithItsReason"
+   ]
+  },
+  {
+   "id": "NR-P8-176",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/PortalCacheServiceTests.swift",
+   "title": "testIsStaleRespectsMaxAge never tests cacheMaxAge (tautological stub)",
+   "status": "fixed",
+   "note": "testIsStaleRespectsMaxAge writes a fresh and a two-hour-old cache against a max age of one hour; an ignored or inverted age now fails.",
+   "tests": [
+    "PortalCacheServiceTests.testIsStaleRespectsMaxAge"
+   ]
+  },
+  {
+   "id": "NR-P8-177",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/PortalLayoutTests.swift",
+   "title": "Conditional auth guard silently skips signed-out test; live URLSession.shared and production store used",
+   "status": "fixed",
+   "note": "The signed-out state is asserted and the refusal always runs; the form's model uses the mock session and a store file of the test's own. (The default store was in the test run's folder, not the person's.)",
+   "tests": [
+    "PortalLayoutTests"
+   ]
+  },
+  {
+   "id": "NR-P8-178",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/QA79FindingsTests.swift",
+   "title": "Upload readability test never calls UploadFileToVOSpaceTool.plan()",
+   "status": "fixed",
+   "note": "The unreadable-file test now calls UploadFileToVOSpaceTool.plan and asserts the notReadable refusal. FileOrigins.shared is in memory in a test host (FileOrigins.swift:19) and keyed by a unique path, so nothing to clean.",
+   "tests": [
+    "QA79FindingsTests.testAnUploadOfAFileTheAppCannotReadIsRefusedWhenPlanned"
+   ]
+  },
+  {
+   "id": "NR-P8-179",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/RecentLaunchAndImageCacheToolsTests.swift",
+   "title": "Multiple test suites leak UUID-named JSON files into Application Support without cleanup",
+   "status": "fixed",
+   "note": "The files were in the test run's folder, not the person's Application Support; they are now also removed at teardown (testStoreFile), in the three classes named.",
+   "tests": [
+    "RecentLaunchAndImageCacheToolsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-180",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/RecentLaunchStoreTests.swift",
+   "title": "RecentLaunchStoreTests wipes real user recent_launches.json on every test run",
+   "status": "fixed",
+   "note": "The default file was the test run's own, not the person's; each store now has a unique file removed at teardown, and the ! is XCTUnwrap. testListRecentLaunches keeps the app state's store (it is what it tests) and removes its entry.",
+   "tests": [
+    "RecentLaunchStoreTests"
+   ]
+  },
+  {
+   "id": "NR-P8-282",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "VerbinalTests/PlatformServiceTests.swift",
+   "title": "Global mutable MockURLProtocol.requestHandler across five suites breaks parallel test safety",
+   "status": "already-ok",
+   "note": "The handler cannot be overwritten concurrently: the scheme's TestableReference has parallelizable = NO, so app test classes run one at a time in one process, and each user clears the handler in tearDown/defer."
+  },
+  {
+   "id": "NR-P8-283",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "VerbinalTests/PollCadenceTests.swift",
+   "title": "CadencedPollerTests relies on wall-clock Task.sleep and polling loops instead of injectable clock",
+   "status": "fixed",
+   "note": "The 50 ms sleep before asserting the countdown, and the counted polling loops, are now bounded waits for the condition. No clock injected: the release is on the main actor while the loop is suspended, so it cannot fall inside a tick.",
+   "tests": [
+    "CadencedPollerTests.testAReleasedPollerIsNotKeptAliveByItsLoop"
+   ]
+  },
+  {
+   "id": "NR-P8-312",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "VerbinalTests/PollCadenceTests.swift",
+   "title": "Duplicated LockedRecords and unsynchronized @unchecked Sendable box classes instead of Locked<T>",
+   "status": "fixed",
+   "note": "LockedRecords and the Asked, Ran and Count boxes are now Locked<…>. PresentationsTests.Seen stays: it is written and read on the main actor only."
+  },
+  {
+   "id": "NR-P8-313",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "VerbinalTests/ReadVOSpaceFileTests.swift",
+   "title": "testHardCapBoundary doesn't verify forwarded maxBytes; repeated invalidArgument catch boilerplate",
+   "status": "fixed",
+   "note": "The hard-cap test asserts 1 MB reaches the fetch and 100 bytes come back; one helper for the three refusals.",
+   "tests": [
+    "ReadVOSpaceFileTests.testHardCapBoundary"
+   ]
+  },
+  {
+   "id": "NR-P8-346",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "VerbinalTests/ProjectSaveOracleTests.swift",
+   "title": "Property-based ProjectSaveOracleTests uses real wall-clock Task.sleep across 54+ histories",
+   "status": "by-design",
+   "note": "ProjectSaveOracleTests is oracle O3 (docs/oracles.md): the real debounce against real time is what its histories drive. A virtual clock needs a seam in SpecProjectSession, which the oracle owns, and would change the harness; not harness hygiene."
+  },
+  {
+   "id": "NR-P8-431",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/PortalCacheRelativeFormatterTests.swift",
+   "title": "Locale-dependent English string assertions break on non-English macOS locales",
+   "status": "fixed",
+   "note": "The formatter test compares with a full-style RelativeDateTimeFormatter in the machine's language (and a 5); the rings' words are built with this machine's number format and localized strings.",
+   "tests": [
+    "PortalCacheRelativeFormatterTests.testRelativeStringForFiveMinutesAgoMentionsMinutes",
+    "PortalCardsLayoutTests.testTheRingsSayTheyAreRefreshing"
+   ]
+  },
+  {
+   "id": "NR-P8-432",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/PortalCacheServiceTests.swift",
+   "title": "Swallowed try? setup errors and dead service instance in testClearRemovesCacheFile",
+   "status": "fixed",
+   "note": "Setup throws (one keep(_:as:) helper); the unused service is gone.",
+   "tests": [
+    "PortalCacheServiceTests.testClearRemovesCacheFile"
+   ]
+  },
+  {
+   "id": "NR-P8-433",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/PortalCardsLayoutTests.swift",
+   "title": "testStoragesBarOnScreen sleeps ~6s for screenshots with only a single bounds assertion",
+   "status": "fixed",
+   "note": "testStoragesBarOnScreen now asserts the button is disabled while reloading, the quota is asked again and the bounds stay; the pictures' pauses happen only when VERBINAL_TEST_CAPTURES is set.",
+   "tests": [
+    "PortalCardsLayoutTests.testStoragesBarOnScreen"
+   ]
+  },
+  {
+   "id": "NR-P8-434",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/PortalDiscoveryParityToolsTests.swift",
+   "title": "Weak rejection assertion, non-throwing decodeJSON helper, and missing GetImageManifestTool happy path",
+   "status": "fixed",
+   "note": "decodeJSON throws; the rejection's words are asserted; a happy path for get_image_manifest was added.",
+   "tests": [
+    "PortalDiscoveryParityToolsTests.testGetImageManifestSumsUpTheKeptList"
+   ]
+  },
+  {
+   "id": "NR-P8-435",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/PresentationsTests.swift",
+   "title": "testTheToolsOpenAndCloseByName omits close check; global UIPresentations.shared leaks and fixed sleeps",
+   "status": "fixed",
+   "note": "Close by name is asserted in testTheToolsOpenAndCloseByName, ! is XCTUnwrap, fixed sleeps are bounded waits, windows drop their content, and tearDown closes what a test left shown. The openable registrations are replaced by name on each register, so nothing to reset there.",
+   "tests": [
+    "PresentationsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-436",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/ProbeScriptRunTests.swift",
+   "title": "ProbeScriptRunTests discards subprocess stdout/stderr and assumes host python3 has packages",
+   "status": "fixed",
+   "note": "The script's output is captured and shown on a non-zero exit; a second stub interpreter with its own package is asserted, and the system python's packages only when it has any.",
+   "tests": [
+    "ProbeScriptRunTests"
+   ]
+  },
+  {
+   "id": "NR-P8-437",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/ProjectMemberToolsTests.swift",
+   "title": "Tests touch real MacProjectPlace/observationStore, omit super.tearDownWithError, and use empty catch {}",
+   "status": "fixed",
+   "note": "folder is optional, super.tearDownWithError is called, and the empty catch asserts the refusal's words. The projects folder and observation store were already the test run's own (AppSupport.directory), so no injection.",
+   "tests": [
+    "ProjectMemberToolsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-438",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/PublisherIDResultsTests.swift",
+   "title": "Comment claims subquery-WHERE coverage in testJoinPlaneGoesBeforeWhereOrAtTheEnd but query has neither",
+   "status": "fixed",
+   "note": "Added the subquery-with-WHERE case the comment claimed.",
+   "tests": [
+    "PublisherIDResultsTests.testJoinPlaneGoesBeforeWhereOrAtTheEnd"
+   ]
+  },
+  {
+   "id": "NR-P8-439",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/RecentFilesTests.swift",
+   "title": "RecentFilesTests omits super.tearDown() and writes loose files into ~/Library/Caches root",
+   "status": "fixed",
+   "note": "Calls super.tearDown; the files are in a folder of the run's own under Caches, removed with them.",
+   "tests": [
+    "RecentFilesTests"
+   ]
+  },
+  {
+   "id": "NR-P8-440",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/RecentLaunchAndImageCacheToolsTests.swift",
+   "title": "ClearImageManifestsApplier lacks signed-in happy-path test coverage",
+   "status": "fixed",
+   "note": "Added the signed-in path: a real coordinator over a temp store, cleared, with one activity entry.",
+   "tests": [
+    "RecentLaunchAndImageCacheToolsTests.testClearingManifestsSignedInClearsThemAndSaysSo"
+   ]
+  },
+  {
+   "id": "NR-P8-534",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "VerbinalTests/PortalDiscoveryParityToolsTests.swift",
+   "title": "Duplicated AIToolContext test factory across 8 test files",
+   "status": "fixed",
+   "note": "Helpers/TestContext.swift: AIToolContext.test(proposals:budget:), used by the eight classes of this batch."
+  },
+  {
+   "id": "NR-P8-535",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "VerbinalTests/RecentSearchStoreTests.swift",
+   "title": "Redundant inline cleanup and duplicated Optional(AppSupport.directory) teardown boilerplate",
+   "status": "fixed",
+   "note": "One removeStoreFiles(beginning:) helper in Helpers/TestStoreFile.swift for both classes; the inline second cleanup and the Optional wrapping are gone."
+  },
+  {
+   "id": "NR-P8-586",
+   "severity": "S4",
+   "category": "TEST",
+   "file": "VerbinalTests/PublisherIDResultsTests.swift",
+   "title": "Swallowed try? XCTUnwrap and unchecked [0] subscripts in PublisherIDResultsTests",
+   "status": "fixed",
+   "note": "The tests throw and use XCTUnwrap for the first row."
+  }
+ ]
+}

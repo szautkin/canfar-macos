@@ -41,21 +41,16 @@ final class CoordinatorVOSpaceRecoveryTests: XCTestCase {
     /// 2026-05-21 bump from 300s → 600s. Inspector mode against
     /// multi-GB CANUCS images regularly takes 4–6 min just for
     /// `syft registry:<target>` to pull every layer manifest;
-    /// 5 min wasn't enough budget. Pin the new default so a
+    /// 5 min wasn't enough budget. Pin the default so a
     /// future cleanup doesn't quietly revert it.
-    func testDefaultForegroundTimeoutIs600s() {
-        let coord = makeMinimalCoord()
-        // Probe an internal property by behaviour: a probe that
-        // *would* time out at 300s but not at 600s must NOT
-        // throw timeout when given the default. We can't test
-        // the value directly because it's private; the default-
-        // arg of init is the contract surface and we pin it
-        // via reflection of the init signature being
-        // back-compat (the previous test suite calling
-        // `probeJobTimeout: 5.0` still works → tests still
-        // pass). For now assert the coordinator was constructed
-        // (no init crash) and move on.
-        _ = coord
+    func testDefaultForegroundTimeoutIs600s() async {
+        let coord = ImageDiscoveryCoordinator(
+            store: JSONManifestStore(directory: tempDir),
+            headless: ImageDiscoveryCoordinatorTests.MockHeadless(),
+            vospace: ImageDiscoveryCoordinatorTests.MockVOSpace(),
+            username: "testuser")
+        let timeout = await coord.probeJobTimeout
+        XCTAssertEqual(timeout, 600)
     }
 
     // MARK: - recoverFromVOSpaceIfPresent
@@ -70,9 +65,8 @@ final class CoordinatorVOSpaceRecoveryTests: XCTestCase {
         let coord = makeCoord(store: store, headless: headless, vospace: vospace)
 
         let imageID = "images.canfar.net/test/recovery:1.0"
-        let safe = ImageManifest.sanitize(imageID: imageID)
-        let path = "\(ProbeScript.homeSubdirectory)/manifests/\(safe).json"
-        vospace.fileContents[path] = Self.validManifestJSON(imageID: imageID)
+        let path = DiscoveryFixtures.manifestPath(imageID)
+        vospace.fileContents[path] = DiscoveryFixtures.manifest(imageID)
 
         let recovered = await coord.recoverFromVOSpaceIfPresent(imageID: imageID)
         XCTAssertNotNil(recovered, "must return the manifest when VOSpace has it")
@@ -94,8 +88,10 @@ final class CoordinatorVOSpaceRecoveryTests: XCTestCase {
         let vospace = ImageDiscoveryCoordinatorTests.MockVOSpace()
         let coord = makeCoord(store: store, headless: headless, vospace: vospace)
 
+        await seedFailure("test/missing:1.0", in: store)
         let recovered = await coord.recoverFromVOSpaceIfPresent(imageID: "test/missing:1.0")
         XCTAssertNil(recovered)
+        await assertStillFailed("test/missing:1.0", in: store)
     }
 
     /// Stub-manifest guard: a previous failed probe may have
@@ -111,12 +107,13 @@ final class CoordinatorVOSpaceRecoveryTests: XCTestCase {
         let coord = makeCoord(store: store, headless: headless, vospace: vospace)
 
         let imageID = "images.canfar.net/test/stub:1.0"
-        let safe = ImageManifest.sanitize(imageID: imageID)
-        let path = "\(ProbeScript.homeSubdirectory)/manifests/\(safe).json"
-        vospace.fileContents[path] = Self.stubManifestJSON(imageID: imageID)
+        let path = DiscoveryFixtures.manifestPath(imageID)
+        vospace.fileContents[path] = DiscoveryFixtures.stubManifest(imageID)
 
+        await seedFailure(imageID, in: store)
         let recovered = await coord.recoverFromVOSpaceIfPresent(imageID: imageID)
         XCTAssertNil(recovered, "stub manifest must NOT be promoted to a cache hit")
+        await assertStillFailed(imageID, in: store)
     }
 
     /// Recovery for an image id that's not the one stored in
@@ -132,23 +129,33 @@ final class CoordinatorVOSpaceRecoveryTests: XCTestCase {
 
         let askedFor = "images.canfar.net/test/asked:1.0"
         let actually = "images.canfar.net/test/different:9.9"
-        let safe = ImageManifest.sanitize(imageID: askedFor)
-        let path = "\(ProbeScript.homeSubdirectory)/manifests/\(safe).json"
+        let path = DiscoveryFixtures.manifestPath(askedFor)
         // Path was for `askedFor`, but the file's content says
         // `actually`. Recovery must reject.
-        vospace.fileContents[path] = Self.validManifestJSON(imageID: actually)
+        vospace.fileContents[path] = DiscoveryFixtures.manifest(actually)
 
+        await seedFailure(askedFor, in: store)
         let recovered = await coord.recoverFromVOSpaceIfPresent(imageID: askedFor)
         XCTAssertNil(recovered, "imageID mismatch must reject the cached manifest")
+        await assertStillFailed(askedFor, in: store)
     }
 
     // MARK: - Helpers
 
-    private func makeMinimalCoord() -> ImageDiscoveryCoordinator {
-        let store = JSONManifestStore(directory: tempDir)
-        let headless = ImageDiscoveryCoordinatorTests.MockHeadless()
-        let vospace = ImageDiscoveryCoordinatorTests.MockVOSpace()
-        return makeCoord(store: store, headless: headless, vospace: vospace)
+    private func seedFailure(_ imageID: String, in store: JSONManifestStore) async {
+        do {
+            try await store.setFailure(imageID: imageID, category: .jobFailed, message: "earlier",
+                                       attemptedAt: Date(timeIntervalSince1970: 1_800_000_000), jobID: nil)
+        } catch { XCTFail("\(error)") }
+    }
+
+    private func assertStillFailed(_ imageID: String, in store: JSONManifestStore,
+                                   file: StaticString = #filePath, line: UInt = #line) async {
+        let outcome = await store.outcome(for: imageID)
+        guard case .failure(_, _, let message, _, _) = outcome else {
+            return XCTFail("the failure was not kept: \(String(describing: outcome))", file: file, line: line)
+        }
+        XCTAssertEqual(message, "earlier", file: file, line: line)
     }
 
     private func makeCoord(
@@ -167,55 +174,5 @@ final class CoordinatorVOSpaceRecoveryTests: XCTestCase {
             pollInterval: 0.01,
             imageTypesLookup: { _ in ["headless"] }
         )
-    }
-
-    /// Minimal manifest JSON with at least one package so it
-    /// passes the stub-manifest guard.
-    private static func validManifestJSON(imageID: String) -> Data {
-        let body: String = """
-        {
-          "schemaVersion": 2,
-          "imageID": "\(imageID)",
-          "contentHash": "sha256:test",
-          "capturedAt": "2026-05-21T12:00:00Z",
-          "osFamily": "ubuntu",
-          "osVersion": "22.04",
-          "kernel": "test",
-          "dpkgPackages": [{"name": "bash", "version": "5.2"}],
-          "rpmPackages": [],
-          "apkPackages": [],
-          "pythonPackages": [],
-          "rPackages": [],
-          "condaEnvs": [],
-          "capabilities": []
-        }
-        """
-        return Data(body.utf8)
-    }
-
-    /// Stub manifest: empty package arrays + probeNotes. The
-    /// `isStubManifest` guard inside `fetchManifestIfPresent`
-    /// rejects this shape.
-    private static func stubManifestJSON(imageID: String) -> Data {
-        let body: String = """
-        {
-          "schemaVersion": 2,
-          "imageID": "\(imageID)",
-          "contentHash": "sha256:syft",
-          "capturedAt": "2026-05-21T12:00:00Z",
-          "osFamily": "unknown",
-          "osVersion": "unknown",
-          "kernel": "unknown",
-          "dpkgPackages": [],
-          "rpmPackages": [],
-          "apkPackages": [],
-          "pythonPackages": [],
-          "rPackages": [],
-          "condaEnvs": [],
-          "capabilities": [],
-          "probeNotes": "syft output unreadable: test stub"
-        }
-        """
-        return Data(body.utf8)
     }
 }

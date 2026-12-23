@@ -65,7 +65,9 @@ final class AnalysisWarningsTests: XCTestCase {
             ("spec_template_redshift", note("ambiguous", "Another redshift, z 0.4321, fits nearly as well: look at both.", ["z": .double(0.4321)])),
         ]
         for (analysis, warning) in recipes {
-            XCTAssertEqual(AnalysisWarnings.said(warning, analysis: analysis), warning.text, "\(analysis) \(warning.code)")
+            // Said from its code and numbers alone: a warning the app does not know keeps its text, "x" here.
+            XCTAssertEqual(AnalysisWarnings.said(note(warning.code, "x", warning.args), analysis: analysis), warning.text,
+                           "\(analysis) \(warning.code)")
         }
     }
 

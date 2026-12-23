@@ -139,34 +139,42 @@ final class LaunchHeadlessJobValidationTests: XCTestCase {
     /// routing at the size boundary so a future change doesn't
     /// silently flip behaviour. These tests don't run the
     /// applier itself; they verify the Payload-level marker.
-    ///
-    /// Doing this through the public `plan(...)` entry point
-    /// requires a full `AIToolContext`; we exercise the same
-    /// boundary by replicating the size threshold check the
-    /// plan logic uses.
 
-    func testShortScriptFitsHexInline() {
-        // 1000 bytes of Python → ~2000 bytes hex → under cap.
+    private func planned(script: String) async throws -> LaunchHeadlessJobTool.Payload {
+        var args = LaunchHeadlessJobTool.Args(name: "scripted", image: "img:1")
+        args.script = script
+        return try payload(from: await plan(args: args))
+    }
+
+    private func assertInline(_ payload: LaunchHeadlessJobTool.Payload, _ source: String,
+                              file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertNil(payload.pendingScriptUpload, file: file, line: line)
+        XCTAssertEqual(payload.cmd, "python3", file: file, line: line)
+        XCTAssertEqual(payload.env.first { $0.key == "VERBINAL_SCRIPT" }?.value,
+                       LaunchHeadlessJobTool.hexEncode(source), file: file, line: line)
+    }
+
+    func testShortScriptFitsHexInline() async throws {
         let source = String(repeating: "a", count: 1000)
-        let hex = LaunchHeadlessJobTool.hexEncode(source)
-        XCTAssertLessThanOrEqual(hex.utf8.count, 2048,
-            "1000-byte source must hex-fit inline (≤ 2 KB hex cap)")
+        assertInline(try await planned(script: source), source)
     }
 
-    func testLongScriptOverflowsHex() {
-        // 2 KB Python → 4 KB hex → must overflow.
-        let source = String(repeating: "b", count: 2048)
-        let hex = LaunchHeadlessJobTool.hexEncode(source)
-        XCTAssertGreaterThan(hex.utf8.count, 2048,
-            "2 KB source must overflow the 2 KB hex cap")
+    func testLongScriptOverflowsHex() async throws {
+        // One byte more than fits: staged by the applier, nothing inline.
+        let source = String(repeating: "b", count: 1025)
+        let payload = try await planned(script: source)
+        XCTAssertEqual(payload.pendingScriptUpload, source)
+        XCTAssertNil(payload.cmd)
+        XCTAssertNil(payload.args)
+        XCTAssertFalse(payload.env.contains { $0.key == "VERBINAL_SCRIPT" })
     }
 
-    func testHexBoundaryAtOneKilobyteSource() {
+    func testHexBoundaryAtOneKilobyteSource() async throws {
         // 1024-byte source → exactly 2048 hex bytes → equal to
         // cap. Boundary inclusive — fits inline.
         let source = String(repeating: "c", count: 1024)
-        let hex = LaunchHeadlessJobTool.hexEncode(source)
-        XCTAssertEqual(hex.utf8.count, 2048)
+        XCTAssertEqual(LaunchHeadlessJobTool.hexEncode(source).utf8.count, 2048)
+        assertInline(try await planned(script: source), source)
     }
 
     // MARK: - Hex shim (the script-parameter foundation)
@@ -241,7 +249,7 @@ final class LaunchHeadlessJobValidationTests: XCTestCase {
     /// summary so the human approver sees it.
 
     private func plan(args: LaunchHeadlessJobTool.Args) async throws -> ProposalPlan {
-        try await LaunchHeadlessJobTool().plan(args, context: .fake())
+        try await LaunchHeadlessJobTool().plan(args, context: .test(budget: ProposalBudget(limit: 999)))
     }
 
     private func payload(from plan: ProposalPlan) throws -> LaunchHeadlessJobTool.Payload {
@@ -315,17 +323,5 @@ final class LaunchHeadlessJobValidationTests: XCTestCase {
         XCTAssertTrue(p.summary.contains("(1c/1g/0gpu each)"),
                       "multi-replica summary must surface the per-replica shape; got: \(p.summary)")
         XCTAssertFalse(p.summary.contains("SCHEDULING WARNING"))
-    }
-}
-
-private extension AIToolContext {
-    /// Minimal context for boundary-test purposes — `LaunchHeadlessJobTool.plan`
-    /// doesn't consult any of these fields, so no-op stubs are fine.
-    static func fake() -> AIToolContext {
-        AIToolContext(
-            origin: .external(clientID: "test"),
-            proposals: InMemoryProposalStore(),
-            budget: ProposalBudget(limit: 999)
-        )
     }
 }

@@ -70,6 +70,21 @@ final class VOSpaceACLTests: XCTestCase {
                       "groups must be trimmed and space-joined (the cavern delimiter)")
     }
 
+    func testPrivateIsSaidAsFalse() {
+        let xml = VOSpaceXMLParser.buildSetACLNodeXml(
+            nodeURI: "u", nodeType: .dataNode, groupRead: nil, groupWrite: nil, isPublic: false)
+        XCTAssertTrue(xml.contains("#ispublic\">false<"), xml)
+    }
+
+    func testAPathOrGroupWithXMLCharactersIsEscaped() {
+        let xml = VOSpaceXMLParser.buildSetACLNodeXml(
+            nodeURI: "vos://a&<>\"b", nodeType: .dataNode,
+            groupRead: ["ivo://r?x&<y>"], groupWrite: ["ivo://w?\"z\""], isPublic: nil)
+        XCTAssertTrue(xml.contains(#"uri="vos://a&amp;&lt;&gt;&quot;b""#), xml)
+        XCTAssertTrue(xml.contains("ivo://r?x&amp;&lt;y&gt;</vos:property>"), xml)
+        XCTAssertTrue(xml.contains("ivo://w?&quot;z&quot;</vos:property>"), xml)
+    }
+
     func testRootNodeTypeParsing() {
         XCTAssertEqual(VOSpaceXMLParser.parseRootNodeType(
             #"<vos:node xmlns:vos="x" uri="u" xsi:type="vos:ContainerNode"><vos:nodes/></vos:node>"#), .container)
@@ -84,66 +99,22 @@ final class VOSpaceACLTests: XCTestCase {
     // MARK: - Tool plan validation
 
     func testPlanRequiresAtLeastOneDimension() async {
-        do {
+        await assertInvalidArgument("no dimension") {
             _ = try await SetVOSpaceACLTool().plan(
                 .init(path: "results", groupRead: nil, groupWrite: nil, isPublic: nil), context: ctx())
-            XCTFail("expected invalidArgument")
-        } catch let f as ToolFailureReason {
-            guard case .invalidArgument = f else { return XCTFail("wrong case: \(f)") }
-        } catch { XCTFail("unexpected: \(error)") }
+        }
     }
 
     func testPlanRejectsTraversalAndSpellsOutACL() async throws {
-        do {
+        await assertInvalidArgument("traversal") {
             _ = try await SetVOSpaceACLTool().plan(
                 .init(path: "a/../b", groupRead: nil, groupWrite: nil, isPublic: true), context: ctx())
-            XCTFail("expected invalidArgument for traversal")
-        } catch let f as ToolFailureReason {
-            guard case .invalidArgument = f else { return XCTFail("wrong case: \(f)") }
-        } catch { XCTFail("unexpected: \(error)") }
+        }
 
         let plan = try await SetVOSpaceACLTool().plan(
             .init(path: "results", groupRead: [], groupWrite: nil, isPublic: true), context: ctx())
         XCTAssertEqual(plan.kind, "set_vospace_acl")
         XCTAssertTrue(plan.summary.contains("revoke all groups"))
         XCTAssertTrue(plan.summary.contains("world-readable"))
-    }
-
-    // MARK: - export_cube_figure plan
-
-    func testExportCubeFigurePlanValidatesScale() async throws {
-        do {
-            _ = try await ExportCubeFigureTool().plan(.init(scale: 9), context: ctx())
-            XCTFail("expected invalidArgument")
-        } catch let f as ToolFailureReason {
-            guard case .invalidArgument = f else { return XCTFail("wrong case: \(f)") }
-        } catch { XCTFail("unexpected: \(error)") }
-
-        let plan = try await ExportCubeFigureTool().plan(.init(scale: nil), context: ctx())
-        let payload = try JSONDecoder().decode(ExportCubeFigureTool.Payload.self, from: plan.payload)
-        XCTAssertEqual(payload.scale, 2)
-    }
-
-    // MARK: - AI Guide tool plans
-
-    func testGuideToolPlansValidate() async throws {
-        do {
-            _ = try await SetToolDescriptionTool().plan(
-                .init(toolName: " ", description: "x"), context: ctx())
-            XCTFail("expected invalidArgument for blank toolName")
-        } catch let f as ToolFailureReason {
-            guard case .invalidArgument = f else { return XCTFail("wrong case: \(f)") }
-        } catch { XCTFail("unexpected: \(error)") }
-
-        let add = try await AddGuideToolTool().plan(
-            .init(name: "team_conventions", description: "House rules", body: "Always…"), context: ctx())
-        XCTAssertEqual(add.kind, "add_guide_tool")
-
-        do {
-            _ = try await DeleteGuideToolTool().plan(.init(id: "not-a-uuid"), context: ctx())
-            XCTFail("expected invalidArgument for bad UUID")
-        } catch let f as ToolFailureReason {
-            guard case .invalidArgument = f else { return XCTFail("wrong case: \(f)") }
-        } catch { XCTFail("unexpected: \(error)") }
     }
 }

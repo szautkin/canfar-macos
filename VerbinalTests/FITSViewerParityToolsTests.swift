@@ -14,12 +14,6 @@ import VerbinalKit
 /// get_fits_view snapshot test, which drives AppState's registry.
 final class FITSViewerParityToolsTests: XCTestCase {
 
-    private func ctx() -> AIToolContext {
-        AIToolContext(origin: .external(clientID: "test"),
-                      proposals: InMemoryProposalStore(),
-                      budget: ProposalBudget(limit: 9))
-    }
-
     private func argsData(_ dict: [String: Any]) -> Data {
         try! JSONSerialization.data(withJSONObject: dict)
     }
@@ -48,7 +42,7 @@ final class FITSViewerParityToolsTests: XCTestCase {
 
         // Active tab failed to load: not open, yet openTabPaths still has
         // one entry per tab so activeTabIndex / tabIndex line up.
-        var json = try decodeJSON(await tool.invoke(arguments: Data("{}".utf8), context: ctx()))
+        var json = try decodeJSON(await tool.invoke(arguments: Data("{}".utf8), context: .test()))
         XCTAssertEqual(json["isOpen"] as? Bool, false)
         XCTAssertNil(json["filePath"] as? String)
         XCTAssertEqual(json["openTabPaths"] as? [String], ["/tmp/loaded.fits", "/tmp/failed.fits"])
@@ -58,7 +52,7 @@ final class FITSViewerParityToolsTests: XCTestCase {
         // the pixel probe_fits_pixel(x, y) reads.
         host.activeTabIndex = 0
         loaded.placeCrosshair(at: CGPoint(x: 2, y: 0))
-        json = try decodeJSON(await tool.invoke(arguments: Data("{}".utf8), context: ctx()))
+        json = try decodeJSON(await tool.invoke(arguments: Data("{}".utf8), context: .test()))
         XCTAssertEqual(json["isOpen"] as? Bool, true)
         let crosshair = try XCTUnwrap(json["crosshair"] as? [String: Any])
         XCTAssertEqual(crosshair["x"] as? Int, 2)
@@ -73,11 +67,11 @@ final class FITSViewerParityToolsTests: XCTestCase {
             XCTAssertEqual(index, 2); return nil
         })
         let json = try decodeJSON(await ok.invoke(
-            arguments: argsData(["hduIndex": 2]), context: ctx()))
+            arguments: argsData(["hduIndex": 2]), context: .test()))
         XCTAssertEqual(json["hduIndex"] as? Int, 2)
 
         let failing = SelectHDUTool(select: { _ in "HDU 5 is not an image HDU" })
-        let bad = await failing.invoke(arguments: argsData(["hduIndex": 5]), context: ctx())
+        let bad = await failing.invoke(arguments: argsData(["hduIndex": 5]), context: .test())
         guard case .failed = bad else { return XCTFail("expected .failed, got \(bad)") }
     }
 
@@ -98,12 +92,12 @@ final class FITSViewerParityToolsTests: XCTestCase {
         let tools = state.makeAgentTools()
 
         let select = try XCTUnwrap(tools.first { $0.name == "select_hdu" })
-        let refused = await select.invoke(arguments: argsData(["hduIndex": 1]), context: ctx())
+        let refused = await select.invoke(arguments: argsData(["hduIndex": 1]), context: .test())
         guard case .failed(let why) = refused else { return XCTFail("expected .failed, got \(refused)") }
         XCTAssertTrue("\(why)".contains("HDU 1 is a binary table (SCI), not an image: get_fits_spectrum reads its columns"), "\(why)")
 
         let search = try XCTUnwrap(tools.first { $0.name == "search_at_crosshair" })
-        let noSky = await search.invoke(arguments: Data("{}".utf8), context: ctx())
+        let noSky = await search.invoke(arguments: Data("{}".utf8), context: .test())
         guard case .failed(let reason) = noSky else { return XCTFail("expected .failed, got \(noSky)") }
         XCTAssertTrue("\(reason)".contains("This image has no WCS"), "\(reason)")
     }
@@ -112,13 +106,13 @@ final class FITSViewerParityToolsTests: XCTestCase {
 
     func testAutoCutDistinguishesNoImageFromApplied() async throws {
         let closed = FITSAutoCutTool(autoCut: { nil })
-        let failed = await closed.invoke(arguments: Data("{}".utf8), context: ctx())
+        let failed = await closed.invoke(arguments: Data("{}".utf8), context: .test())
         guard case .failed(let reason) = failed, case .notOpen = reason else {
             return XCTFail("expected notOpen, got \(failed)")
         }
 
         let open = FITSAutoCutTool(autoCut: { .init(min: 12.5, max: 980.0) })
-        let json = try decodeJSON(await open.invoke(arguments: Data("{}".utf8), context: ctx()))
+        let json = try decodeJSON(await open.invoke(arguments: Data("{}".utf8), context: .test()))
         XCTAssertEqual(json["minCut"] as? Double, 12.5)
         XCTAssertEqual(json["maxCut"] as? Double, 980.0)
     }
@@ -132,31 +126,46 @@ final class FITSViewerParityToolsTests: XCTestCase {
             return .started(.init(tabA: 0, tabB: 1, alignedWithWCS: true))
         })
         let json = try decodeJSON(await tool.invoke(
-            arguments: argsData(["tabA": 0, "tabB": 1]), context: ctx()))
+            arguments: argsData(["tabA": 0, "tabB": 1]), context: .test()))
         XCTAssertEqual(json["alignedWithWCS"] as? Bool, true)
 
         let badInterval = await tool.invoke(
-            arguments: argsData(["intervalSeconds": 9]), context: ctx())
+            arguments: argsData(["intervalSeconds": 9]), context: .test())
         guard case .failed = badInterval else {
             return XCTFail("expected .failed for interval out of range")
         }
 
         let rejected = StartBlinkTool(start: { _ in .rejected("Blink needs at least 2 open FITS tabs") })
-        let result = await rejected.invoke(arguments: Data("{}".utf8), context: ctx())
+        let result = await rejected.invoke(arguments: Data("{}".utf8), context: .test())
         guard case .failed = result else { return XCTFail("expected .failed, got \(result)") }
     }
 
     func testSetBlinkRejectsNoOpAndBadShow() async {
         let tool = SetBlinkTool(apply: { _ in nil })
-        let noop = await tool.invoke(arguments: Data("{}".utf8), context: ctx())
+        let noop = await tool.invoke(arguments: Data("{}".utf8), context: .test())
         guard case .failed = noop else { return XCTFail("expected .failed for no-op") }
-        let badShow = await tool.invoke(arguments: argsData(["show": "c"]), context: ctx())
+        let badShow = await tool.invoke(arguments: argsData(["show": "c"]), context: .test())
         guard case .failed = badShow else { return XCTFail("expected .failed for show=c") }
+    }
+
+    func testSetBlinkPassesAChangeOn() async throws {
+        let tool = SetBlinkTool(apply: { args in
+            XCTAssertEqual(args.show, "b")
+            return nil
+        })
+        let result = await tool.invoke(arguments: argsData(["show": "b"]), context: .test())
+        guard case .data = result else { return XCTFail("expected .data, got \(result)") }
+    }
+
+    func testStopBlinkStopsARunningSession() async {
+        let tool = StopBlinkTool(stop: { nil })
+        let result = await tool.invoke(arguments: Data("{}".utf8), context: .test())
+        guard case .data = result else { return XCTFail("expected .data, got \(result)") }
     }
 
     func testStopBlinkSurfacesNotRunning() async {
         let tool = StopBlinkTool(stop: { "No blink session is running" })
-        let result = await tool.invoke(arguments: Data("{}".utf8), context: ctx())
+        let result = await tool.invoke(arguments: Data("{}".utf8), context: .test())
         guard case .failed = result else { return XCTFail("expected .failed, got \(result)") }
     }
 
@@ -167,11 +176,11 @@ final class FITSViewerParityToolsTests: XCTestCase {
             XCTAssertEqual(args.linkCrosshair, true)
             return .applied(.init(linkCrosshair: true, syncZoom: false, impreciseWCS: ["flat.fits"]))
         })
-        let noop = await tool.invoke(arguments: Data("{}".utf8), context: ctx())
+        let noop = await tool.invoke(arguments: Data("{}".utf8), context: .test())
         guard case .failed = noop else { return XCTFail("expected .failed for no flags") }
 
         let json = try decodeJSON(await tool.invoke(
-            arguments: argsData(["linkCrosshair": true]), context: ctx()))
+            arguments: argsData(["linkCrosshair": true]), context: .test()))
         XCTAssertEqual(json["linkCrosshair"] as? Bool, true)
         XCTAssertEqual(json["usesImpreciseWCS"] as? Bool, true)
         XCTAssertEqual(json["impreciseWCS"] as? [String], ["flat.fits"], "the tabs are named (QA M18)")
@@ -181,14 +190,15 @@ final class FITSViewerParityToolsTests: XCTestCase {
 
     func testSearchAtCrosshairMapsRejectionAndCoordinates() async throws {
         let noCrosshair = SearchAtCrosshairTool(run: { .rejected("No crosshair") })
-        let failed = await noCrosshair.invoke(arguments: Data("{}".utf8), context: ctx())
+        let failed = await noCrosshair.invoke(arguments: Data("{}".utf8), context: .test())
         guard case .failed(let reason) = failed, case .notOpen = reason else {
             return XCTFail("expected notOpen, got \(failed)")
         }
 
         let ok = SearchAtCrosshairTool(run: { .applied(raDeg: 10.68, decDeg: 41.27) })
-        let json = try decodeJSON(await ok.invoke(arguments: Data("{}".utf8), context: ctx()))
+        let json = try decodeJSON(await ok.invoke(arguments: Data("{}".utf8), context: .test()))
         XCTAssertEqual(json["raDeg"] as? Double, 10.68)
+        XCTAssertEqual(json["decDeg"] as? Double, 41.27)
     }
 
     // MARK: - export_fits_figure
@@ -196,12 +206,12 @@ final class FITSViewerParityToolsTests: XCTestCase {
     func testExportFITSFigurePlanValidatesScale() async throws {
         let tool = ExportFITSFigureTool()
         do {
-            _ = try await tool.plan(.init(scale: 7), context: ctx())
+            _ = try await tool.plan(.init(scale: 7), context: .test())
             XCTFail("expected invalidArgument for scale 7")
         } catch let f as ToolFailureReason {
             guard case .invalidArgument = f else { return XCTFail("wrong case: \(f)") }
         }
-        let plan = try await tool.plan(.init(scale: nil), context: ctx())
+        let plan = try await tool.plan(.init(scale: nil), context: .test())
         XCTAssertEqual(plan.kind, "export_fits_figure")
         let payload = try JSONDecoder().decode(ExportFITSFigureTool.Payload.self, from: plan.payload)
         XCTAssertEqual(payload.scale, 2)

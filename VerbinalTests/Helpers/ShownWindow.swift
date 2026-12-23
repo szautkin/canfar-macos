@@ -13,7 +13,12 @@ import SwiftUI
 enum ShownWindow {
     /// Resizable, held to its content's least size and within the screen. `close` ends it.
     static func open(_ view: some View, size: CGSize) -> NSWindow {
-        let window = NSWindow(contentRect: NSRect(origin: CGPoint(x: 120, y: 120), size: LaidOut.held(size)),
+        let size = LaidOut.held(size)
+        let screen = NSScreen.main?.visibleFrame ?? NSRect(origin: .zero, size: size)
+        // A little in from the corner, where the window has the room.
+        let origin = CGPoint(x: screen.minX + min(120, max(0, screen.width - size.width)),
+                             y: screen.minY + min(120, max(0, screen.height - size.height)))
+        let window = NSWindow(contentRect: NSRect(origin: origin, size: size),
                               styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         let host = NSHostingView(rootView: view)
@@ -23,35 +28,35 @@ enum ShownWindow {
         return window
     }
 
+    /// The content goes with the window: a closed one kept drawing its state.
     static func close(_ window: NSWindow) {
         window.contentView = nil
         window.close()
     }
 
-    /// The window's elements now; nil while the window is not listed.
+    /// The names of the window's elements now; nil while the window is not listed.
     static func names(in window: NSWindow, by source: AXElementSource) -> [String]? {
         let snapshot = source.snapshot()
         return snapshot.windows.first { $0.number == window.windowNumber }
             .map { snapshot.elements(in: $0.index).compactMap(\.name) }
     }
 
-    /// The window's elements once it is listed and two reads running say the
+    /// The window's elements once they satisfy `enough` and two reads running say the
     /// same: SwiftUI builds its tree over several run-loop turns. A read cut
     /// at its time may have none.
-    static func settled(_ window: NSWindow, by source: AXElementSource) async throws -> (UISnapshot, [UIElement]) {
+    static func settled(_ window: NSWindow, by source: AXElementSource, _ what: String = "the window to be read",
+                        until enough: ([UIElement]) -> Bool = { _ in true }) async throws -> (UISnapshot, [UIElement]) {
         var last: [String]?
-        var read: (UISnapshot, [UIElement])?
-        try await waitUntil("the window to be read the same twice") {
+        var read = (source.snapshot(), [UIElement]())
+        try await eventually("\(what), the same twice") {
             let snapshot = source.snapshot()
             guard let ref = snapshot.windows.first(where: { $0.number == window.windowNumber }) else { return false }
             let elements = snapshot.elements(in: ref.index)
-            let now = elements.map { "\($0.id) \($0.name ?? "") \($0.frame)" }
-            defer { last = now }
-            guard now == last, !elements.isEmpty || snapshot.slowRead != nil else { return false }
             read = (snapshot, elements)
-            return true
+            let now = elements.map { "\($0.id) \($0.name ?? "") \($0.enabled) \($0.frame)" }
+            defer { last = now }
+            return now == last && (!elements.isEmpty || snapshot.slowRead != nil) && enough(elements)
         }
-        guard let read else { throw WaitedTooLong(description: "the window was not read") }
         return read
     }
 }

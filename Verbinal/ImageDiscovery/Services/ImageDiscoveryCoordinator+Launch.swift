@@ -91,11 +91,11 @@ extension ImageDiscoveryCoordinator {
     /// observed Skaha informer-cache lag: a single 2.5s retry
     /// failed three times in 22 minutes for the same image, so
     /// the schedule was widened to absorb up to 25s of lag.
-    private static let skahaRaceBackoffsSec: [UInt64] = [3, 7, 15]
+    static let defaultSkahaRaceBackoffsSec: [UInt64] = [3, 7, 15]
 
     /// Single shared retry harness used by both strategies. Keeps
     /// the race detection + backoff in one place so future
-    /// adjustments only need editing here and `skahaRaceBackoffsSec`.
+    /// adjustments only need editing here and `defaultSkahaRaceBackoffsSec`.
     ///
     /// On retry exhaustion: rewrap as `.jobSubmitFailed(message:)`
     /// with a diagnosis that reflects what Skaha actually does in
@@ -109,7 +109,7 @@ extension ImageDiscoveryCoordinator {
         imageID: String,
         _ work: @Sendable () async throws -> T
     ) async throws -> T {
-        for (attempt, delay) in Self.skahaRaceBackoffsSec.enumerated() {
+        for (attempt, delay) in skahaRaceBackoffsSec.enumerated() {
             do {
                 return try await work()
             } catch {
@@ -128,10 +128,10 @@ extension ImageDiscoveryCoordinator {
             return try await work()
         } catch let lastError where Self.isSkahaJobNotFoundRace(lastError) {
             let rawSkaha = lastError.localizedDescription
-            let attempts = Self.skahaRaceBackoffsSec.count + 1
+            let attempts = skahaRaceBackoffsSec.count + 1
             Self.logger.error("\(label, privacy: .public) submit retry exhausted for \(imageID, privacy: .public) after \(attempts) attempts: \(rawSkaha, privacy: .public)")
             throw ImageDiscoveryError.jobSubmitFailed(
-                message: "Skaha couldn't see the \(label) job it just created (\(attempts) attempts over ~\(Self.skahaRaceBackoffsSec.reduce(0, +))s). This is a Skaha-side K8s informer-cache lag or eager garbage-collection — not a quota issue. The audit-id in the response headers below ties to a CADC server log; copy this whole message into a ticket. Skaha said: \(rawSkaha)"
+                message: "Skaha couldn't see the \(label) job it just created (\(attempts) attempts over ~\(skahaRaceBackoffsSec.reduce(0, +))s). This is a Skaha-side K8s informer-cache lag or eager garbage-collection — not a quota issue. The audit-id in the response headers below ties to a CADC server log; copy this whole message into a ticket. Skaha said: \(rawSkaha)"
             )
         }
     }

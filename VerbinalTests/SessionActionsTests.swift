@@ -60,16 +60,17 @@ final class SessionActionsTests: XCTestCase {
         try await actions.renew(id: "r1")
         XCTAssertEqual(registry.tasks.map(\.label), ["Delete session xb0b7mu3", "Delete session notebook2", "Renew session r1"])
         XCTAssertEqual(registry.tasks.map(\.startedBy), [.person, .assistant, .person])
-        XCTAssertEqual(ActivitySummary.describe(registry.tasks[1]).startedBy, "Your assistant")
+        XCTAssertEqual(ActivitySummary.describe(registry.tasks[1]).startedBy, String(localized: "Your assistant"))
 
-        let ctx = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(),
-                                budget: ProposalBudget(limit: 9))
+        let ctx = AIToolContext.test()
         let tasks = registry.tasks
         guard case .data(let data) = await ListActivityTool(tasks: { tasks }).invoke(arguments: Data("{}".utf8), context: ctx) else {
             return XCTFail()
         }
         let entries = try XCTUnwrap((JSONSerialization.jsonObject(with: data) as? [String: Any])?["tasks"] as? [[String: Any]])
-        XCTAssertEqual(entries.map { $0["startedBy"] as? String }, ["person", "assistant", "person"], "newest first")
+        XCTAssertEqual(entries.map { $0["label"] as? String },
+                       ["Renew session r1", "Delete session notebook2", "Delete session xb0b7mu3"], "newest first")
+        XCTAssertEqual(entries.map { $0["startedBy"] as? String }, ["person", "assistant", "person"])
     }
 
     func testABulkDeleteIsOneTaskThatNamesWhatFailed() async throws {
@@ -133,7 +134,12 @@ final class SessionActionsTests: XCTestCase {
     func testATaskThatRepeatsAFailedOneSaysSo() async throws {
         let registry = TaskRegistry()
         let actions = SessionActions(service: FakeSessions(), tasks: registry)
-        for _ in 0..<2 { try? await actions.delete(id: "no-such-session-qa") }
+        for _ in 0..<2 {
+            do {
+                try await actions.delete(id: "no-such-session-qa")
+                XCTFail("an unknown id is not deleted")
+            } catch is NoSuchSession {}
+        }
         XCTAssertEqual(registry.tasks.map(\.isAgain), [false, true])
         XCTAssertEqual(ActivitySummary.describe(registry.tasks[1]).title, "Delete session no-such-session-qa, again")
         try await actions.renew(id: "r1")

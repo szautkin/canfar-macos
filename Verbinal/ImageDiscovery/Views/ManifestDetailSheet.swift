@@ -330,18 +330,20 @@ struct ManifestDetailSheet: View {
     }
     #endif
 
+    /// The manifest as the clipboard gets it.
+    static func clipboardJSON(_ manifest: ImageManifest) -> String? {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        return (try? encoder.encode(manifest)).flatMap { String(data: $0, encoding: .utf8) }
+    }
+
     /// Encode the manifest as pretty-printed JSON and put it on
     /// the clipboard. Visual ack via the button label flip for
     /// ~1.5s. Encoding mirrors the on-disk format so a paste +
     /// `jq` round-trip matches what the cache file holds.
     private func copyManifestAsJSON() {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        encoder.dateEncodingStrategy = .iso8601
-        guard let data = try? encoder.encode(manifest),
-              let s = String(data: data, encoding: .utf8) else {
-            return
-        }
+        guard let s = Self.clipboardJSON(manifest) else { return }
         PlatformClipboard.copy(s)
         didCopyJSON = true
         copyReset?.cancel()

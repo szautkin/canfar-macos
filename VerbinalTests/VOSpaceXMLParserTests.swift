@@ -11,21 +11,40 @@ final class VOSpaceXMLParserTests: XCTestCase {
 
     // MARK: - Date parsing
 
-    func testParseVOSpaceDateFractionalZ() {
-        let date = VOSpaceXMLParser.parseVOSpaceDate("2024-03-15T10:30:45.123Z")
-        XCTAssertNotNil(date)
+    /// 2024-03-15T10:30:45 UTC.
+    private let march = 1_710_498_645.0
+
+    func testParseVOSpaceDateFractionalZ() throws {
+        let date = try XCTUnwrap(VOSpaceXMLParser.parseVOSpaceDate("2024-03-15T10:30:45.123Z"))
+        XCTAssertEqual(date.timeIntervalSince1970, march + 0.123, accuracy: 0.0005)
     }
 
     func testParseVOSpaceDatePlainZ() {
         // The old fractional-only ISO formatter rejected this shape — the
         // Modified column stayed blank for most ARC listings.
-        let date = VOSpaceXMLParser.parseVOSpaceDate("2024-03-15T10:30:45Z")
-        XCTAssertNotNil(date)
+        XCTAssertEqual(VOSpaceXMLParser.parseVOSpaceDate("2024-03-15T10:30:45Z")?.timeIntervalSince1970, march)
     }
 
+    /// ARC writes UTC without saying so: not this Mac's time.
     func testParseVOSpaceDateWithoutTimezone() {
-        let date = VOSpaceXMLParser.parseVOSpaceDate("2024-03-15T10:30:45")
-        XCTAssertNotNil(date)
+        XCTAssertEqual(VOSpaceXMLParser.parseVOSpaceDate("2024-03-15T10:30:45")?.timeIntervalSince1970, march)
+    }
+
+    func testWhatIsNoDateIsNone() {
+        for text in ["", "   ", "yesterday", "2024-03-15"] {
+            XCTAssertNil(VOSpaceXMLParser.parseVOSpaceDate(text), text)
+        }
+    }
+
+    func testAPublicNodeIsReadAsPublic() {
+        let xml = """
+        <vos:nodes xmlns:vos="http://www.ivoa.net/xml/VOSpace/v2.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+          <vos:node uri="vos://cadc.nrc.ca~arc/home/u/a.fits" xsi:type="vos:DataNode">
+            <vos:properties><vos:property uri="ivo://ivoa.net/vospace/core#ispublic">true</vos:property></vos:properties>
+          </vos:node>
+        </vos:nodes>
+        """
+        XCTAssertEqual(VOSpaceXMLParser.parseNodeList(xml).map(\.isPublic), [true])
     }
 
     func testParseNodeListReadsDateAndMtime() {
@@ -55,11 +74,9 @@ final class VOSpaceXMLParserTests: XCTestCase {
         """
         let nodes = VOSpaceXMLParser.parseNodeList(xml)
         XCTAssertEqual(nodes.count, 2)
-        XCTAssertNotNil(nodes[0].lastModified, "#date must populate Modified")
-        XCTAssertNotNil(nodes[1].lastModified)
+        XCTAssertEqual(nodes[0].lastModified, Date(timeIntervalSince1970: march), "#date must populate Modified")
         // #mtime wins over the older #date on the same node.
-        let expected = VOSpaceXMLParser.parseVOSpaceDate("2024-06-01T12:00:00Z")
-        XCTAssertEqual(nodes[1].lastModified, expected)
+        XCTAssertEqual(nodes[1].lastModified, Date(timeIntervalSince1970: 1_717_243_200))
     }
 
     func testExtractPathFromURI() {

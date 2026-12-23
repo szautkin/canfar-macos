@@ -1,0 +1,329 @@
+{
+ "batch": "P8-B08",
+ "findings": [
+  {
+   "id": "NR-P8-008",
+   "severity": "S1",
+   "category": "TEST",
+   "file": "VerbinalTests/HeadlessJobPendingStateTests.swift",
+   "title": "Tautological test suite tests private copy instead of production tools",
+   "status": "fixed",
+   "note": "The private copy of the predicate is gone; both tools are run with throwing fetches: pending, gone, and backendError for 500, 401 and a foreign error.",
+   "tests": [
+    "HeadlessJobPendingStateTests"
+   ]
+  },
+  {
+   "id": "NR-P8-009",
+   "severity": "S1",
+   "category": "TEST",
+   "file": "VerbinalTests/ImageDiscoveryCoordinatorTests.swift",
+   "title": "Timeout fallthrough test short-circuits before launching or timing out",
+   "status": "fixed",
+   "note": "The list was there before discover, so nothing was launched. It is now written by the launch, and the test asserts one launch.",
+   "tests": [
+    "ImageDiscoveryCoordinatorTests.testTimeoutFallsThroughToManifestFetchIfFileLanded"
+   ]
+  },
+  {
+   "id": "NR-P8-029",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "VerbinalTests/HeadlessLaunchProgressInlineTests.swift",
+   "title": "Headless launch tests write into real host RecentLaunchStore on disk",
+   "status": "already-ok",
+   "note": "RecentLaunchStore persists under AppSupport.directory, which is the test run's own temporary folder (AppSupport.swift:21 isTestHost), not the person's."
+  },
+  {
+   "id": "NR-P8-030",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "VerbinalTests/Helpers/EverythingOpen.swift",
+   "title": "EverythingOpen leaks temp FITS cubes and writes test marks to real MarkStore",
+   "status": "fixed",
+   "note": "The cube file is removed at teardown and the CSV by defer. The marks claim is wrong: MarkStore is under the test run's AppSupport folder, and the cube's path is unique."
+  },
+  {
+   "id": "NR-P8-079",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/HeadlessLaunchProgressInlineTests.swift",
+   "title": "Leaked MockURLProtocol.requestHandler across tests without tearDown cleanup",
+   "status": "fixed",
+   "note": "tearDown clears MockURLProtocol.requestHandler."
+  },
+  {
+   "id": "NR-P8-080",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/HeadlessServiceTests.swift",
+   "title": "Unsynchronized capturedBody data race and missing MockURLProtocol tearDown",
+   "status": "fixed",
+   "note": "tearDown clears the handler; captured values are Locked.",
+   "tests": [
+    "HeadlessServiceTests"
+   ]
+  },
+  {
+   "id": "NR-P8-081",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/Helpers/ComputeDoubles.swift",
+   "title": "Data races and unlocked ID read in @unchecked Sendable ComputeDoubles",
+   "status": "fixed",
+   "note": "Every mutable property of both doubles is behind a lock (@Guarded); a launch takes its id in one step."
+  },
+  {
+   "id": "NR-P8-082",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/Helpers/MockURLProtocol.swift",
+   "title": "Unsynchronized global mutable static requestHandler in MockURLProtocol",
+   "status": "fixed",
+   "note": "requestHandler is behind a lock, same name and signature. Handlers stay process-wide; suites of this batch clear it in tearDown."
+  },
+  {
+   "id": "NR-P8-083",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/ImageDiscoveryCoordinatorTests.swift",
+   "title": "Unsynchronized MockVOSpace.fileContents writes race against downloadFile reads",
+   "status": "fixed",
+   "note": "Both mocks' state is behind a lock, probe writes go through setFile outside the launcher's lock, unreadable uploads throw, downloads go to a folder removed with the double.",
+   "tests": [
+    "ImageDiscoveryCoordinatorTests",
+    "ProbePipelineEdgeTests"
+   ]
+  },
+  {
+   "id": "NR-P8-133",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "VerbinalTests/ImageDiscoveryCoordinatorTests.swift",
+   "title": "Race-retry tests burn 31 seconds of real wall-clock sleep in unit tests",
+   "status": "fixed",
+   "note": "The race backoffs are an init parameter (default 3, 7, 15, pinned by a test); tests pass zeros.",
+   "tests": [
+    "ImageDiscoveryCoordinatorTests.testTheRaceBackoffScheduleTheAppRuns"
+   ]
+  },
+  {
+   "id": "NR-P8-163",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/GetPreviewImageToolTests.swift",
+   "title": "testNoBandPicksFirstPreview passes even if wrong preview artifact is chosen",
+   "status": "fixed",
+   "note": "Both artifacts had one URL; now distinct, and the test asserts the URL fetched and the caption's band and filename, so picking the second preview fails.",
+   "tests": [
+    "GetPreviewImageToolTests.testNoBandPicksFirstPreview"
+   ]
+  },
+  {
+   "id": "NR-P8-164",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/GetServiceHealthTests.swift",
+   "title": "ATS probe tests hit live internet instead of mock URLSession and weaken assertion",
+   "status": "fixed",
+   "note": "Both probe tests use a mock session: the http one asserts no request was made, the https one asserts the request and status ok.",
+   "tests": [
+    "GetServiceHealthTests.testPlaintextHTTPProbeIsSkipped",
+    "GetServiceHealthTests.testHTTPSProbeIsNotSkipped"
+   ]
+  },
+  {
+   "id": "NR-P8-165",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/HalfScreenLayoutTests.swift",
+   "title": "Blanket non-strict XCTExpectFailure masks all regressions on macOS < 26 CI",
+   "status": "by-design",
+   "note": "Plan 89 (the person's decision): each of these tests begins with expectOlderMacOSControls on macOS 14-15, to be removed by plan 89 step 5. Narrowing it needs macOS 15 to see which assertions fail there."
+  },
+  {
+   "id": "NR-P8-166",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/ImageDiscoveryArrivalsTests.swift",
+   "title": "Fixed Task.sleep waits and wall-clock debounce races in ImageDiscoveryArrivalsTests",
+   "status": "partial",
+   "note": "The on-screen tests poll for the words instead of sleeping 800/1800 ms; the 100 ms sleeps are gone (onAppear subscribes before returning). The debounce assertions still rest on the model's 1 s and 2 s timers: a clock seam would be an app change."
+  },
+  {
+   "id": "NR-P8-249",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "VerbinalTests/ImageDiscoveryArrivalsTests.swift",
+   "title": "Window teardown misses contentView = nil and duplicates sheet/manifest setup",
+   "status": "fixed",
+   "note": "One sheet() helper, content view dropped on close; the manifest builder is shared with the coordinator tests."
+  },
+  {
+   "id": "NR-P8-274",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "VerbinalTests/Helpers/InMemoryColumnStores.swift",
+   "title": "Unprotected mutable dictionaries in @unchecked Sendable InMemoryColumnStores",
+   "status": "fixed",
+   "note": "Both in-memory stores guard their dictionary (@Guarded); the not-thread-safe remark is gone."
+  },
+  {
+   "id": "NR-P8-306",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "VerbinalTests/HeadlessGPUTests.swift",
+   "title": "Duplicated lock wrapper and redundant httpBodyStream reader in HeadlessGPUTests",
+   "status": "fixed",
+   "note": "Posted replaced by Locked<String>, the body read from httpBody, and both .shared sessions replaced by the mock session. Assertions unchanged.",
+   "tests": [
+    "HeadlessGPUTests"
+   ]
+  },
+  {
+   "id": "NR-P8-307",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "VerbinalTests/HeadlessServiceTests.swift",
+   "title": "Redundant httpBodyStream reader and dead string replacement in HeadlessServiceTests",
+   "status": "fixed",
+   "note": "The stream loop is gone (MockURLProtocol fills httpBody) and the dead replacingOccurrences with it.",
+   "tests": [
+    "HeadlessServiceTests"
+   ]
+  },
+  {
+   "id": "NR-P8-308",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "VerbinalTests/Helpers/FITSTestFixtures.swift",
+   "title": "Duplicated FITS header block builder and fragile row padding in FITSTestFixtures",
+   "status": "fixed",
+   "note": "One headerBlock and padded helper for all the fixtures; the negative padding count cannot happen now. No removedAfter parameter: callers remove their files."
+  },
+  {
+   "id": "NR-P8-343",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "VerbinalTests/HalfScreenLayoutTests.swift",
+   "title": "Repeated per-mode window settles and duplicate TermsForTests suites slow layout suite",
+   "status": "partial",
+   "note": "One accepted-Terms view per loop instead of two defaults suites a screen; views(_:in:) moved to LaidOut. The settle waits stay: LaidOut.window's comment gives why (a pane read while it scales in is cut)."
+  },
+  {
+   "id": "NR-P8-344",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "VerbinalTests/Helpers/AXReadable.swift",
+   "title": "Unconditional 150ms sleep on every AXReadable.require() call",
+   "status": "partial",
+   "note": "The probe window drops its content view on close. The 150 ms stays: AXElementSource.readable answers true for an empty window list (unanswered([]) is false), so an early read before the probe registers would not skip on a locked screen."
+  },
+  {
+   "id": "NR-P8-345",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "VerbinalTests/Helpers/LaidOut.swift",
+   "title": "Fixed main-thread RunLoop spinning in LaidOut.window slows layout tests",
+   "status": "by-design",
+   "note": "LaidOut.window's fixed spin is the settle for screen transitions its doc comment describes; polling for 'unchanged' could read before an animation starts. expectOlderMacOSControls is plan 89's decision."
+  },
+  {
+   "id": "NR-P8-415",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/GetReadyNextTests.swift",
+   "title": "Tautological constant-arithmetic test does not exercise GetReadySheet layout formula",
+   "status": "fixed",
+   "note": "The test repeated the formula. GetReadySheet.imageListHeight(rows:) now holds it, used by body and tested.",
+   "tests": [
+    "GetReadyNextTests.testTheImageListScrollsAfterAFewRowsAndTakesOnlyItsRoomBefore"
+   ]
+  },
+  {
+   "id": "NR-P8-416",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/HeadlessJobInfoPopoverTests.swift",
+   "title": "testDeletingJobIDsStartsEmpty only checks default property init, not delete lifecycle",
+   "status": "fixed",
+   "note": "Added success and failure delete tests: the id is in deletingJobIDs while the DELETE is held, and gone after; a 500 leaves a problem on the model.",
+   "tests": [
+    "HeadlessJobInfoPopoverTests.testADeletedJobIsInFlightOnlyUntilAnswered",
+    "HeadlessJobInfoPopoverTests.testAFailedDeleteLeavesNoRowInFlightAndSaysSo"
+   ]
+  },
+  {
+   "id": "NR-P8-417",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/Helpers/ComputeDoubles.swift",
+   "title": "FakeComputeFiles.readFile ignores maxBytes parameter",
+   "status": "fixed",
+   "note": "readFile returns the first maxBytes, as the protocol says."
+  },
+  {
+   "id": "NR-P8-418",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/Helpers/EverythingOpen.swift",
+   "title": "Silent timeout when spectrum plot fails to load in EverythingOpen.state",
+   "status": "fixed",
+   "note": "A plot that does not load within 5 s now fails the set-up with its own message."
+  },
+  {
+   "id": "NR-P8-419",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/Helpers/HostedContentView.swift",
+   "title": "Silent polling timeout, fixed sleeps, and duplicated hosting setup in HostedContentView",
+   "status": "fixed",
+   "note": "HostedContentView fails with a message when what was waited for never shows; the hosting set-up is written once. Every caller waits for what it then asserts. The settle sleeps stay."
+  },
+  {
+   "id": "NR-P8-420",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/ImageDiscoveryCoordinatorTests.swift",
+   "title": "Swallowed try? errors and force-unwrap crash hazard in coordinator tests",
+   "status": "fixed",
+   "note": "The three swallowed errors are asserted by case. The cStart!/cComplete! test is no longer in the file."
+  },
+  {
+   "id": "NR-P8-421",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/ImageDiscoveryCoordinatorTests.swift",
+   "title": "Inspector retry test omits inspectorImageResolver and reads live UserDefaults",
+   "status": "fixed",
+   "note": "The test uses makeCoord, which passes the builtin inspector image."
+  },
+  {
+   "id": "NR-P8-533",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "VerbinalTests/GetPreviewImageToolTests.swift",
+   "title": "Duplicated AIToolContext test factory across six test files",
+   "status": "partial",
+   "note": "Another batch added AIToolContext.test() (Helpers/TestContext.swift); it is used by the suites of this batch. RoutedCall keeps its own (client id \"t\"); two older private fake() copies and other batches' files are untouched."
+  },
+  {
+   "id": "NR-P8-581",
+   "severity": "S4",
+   "category": "TEST",
+   "file": "VerbinalTests/GetServiceHealthTests.swift",
+   "title": "Positional index mirrors[2] couples test to CatalogueMirror.defaults order",
+   "status": "fixed",
+   "note": "The mirror is found by coneServiceID, not by index 2."
+  },
+  {
+   "id": "NR-P8-582",
+   "severity": "S4",
+   "category": "TEST",
+   "file": "VerbinalTests/Helpers/RoutedCall.swift",
+   "title": "RoutedCall.call reports non-.data ToolResult successes like .image as ok: false",
+   "status": "fixed",
+   "note": "RoutedCall returns ok for an image, its caption as text; a proposal still reads as not done, now said in a comment."
+  }
+ ]
+}

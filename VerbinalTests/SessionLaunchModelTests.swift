@@ -22,8 +22,9 @@ final class SessionLaunchModelTests: XCTestCase {
     private func makeModel(returning id: String?) -> SessionLaunchModel {
         let model = SessionLaunchModel(
             sessionService: StubLauncher(result: id),
-            imageService: ImageService(network: NetworkClient(session: .shared)),
-            recentLaunchStore: RecentLaunchStore()
+            imageService: ImageService(network: NetworkClient(session: MockURLProtocol.mockSession())),
+            recentLaunchStore: RecentLaunchStore(fileName: temporaryStoreName("model-launches")),
+            settingsService: PortalSettingsService(fileName: temporaryStoreName("model-settings"))
         )
         model.selectedImage = ImageParser.parse(
             RawImage(id: "images.canfar.net/skaha/notebook:1.0", types: ["notebook"])
@@ -62,8 +63,9 @@ final class SessionLaunchModelTests: XCTestCase {
     func testSessionLimitMessageCarriesBothCountsAtLimit() {
         let model = makeModel(returning: nil)
         let limit = model.maxConcurrentSessions
-        model.totalSessionCounter = { limit }
+        model.totalSessionCounter = { limit + 1 }
         model.updateSessionLimit()
+        XCTAssertTrue(model.sessionLimitMessage.contains("\(limit + 1)"), model.sessionLimitMessage)
         XCTAssertTrue(model.isAtSessionLimit)
         XCTAssertFalse(model.sessionLimitMessage.isEmpty)
         XCTAssertTrue(model.sessionLimitMessage.contains("\(limit)"),
@@ -88,6 +90,10 @@ final class SessionLaunchModelTests: XCTestCase {
         // contain the bare, unseparated digit run.
         XCTAssertTrue(message.contains(current.formatted(.number)),
                       "current count should be rendered with locale number formatting")
+        XCTAssertTrue(message.contains(max.formatted(.number)), message)
+        if current.formatted(.number) != "\(current)" {
+            XCTAssertFalse(message.contains("\(current)"), message)
+        }
     }
 
     // MARK: - applyImageSelection honors the user's selected type

@@ -18,31 +18,27 @@ final class ActivityOnScreenTests: XCTestCase {
         let registry = TaskRegistry()
         let sync = registry.begin(.storage, "Syncing with your storage", by: .app,
                                   pausing: .init(pause: { _ in }, resume: { _ in }))
+        defer { sync.succeed() }
         sync.stage("Image package lists")
         sync.count(120, of: 288)
 
-        let window = NSWindow(contentRect: NSRect(x: 140, y: 140, width: 460, height: 300), styleMask: [.titled],
-                              backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: ActivityList(registry: registry).uiWindowPlace(.main))
-        window.makeKeyAndOrderFront(nil)
-        defer { window.close() }
+        let window = ShownWindow.open(ActivityList(registry: registry).uiWindowPlace(.main),
+                                      size: CGSize(width: 460, height: 300))
+        defer { ShownWindow.close(window) }
         let source = AXElementSource(screenName: { _, _, _ in "activity" })
         await source.ready()
 
-        func names() async throws -> [String] {
-            try await Task.sleep(for: .milliseconds(1500))  // the list redraws each second
-            let snapshot = source.snapshot()
-            let ref = try XCTUnwrap(snapshot.windows.first { $0.number == window.windowNumber })
-            return snapshot.elements(in: ref.index).compactMap(\.name)
+        /// Waits for the list to say all of `words`: it redraws each second.
+        func waitForList(_ button: String, _ words: String) async throws {
+            var shown: [String] = []
+            try await eventually("\(button) and \"\(words)\": \(shown)") {
+                shown = ShownWindow.names(in: window, by: source) ?? []
+                return shown.contains(button) && shown.contains { $0.contains(words) }
+            }
         }
-        var shown = try await names()
-        XCTAssertTrue(shown.contains("Pause"), "\(shown)")
-        XCTAssertTrue(shown.contains { $0.contains("Image package lists, 120 of 288") }, "\(shown)")
+        try await waitForList("Pause", "Image package lists, 120 of 288")
 
         XCTAssertNil(registry.pause(sync.id, by: .person))
-        shown = try await names()
-        XCTAssertTrue(shown.contains("Resume"), "\(shown)")
-        XCTAssertTrue(shown.contains { $0.contains("Paused by you") }, "\(shown)")
+        try await waitForList("Resume", "Paused by you")
     }
 }

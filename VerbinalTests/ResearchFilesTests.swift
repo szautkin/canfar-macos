@@ -17,22 +17,19 @@ final class ResearchFilesTests: XCTestCase {
     private var folder: URL!
     private var store: ObservationStore!
     private var files: ResearchFiles!
-    private var served: [String] = []
 
     private let publisherID = "ivo://cadc.nrc.ca/CFHT?2388466/2388466p"
 
     override func setUp() async throws {
         try await super.setUp()
-        fileName = "test-research-files-\(UUID().uuidString).json"
+        fileName = temporaryStoreName("research-files")
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("downloads-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         // Never the person's Downloads.
         let downloads = folder
         DownloadsFolder.chosen.withLock { $0 = downloads }
-        served = []
-        MockURLProtocol.requestHandler = { [weak self] request in
+        MockURLProtocol.requestHandler = { request in
             let name = request.url?.lastPathComponent ?? "file"
-            Task { @MainActor in self?.served.append(name) }
             return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!,
                     Data("SIMPLE  =                    T / \(name)".utf8) + Data(count: 2048))
         }
@@ -44,9 +41,6 @@ final class ResearchFilesTests: XCTestCase {
         DownloadsFolder.chosen.withLock { $0 = nil }
         MockURLProtocol.requestHandler = nil
         try? FileManager.default.removeItem(at: folder)
-        let dir = Optional(AppSupport.directory)?
-            .appendingPathComponent("Verbinal")
-        if let dir { try? FileManager.default.removeItem(at: dir.appendingPathComponent(fileName)) }
         super.tearDown()
     }
 
@@ -143,7 +137,7 @@ final class ResearchFilesTests: XCTestCase {
                                      downloadService: DownloadService(session: MockURLProtocol.mockSession(), tasks: TaskRegistry()))
         let (record, file) = try await research.files.download(.artifact(uri: "cadc:CFHT/2388466o.fits.fz"), for: details())
         research.deleteObservation(record)
-        for _ in 0..<100 where !store.observations.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        try await eventually("the record is removed") { store.observations.isEmpty }
         XCTAssertTrue(store.observations.isEmpty)
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.localPath))
     }
@@ -186,16 +180,19 @@ final class ResearchFilesTests: XCTestCase {
 final class DownloadFolderSettingTests: XCTestCase {
     private var defaults: UserDefaults!
     private var folder: URL!
+    private var suite = ""
 
-    override func setUp() {
-        super.setUp()
-        defaults = UserDefaults(suiteName: "DownloadFolderSettingTests-\(UUID().uuidString)")
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        suite = "DownloadFolderSettingTests-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suite)
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("chosen-\(UUID().uuidString)", isDirectory: true)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
 
     override func tearDown() {
         DownloadsFolder.chosen.withLock { $0 = nil }
+        defaults.removePersistentDomain(forName: suite)
         try? FileManager.default.removeItem(at: folder)
         super.tearDown()
     }

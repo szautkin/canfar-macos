@@ -41,7 +41,7 @@ extension AppState {
         })
     }
 
-    private nonisolated static func flatten(_ node: VOSpaceNode) -> VOSpaceNodeOut {
+    nonisolated static func flatten(_ node: VOSpaceNode) -> VOSpaceNodeOut {
         VOSpaceNodeOut(
             name: node.name,
             path: node.path,

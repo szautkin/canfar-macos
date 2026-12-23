@@ -32,8 +32,8 @@ final class SpecTargetSizeTests: XCTestCase {
     /// `view` in a window, read as `list_ui_targets` reads it once two reads
     /// a moment apart agree and controls under `prefix` are among them.
     private func snapshot(_ view: some View, _ state: AppState, _ prefix: String, width: CGFloat = 1162) async throws -> (UISnapshot, NSRect) {
-        let window = TestWindow.show(view, CGSize(width: width, height: 878))
-        defer { TestWindow.close(window) }
+        let window = ShownWindow.open(view, size: CGSize(width: width, height: 878))
+        defer { ShownWindow.close(window) }
         let source = AXElementSource(screenName: { state.screenName(of: $0, parentScreen: $1, title: $2) })
         await source.ready()
         var snapshot = source.snapshot()

@@ -6,6 +6,7 @@
 
 import VerbinalKit
 import XCTest
+@testable import Verbinal
 
 /// The analysis package ships in the app as its source, whole (plan 55
 /// 2.2): the app deploys it to the person's CANFAR home from the bundle.
@@ -17,8 +18,14 @@ final class AnalysisPackageBundleTests: XCTestCase {
                      "known_answers.py", "requirements.json", "recipes/__init__.py"] {
             XCTAssertTrue(FileManager.default.fileExists(atPath: package.appendingPathComponent(file).path), file)
         }
-        let everything = FileManager.default.enumerator(at: package, includingPropertiesForKeys: nil)?
-            .compactMap { ($0 as? URL)?.path.replacingOccurrences(of: package.path + "/", with: "") } ?? []
+        let root = package.standardizedFileURL.resolvingSymlinksInPath().path + "/"
+        let files = try XCTUnwrap(FileManager.default.enumerator(at: package, includingPropertiesForKeys: nil))
+        let everything = files.compactMap { $0 as? URL }.map { url in
+            let path = url.standardizedFileURL.resolvingSymlinksInPath().path
+            XCTAssertTrue(path.hasPrefix(root), path)
+            return String(path.dropFirst(root.count))
+        }
+        XCTAssertTrue(everything.contains("runner.py"), "the folder was read: \(everything)")
         let strays = everything.filter { $0.contains("__pycache__") || $0.hasSuffix(".pyc") || $0.hasPrefix("tests") }
         XCTAssertEqual(strays, [], "run the package's tests with python3 -B, and keep its tests out of Resources/")
     }
@@ -44,19 +51,17 @@ final class AnalysisPackageBundleTests: XCTestCase {
     /// AnalysisPython.script always passes it (QA astronomer audit S6).
     func testEveryRecipeFunctionAcceptsSeedForShowCode() throws {
         let package = try XCTUnwrap(Bundle.main.url(forResource: "verbinal_analysis", withExtension: nil))
-        let functions: [(String, String)] = [
-            ("spec_fit_line_profile", "def fit_profile("),
-            ("spec_line_moments", "def line_moments("),
-            ("spec_normalize_continuum", "def normalize_continuum("),
-            ("spec_baseline", "def fit_baseline("),
-            ("spec_stack_epochs", "def stack_epochs("),
-            ("spec_radial_velocity", "def radial_velocities("),
-            ("spec_template_redshift", "def template_redshift("),
-        ]
-        for (id, prefix) in functions {
+        var checked = 0
+        for analysis in AnalysisCatalog.standard.all {
+            guard case .canfar(_, _, let entry) = analysis.engine else { continue }
+            let id = analysis.id
             let text = try String(contentsOf: package.appendingPathComponent("recipes/\(id).py"), encoding: .utf8)
-            let line = try XCTUnwrap(text.split(separator: "\n").first { $0.hasPrefix(prefix) }, "\(id): missing \(prefix)")
-            XCTAssertTrue(line.contains("seed="), "\(id): \(line) must accept seed= for Show Code")
+            // The whole header, however many lines it is written on.
+            let header = try XCTUnwrap(text.range(of: #"(?ms)^def \#(entry)\(.*?\)\s*(->[^:\n]*)?:[ \t]*(#[^\n]*)?$"#,
+                                                  options: .regularExpression).map { String(text[$0]) }, "\(id): missing def \(entry)")
+            XCTAssertTrue(header.contains("seed="), "\(id): \(header) must accept seed= for Show Code")
+            checked += 1
         }
+        XCTAssertGreaterThanOrEqual(checked, 7, "every CANFAR recipe")
     }
 }

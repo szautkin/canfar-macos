@@ -53,11 +53,10 @@ final class LocalCutoutTests: XCTestCase {
     // MARK: - The file
 
     func testTheDownloadedFileIsAWayToCutNamedAsCADCNamesIt() throws {
-        let url = try image(named: "G.fits")
-        let renamed = url.deletingLastPathComponent().appendingPathComponent("G.fits")
-        try? FileManager.default.removeItem(at: renamed)
-        try FileManager.default.copyItem(at: url, to: renamed)
-        files.append(renamed)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cutout-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        files.append(folder)
+        let renamed = try image(named: "G.fits", in: folder)
         let ways = CutoutSources.combine(local: renamed, soda: [soda("cadc:CFHTSG/G.fits")])
         XCTAssertEqual(ways.map(\.method), [.local, .soda])
         XCTAssertEqual(ways[0].file.artifactID, "cadc:CFHTSG/G.fits", "the same file, not a second one")

@@ -156,23 +156,9 @@ final class FITSViewportTests: XCTestCase {
 
         // Simulate 50 consecutive scroll-zoom steps (zoom in at 1.15x per step).
         for step in 1...50 {
-            let newZoom = max(0.05, min(20, model.viewport.zoom * 1.15))
-
-            // Anchor image pixel (before zoom changes)
-            let anchorImg = model.screenToImage(anchorScreen, imgSize: imgSize, canvasSize: canvasSize)
-
-            // Apply new zoom
-            model.viewport.zoom = newZoom
-
-            // Replicate the pan formula from FITSImageView.onScroll
-            let rot = model.viewport.rotation
-            var dx = (anchorImg.x - imgSize.width  / 2) * newZoom
-            let dy = (anchorImg.y - imgSize.height / 2) * newZoom
-            if model.viewport.flipX { dx = -dx }
-            let cosR = cos(rot)
-            let sinR = sin(rot)
-            model.viewport.panX = anchorScreen.x - canvasSize.width  / 2 - (dx * cosR - dy * sinR)
-            model.viewport.panY = anchorScreen.y - canvasSize.height / 2 - (dx * sinR + dy * cosR)
+            let newZoom = min(20, model.viewport.zoom * 1.15)
+            model.zoomByScroll(delta: 1, cursor: CGPoint(x: 10, y: 10), imgSize: imgSize, canvasSize: canvasSize)
+            XCTAssertEqual(model.viewport.zoom, newZoom, accuracy: 1e-9)
 
             // After each step the crosshair must still sit at the same screen position.
             let actual = model.imageToScreen(crosshair, imgSize: imgSize, canvasSize: canvasSize)
@@ -195,26 +181,13 @@ final class FITSViewportTests: XCTestCase {
         let cursorScreen = CGPoint(x: 150, y: 420)
 
         for step in 1...50 {
-            let newZoom = max(0.05, min(20, model.viewport.zoom * 1.15))
-
-            // Image pixel under cursor (old zoom still active)
+            // The image pixel under the cursor before the step.
             let anchorImg = model.screenToImage(cursorScreen, imgSize: imgSize, canvasSize: canvasSize)
+            let newZoom = min(20, model.viewport.zoom * 1.15)
+            model.zoomByScroll(delta: 1, cursor: cursorScreen, imgSize: imgSize, canvasSize: canvasSize)
+            XCTAssertEqual(model.viewport.zoom, newZoom, accuracy: 1e-9)
 
-            model.viewport.zoom = newZoom
-
-            let rot = model.viewport.rotation
-            var dx = (anchorImg.x - imgSize.width  / 2) * newZoom
-            let dy = (anchorImg.y - imgSize.height / 2) * newZoom
-            if model.viewport.flipX { dx = -dx }
-            let cosR = cos(rot)
-            let sinR = sin(rot)
-            model.viewport.panX = cursorScreen.x - canvasSize.width  / 2 - (dx * cosR - dy * sinR)
-            model.viewport.panY = cursorScreen.y - canvasSize.height / 2 - (dx * sinR + dy * cosR)
-
-            let actual = model.imageToScreen(
-                model.screenToImage(cursorScreen, imgSize: imgSize, canvasSize: canvasSize),
-                imgSize: imgSize, canvasSize: canvasSize
-            )
+            let actual = model.imageToScreen(anchorImg, imgSize: imgSize, canvasSize: canvasSize)
             XCTAssertEqual(actual.x, cursorScreen.x, accuracy: 0.001,
                            "step \(step), zoom=\(newZoom): cursor screen.x drifted")
             XCTAssertEqual(actual.y, cursorScreen.y, accuracy: 0.001,
@@ -350,19 +323,9 @@ final class FITSViewportTests: XCTestCase {
         let anchorScreen = model.imageToScreen(crosshair, imgSize: imgSize, canvasSize: canvasSize)
 
         for step in 1...50 {
-            let newZoom   = max(0.05, min(20, model.viewport.zoom * 1.15))
-            let anchorImg = model.screenToImage(anchorScreen, imgSize: imgSize, canvasSize: canvasSize)
-
-            model.viewport.zoom = newZoom
-
-            let rot = model.viewport.rotation
-            var dx = (anchorImg.x - imgSize.width  / 2) * newZoom
-            let dy = (anchorImg.y - imgSize.height / 2) * newZoom
-            if model.viewport.flipX { dx = -dx }
-            let cosR = cos(rot)
-            let sinR = sin(rot)
-            model.viewport.panX = anchorScreen.x - canvasSize.width  / 2 - (dx * cosR - dy * sinR)
-            model.viewport.panY = anchorScreen.y - canvasSize.height / 2 - (dx * sinR + dy * cosR)
+            let newZoom = min(20, model.viewport.zoom * 1.15)
+            model.zoomByScroll(delta: 1, cursor: CGPoint(x: 10, y: 10), imgSize: imgSize, canvasSize: canvasSize)
+            XCTAssertEqual(model.viewport.zoom, newZoom, accuracy: 1e-9)
 
             let actual = model.imageToScreen(crosshair, imgSize: imgSize, canvasSize: canvasSize)
             XCTAssertEqual(actual.x, anchorScreen.x, accuracy: 0.001,

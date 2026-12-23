@@ -35,12 +35,12 @@ final class VOSpaceSensitivityTests: XCTestCase {
     }
 
     func testTheListingFlagsThemAndSaysWhatToDo() async throws {
-        let nodes = [
-            VOSpaceNodeOut(name: ".token", path: ".token", type: "dataNode", sizeBytes: 40, contentType: nil,
-                           lastModified: nil, isPublic: true, exposedSecret: true),
-            VOSpaceNodeOut(name: "stack.fits", path: "stack.fits", type: "dataNode", sizeBytes: 9, contentType: nil,
-                           lastModified: nil, isPublic: true),
-        ]
+        // As storage's nodes are given to the tool.
+        let nodes = [".token", "stack.fits"].map { name in
+            var node = VOSpaceNode(name: name, path: name, type: .dataNode)
+            node.isPublic = true
+            return AppState.flatten(node)
+        }
         let tool = ListVOSpacePathTool(listNodes: { _, _ in nodes })
         let ctx = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(),
                                 budget: ProposalBudget(limit: 9))
@@ -53,12 +53,11 @@ final class VOSpaceSensitivityTests: XCTestCase {
 
     /// Make Private sends the ACL change with only public access taken away.
     func testMakePrivateTakesAwayPublicAccessOnly() async throws {
-        final class Sent: @unchecked Sendable { var posts: [String] = [] }
-        let sent = Sent()
+        let posts = Locked<[String]>([])
         MockURLProtocol.requestHandler = { request in
             let url = request.url!
             if request.httpMethod == "POST" {
-                sent.posts.append(String(data: request.httpBody ?? Data(), encoding: .utf8) ?? "")
+                posts.withValue { $0.append(String(data: request.httpBody ?? Data(), encoding: .utf8) ?? "") }
                 return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data())
             }
             let xml = url.query?.contains("detail=min") == true
@@ -76,7 +75,7 @@ final class VOSpaceSensitivityTests: XCTestCase {
 
         await model.makePrivate(model.exposedSecrets)
 
-        let body = try XCTUnwrap(sent.posts.first)
+        let body = try XCTUnwrap(posts.value.first)
         XCTAssertTrue(body.contains("#ispublic\">false<"), body)
         XCTAssertFalse(body.contains("#groupread"), "groups are left as they are")
         XCTAssertNil(model.listing.problem, model.listing.problem?.message ?? "")

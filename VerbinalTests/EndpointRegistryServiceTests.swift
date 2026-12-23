@@ -15,21 +15,18 @@ import VerbinalKit
 @MainActor
 final class EndpointRegistryServiceTests: XCTestCase {
 
-    private static let suiteName = "test-endpoint-registry"
     private var defaults: UserDefaults!
     private var cacheURL: URL!
 
-    override func setUp() {
-        super.setUp()
-        defaults = UserDefaults(suiteName: Self.suiteName)
-        defaults.removePersistentDomain(forName: Self.suiteName)
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        defaults = try temporaryDefaults("test-endpoint-registry")
         cacheURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("endpoint-registry-tests-\(UUID().uuidString)", isDirectory: true)
             .appendingPathComponent("endpoint-cache.json")
     }
 
     override func tearDown() {
-        defaults.removePersistentDomain(forName: Self.suiteName)
         try? FileManager.default.removeItem(at: cacheURL.deletingLastPathComponent())
         MockURLProtocol.requestHandler = nil
         super.tearDown()

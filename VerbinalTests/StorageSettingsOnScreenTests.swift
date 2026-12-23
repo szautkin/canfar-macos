@@ -28,7 +28,7 @@ final class StorageSettingsOnScreenTests: XCTestCase {
             paused: .init(by: "assistant", why: "a slow network", at: Date(), kind: "imagePackages", done: 120, total: 288))
 
         let (window, source) = await storageTab(state)
-        defer { TestWindow.close(window) }
+        defer { ShownWindow.close(window) }
         let names = try await elements(of: window, source) { $0.contains { $0.name == "Resume" } }.compactMap(\.name)
         XCTAssertTrue(names.contains("Resume"), "\(names)")
         XCTAssertFalse(names.contains("Sync Now"), "a paused sync is resumed, not synced over")
@@ -64,7 +64,7 @@ final class StorageSettingsOnScreenTests: XCTestCase {
             conflicts: [changed, removed])
 
         let (window, source) = await storageTab(state)
-        defer { TestWindow.close(window) }
+        defer { ShownWindow.close(window) }
         let elements = try await elements(of: window, source) { $0.contains { $0.name == "Keep This Mac's" } }
         let names = elements.compactMap(\.name)
         XCTAssertTrue(names.contains("Conflicts"), "\(names)")
@@ -86,8 +86,8 @@ final class StorageSettingsOnScreenTests: XCTestCase {
 
     /// Settings ▸ Storage in a window, and what reads it.
     private func storageTab(_ state: AppState) async -> (NSWindow, AXElementSource) {
-        let window = TestWindow.show(StorageSettingsTab().environment(state).uiWindowPlace(.settings),
-                                     CGSize(width: 640, height: 1100))
+        let window = ShownWindow.open(StorageSettingsTab().environment(state).uiWindowPlace(.settings),
+                                     size: CGSize(width: 640, height: 1100))
         let source = AXElementSource(screenName: { _, _, _ in "settings.storage" })
         await source.ready()
         return (window, source)

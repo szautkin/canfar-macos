@@ -71,6 +71,38 @@ final class FITSBlinkLifecycleTests: XCTestCase {
         XCTAssertTrue(cameBackDown, "opacity should reverse and fade back down")
     }
 
+    /// Two tabs with a sky position, the second a narrower field.
+    private func alignedPair() -> (FITSTabHostModel, FITSViewerModel) {
+        let host = FITSTabHostModel()
+        var tabs: [FITSViewerModel] = []
+        for scale in [0.001, 0.0005] {
+            let tab = host.addTab()
+            FITSTestFixtures.loadRamp(into: tab, wcsCards: [
+                ("CTYPE1", "RA---TAN"), ("CTYPE2", "DEC--TAN"), ("CRVAL1", "180"), ("CRVAL2", "45"),
+                ("CRPIX1", "50"), ("CRPIX2", "50"), ("CDELT1", "\(-scale)"), ("CDELT2", "\(scale)"),
+            ])
+            tabs.append(tab)
+        }
+        return (host, tabs[0])
+    }
+
+    /// A session aligns the second image and reframes the first; stopping it
+    /// puts the person's framing back and nothing ticks on.
+    func testStopBlinkEndsAStartedSessionAndRestoresTheView() {
+        let (host, tabA) = alignedPair()
+        tabA.viewport.zoom = 1.25
+        host.startBlink(tabA: 0, tabB: 1)
+        XCTAssertTrue(host.isBlinking)
+        XCTAssertNotNil(host.blinkTransform)
+        XCTAssertNotEqual(tabA.viewport.zoom, 1.25, "framed on the shared field")
+
+        host.stopBlink()
+
+        XCTAssertFalse(host.isBlinking)
+        XCTAssertNil(host.blinkTransform)
+        XCTAssertEqual(tabA.viewport.zoom, 1.25)
+    }
+
     func testStopBlinkResetsAllState() {
         let host = FITSTabHostModel()
         host.blink = .paused
@@ -86,7 +118,6 @@ final class FITSBlinkLifecycleTests: XCTestCase {
         XCTAssertNil(host.blinkTransform)
 
         // A subsequent tick must not revive opacity.
-        host.blinkOpacity = 0
         host.tickBlink()
         XCTAssertEqual(host.blinkOpacity, 0, "tick after stop must be a no-op")
     }

@@ -45,11 +45,11 @@ final class ClientExporterTests: XCTestCase {
         XCTAssertTrue(lines[0].contains("\"Target Name\""))
 
         // Quotes are doubled (RFC 4180).
-        let hstLine = lines.first { $0.contains("HST") }!
+        let hstLine = try XCTUnwrap(lines.first { $0.contains("HST") })
         XCTAssertTrue(hstLine.contains("\"NGC \"\"quoted\"\"\""))
 
         // Commas inside fields survive via quoting.
-        let cfhtLine = lines.first { $0.contains("CFHT") }!
+        let cfhtLine = try XCTUnwrap(lines.first { $0.contains("CFHT") })
         XCTAssertTrue(cfhtLine.contains("\"M, 51\""))
     }
 
@@ -116,7 +116,9 @@ final class ClientExporterTests: XCTestCase {
             columns: model.columns,
             format: .csv,
             to: tempURL
-        ))
+        )) { error in
+            guard case ClientExporter.ExportError.noVisibleColumns = error else { return XCTFail("\(error)") }
+        }
     }
 
     func testCSVEncodeHandlesEmbeddedQuotes() {

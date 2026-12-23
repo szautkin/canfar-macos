@@ -12,23 +12,28 @@ import VerbinalKit
 /// Coverage for the AI Remote Compute settings module — registry host +
 /// username + image persistence, the empty-clears-image contract the
 /// `run_code` tool depends on, and the resolver/service key agreement.
-/// (Secret storage hits the real Keychain, so it's exercised only for
-/// the no-secret → nil path, which is what `run_code`'s public-image
-/// launch relies on.)
+/// (The secret itself is `RegistryCredentialsStoreTests`'.)
 final class AIComputeSettingsServiceTests: XCTestCase {
 
-    private func freshDefaults() -> UserDefaults {
+    /// Secrets in a dictionary, never the Mac's Keychain.
+    private let vault = SecretsVault()
+
+    private func freshDefaults() throws -> UserDefaults {
         let suite = "test.aicompute.\(UUID().uuidString)"
-        let d = UserDefaults(suiteName: suite)!
-        d.removePersistentDomain(forName: suite)
-        return d
+        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
+        return try XCTUnwrap(UserDefaults(suiteName: suite))
+    }
+
+    @MainActor
+    private func service(_ defaults: UserDefaults, changes: ChangeLog = ChangeLog()) -> AIComputeSettingsService {
+        AIComputeSettingsService(userDefaults: defaults, changes: changes, secrets: vault.secrets)
     }
 
     private let sample = "images.canfar.net/private-test/verbinal-execution:0.0.1"
 
     @MainActor
-    func testDefaultsEmptyAndDisabled() {
-        let svc = AIComputeSettingsService(userDefaults: freshDefaults())
+    func testDefaultsEmptyAndDisabled() throws {
+        let svc = service(try freshDefaults())
         XCTAssertEqual(svc.settings.image, "")
         XCTAssertFalse(svc.settings.isEnabled)
         XCTAssertEqual(svc.settings.registryHost, "images.canfar.net")
@@ -37,9 +42,9 @@ final class AIComputeSettingsServiceTests: XCTestCase {
     }
 
     @MainActor
-    func testSetImagePersistsTrimsAndResolverReadsIt() {
-        let d = freshDefaults()
-        let svc = AIComputeSettingsService(userDefaults: d)
+    func testSetImagePersistsTrimsAndResolverReadsIt() throws {
+        let d = try freshDefaults()
+        let svc = service(d)
         svc.setImage("  \(sample)  ")
         XCTAssertEqual(svc.settings.image, sample)
         XCTAssertTrue(svc.settings.isEnabled)
@@ -48,14 +53,14 @@ final class AIComputeSettingsServiceTests: XCTestCase {
         XCTAssertEqual(AIComputeImage.resolvedImageID(d), sample)
         XCTAssertTrue(AIComputeImage.isEnabled(d))
         // Survives a reload (= app relaunch) on the same store.
-        let reloaded = AIComputeSettingsService(userDefaults: d)
+        let reloaded = service(d)
         XCTAssertEqual(reloaded.settings.image, sample)
     }
 
     @MainActor
-    func testEmptyImageClearsOverride() {
-        let d = freshDefaults()
-        let svc = AIComputeSettingsService(userDefaults: d)
+    func testEmptyImageClearsOverride() throws {
+        let d = try freshDefaults()
+        let svc = service(d)
         svc.setImage(sample)
         svc.setImage("   ")   // whitespace = clear (no built-in fallback)
         XCTAssertEqual(svc.settings.image, "")
@@ -64,31 +69,31 @@ final class AIComputeSettingsServiceTests: XCTestCase {
     }
 
     @MainActor
-    func testRegistryHostAndUsernamePersist() {
-        let d = freshDefaults()
-        let svc = AIComputeSettingsService(userDefaults: d)
+    func testRegistryHostAndUsernamePersist() throws {
+        let d = try freshDefaults()
+        let svc = service(d)
         svc.credentials.setRegistryHost("harbor.example.org")
         svc.credentials.setUsername("alice")
         XCTAssertEqual(svc.settings.registryHost, "harbor.example.org")
         XCTAssertEqual(svc.settings.username, "alice")
         XCTAssertFalse(svc.settings.isAllDefaults)
-        let reloaded = AIComputeSettingsService(userDefaults: d)
+        let reloaded = service(d)
         XCTAssertEqual(reloaded.settings.registryHost, "harbor.example.org")
         XCTAssertEqual(reloaded.settings.username, "alice")
     }
 
     @MainActor
-    func testEmptyHostRevertsToCanfarDefault() {
-        let d = freshDefaults()
-        let svc = AIComputeSettingsService(userDefaults: d)
+    func testEmptyHostRevertsToCanfarDefault() throws {
+        let d = try freshDefaults()
+        let svc = service(d)
         svc.credentials.setRegistryHost("harbor.example.org")
         svc.credentials.setRegistryHost("   ")
         XCTAssertEqual(svc.settings.registryHost, "images.canfar.net")
     }
 
     @MainActor
-    func testRegistryCredentialsNilWithoutSecret() {
-        let svc = AIComputeSettingsService(userDefaults: freshDefaults())
+    func testRegistryCredentialsNilWithoutSecret() throws {
+        let svc = service(try freshDefaults())
         svc.credentials.setUsername("alice")
         XCTAssertNil(svc.credentials.login(),
                      "no stored secret → run_code launches the image without registry auth (public-image path)")
@@ -96,12 +101,16 @@ final class AIComputeSettingsServiceTests: XCTestCase {
 
     @MainActor
     func testResetClearsEverything() throws {
-        let d = freshDefaults()
-        let svc = AIComputeSettingsService(userDefaults: d)
+        let d = try freshDefaults()
+        let svc = service(d)
         svc.setImage(sample)
         svc.credentials.setRegistryHost("x.org")
         svc.credentials.setUsername("alice")
+        try svc.credentials.setSecret("s3cret")
+        XCTAssertEqual(vault.kept, ["x.org:alice": "s3cret"])
         try svc.resetToDefaults()
+        XCTAssertEqual(vault.kept, [:], "the secret goes with the rest")
+        XCTAssertFalse(svc.settings.hasSecret)
         XCTAssertEqual(svc.settings.image, "")
         XCTAssertEqual(svc.settings.registryHost, "images.canfar.net")
         XCTAssertEqual(svc.settings.username, "")
@@ -109,8 +118,8 @@ final class AIComputeSettingsServiceTests: XCTestCase {
     }
 
     @MainActor
-    func testAPastedRegistryAddressIsKeptAsItsHost() {
-        let svc = AIComputeSettingsService(userDefaults: freshDefaults(), changes: ChangeLog())
+    func testAPastedRegistryAddressIsKeptAsItsHost() throws {
+        let svc = service(try freshDefaults())
         svc.credentials.setRegistryHost(" https://harbor.example.org/ ")
         XCTAssertEqual(svc.settings.registryHost, "harbor.example.org")
     }
@@ -120,7 +129,7 @@ final class AIComputeSettingsServiceTests: XCTestCase {
         let changes = ChangeLog()
         let said = OSAllocatedUnfairLock<[String]>(initialState: [])
         changes.observe { change in said.withLock { $0.append(change.kind) } }
-        let svc = AIComputeSettingsService(userDefaults: freshDefaults(), changes: changes)
+        let svc = service(try freshDefaults(), changes: changes)
         try svc.credentials.setSecret("")
         XCTAssertEqual(said.withLock { $0 }, [], "there is no account to remove a secret of")
         svc.setImage(sample)
@@ -140,9 +149,9 @@ final class AIComputeSettingsServiceTests: XCTestCase {
     // MARK: - Resources (cores / ram default size)
 
     @MainActor
-    func testDefaultResourcesAreSmallest() {
-        let d = freshDefaults()
-        let svc = AIComputeSettingsService(userDefaults: d)
+    func testDefaultResourcesAreSmallest() throws {
+        let d = try freshDefaults()
+        let svc = service(d)
         XCTAssertEqual(svc.settings.cores, 1)
         XCTAssertEqual(svc.settings.ram, 1)
         // The resolver the MCP tools use reads the same store, defaulting (1,1).
@@ -152,9 +161,9 @@ final class AIComputeSettingsServiceTests: XCTestCase {
     }
 
     @MainActor
-    func testSetResourcesPersistAndResolverReadsThem() {
-        let d = freshDefaults()
-        let svc = AIComputeSettingsService(userDefaults: d)
+    func testSetResourcesPersistAndResolverReadsThem() throws {
+        let d = try freshDefaults()
+        let svc = service(d)
         svc.setCores(4)
         svc.setRam(16)
         XCTAssertEqual(svc.settings.cores, 4)
@@ -164,15 +173,15 @@ final class AIComputeSettingsServiceTests: XCTestCase {
         XCTAssertEqual(r.cores, 4)
         XCTAssertEqual(r.ram, 16)
         // Survives a reload (= app relaunch) on the same store.
-        let reloaded = AIComputeSettingsService(userDefaults: d)
+        let reloaded = service(d)
         XCTAssertEqual(reloaded.settings.cores, 4)
         XCTAssertEqual(reloaded.settings.ram, 16)
     }
 
     @MainActor
-    func testSetResourcesClampToOne() {
-        let d = freshDefaults()
-        let svc = AIComputeSettingsService(userDefaults: d)
+    func testSetResourcesClampToOne() throws {
+        let d = try freshDefaults()
+        let svc = service(d)
         svc.setCores(0)
         svc.setRam(-5)
         XCTAssertEqual(svc.settings.cores, 1, "0 cores clamps to the 1-core floor")
@@ -181,8 +190,8 @@ final class AIComputeSettingsServiceTests: XCTestCase {
 
     @MainActor
     func testResetClearsResources() throws {
-        let d = freshDefaults()
-        let svc = AIComputeSettingsService(userDefaults: d)
+        let d = try freshDefaults()
+        let svc = service(d)
         svc.setCores(8)
         svc.setRam(32)
         try svc.resetToDefaults()

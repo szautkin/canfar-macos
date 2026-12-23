@@ -13,51 +13,68 @@ import VerbinalKit
 /// — Skaha returns HTTP 404 while a job is Pending because no K8s
 /// pod has been created yet, and the previous behaviour bubbled
 /// that up as a generic `backendError`. The tools now catch the
-/// 404 and surface a structured `state: "pending"` instead.
-///
-/// `handle()` requires a full `AIToolContext` (proposals + budget
-/// stores) that's expensive to fabricate for two tools that don't
-/// actually consult those fields. So we exercise the same fetch
-/// closure + error pattern-match the handler uses, against the
-/// public `NetworkError` shape — equivalent coverage, fewer moving
-/// parts.
+/// 404 and surface a structured `state: "pending"` instead, or
+/// `"gone"` once CANFAR no longer lists the job (plan 30 J1).
 final class HeadlessJobPendingStateTests: XCTestCase {
 
-    /// Mirrors the `isPendingPodSignal` predicate inside both
-    /// tools. Same logic; testing here pins the contract.
-    private func isPendingPodSignal(_ error: Error) -> Bool {
-        guard let net = error as? NetworkError else { return false }
-        guard case .httpError(let code, _) = net, code == 404 else { return false }
-        return true
+    private func logs(_ error: Error, listed: Bool?) async throws -> GetHeadlessJobLogsTool.Output {
+        let tool = GetHeadlessJobLogsTool(fetch: { _ in throw error }, isListed: { _ in listed })
+        return try await tool.handle(.init(id: "j", since_bytes: 12), context: .test())
     }
 
-    func testRecognises404AsPending() {
-        let err = NetworkError.httpError(404, "session abc not found")
-        XCTAssertTrue(isPendingPodSignal(err))
+    private func events(_ error: Error, listed: Bool?) async throws -> GetHeadlessJobEventsTool.Output {
+        let tool = GetHeadlessJobEventsTool(fetch: { _ in throw error }, isListed: { _ in listed })
+        return try await tool.handle(.init(id: "j"), context: .test())
     }
 
-    func testRecognises404WithEmptyBodyAsPending() {
-        let err = NetworkError.httpError(404, "")
-        XCTAssertTrue(isPendingPodSignal(err))
+    /// A 404, with words or none, while the job is listed or cannot be asked after.
+    func testA404IsPendingWhileTheJobIsListedOrUnknown() async throws {
+        for (body, listed) in [("session abc not found", true), ("", nil)] as [(String, Bool?)] {
+            let error = NetworkError.httpError(404, body)
+            let log = try await logs(error, listed: listed)
+            XCTAssertEqual(log.state, "pending")
+            XCTAssertEqual(log.logs, "")
+            XCTAssertEqual(log.nextOffset, 0, "the next poll reads from the start")
+            XCTAssertFalse(log.upToDate)
+            XCTAssertNil(log.note)
+            let event = try await events(error, listed: listed)
+            XCTAssertEqual(event.state, "pending")
+            XCTAssertFalse(event.hasEvents)
+            XCTAssertNil(event.note)
+        }
     }
 
-    func test500IsNotPending() {
-        // Real backend errors (5xx) must propagate, not collapse
-        // to pending — the pod might be running and crashing.
-        let err = NetworkError.httpError(500, "internal server error")
-        XCTAssertFalse(isPendingPodSignal(err))
+    func testA404ForAJobNoLongerListedIsGone() async throws {
+        let log = try await logs(NetworkError.httpError(404, ""), listed: false)
+        XCTAssertEqual(log.state, "gone")
+        XCTAssertTrue(log.upToDate)
+        XCTAssertEqual(log.note, HeadlessJobPresence.goneNote)
+        let event = try await events(NetworkError.httpError(404, ""), listed: false)
+        XCTAssertEqual(event.state, "gone")
+        XCTAssertEqual(event.note, HeadlessJobPresence.goneNote)
     }
 
-    func test401IsNotPending() {
-        // Auth-required is a distinct backend condition from
-        // "pod doesn't exist yet". Caller should re-auth, not
-        // poll for pod creation.
-        let err = NetworkError.unauthorized
-        XCTAssertFalse(isPendingPodSignal(err))
-    }
-
-    func testForeignErrorIsNotPending() {
+    /// A real failure must not collapse to pending: the pod may be running and
+    /// crashing, and a caller must sign in again rather than poll.
+    func testOtherFailuresAreBackendErrors() async {
         struct OtherFailure: Error {}
-        XCTAssertFalse(isPendingPodSignal(OtherFailure()))
+        let errors: [Error] = [NetworkError.httpError(500, "internal server error"), NetworkError.unauthorized,
+                               OtherFailure()]
+        for error in errors {
+            await expectBackendError("logs, \(error)") { _ = try await self.logs(error, listed: true) }
+            await expectBackendError("events, \(error)") { _ = try await self.events(error, listed: true) }
+        }
+    }
+
+    private func expectBackendError(_ what: String, _ call: () async throws -> Void) async {
+        do {
+            try await call()
+            XCTFail("\(what): expected a failure")
+        } catch let failure as ToolFailureReason {
+            if case .backendError = failure { return }
+            XCTFail("\(what): \(failure)")
+        } catch {
+            XCTFail("\(what): \(error)")
+        }
     }
 }

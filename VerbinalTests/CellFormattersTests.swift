@@ -236,7 +236,7 @@ final class CellFormattersTests: XCTestCase {
     func testWavelengthDefaultRendersInMetres() {
         // Default spectral unit is metres — matches CCDA.
         let out = CellFormatterRegistry.format(id: "minwavelength", raw: "5.0e-7")
-        XCTAssertTrue(out.hasSuffix(" m"), "Expected metres unit, got: \(out)")
+        XCTAssertEqual(out, "5e-07 m")
     }
 
     func testWavelengthOpticalAsNanometres() {
@@ -291,9 +291,9 @@ final class CellFormattersTests: XCTestCase {
 
     func testFieldOfViewDefaultIsSquareDegrees() {
         // CCDA default for FoV is sq.deg — not arcmin even for small values.
-        let raw = String(10.0 / 60.0)  // 10 arcmin = 0.1667 sq.deg... wait, this is a LINEAR angle not AREA
+        let raw = String(10.0 / 60.0)  // the archive's value is in square degrees already
         let out = CellFormatterRegistry.format(id: "fieldofview", raw: raw)
-        XCTAssertTrue(out.hasSuffix("sq deg"), "Default FoV unit is sq.deg, got: \(out)")
+        XCTAssertEqual(out, "0.167 sq deg")
     }
 
     func testFieldOfViewLargeStillInSquareDegrees() {

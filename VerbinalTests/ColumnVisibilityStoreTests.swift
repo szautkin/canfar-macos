@@ -38,15 +38,8 @@ final class ColumnVisibilityStoreTests: XCTestCase {
 
     // MARK: - UserDefaults adapter (isolated suite)
 
-    private func makeIsolatedUserDefaults() -> UserDefaults {
-        // A per-test suite so we don't pollute the app's UserDefaults and
-        // tests can't contaminate each other.
-        let name = "ColumnVisibilityStoreTests.\(UUID().uuidString)"
-        return UserDefaults(suiteName: name)!
-    }
-
-    func testUserDefaultsRoundTrip() {
-        let defaults = makeIsolatedUserDefaults()
+    func testUserDefaultsRoundTrip() throws {
+        let defaults = try temporaryDefaults("ColumnVisibilityStoreTests")
         let store = UserDefaultsColumnVisibilityStore(defaults: defaults)
 
         XCTAssertNil(store.visibility(forID: "collection"))
@@ -55,8 +48,8 @@ final class ColumnVisibilityStoreTests: XCTestCase {
         XCTAssertEqual(store.visibility(forID: "collection"), true)
     }
 
-    func testUserDefaultsClearAllScopedToPrefix() {
-        let defaults = makeIsolatedUserDefaults()
+    func testUserDefaultsClearAllScopedToPrefix() throws {
+        let defaults = try temporaryDefaults("ColumnVisibilityStoreTests")
         defaults.set("unrelated", forKey: "some.other.key")
         let store = UserDefaultsColumnVisibilityStore(defaults: defaults)
 

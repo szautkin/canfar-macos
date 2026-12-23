@@ -116,13 +116,7 @@ final class HeadlessLogsIncrementalTests: XCTestCase {
 
     // MARK: - End-to-end via tool
 
-    private func ctx() -> AIToolContext {
-        AIToolContext(
-            origin: .external(clientID: "test"),
-            proposals: InMemoryProposalStore(),
-            budget: ProposalBudget(limit: 9)
-        )
-    }
+    private func ctx() -> AIToolContext { .test() }
 
     /// Two-call poll cycle: first call (since unset) returns
     /// the full log and an offset; second call passes the

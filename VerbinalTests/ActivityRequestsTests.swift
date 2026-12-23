@@ -35,22 +35,25 @@ final class ActivityRequestsTests: XCTestCase {
         try await send("https://ws-uv.canfar.net/skaha/v1/session", task: done.id, status: 200)
         try await send("https://ws-uv.canfar.net/skaha/v1/session", task: done.id, status: 503)
         done.succeed()
-        let waiting = Task { try await self.send("https://ws.cadc-ccda.hia-iha.nrc-cnrc.gc.ca/caom2ops/pkg", task: running.id,
-                                                 status: 200, wait: .seconds(5)) }
-        try await Task.sleep(for: .milliseconds(50))
-        let tasks = registry.tasks
         let ledger = self.ledger
+        let asked = Date()
+        // Answers only once cancelled: it is waiting for as long as it is looked at.
+        let waiting = Task { try await self.send("https://ws.cadc-ccda.hia-iha.nrc-cnrc.gc.ca/caom2ops/pkg", task: running.id,
+                                                 status: 200, wait: .seconds(600)) }
+        defer { waiting.cancel(); running.succeed() }
+        try await eventually("the request to be out") { !ledger.waiting().isEmpty }
+        let tasks = registry.tasks
         let tool = ListActivityTool(tasks: { tasks }, requests: { ledger.recent() + ledger.waiting() })
         let out = try await tool.handle(.init(), context: context())
         let download = try XCTUnwrap(out.tasks.first { $0.label == "Download observation x" })
-        XCTAssertTrue(download.waitingOn?.hasPrefix("the CADC archive's files had waited 0 s of its 120 s") == true,
-                      "\(String(describing: download.waitingOn))")
+        // The seconds it has waited are no more than have passed here.
+        let longest = Int(Date().timeIntervalSince(asked))
+        let said = try XCTUnwrap(download.waitingOn)
+        XCTAssertTrue((0...longest).contains { said.hasPrefix("the CADC archive's files had waited \($0) s of its 120 s") }, said)
         let launch = try XCTUnwrap(out.tasks.first { $0.label == "Launch notebook y" })
         XCTAssertNil(launch.waitingOn)
         XCTAssertEqual(launch.requests?.count, 2)
         XCTAssertEqual(launch.requests?.failed, 1)
-        waiting.cancel()
-        running.succeed()
     }
 
     func testTheHealthAddsWhatTheAppsOwnTrafficShowed() async throws {

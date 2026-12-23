@@ -49,14 +49,15 @@ final class JobHistoryTests: XCTestCase {
         MockURLProtocol.requestHandler = { request in
             (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data("abc123\n".utf8))
         }
+        defer { MockURLProtocol.requestHandler = nil }
         let history = JobHistoryStore(persistence: nil)
         let registry = TaskRegistry()
         let launches = HeadlessLaunches(service: HeadlessService(network: NetworkClient(session: MockURLProtocol.mockSession())),
                                         tasks: registry)
         let applier = LaunchHeadlessJobApplier(
             launch: { params, checkFirst in try await launches.launch(params, checkFirst: checkFirst) },
-            recentLaunchStore: RecentLaunchStore(fileName: "test-launches-\(UUID().uuidString).json"),
-            activity: AgentActivityStore(fileName: "test-activity-\(UUID().uuidString).json"),
+            recentLaunchStore: RecentLaunchStore(fileName: temporaryStoreName("launches")),
+            activity: AgentActivityStore(fileName: temporaryStoreName("activity")),
             history: history, vospace: nil, username: nil)
         let payload = LaunchHeadlessJobTool.Payload(name: "fit", image: "images.canfar.net/p/x:1", cmd: "echo", args: nil,
                                                     env: [], cores: 1, ram: 1, gpus: nil, replicas: 1,
@@ -87,13 +88,13 @@ final class JobHistoryTests: XCTestCase {
 
     /// The second of three failing leaves the first under the name it was launched with.
     func testAPartialLaunchRemembersTheReplicaByItsName() async throws {
-        let recent = RecentLaunchStore(fileName: "test-launches-\(UUID().uuidString).json")
+        let recent = RecentLaunchStore(fileName: temporaryStoreName("launches"))
         let applier = LaunchHeadlessJobApplier(
             launch: { _, _ in
                 throw HeadlessLaunchError.partialReplicaFailure(launchedIDs: ["a1"], failedAtIndex: 1, underlyingMessage: "busy")
             },
             recentLaunchStore: recent,
-            activity: AgentActivityStore(fileName: "test-activity-\(UUID().uuidString).json"),
+            activity: AgentActivityStore(fileName: temporaryStoreName("activity")),
             history: nil, vospace: nil, username: nil)
         let payload = LaunchHeadlessJobTool.Payload(name: "fit", image: "images.canfar.net/p/x:1", cmd: "echo", args: nil,
                                                     env: [], cores: 1, ram: 1, gpus: nil, replicas: 3,
@@ -173,8 +174,8 @@ final class JobHistoryTests: XCTestCase {
         XCTAssertEqual(history.jobs.first?.name, "qa-test-headless")
     }
 
-    func testProbeFailuresFromBeforeTheHistoryAreAddedOnce() {
-        let defaults = UserDefaults(suiteName: "JobHistoryTests-\(UUID().uuidString)")!
+    func testProbeFailuresFromBeforeTheHistoryAreAddedOnce() throws {
+        let defaults = try temporaryDefaults("JobHistoryTests")
         let failure = ImageDiscoveryCoordinator.probeRecord(jobID: "luqe9pc5", imageID: "images.canfar.net/astroai/improc-terminal:latest",
                                                             failure: "job ended in failed state: Failed",
                                                             at: Date(timeIntervalSinceNow: -86_400))
@@ -189,7 +190,7 @@ final class JobHistoryTests: XCTestCase {
     func testTheToolListsFailuresAlone() async throws {
         let jobs = [job("a", .succeeded), job("b", reason: "OOMKilled"), job("c")]
         let tool = ListJobHistoryTool(jobs: { jobs })
-        let ctx = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 9))
+        let ctx = AIToolContext.test()
         guard case .data(let data) = await tool.invoke(arguments: Data(#"{"failedOnly":true,"limit":1}"#.utf8), context: ctx) else {
             return XCTFail()
         }
@@ -208,7 +209,7 @@ final class JobHistoryTests: XCTestCase {
         let kept = [job("t9nqdskz", reason: "OOMKilled")]
         let listed = [HeadlessJob.failed(id: "live1")]
         let tool = GetHeadlessJobTool(fetch: { listed }, remembered: { id in kept.first { $0.id == id } })
-        let ctx = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 9))
+        let ctx = AIToolContext.test()
         func answer(_ id: String) async throws -> [String: Any]? {
             guard case .data(let data) = await tool.invoke(arguments: Data(#"{"id":"\#(id)"}"#.utf8), context: ctx) else { return nil }
             return try JSONSerialization.jsonObject(with: data) as? [String: Any]

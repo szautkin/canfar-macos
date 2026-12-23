@@ -25,14 +25,7 @@ final class RecentSearchStoreTests: XCTestCase {
     }
 
     override func tearDown() {
-        // Clean up any test files
-        let appSupport = Optional(AppSupport.directory)
-        if let dir = appSupport?.appendingPathComponent("Verbinal") {
-            let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
-            for file in files where file.lastPathComponent.hasPrefix("test_recent_searches_") {
-                try? FileManager.default.removeItem(at: file)
-            }
-        }
+        removeStoreFiles(beginning: "test_recent_searches_")
         super.tearDown()
     }
 
@@ -112,12 +105,6 @@ final class RecentSearchStoreTests: XCTestCase {
         let store2 = RecentSearchStore(fileName: fileName)
         XCTAssertEqual(store2.searches.count, 1)
         XCTAssertEqual(store2.searches[0].formSnapshot.target, "Persisted")
-
-        // Cleanup
-        let appSupport = Optional(AppSupport.directory)
-        if let dir = appSupport?.appendingPathComponent("Verbinal") {
-            try? FileManager.default.removeItem(at: dir.appendingPathComponent(fileName))
-        }
     }
 
     /// Editor queries have an empty form: their text tells them apart.

@@ -33,10 +33,12 @@ final class ResearchFilesOnScreenTests: XCTestCase {
         window.contentView = NSHostingView(rootView: ResearchFilesSection(observation: record)
             .padding().frame(width: 700, height: 240).uiWindowPlace(.main))
         window.makeKeyAndOrderFront(nil)
-        defer { window.close() }
+        defer { window.contentView = nil; window.close() }
         let source = AXElementSource(screenName: { _, _, _ in "research" })
         await source.ready()
-        try await Task.sleep(for: .milliseconds(600))
+        try await eventually("the file's badge is on screen") {
+            source.snapshot().elements.contains { $0.name?.contains("Where qa44-p7.fits is") == true }
+        }
         let snapshot = source.snapshot()
         let ref = try XCTUnwrap(snapshot.windows.first { $0.number == window.windowNumber })
         let elements = snapshot.elements(in: ref.index)

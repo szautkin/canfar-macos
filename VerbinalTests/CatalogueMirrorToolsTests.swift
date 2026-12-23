@@ -32,19 +32,25 @@ final class CatalogueMirrorToolsTests: XCTestCase {
         do {
             _ = try await tool.plan(.init(order: nil, enable: nil, disable: nil, add: nil), context: context())
             XCTFail("nothing to change")
-        } catch {}
+        } catch {
+            XCTAssertTrue("\(error)".contains("nothing to change"), "\(error)")
+        }
         do {
             _ = try await tool.plan(.init(order: nil, enable: nil, disable: nil,
                                           add: [.init(name: "Plain", vizier: "http://vizier.example.org/viz-bin", sesame: nil)]),
                                     context: context())
             XCTFail("plain HTTP")
-        } catch {}
+        } catch {
+            XCTAssertTrue("\(error)".contains("start with https://"), "\(error)")
+        }
         do {
             _ = try await tool.plan(.init(order: nil, enable: nil, disable: nil,
                                           add: [.init(name: "Nowhere", vizier: "https://", sesame: nil)]),
                                     context: context())
             XCTFail("no host")
-        } catch {}
+        } catch {
+            XCTAssertTrue("\(error)".contains("start with https://"), "\(error)")
+        }
     }
 
     func testTheChangeIsMadeToTheListAsItIsThen() {
@@ -63,12 +69,12 @@ final class CatalogueMirrorToolsTests: XCTestCase {
     }
 
     func testTheApplierChangesTheStore() async throws {
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "mirror-tools-\(UUID())"))
+        let defaults = try temporaryDefaults("mirror-tools")
         let store = CatalogueMirrorStore(userDefaults: defaults, live: LiveMirrors())
         let payload = SetCatalogueMirrorsTool.Payload(order: ["idia"], enable: [], disable: [], add: [])
         let proposal = PendingProposal(toolName: "set_catalogue_mirrors", kind: "set_catalogue_mirrors", summary: "s",
                                        payload: try JSONEncoder().encode(payload), origin: .external(clientID: "t"))
-        try await SetCatalogueMirrorsApplier(store: store, activity: AgentActivityStore()).apply(proposal)
+        try await SetCatalogueMirrorsApplier(store: store, activity: AgentActivityStore(fileName: temporaryStoreName("mirror-activity"))).apply(proposal)
         XCTAssertEqual(store.mirrors.first?.id, "idia")
         XCTAssertEqual(store.live.current.first?.id, "idia", "the next search follows")
         XCTAssertEqual(CatalogueMirrorStore(userDefaults: defaults, live: LiveMirrors()).mirrors.first?.id, "idia", "kept")
@@ -101,17 +107,34 @@ final class CatalogueMirrorToolsTests: XCTestCase {
     }
 
     func testCheckNowHasItsTool() async throws {
+        var list = CatalogueMirror.defaults
+        list[0].enabled = false
+        let mirrors = list
+        // Which of them are asked is the check's to say: the tool hands it the whole list.
         let tool = CheckCatalogueMirrorsTool(
-            mirrors: { CatalogueMirror.defaults },
-            check: { mirrors in
-                mirrors.filter(\.enabled).map {
+            mirrors: { mirrors },
+            check: { handed in
+                handed.map {
                     VizierClient.Check(id: $0.id, name: $0.name, answered: $0.id == "cfa", seconds: $0.id == "cfa" ? 0.4567 : nil,
                                        problem: $0.id == "cfa" ? nil : "The request timed out.")
                 }
             })
         let out = try await tool.handle(EmptyArgs(), context: context())
-        XCTAssertEqual(out.mirrors.map(\.id), ["cds-unistra", "cds-u-strasbg", "cfa", "idia"], "the ones switched on, in order")
+        XCTAssertEqual(out.mirrors.map(\.id), mirrors.map(\.id), "as the check answered, in order")
         XCTAssertEqual(out.mirrors.first { $0.id == "cfa" }?.seconds, 0.5)
         XCTAssertEqual(out.mirrors.first?.problem, "The request timed out.")
+        XCTAssertEqual(out.mirrors.first?.answered, false)
+        XCTAssertEqual(out.mirrors.first { $0.id == "cfa" }?.answered, true)
+    }
+
+    func testTheCheckAsksOnlyTheMirrorsSwitchedOn() async throws {
+        var list = CatalogueMirror.defaults
+        for index in list.indices { list[index].enabled = list[index].id == "cfa" }
+        MockURLProtocol.requestHandler = { _ in throw URLError(.timedOut) }
+        defer { MockURLProtocol.requestHandler = nil }
+        let checks = await VizierClient.check(list, tap: TAPClient(session: MockURLProtocol.mockSession()),
+                                              session: MockURLProtocol.mockSession())
+        XCTAssertEqual(checks.map(\.id), ["cfa"])
+        XCTAssertEqual(checks.first?.answered, false)
     }
 }

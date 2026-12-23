@@ -56,6 +56,15 @@ enum GateStep: Equatable, CustomStringConvertible {
 struct GateModel {
     enum Waiting: Equatable {
         case addImage(Int), removeImage(Int), saveQuery(UUID), deleteQuery(UUID)
+
+        var proposalKind: String {
+            switch self {
+            case .addImage: "add_registry_image"
+            case .removeImage: "remove_registry_image"
+            case .saveQuery: "save_query"
+            case .deleteQuery: "delete_saved_query"
+            }
+        }
     }
 
     var choices: [ChangeKind: Bool] = [:]
@@ -76,6 +85,15 @@ struct GateModel {
     /// there is left as it is, and stays its maker's.
     mutating func assistantAdded(image i: Int) {
         if images[i] == nil { images[i] = .assistant }
+    }
+
+    /// A removal of what is no longer there.
+    func isGone(_ change: Waiting) -> Bool {
+        switch change {
+        case .removeImage(let i): images[i] == nil
+        case .deleteQuery(let id): !queries.contains { $0.id == id }
+        case .addImage, .saveQuery: false
+        }
     }
 
     mutating func applied(_ change: Waiting) {
@@ -219,7 +237,7 @@ final class GateOracleTests: XCTestCase {
     /// they answer goes to the app's record of what assistants made, as
     /// `wireAssistantMade` sends it.
     func testG1AnAssistantsSaveOrDownloadOfThePersonsRecordLeavesItTheirs() async throws {
-        let store = ObservationStore(fileName: "gate-research-\(UUID().uuidString).json", spotlight: nil)
+        let store = ObservationStore(fileName: temporaryStoreName("gate-research"), spotlight: nil, changes: ChangeLog())
         let publisherID = "ivo://cadc.nrc.ca/CFHT?1234567/1234567p"
         let mine = store.keep(SaveObservationToResearchTool.record(from: .init(publisherId: publisherID))).record
         let made = AssistantMadeStore(persistence: nil)
@@ -237,7 +255,7 @@ final class GateOracleTests: XCTestCase {
                 let kept = store.keep(record)
                 return (kept.record.id, kept.added)
             }
-        }, activity: AgentActivityStore(fileName: "gate-activity-\(UUID().uuidString).json"))
+        }, activity: AgentActivityStore(fileName: temporaryStoreName("gate-activity")))
         func save(_ publisherID: String) async throws {
             let proposal = PendingProposal(toolName: "save_observation_to_research", kind: "save_observation_to_research",
                                            summary: "", payload: try JSONEncoder().encode(SaveObservationToResearchTool.Payload(publisherId: publisherID)),
@@ -282,7 +300,10 @@ final class GateOracleTests: XCTestCase {
         }
         defer { MockURLProtocol.requestHandler = nil }
         let service = VOSpaceBrowserService(network: NetworkClient(session: MockURLProtocol.mockSession()))
-        let made = try await GateWorld().made
+        // Kept to the end: its record of what assistants made is what watches storage.
+        let world = try await GateWorld()
+        defer { withExtendedLifetime(world) {} }
+        let made = world.made
         func assistantMade(_ tool: String, _ fields: [String: String]) throws {
             made.applied(PendingProposal(toolName: tool, kind: tool, summary: "", payload: try JSONSerialization.data(withJSONObject: fields),
                                          origin: .external(clientID: "gate")), result: nil, username: "someone")
@@ -300,8 +321,8 @@ final class GateOracleTests: XCTestCase {
         try await Initiator.$current.withValue(.assistant) {
             try await service.uploadFile(username: "someone", remotePath: "results/kept.csv", fileURL: file)
         }
-        for _ in 0..<100 where made.contains("vospace:results") || made.contains("vospace:results/table.csv") {
-            try await Task.sleep(for: .milliseconds(10))
+        try await eventually("storage's changes are heard") {
+            !made.contains("vospace:results") && !made.contains("vospace:results/table.csv")
         }
         XCTAssertFalse(made.contains("vospace:results"), "O2 G1: the folder the person made is theirs")
         XCTAssertFalse(made.contains("vospace:results/table.csv"), "O2 G1: the file the person uploaded is theirs")
@@ -472,6 +493,11 @@ enum GateOutcome: Equatable {
     }
 }
 
+/// A test run's copy of a store's file, when one was written.
+private func removeStoreFile(_ name: String) {
+    try? FileManager.default.removeItem(at: AppSupport.directory.appendingPathComponent("Verbinal/" + name))
+}
+
 @MainActor
 final class GateWorld {
     let state: AppState
@@ -485,19 +511,18 @@ final class GateWorld {
         suite = "gate-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         let agents = AgentsService(proposals: InMemoryProposalStore(), defaults: defaults)
-        queries = SavedQueryStore(fileName: "\(suite).json")
+        queries = SavedQueryStore(fileName: "\(suite).json", changes: ChangeLog())
         state = AppState(userImages: UserImageStore(persistence: nil),
                          searchModel: SearchFormModel(savedQueryStore: queries), agents: agents)
         state.wireAssistantMade(made)
         router = AIToolRouter(tools: agents.tools, auditSink: CapturingAuditSink(), autoApplyHook: agents.autoApplyHook())
         // The registry takes its appliers asynchronously.
-        for _ in 0..<200 where await agents.applierRegistry.applier(for: "remove_registry_image") == nil {
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        await agents.registering?.value
     }
 
     deinit {
         UserDefaults().removePersistentDomain(forName: suite)
+        removeStoreFile("\(suite).json")
     }
 
     func call(_ tool: String, _ json: String) async -> GateOutcome {
@@ -597,10 +622,17 @@ final class GateWorld {
         case .approveAll:
             let agents = state.agentsService
             for (proposal, change) in zip(await agents.proposals.list(origin: nil), model.waiting) {
+                // The nth proposal is the nth change only while they are of a kind.
+                try Oracle.check(proposal.kind, change.proposalKind, "The proposal that is the change")
                 do {
                     try await agents.applyProposal(proposal.id, by: .person)
                     context.reach("applied by the person")
                 } catch {
+                    // Only a removal of what has gone since it was asked may fail.
+                    guard model.isGone(change) else {
+                        throw OracleViolation(what: "An approved change that did not apply", expected: "\(change) applies",
+                                              observed: "\(error)")
+                    }
                     await agents.rejectProposal(proposal.id)
                 }
                 model.applied(change)
@@ -686,13 +718,14 @@ private final class OnceWorld {
         store = InMemoryProposalStore(journal: journal, now: { clock.now })
         agents = AgentsService(proposals: store, defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
         agents.register(appliers: [CountingApplier(counter: counter)])
-        for _ in 0..<200 where await agents.applierRegistry.applier(for: "gate_probe") == nil {
-            try await Task.sleep(for: .milliseconds(2))
-        }
+        await agents.registering?.value
     }
 
     func run(_ steps: [GateOracleTests.OnceStep], _ context: OracleContext) async throws {
-        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        defer {
+            UserDefaults().removePersistentDomain(forName: suite)
+            journal.delete()
+        }
         try await launch()
         for step in steps {
             switch step {

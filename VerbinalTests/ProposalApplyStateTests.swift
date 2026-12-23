@@ -102,28 +102,28 @@ final class ProposalApplyStateTests: XCTestCase {
         XCTAssertEqual(AgentsService(proposals: InMemoryProposalStore(), defaults: try ownDefaults()).permissions, .defaults)
     }
 
-    /// A probe that takes a moment, then fails as a job that would not pull does.
-    private struct SlowFailingProbe: ProposalApplier {
+    /// A probe that runs until the test lets it, then fails as a job that would not pull does.
+    private struct HeldFailingProbe: ProposalApplier {
         let kind = "discover_image_packages"
+        let held: AsyncStream<Void>
         func apply(_ proposal: PendingProposal) async throws {
-            try await Task.sleep(for: .milliseconds(300))
+            for await _ in held {}
             throw ProposalApplyError.backendError("Probe job ended failed on CANFAR: Failed Error: ErrImagePull")
         }
     }
 
     func testABackgroundProbeReadsApplyingThenFailedWithItsReason() async throws {
         let store = InMemoryProposalStore()
-        let agents = AgentsService(proposals: store)
-        agents.register(appliers: [SlowFailingProbe()])
+        let agents = AgentsService(proposals: store, defaults: try ownDefaults())
+        let (held, letGo) = AsyncStream<Void>.makeStream()
+        defer { letGo.finish() }
+        agents.register(appliers: [HeldFailingProbe(held: held)])
         let proposal = await store.enqueue(PendingProposal(
             toolName: "discover_image_packages", kind: "discover_image_packages", summary: "Probe x:1",
             payload: Data("{}".utf8), origin: .external(clientID: "t")))
-        try await Task.sleep(for: .milliseconds(50))  // the registry takes its appliers asynchronously
 
         let running = Task { try await agents.applyProposal(proposal.id, by: .background) }
-        for _ in 0..<50 where await store.state(proposal.id) != .applying {
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        try await eventually("the probe is applying") { await store.state(proposal.id) == .applying }
         let context = AIToolContext(origin: .external(clientID: "t"), proposals: store, budget: ProposalBudget(limit: 9))
         let args = Data(#"{"id":"\#(proposal.id.uuidString)"}"#.utf8)
         guard case .data(let during) = await GetProposalStateTool().invoke(arguments: args, context: context) else { return XCTFail() }
@@ -131,7 +131,13 @@ final class ProposalApplyStateTests: XCTestCase {
         XCTAssertEqual(duringJSON["state"] as? String, "applying")
         XCTAssertNotNil(duringJSON["applyingSince"] as? String, "applying since when")
 
-        _ = try? await running.value
+        letGo.finish()
+        do {
+            try await running.value
+            XCTFail("the probe failed, and the apply says so")
+        } catch ProposalApplyError.backendError(let why) {
+            XCTAssertEqual(why, "Probe job ended failed on CANFAR: Failed Error: ErrImagePull")
+        }
         guard case .data(let after) = await GetProposalStateTool().invoke(arguments: args, context: context) else { return XCTFail() }
         let afterJSON = try XCTUnwrap(JSONSerialization.jsonObject(with: after) as? [String: Any])
         XCTAssertEqual(afterJSON["state"] as? String, "failed")

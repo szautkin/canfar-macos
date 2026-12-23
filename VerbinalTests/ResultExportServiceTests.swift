@@ -16,12 +16,13 @@ final class ResultExportServiceTests: XCTestCase {
 
     override func tearDown() {
         MockURLProtocol.requestHandler = nil
-        // Clean up the stable temp file the server-side path stages so tests
-        // don't leak across runs.
-        let stable = FileManager.default.temporaryDirectory
-            .appendingPathComponent("results.xml")
-        try? FileManager.default.removeItem(at: stable)
         super.tearDown()
+    }
+
+    /// The export folders in the temporary directory: each export has its own.
+    private func exportFolders() throws -> Set<String> {
+        let names = try FileManager.default.contentsOfDirectory(atPath: FileManager.default.temporaryDirectory.path)
+        return Set(names.filter { $0.hasPrefix("export-") })
     }
 
     // MARK: - Server-side
@@ -44,7 +45,7 @@ final class ResultExportServiceTests: XCTestCase {
             ext: "xml",
             session: MockURLProtocol.mockSession()
         )
-        defer { try? FileManager.default.removeItem(at: staged) }
+        defer { try? FileManager.default.removeItem(at: staged.deletingLastPathComponent()) }
 
         // Staged at a stable temp URL named results.xml.
         XCTAssertEqual(staged.lastPathComponent, "results.xml")
@@ -53,7 +54,7 @@ final class ResultExportServiceTests: XCTestCase {
         XCTAssertEqual(written, payload)
     }
 
-    func testServerSideNon200ThrowsAndCleansUpTempFile() async {
+    func testServerSideNon200ThrowsAndCleansUpTempFile() async throws {
         MockURLProtocol.requestHandler = { request in
             let response = HTTPURLResponse(
                 url: request.url!,
@@ -65,6 +66,7 @@ final class ResultExportServiceTests: XCTestCase {
         }
 
         let url = URL(string: "https://example.test/tap/sync")!
+        let before = try exportFolders()
         do {
             _ = try await ResultExportService.exportServerSide(
                 url: url,
@@ -81,10 +83,8 @@ final class ResultExportServiceTests: XCTestCase {
             XCTFail("Unexpected error: \(error)")
         }
 
-        // No stable temp file left behind on the failure path.
-        let stable = FileManager.default.temporaryDirectory
-            .appendingPathComponent("results.xml")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: stable.path))
+        // Nothing staged on the failure path.
+        XCTAssertEqual(try exportFolders().subtracting(before), [])
     }
 
     func testMakeExportSessionAppliesTimeouts() {
@@ -123,7 +123,7 @@ final class ResultExportServiceTests: XCTestCase {
             columns: model.columns,
             format: .csv
         )
-        defer { try? FileManager.default.removeItem(at: staged) }
+        defer { try? FileManager.default.removeItem(at: staged.deletingLastPathComponent()) }
 
         XCTAssertEqual(staged.lastPathComponent, "results.csv")
         let content = try String(contentsOf: staged, encoding: .utf8)
@@ -135,9 +135,10 @@ final class ResultExportServiceTests: XCTestCase {
     }
 
     @MainActor
-    func testClientSideEmptyRowsThrowsNoRows() {
+    func testClientSideEmptyRowsThrowsNoRows() throws {
         let model = SearchResultsModel(unitStore: InMemoryColumnUnitStore(), visibilityStore: InMemoryColumnVisibilityStore())
         // No rows loaded.
+        let before = try exportFolders()
         do {
             _ = try ResultExportService.exportClientSide(
                 rows: model.fullFilteredSortedResults,
@@ -154,17 +155,16 @@ final class ResultExportServiceTests: XCTestCase {
         }
 
         // No temp file left behind for the empty-rows error.
-        let temp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("results.csv")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: temp.path))
+        XCTAssertEqual(try exportFolders().subtracting(before), [])
     }
 
     @MainActor
-    func testClientSideNoVisibleColumnsThrowsAndCleansUp() {
+    func testClientSideNoVisibleColumnsThrowsAndCleansUp() throws {
         let model = fixtureModel()
         for col in model.columns.list {
             model.columns.setVisibility(id: col.id, visible: false)
         }
+        let before = try exportFolders()
 
         do {
             _ = try ResultExportService.exportClientSide(
@@ -173,14 +173,13 @@ final class ResultExportServiceTests: XCTestCase {
                 format: .csv
             )
             XCTFail("Expected no-visible-columns to throw")
+        } catch ClientExporter.ExportError.noVisibleColumns {
         } catch {
-            // ClientExporter.ExportError.noVisibleColumns propagates.
+            XCTFail("Expected noVisibleColumns, got \(error)")
         }
 
-        // Temp file removed on the failure branch.
-        let temp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("results.csv")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: temp.path))
+        // The export's folder is removed on the failure branch.
+        XCTAssertEqual(try exportFolders().subtracting(before), [])
     }
 
     @MainActor

@@ -42,27 +42,11 @@ final class HeadlessGPUTests: XCTestCase {
 
     // MARK: - The form
 
-    private final class Posted: @unchecked Sendable {
-        private let lock = NSLock()
-        private var body = ""
-        var last: String { get { lock.withLock { body } } set { lock.withLock { body = newValue } } }
-    }
-
-    private func model() -> (HeadlessLaunchModel, Posted) {
-        let posted = Posted()
+    /// The model, and the body of the last request it posted.
+    private func model() -> (HeadlessLaunchModel, Locked<String>) {
+        let posted = Locked("")
         MockURLProtocol.requestHandler = { request in
-            var data = request.httpBody ?? Data()
-            if data.isEmpty, let stream = request.httpBodyStream {
-                stream.open()
-                defer { stream.close() }
-                var buffer = [UInt8](repeating: 0, count: 4096)
-                while stream.hasBytesAvailable {
-                    let read = stream.read(&buffer, maxLength: buffer.count)
-                    guard read > 0 else { break }
-                    data.append(buffer, count: read)
-                }
-            }
-            posted.last = String(decoding: data, as: UTF8.self)
+            posted.set(String(decoding: request.httpBody ?? Data(), as: UTF8.self))
             return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data("job-1\n".utf8))
         }
         let model = HeadlessLaunchModel(headlessService: HeadlessService(network: NetworkClient(session: MockURLProtocol.mockSession())),
@@ -79,7 +63,7 @@ final class HeadlessGPUTests: XCTestCase {
         model.resourceType = .fixed
         model.gpus = 7
         await model.launch()
-        XCTAssertTrue(posted.last.contains("gpus=7"), posted.last)
+        XCTAssertTrue(posted.value.contains("gpus=7"), posted.value)
     }
 
     func testNoOfferClearsTheJobsGPUs() {
@@ -100,7 +84,7 @@ final class HeadlessGPUTests: XCTestCase {
     private func plan(_ gpus: Int, offer: GPUOffer?) async throws -> ProposalPlan {
         try await LaunchHeadlessJobTool(offer: { offer }).plan(
             .init(name: "j", image: "images.canfar.net/skaha/terminal:1.1.2", cmd: "nvidia-smi", gpus: gpus),
-            context: AIToolContext(origin: .external(clientID: "test"), proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 9)))
+            context: .test())
     }
 
     private func refusal(_ gpus: Int, offer: GPUOffer?) async -> String? {
@@ -145,7 +129,7 @@ final class HeadlessGPUTests: XCTestCase {
     /// (the live check of plan 42, 2026-10-16).
     func testShowLaunchFormSizesTheTabItShows() {
         let (batch, _) = model()
-        let session = SessionLaunchModel(sessionService: NoLaunch(), imageService: ImageService(network: NetworkClient(session: .shared)),
+        let session = SessionLaunchModel(sessionService: NoLaunch(), imageService: ImageService(network: NetworkClient(session: MockURLProtocol.mockSession())),
                                          recentLaunchStore: RecentLaunchStore())
         session.gpuOffer = staging
         batch.gpuOffer = staging
@@ -189,7 +173,7 @@ final class HeadlessGPUTests: XCTestCase {
 
     /// A recent launch keeps no command, so a batch job's is not sent to run without one.
     func testABatchJobIsNotRelaunchedAsASession() async {
-        let session = SessionLaunchModel(sessionService: NoLaunch(), imageService: ImageService(network: NetworkClient(session: .shared)),
+        let session = SessionLaunchModel(sessionService: NoLaunch(), imageService: ImageService(network: NetworkClient(session: MockURLProtocol.mockSession())),
                                          recentLaunchStore: RecentLaunchStore())
         let launched = await session.relaunch(RecentLaunch(
             name: "job", type: "headless", image: "images.canfar.net/a/one:1", imageLabel: "one:1", project: "a",
@@ -215,6 +199,6 @@ final class HeadlessGPUTests: XCTestCase {
         model.replicas = 2
         await model.launch()
         XCTAssertNotNil(model.launchPhase.problem)
-        XCTAssertEqual(posted.last, "")
+        XCTAssertEqual(posted.value, "")
     }
 }

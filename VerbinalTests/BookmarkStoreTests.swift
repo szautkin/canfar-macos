@@ -12,7 +12,7 @@ import VerbinalKit
 final class BookmarkStoreTests: XCTestCase {
 
     private func makeStore() -> BookmarkStore {
-        BookmarkStore(fileName: "test_bookmarks_\(UUID().uuidString).json")
+        BookmarkStore(fileName: "test_bookmarks_\(UUID().uuidString).json", changes: ChangeLog())
     }
 
     private func makeBookmark(label: String = "M31 center", ra: Double = 10.68, dec: Double = 41.27, file: String = "/tmp/test.fits") -> CoordinateBookmark {
@@ -20,12 +20,10 @@ final class BookmarkStoreTests: XCTestCase {
     }
 
     override func tearDown() {
-        let appSupport = Optional(AppSupport.directory)
-        if let dir = appSupport?.appendingPathComponent("Verbinal/Bookmarks") {
-            let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
-            for file in files where file.lastPathComponent.hasPrefix("test_bookmarks_") {
-                try? FileManager.default.removeItem(at: file)
-            }
+        let dir = AppSupport.directory.appendingPathComponent("Verbinal/Bookmarks")
+        let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+        for file in files where file.lastPathComponent.hasPrefix("test_bookmarks_") {
+            try? FileManager.default.removeItem(at: file)
         }
         super.tearDown()
     }
@@ -56,8 +54,9 @@ final class BookmarkStoreTests: XCTestCase {
         store.save(makeBookmark(label: "NGC 1234"))
         XCTAssertEqual(store.bookmarks.count, 2)
 
+        // Newest first: the one saved last goes.
         store.delete(store.bookmarks[0])
-        XCTAssertEqual(store.bookmarks.count, 1)
+        XCTAssertEqual(store.bookmarks.map(\.label), ["M31 center"])
     }
 
     func testRename() {
@@ -69,17 +68,12 @@ final class BookmarkStoreTests: XCTestCase {
 
     func testDiskPersistence() {
         let fileName = "test_bookmarks_persist_\(UUID().uuidString).json"
-        let store1 = BookmarkStore(fileName: fileName)
+        let store1 = BookmarkStore(fileName: fileName, changes: ChangeLog())
         store1.save(makeBookmark(label: "persisted"))
 
-        let store2 = BookmarkStore(fileName: fileName)
+        let store2 = BookmarkStore(fileName: fileName, changes: ChangeLog())
         XCTAssertEqual(store2.bookmarks.count, 1)
         XCTAssertEqual(store2.bookmarks[0].label, "persisted")
-
-        let appSupport = Optional(AppSupport.directory)
-        if let dir = appSupport?.appendingPathComponent("Verbinal/Bookmarks") {
-            try? FileManager.default.removeItem(at: dir.appendingPathComponent(fileName))
-        }
     }
 
     func testFormattedCoords() {

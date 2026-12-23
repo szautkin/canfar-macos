@@ -136,5 +136,10 @@ final class FITSFigureTests: XCTestCase {
         XCTAssertTrue(MarkMenuItem.items(for: mark, host: fits).contains { $0.command == .exportFigure })
         fits.perform(.exportFigure, on: mark)
         XCTAssertEqual(model.figureRegion, .mark(id: "m1"), "the sheet opens framed on the mark")
+
+        let cube = CubeMarkCommands(cube: CubeViewerModel(), editor: MarkEditor(store: store), target: target,
+                                    search: { _, _ in })
+        XCTAssertFalse(MarkMenuItem.items(for: mark, host: cube).contains { $0.command == .exportFigure },
+                       "the cube offers none")
     }
 }

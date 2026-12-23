@@ -41,14 +41,11 @@ final class ChangeRecordingTests: XCTestCase {
 
     /// Every kind of change an assistant can propose has a verb — a new
     /// write tool whose kind names none fails here, and gets a row.
-    func testEveryRegisteredChangeKindHasAVerb() async throws {
+    func testEveryRegisteredChangeKindHasAVerb() async {
         let state = AppState()
         _ = state.makeAgentTools()
-        var kinds: [String] = []
-        for _ in 0..<50 where kinds.isEmpty {
-            kinds = await state.agentsService.applierRegistry.registeredKinds()
-            if kinds.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
-        }
+        await state.agentsService.registering?.value
+        let kinds = await state.agentsService.applierRegistry.registeredKinds()
         XCTAssertGreaterThan(kinds.count, 30, "the appliers were not registered")
         XCTAssertEqual(kinds.filter { ChangeVerb.of(kind: $0) == nil }, [], "kinds without a verb in ChangeVerb.table")
     }
@@ -73,7 +70,10 @@ final class ChangeRecordingTests: XCTestCase {
     func testAFailedDeleteSaysWhy() async {
         let heard = Heard()
         answering(500, "boom")
-        _ = try? await SessionService(network: network, changes: heard.log).deleteSession(id: "gone")
+        do {
+            _ = try await SessionService(network: network, changes: heard.log).deleteSession(id: "gone")
+            XCTFail("the platform answered 500")
+        } catch {}
         XCTAssertEqual(heard.changes.first?.outcome, .failed)
         XCTAssertTrue(heard.changes.first?.failure?.contains("500") == true, "\(String(describing: heard.changes.first?.failure))")
     }
@@ -119,7 +119,7 @@ final class ChangeRecordingTests: XCTestCase {
 
     func testResearchChangesAreRecorded() throws {
         let heard = Heard()
-        let store = ObservationStore(fileName: "test_changes_\(UUID().uuidString).json", spotlight: nil, changes: heard.log)
+        let store = ObservationStore(fileName: temporaryStoreName("changes"), spotlight: nil, changes: heard.log)
         let record = DownloadedObservation(publisherID: "ivo://cadc.nrc.ca/CFHT?1525350/1525350o", collection: "CFHT",
                                            observationID: "1525350", targetName: "M31", instrument: "", filter: "",
                                            ra: "", dec: "", startDate: "", calLevel: "", localPath: "")
@@ -131,7 +131,7 @@ final class ChangeRecordingTests: XCTestCase {
 
     func testSavedQueryChangesAreRecorded() {
         let heard = Heard()
-        let store = SavedQueryStore(fileName: "test_changes_\(UUID().uuidString).json", changes: heard.log)
+        let store = SavedQueryStore(fileName: temporaryStoreName("changes"), changes: heard.log)
         var query = SavedQuery(name: "JWST M31", adql: "SELECT 1")
         store.save(query)
         query.adql = "SELECT 2"
@@ -159,7 +159,7 @@ final class ChangeRecordingTests: XCTestCase {
         let images = UserImageStore(persistence: nil, changes: heard.log)
         images.add(RegistryImage(id: "images.canfar.net/me/tool:1", types: ["notebook"]))
         images.remove("images.canfar.net/me/tool:1")
-        let bookmarks = BookmarkStore(fileName: "test_changes_\(UUID().uuidString).json", changes: heard.log)
+        let bookmarks = BookmarkStore(fileName: temporaryStoreName("changes"), changes: heard.log)
         let bookmark = CoordinateBookmark(label: "core", ra: 10.68, dec: 41.27, sourceFilePath: "/data/m31.fits")
         bookmarks.save(bookmark)
         bookmarks.delete(bookmark)

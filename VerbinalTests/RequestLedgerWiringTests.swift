@@ -46,7 +46,12 @@ final class RequestLedgerWiringTests: XCTestCase {
         answering(503)
         let ledger = RequestLedger()
         let registry = RegistryClient(session: MockURLProtocol.mockSession(), ledger: ledger)
-        _ = try? await registry.fetchResourceCaps(from: APIEndpoints().resourceCapsURL)
+        do {
+            _ = try await registry.fetchResourceCaps(from: APIEndpoints().resourceCapsURL)
+            XCTFail("a 503 is a failure")
+        } catch NetworkError.httpError(let status, _) {
+            XCTAssertEqual(status, 503)
+        }
         XCTAssertEqual(ledger.recent().last?.service.id, "cadc-registry")
         XCTAssertEqual(ledger.recent().last?.outcome, .busy)
         XCTAssertEqual(ledger.recent().last?.timeout, RequestTimeout.lookup)

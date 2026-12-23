@@ -74,9 +74,22 @@ final class SearchRadiusTests: XCTestCase {
     }
 
     func testTheToolsTakeTheRadiusAndTheWait() async throws {
-        let state = AppState()
+        // Each request is answered only once the test lets it be.
+        let gate = DispatchSemaphore(value: 0)
+        let held = Locked(false)
+        MockURLProtocol.requestHandler = { request in
+            if held.value { _ = gate.wait(timeout: .now() + 5) }
+            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+                    Data("observationID\nobs-1\n".utf8))
+        }
+        defer { MockURLProtocol.requestHandler = nil }
+        let model = SearchFormModel(
+            tapClient: TAPClient(session: MockURLProtocol.mockSession()),
+            recentSearchStore: RecentSearchStore(fileName: temporaryStoreName("radius-recent")),
+            savedQueryStore: SavedQueryStore(fileName: temporaryStoreName("radius-saved")))
+        let state = AppState(searchModel: model)
         let tools = state.makeAgentTools()
-        let context = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 9))
+        let context = AIToolContext.test()
         let set = try XCTUnwrap(tools.first { $0.definition.name == "set_search_form" })
         _ = await set.invoke(arguments: Data(#"{"target":"M101","searchRadius":0.2}"#.utf8), context: context)
         XCTAssertEqual(state.searchModel.formState.searchRadius, "0.2")
@@ -85,13 +98,24 @@ final class SearchRadiusTests: XCTestCase {
         let form = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
         XCTAssertEqual(form["searchRadius"] as? Double, 0.2)
 
-        for name in ["set_search_form", "set_adql_editor"] {
-            let schema = "\(try XCTUnwrap(tools.first { $0.definition.name == name }).definition.inputSchema)"
-            XCTAssertTrue(schema.contains("wait"), name)
+        model.formState.reset()
+        for (name, call) in [("set_search_form", #"{"observationID":"obs","execute":true,"wait":false}"#),
+                             ("set_adql_editor", #"{"adql":"SELECT TOP 1 * FROM caom2.Observation","execute":true,"wait":false}"#)] {
+            let tool = try XCTUnwrap(tools.first { $0.definition.name == name })
+            let schema = try XCTUnwrap(JSONSerialization.jsonObject(
+                with: JSONEncoder().encode(tool.definition.inputSchema)) as? [String: Any])
+            XCTAssertNotNil((schema["properties"] as? [String: Any])?["wait"], name)
+            model.resultsModel.loadResults(headers: [], rows: [], query: "", maxRec: 1)
+            held.set(true)
+            guard case .data(let data) = await tool.invoke(arguments: Data(call.utf8), context: context) else {
+                gate.signal()
+                return XCTFail(name)
+            }
+            let said = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            XCTAssertEqual(said["started"] as? Bool, true, "\(name) answers while the search still runs: \(said)")
+            held.set(false)
+            gate.signal()
+            try await eventually("\(name)'s search ends") { !model.isSearching && model.resultsModel.totalRows == 1 }
         }
-        var started = SetSearchFormTool.Outcome()
-        started.started = true
-        let said = try JSONSerialization.jsonObject(with: JSONEncoder().encode(SetSearchFormTool.Output(started))) as? [String: Any]
-        XCTAssertEqual(said?["started"] as? Bool, true)
     }
 }

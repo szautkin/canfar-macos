@@ -35,7 +35,7 @@ final class SpecProjectOnScreenTests: XCTestCase {
     }
 
     private func host(_ view: some View) -> NSWindow {
-        TestWindow.show(view, CGSize(width: 1162, height: 878))
+        ShownWindow.open(view, size: CGSize(width: 1162, height: 878))
     }
 
     private func project(_ state: AppState, adding: Bool) async throws -> String {
@@ -48,7 +48,7 @@ final class SpecProjectOnScreenTests: XCTestCase {
     /// Waits up to `seconds` for `done`, and fails when it never is.
     private func wait(_ seconds: Double = 5, file: StaticString = #filePath, line: UInt = #line,
                       until done: () -> Bool) async throws {
-        try await eventually("the window shows what was asked", timeout: .seconds(seconds), file: file, line: line) { done() }
+        try await eventually("the window shows what was asked", within: .seconds(seconds), file: file, line: line) { done() }
     }
 
     /// The window's views are up.
@@ -91,7 +91,7 @@ final class SpecProjectOnScreenTests: XCTestCase {
         defer { state.projectSession.closeProject() }
         state.currentMode = .research
         let window = appWindow(state)
-        defer { TestWindow.close(window) }
+        defer { ShownWindow.close(window) }
         try await waitUntilShown(window)
 
         await state.open(spectrum, in: .spec).value
@@ -111,7 +111,7 @@ final class SpecProjectOnScreenTests: XCTestCase {
         state.currentMode = .remoteAnalysis
         XCTAssertEqual(state.remoteAnalysis.detailPane, .project)
         let window = window(state)
-        defer { TestWindow.close(window) }
+        defer { ShownWindow.close(window) }
         try await wait { self.textFields(in: window).contains { $0.stringValue == name } }
         let field = try XCTUnwrap(textFields(in: window).first { $0.stringValue == name }, "no title field")
         XCTAssertTrue(window.makeFirstResponder(field))
@@ -138,7 +138,7 @@ final class SpecProjectOnScreenTests: XCTestCase {
         defer { state.projectSession.closeProject() }
         state.currentMode = .remoteAnalysis
         let window = window(state)
-        defer { TestWindow.close(window) }
+        defer { ShownWindow.close(window) }
         try await wait { self.textFields(in: window).contains { $0.stringValue == name } }
         let field = try XCTUnwrap(textFields(in: window).first { $0.stringValue == name }, "no title field")
         XCTAssertTrue(window.makeFirstResponder(field))
@@ -162,7 +162,7 @@ final class SpecProjectOnScreenTests: XCTestCase {
         defer { state.projectSession.closeProject() }
         state.currentMode = .remoteAnalysis
         let window = window(state)
-        defer { TestWindow.close(window) }
+        defer { ShownWindow.close(window) }
         var first: NSRect?
         for holding in ["nothing", "a spectrum"] {
             if holding == "a spectrum" {
@@ -205,9 +205,9 @@ final class SpecProjectOnScreenTests: XCTestCase {
             _ = await state.analysisWorkspace.open(file)
             defer { state.projectSession.closeProject() }
             var done = false
-            let window = TestWindow.show(SpecNewProjectSheet(session: state.projectSession) { done = true }.environment(state),
-                                         CGSize(width: 480, height: 420))
-            defer { TestWindow.close(window) }
+            let window = ShownWindow.open(SpecNewProjectSheet(session: state.projectSession) { done = true }.environment(state),
+                                         size: CGSize(width: 480, height: 420))
+            defer { ShownWindow.close(window) }
             let source = AXElementSource(screenName: { state.screenName(of: $0, parentScreen: $1, title: $2) })
             try await press("analysis.newProject.create", in: source)
             try await wait { window.attachedSheet != nil }
@@ -251,7 +251,7 @@ final class SpecProjectOnScreenTests: XCTestCase {
         defer { state.projectSession.closeProject() }
         state.currentMode = .remoteAnalysis
         let window = window(state)
-        defer { TestWindow.close(window) }
+        defer { ShownWindow.close(window) }
         try await wait { self.textViews(in: window).contains { !$0.isFieldEditor } }
         let notes = try XCTUnwrap(textViews(in: window).first { !$0.isFieldEditor }, "no notes")
         XCTAssertTrue(window.makeFirstResponder(notes))
@@ -278,7 +278,7 @@ final class SpecProjectOnScreenTests: XCTestCase {
         state.projectSession.assistantNote = .init(what: .added(added.id), name: file.lastPathComponent)
         state.currentMode = .remoteAnalysis
         let window = window(state)
-        defer { TestWindow.close(window) }
+        defer { ShownWindow.close(window) }
         let source = AXElementSource(screenName: { state.screenName(of: $0, parentScreen: $1, title: $2) })
         try await press("analysis.added.remove", in: source)
         try await wait { model.isEmpty }
@@ -306,7 +306,7 @@ final class SpecProjectOnScreenTests: XCTestCase {
         defer { state.projectSession.closeProject() }
         state.currentMode = .remoteAnalysis
         let window = window(state)
-        defer { TestWindow.close(window) }
+        defer { ShownWindow.close(window) }
         try await wait { self.textFields(in: window).contains { $0.stringValue == name } }
         try await state.projectSession.retitleProject("\(name) elsewhere")
         await state.projectSession.setProjectNotes("Said elsewhere.")
@@ -330,7 +330,7 @@ final class SpecProjectOnScreenTests: XCTestCase {
         defer { state.projectSession.closeProject() }
         state.currentMode = .remoteAnalysis
         let window = window(state)
-        defer { TestWindow.close(window) }
+        defer { ShownWindow.close(window) }
         try await wait { self.textFields(in: window).contains { $0.stringValue == name } }
         let content = try XCTUnwrap(window.contentView)
         let notes = try XCTUnwrap(textViews(in: window).first { !$0.isFieldEditor }, "no notes")
@@ -370,7 +370,7 @@ final class SpecProjectOnScreenTests: XCTestCase {
         state.projectSession.assistantNote = .init(what: .added(UUID()), name: long)
         state.currentMode = .remoteAnalysis
         let window = window(state)
-        defer { TestWindow.close(window) }
+        defer { ShownWindow.close(window) }
         let source = AXElementSource(screenName: { state.screenName(of: $0, parentScreen: $1, title: $2) })
         await source.ready()
         // Read until it is laid out: two reads alike, the note and its buttons among them.
@@ -403,7 +403,7 @@ final class SpecProjectOnScreenTests: XCTestCase {
         state.remoteAnalysis.detailPane = .project
         state.currentMode = .remoteAnalysis
         let window = window(state)
-        defer { TestWindow.close(window); state.projectSession.closeProject() }
+        defer { ShownWindow.close(window); state.projectSession.closeProject() }
         // What the Project tab's Delete Project… and the project menu's call (its button's hint: SpecTargetSizeTests).
         try await wait { self.textFields(in: window).contains { $0.stringValue == name } }
         try await state.projectSession.askToDeleteProject()
@@ -437,7 +437,7 @@ final class SpecProjectOnScreenTests: XCTestCase {
         defer { state.projectSession.closeProject() }
         state.currentMode = .remoteAnalysis
         let window = window(state)
-        defer { TestWindow.close(window) }
+        defer { ShownWindow.close(window) }
         try await waitUntilShown(window)
         await state.projectSession.askToDeleteFile(id)
         try await wait { window.attachedSheet != nil }

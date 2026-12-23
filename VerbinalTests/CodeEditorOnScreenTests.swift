@@ -23,14 +23,15 @@ final class CodeEditorOnScreenTests: XCTestCase {
     /// reached first without waiting on it: the first check made waiting,
     /// from the main thread, waited on the checker's own lower-priority
     /// thread, and the run warned of the priority inversion.
-    private func type(_ text: String, into textView: NSTextView) async {
-        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
-            NSSpellChecker.shared.requestChecking(of: text, range: NSRange(location: 0, length: (text as NSString).length),
-                                                  types: textView.enabledTextCheckingTypes, options: nil,
-                                                  inSpellDocumentWithTag: textView.spellCheckerDocumentTag) { _, _, _, _ in
-                done.resume()
-            }
+    private func type(_ text: String, into textView: NSTextView) async throws {
+        // Bounded: a checker that never answers must not hold the run.
+        let answered = Locked(false)
+        NSSpellChecker.shared.requestChecking(of: text, range: NSRange(location: 0, length: (text as NSString).length),
+                                              types: textView.enabledTextCheckingTypes, options: nil,
+                                              inSpellDocumentWithTag: textView.spellCheckerDocumentTag) { _, _, _, _ in
+            answered.set(true)
         }
+        try await eventually("the spell checker answers") { answered.value }
         textView.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
         textView.checkTextInDocument(nil)
     }
@@ -38,19 +39,16 @@ final class CodeEditorOnScreenTests: XCTestCase {
     func testQuotesAndDashesStayAsTyped() async throws {
         let box = Box()
         let code = Binding(get: { box.code }, set: { box.code = $0 })
-        let window = NSWindow(contentRect: NSRect(x: 140, y: 140, width: 460, height: 240), styleMask: [.titled],
-                              backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: CodeEditor(text: code, label: "Code to run", pointable: "compute.snippet"))
-        window.makeKeyAndOrderFront(nil)
-        defer { window.close() }
+        let host = NSHostingView(rootView: CodeEditor(text: code, label: "Code to run", pointable: "compute.snippet"))
+        host.sizingOptions = [.minSize]
+        let window = show(host, width: 460, height: 240)
         window.layoutIfNeeded()
 
         let textView = try XCTUnwrap(Self.textView(in: try XCTUnwrap(window.contentView)))
         XCTAssertEqual(textView.accessibilityLabel(), "Code to run")
         XCTAssertEqual(textView.accessibilityIdentifier(), PointableID.encode("compute.snippet"))
         window.makeFirstResponder(textView)
-        await type(typed, into: textView)
+        try await type(typed, into: textView)
         XCTAssertEqual(textView.string, typed)
         XCTAssertEqual(box.code, typed, "what is typed is what runs")
     }
@@ -61,14 +59,9 @@ final class CodeEditorOnScreenTests: XCTestCase {
         let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
         textView.isAutomaticQuoteSubstitutionEnabled = true
         textView.isAutomaticDashSubstitutionEnabled = true
-        let window = NSWindow(contentRect: NSRect(x: 140, y: 140, width: 400, height: 200), styleMask: [.titled],
-                              backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = textView
-        window.makeKeyAndOrderFront(nil)
-        defer { window.close() }
+        let window = show(textView, width: 400, height: 200)
         window.makeFirstResponder(textView)
-        await type(typed, into: textView)
+        try await type(typed, into: textView)
         XCTAssertNotEqual(textView.string, typed)
         XCTAssertTrue(textView.string.contains("“"), textView.string)
     }
@@ -77,12 +70,7 @@ final class CodeEditorOnScreenTests: XCTestCase {
     func testTextSetFromOutsideIsOneUndo() throws {
         let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
         textView.allowsUndo = true
-        let window = NSWindow(contentRect: NSRect(x: 140, y: 140, width: 400, height: 200), styleMask: [.titled],
-                              backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = textView
-        window.makeKeyAndOrderFront(nil)
-        defer { window.close() }
+        let window = show(textView, width: 400, height: 200)
         window.makeFirstResponder(textView)
         // One undo group each, as the paste and the click are two events.
         let undo = try XCTUnwrap(textView.undoManager)
@@ -99,6 +87,20 @@ final class CodeEditorOnScreenTests: XCTestCase {
         XCTAssertEqual(textView.selectedRange(), NSRange(location: 20, length: 0), "the caret stays inside the text")
         undo.undo()
         XCTAssertEqual(textView.string, pasted)
+    }
+
+    /// `view` in a window on screen, closed when the test ends.
+    private func show(_ view: NSView, width: CGFloat, height: CGFloat) -> NSWindow {
+        let window = NSWindow(contentRect: NSRect(x: 140, y: 140, width: width, height: height),
+                              styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        window.makeKeyAndOrderFront(nil)
+        addTeardownBlock { @MainActor in
+            window.contentView = nil
+            window.close()
+        }
+        return window
     }
 
     private static func textView(in view: NSView) -> NSTextView? {

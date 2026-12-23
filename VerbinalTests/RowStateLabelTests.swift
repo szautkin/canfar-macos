@@ -152,10 +152,7 @@ final class RowStateLabelTests: XCTestCase {
     func testNonTimeoutCategoriesNeverRecovering() {
         let now = Date()
         let recent = now.addingTimeInterval(-1 * 60)
-        for category: LastOutcome.FailureCategory in [
-            .jobSubmitFailed, .manifestFetchFailed,
-            .manifestParseFailed, .cancelled, .unknown
-        ] {
+        for category in LastOutcome.FailureCategory.allCases where category != .jobTimedOut {
             XCTAssertFalse(
                 ImageDiscoveryModel.isLikelyStillRecovering(
                     category: category, attemptedAt: recent, now: now

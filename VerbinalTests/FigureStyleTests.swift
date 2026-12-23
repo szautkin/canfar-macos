@@ -17,7 +17,7 @@ final class FigureStyleTests: XCTestCase {
         XCTAssertEqual(FigureStyle.Keys.cube.transparent, "cubeExport.transparent")
         XCTAssertEqual(FigureStyle.Keys.spec.textColor, "specExport.textColor")
 
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "figure-style-\(UUID().uuidString)"))
+        let defaults = try temporaryDefaults("figure-style")
         XCTAssertEqual(FigureStyle.stored(defaults, keys: .fits), FigureStyle(), "nothing chosen: the defaults")
         defaults.set("dark", forKey: "cubeExport.theme")
         defaults.set(true, forKey: "cubeExport.transparent")
@@ -36,7 +36,7 @@ final class FigureStyleTests: XCTestCase {
     }
 
     func testAKeptScaleIsHeldToTheSlidersRange() throws {
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "figure-scale-\(UUID().uuidString)"))
+        let defaults = try temporaryDefaults("figure-scale")
         for (kept, read) in [(40.0, 1.5), (0.0, 0.75), (.nan, 1.0), (1.2, 1.2)] {
             defaults.set(kept, forKey: FigureStyle.Keys.fits.scale)
             XCTAssertEqual(FigureStyle.stored(defaults, keys: .fits).scale, read, "\(kept)")

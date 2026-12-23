@@ -9,6 +9,12 @@ import Foundation
 import VerbinalKit
 @testable import Verbinal
 
+/// The tools as the app registers them, made once: only their definitions are read.
+@MainActor
+private enum LiveCatalog {
+    static let tools = AppState().makeAgentTools()
+}
+
 /// Parity guardrails: the live tool registry and the AI Guide catalog
 /// must agree in BOTH directions. A tool without a category silently
 /// lands in "Other" on the AI Guide screen; a catalog entry without a
@@ -18,7 +24,7 @@ final class AgentToolCatalogParityTests: XCTestCase {
 
     @MainActor
     func testEveryRegisteredToolHasACatalogCategoryAndUniqueName() {
-        let tools = AppState().makeAgentTools()
+        let tools = LiveCatalog.tools
         XCTAssertGreaterThan(tools.count, 100, "registry unexpectedly small — wiring broken?")
 
         var seen = Set<String>()
@@ -37,7 +43,7 @@ final class AgentToolCatalogParityTests: XCTestCase {
 
     @MainActor
     func testEveryCatalogEntryMapsToARegisteredTool() {
-        let registered = Set(AppState().makeAgentTools().map(\.name))
+        let registered = Set(LiveCatalog.tools.map(\.name))
         let stale = AIGuideCatalog.allMappedToolNames.filter { !registered.contains($0) }
         XCTAssertTrue(stale.isEmpty,
                       "catalog entries with no registered tool (remove or wire them): \(stale)")
@@ -50,7 +56,7 @@ final class AgentToolCatalogParityTests: XCTestCase {
     func testNoToolSpellsItsOwnAutoApplyRule() {
         let handWritten = ["when auto-apply is on", "under auto-apply", "queues to the proposal strip",
                            "queues for confirmation", "queues for explicit confirmation"]
-        let offenders = AppState().makeAgentTools().filter { tool in
+        let offenders = LiveCatalog.tools.filter { tool in
             let text = tool.definition.description.lowercased()
             return handWritten.contains { text.contains($0) }
         }.map(\.name)
@@ -70,7 +76,7 @@ final class AgentToolCatalogParityTests: XCTestCase {
 
     @MainActor
     func testEveryAdvertisedInputSchemaIsAnObject() {
-        let tools = AppState().makeAgentTools()
+        let tools = LiveCatalog.tools
         var broken: [String] = []
         for tool in tools {
             let problems = ToolInputSchema.problems(in: tool.definition.inputSchema)
@@ -82,11 +88,11 @@ final class AgentToolCatalogParityTests: XCTestCase {
     }
 
     @MainActor
-    func testDescribeAppBacktickToolNamesAreRegistered() {
-        let registered = Set(AppState().makeAgentTools().map(\.name))
+    func testDescribeAppBacktickToolNamesAreRegistered() throws {
+        let registered = Set(LiveCatalog.tools.map(\.name))
         XCTAssertTrue(registered.contains("delete_saved_query"),
                       "delete_saved_query must stay on the live surface (describe_app advertises it)")
-        let documented = Self.snakeCaseBacktickNames(in: DescribeAppTool.brief)
+        let documented = try Self.snakeCaseBacktickNames(in: DescribeAppTool.brief)
         XCTAssertTrue(documented.contains("delete_saved_query"))
         let unknown = documented.subtracting(registered)
         XCTAssertTrue(
@@ -97,21 +103,26 @@ final class AgentToolCatalogParityTests: XCTestCase {
     /// A tool's description that names another tool names one that exists:
     /// QA found `set_search_tab` in three descriptions, for `select_search_tab`.
     @MainActor
-    func testEveryToolADescriptionNamesIsRegistered() {
-        let tools = AppState().makeAgentTools()
+    func testEveryToolADescriptionNamesIsRegistered() throws {
+        let tools = LiveCatalog.tools
         let registered = Set(tools.map(\.name))
-        let verbs = ["get", "set", "list", "show", "open", "close", "select", "clear", "point", "run", "start",
-                     "delete", "navigate", "annotate", "export", "load", "save", "remove", "add", "use", "launch"]
+        // Every first word a tool's name has.
+        let verbs = Set(registered.compactMap { $0.split(separator: "_").first.map(String.init) }).sorted()
         // After a dot, a name is an event's: compute.run_finished (plan 97).
         let pattern = "(?<!\\.)\\b(" + verbs.joined(separator: "|") + ")_[a-z]+(?:_[a-z]+)*\\b"
-        let regex = try! NSRegularExpression(pattern: pattern)
+        let regex = try NSRegularExpression(pattern: pattern)
         var unknown: [String] = []
         for tool in tools {
             let text = tool.definition.description
+            // An add-on's tool is there with its add-on, and a tool may name its own arguments.
+            var known = registered.union(AddonTools.all)
+            if case .object(let schema) = tool.definition.inputSchema, case .object(let arguments)? = schema["properties"] {
+                known.formUnion(arguments.keys)
+            }
             let ns = text as NSString
             for match in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
                 let name = ns.substring(with: match.range)
-                if !registered.contains(name) { unknown.append("\(tool.name) names \(name)") }
+                if !known.contains(name) { unknown.append("\(tool.name) names \(name)") }
             }
         }
         XCTAssertTrue(unknown.isEmpty, "tool descriptions name tools that are not registered:\n" + unknown.joined(separator: "\n"))
@@ -120,9 +131,9 @@ final class AgentToolCatalogParityTests: XCTestCase {
     /// Snake_case identifiers that appear inside backticks in the brief.
     /// Stops at the first non-name character so `get_proposal_state(id)`
     /// and `get_current_view.mode` still yield the tool name.
-    private static func snakeCaseBacktickNames(in text: String) -> Set<String> {
+    private static func snakeCaseBacktickNames(in text: String) throws -> Set<String> {
         let pattern = "`([a-z][a-z0-9]*(?:_[a-z0-9]+)+)"
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        let regex = try NSRegularExpression(pattern: pattern)
         let ns = text as NSString
         let matches = regex.matches(in: text, range: NSRange(location: 0, length: ns.length))
         return Set(matches.compactMap { match in
@@ -165,7 +176,7 @@ final class BackgroundApplyPolicyTests: XCTestCase {
     /// changes what every assistant is told, always waits as one.
     @MainActor
     func testEveryChangingToolHasAKind() {
-        let changing = AppState().makeAgentTools().filter {
+        let changing = LiveCatalog.tools.filter {
             [.semanticWrite, .destructive, .standingInstruction].contains(type(of: $0).verbClass)
         }
         XCTAssertFalse(changing.isEmpty)

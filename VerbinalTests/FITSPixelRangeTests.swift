@@ -58,35 +58,36 @@ final class FITSPixelRangeTests: XCTestCase {
 
     // MARK: - pixelRangeDegenerate flag on the model
 
-    func testDegenerateFlagSetFromEmptyScan() {
+    /// The model as it opens a one-row image of `values`.
+    private func opened(_ values: [Float]) async throws -> FITSViewerModel {
+        let url = try FITSTestFixtures.writeRow(values)
+        defer { try? FileManager.default.removeItem(at: url) }
         let model = FITSViewerModel()
-        let range = FITSViewerModel.scanPixelRange([])
-        model.pixelMin = range.min
-        model.pixelMax = range.max
-        model.pixelRangeDegenerate = range.degenerate
+        model.recentFiles = RecentFiles(key: "fitsViewer.recents", defaults: try temporaryDefaults("FITSPixelRangeTests"))
+        await model.open(url: url)
+        XCTAssertNil(model.document.state.problem)
+        XCTAssertEqual(model.pixels.count, values.count)
+        return model
+    }
+
+    func testDegenerateFlagSetFromEmptyScan() async throws {
+        let model = try await opened([.nan, .nan])
         XCTAssertTrue(model.pixelRangeDegenerate)
     }
 
-    func testDegenerateFlagSetFromUniformScan() {
-        let model = FITSViewerModel()
-        let range = FITSViewerModel.scanPixelRange([5, 5, 5])
-        model.pixelMin = range.min
-        model.pixelMax = range.max
-        model.pixelRangeDegenerate = range.degenerate
+    func testDegenerateFlagSetFromUniformScan() async throws {
+        let model = try await opened([5, 5, 5])
         XCTAssertTrue(model.pixelRangeDegenerate,
                       "Uniform data falls back to 0...1 but must still be flagged degenerate")
         // The fallback range is a *valid* 0...1 interval — exactly why a
         // pixelMin >= pixelMax derivation would wrongly report non-degenerate.
-        XCTAssertLessThan(model.pixelMin, model.pixelMax)
+        XCTAssertEqual([model.pixelMin, model.pixelMax], [0, 1])
     }
 
-    func testDegenerateFlagClearedFromNormalScan() {
-        let model = FITSViewerModel()
-        let range = FITSViewerModel.scanPixelRange([1, 2, 3, 4])
-        model.pixelMin = range.min
-        model.pixelMax = range.max
-        model.pixelRangeDegenerate = range.degenerate
+    func testDegenerateFlagClearedFromNormalScan() async throws {
+        let model = try await opened([1, 2, 3, 4])
         XCTAssertFalse(model.pixelRangeDegenerate)
+        XCTAssertEqual([model.pixelMin, model.pixelMax], [1, 4])
     }
 
     func testDefaultModelRangeIsNotDegenerate() {

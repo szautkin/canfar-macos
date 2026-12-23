@@ -1,0 +1,203 @@
+{
+ "batch": "P8-B12",
+ "findings": [
+  {
+   "id": "NR-P8-003",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "VerbinalTests/ResearchFileTransferTests.swift",
+   "title": "Test writes synthetic records directly into the live production ObservationStore",
+   "status": "already-ok",
+   "note": "Not the person's store: in a test run AppState's ObservationStore uses the app database under AppSupport.directory, which is the run's own temporary folder (AppSupport.swift:21, AppDatabase.swift:40), and the three records are removed by the defer."
+  },
+  {
+   "id": "NR-P8-093",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/RemoteComputeServiceTests.swift",
+   "title": "Leaked RemoteComputeService polling tasks retain [unowned self] across tests",
+   "status": "fixed",
+   "note": "Both classes keep the services they make and stop their watching in tearDown; the closures hold self weakly.",
+   "tests": [
+    "RemoteComputeServiceTests",
+    "RemoteComputeScreenTests"
+   ]
+  },
+  {
+   "id": "NR-P8-094",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/ResearchRecordDetailsTests.swift",
+   "title": "Unsynchronized @unchecked Sendable test doubles and 20ms sleep-based concurrency assertion",
+   "status": "fixed",
+   "note": "The request count is Locked, FakeArchive's asked and mostAtOnce are read under its lock, and an answer waits (bounded) for the second request before it returns, so the overlap does not depend on a 20 ms sleep.",
+   "tests": [
+    "ResearchRecordDetailsTests.testTheArchiveIsAskedTwoAtATimeWithProgress"
+   ]
+  },
+  {
+   "id": "NR-P8-181",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/RegistryImageTests.swift",
+   "title": "Five test suites permanently leak UUID-named JSON files into Application Support/Verbinal",
+   "status": "fixed",
+   "note": "Every named test store (activity, observation) is now made with testStoreFile, which removes the file at teardown. (The files were in the test run's folder, not the person's.) ResultApplierTests included.",
+   "tests": [
+    "RegistryImageTests",
+    "ResearchModelDeleteTests"
+   ]
+  },
+  {
+   "id": "NR-P8-182",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/RemoteComputeScreenTests.swift",
+   "title": "Signed-out tool guard test silently passes without assertions when host is signed in",
+   "status": "fixed",
+   "note": "The signed-out state is asserted instead of returning past the test. (A test run has its own Keychain service, so the app state is signed out.)",
+   "tests": [
+    "RemoteComputeScreenTests.testTheScreensToolsNeedSomeoneSignedIn"
+   ]
+  },
+  {
+   "id": "NR-P8-183",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/ResearchCollectionsOnScreenTests.swift",
+   "title": "Hardcoded wall-clock Task.sleep barriers cause flaky timing and multi-second test stalls",
+   "status": "fixed",
+   "note": "Fixed sleeps and counted polling loops are bounded waits (Helpers/Waiting.swift) that fail when the condition never comes. No clock or debounce injection: the waits are on conditions, not times.",
+   "tests": [
+    "ResearchFilterTests",
+    "ResearchCollectionsOnScreenTests"
+   ]
+  },
+  {
+   "id": "NR-P8-184",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/ResultExportServiceTests.swift",
+   "title": "Export test pollutes global column visibility and swallows error type in empty catch",
+   "status": "fixed",
+   "note": "The visibility store was already in memory (nothing to clear). The temp-file assertions looked for results.csv/xml at the top of the temporary directory, where no export is staged, so they could not fail: they now assert no export-* folder is left, and the no-visible-columns error case is asserted; staged folders are removed whole.",
+   "tests": [
+    "ResultExportServiceTests"
+   ]
+  },
+  {
+   "id": "NR-P8-185",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/RetryPolicyTests.swift",
+   "title": "Cancellation test is tautological and passes even if retrying ignores cancellation",
+   "status": "fixed",
+   "note": "The backoff is 30 s, cancel comes after the first attempt, and only CancellationError with one attempt passes.",
+   "tests": [
+    "RetryPolicyTests.testRetryingSurfacesCancellation"
+   ]
+  },
+  {
+   "id": "NR-P8-232",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "VerbinalTests/ResearchEveryFileTests.swift",
+   "title": "Unnecessary full AppState() instantiation in isolated unit tests and partial defer cleanup",
+   "status": "fixed",
+   "note": "The two fixtures are each removed by their own teardown block. AppState() stays: in a test host it keeps its files and Keychain apart from the person's (AppSupport.directory), so there is no isolation fault to fix.",
+   "tests": [
+    "ResearchEveryFileTests.testEachFileOpensInItsViewer"
+   ]
+  },
+  {
+   "id": "NR-P8-284",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "VerbinalTests/ResearchFileTransferTests.swift",
+   "title": "Process-global DownloadsFolder/UserDefaults mutation and leaked UserDefaults suite plists",
+   "status": "fixed",
+   "note": "DownloadFolderSettingTests removes its defaults suite. DownloadsFolder.chosen and the folded-collections default are already restored in tearDown, and the classes run one at a time (parallelizable = NO); injecting them would be a product change."
+  },
+  {
+   "id": "NR-P8-314",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "VerbinalTests/ResearchFilesTests.swift",
+   "title": "Duplicated ObservationStore teardown boilerplate (with dead Optional wrap) and sleep-poll loops",
+   "status": "fixed",
+   "note": "One helper for the store file (testStoreFile) and one for the waits (eventually); the Optional wrapping is gone."
+  },
+  {
+   "id": "NR-P8-441",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/RegistryCredentialTestTests.swift",
+   "title": "Credential test only asserts Authorization header is non-nil without verifying Basic encoding or service param",
+   "status": "fixed",
+   "note": "The token request's exact Basic header and its service query item are asserted.",
+   "tests": [
+    "RegistryCredentialTestTests.testValidCredentialsReachTokenAndSucceed"
+   ]
+  },
+  {
+   "id": "NR-P8-442",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/RegistryImageTests.swift",
+   "title": "Swallowed errors via empty catch / try? and live session/store coupling in unit tests",
+   "status": "fixed",
+   "note": "Empty catches and try? now assert the error (RegistryImage, ResearchRecord, ResearchFileTransfer, RemoteComputeService, RetryPolicy, RequestLedgerWiring); the images-card test uses the mock session and stores of its own."
+  },
+  {
+   "id": "NR-P8-443",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/ResultDestinationTests.swift",
+   "title": "ResultDestinationTests leaks temporary files and mutates @unchecked Sendable flag outside its lock",
+   "status": "fixed",
+   "note": "Each result file is removed by a teardown block; Sent.failing is behind the lock."
+  },
+  {
+   "id": "NR-P8-523",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "VerbinalTests/ResearchRecordTests.swift",
+   "title": "setUp() and tearDown() omit required super calls",
+   "status": "fixed",
+   "note": "super.setUp and super.tearDown are called."
+  },
+  {
+   "id": "NR-P8-536",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "VerbinalTests/RowStateLabelTests.swift",
+   "title": "Hardcoded enum list in testNonTimeoutCategoriesNeverRecovering instead of CaseIterable.allCases",
+   "status": "fixed",
+   "note": "The list is allCases without jobTimedOut.",
+   "tests": [
+    "RowStateLabelTests.testNonTimeoutCategoriesNeverRecovering"
+   ]
+  },
+  {
+   "id": "NR-P8-555",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "VerbinalTests/ResearchFilesTests.swift",
+   "title": "Unused served array spawns MainActor tasks per request; setUp swallows directory creation error",
+   "status": "fixed",
+   "note": "served is removed; the folder setting's setUp throws."
+  },
+  {
+   "id": "NR-P8-587",
+   "severity": "S4",
+   "category": "TEST",
+   "file": "VerbinalTests/ResolvedFITSSendableTests.swift",
+   "title": "Sendable test claims to forbid @unchecked Sendable but compiles identically with it",
+   "status": "fixed",
+   "note": "The test and its comments now say it holds the Sendable conformance, not that it excludes @unchecked.",
+   "tests": [
+    "ResolvedFITSSendableTests"
+   ]
+  }
+ ]
+}

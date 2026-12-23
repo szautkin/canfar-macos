@@ -1,0 +1,313 @@
+{
+ "batch": "P8-B03",
+ "findings": [
+  {
+   "id": "NR-P8-007",
+   "severity": "S1",
+   "category": "TEST",
+   "file": "VerbinalTests/AnalysisWarningsTests.swift",
+   "title": "Tautological 30-case warning test passes even if all mappings are deleted",
+   "status": "fixed",
+   "note": "Each warning is asked with the text \"x\", so only the app's own words can match.",
+   "tests": [
+    "AnalysisWarningsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-065",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/AnalysisInspectorTests.swift",
+   "title": "Deleting open projects from shared MacProjectPlace.standard.root without closing first races with debounced saves",
+   "status": "fixed",
+   "note": "Test projects are closed, then removed, by a teardown block (Helpers/FixtureProject) at every site in the inspector, tools, result-actions and runs-actions tests.",
+   "tests": [
+    "AnalysisInspectorTests",
+    "AnalysisToolsTests",
+    "AnalysisResultActionsTests",
+    "AnalysisRunsActionsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-066",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/AppEventsOracleTests.swift",
+   "title": "Flaky 0.3s wait_seconds timeout and 2s spin-wait race in World.read during-event test harness",
+   "status": "fixed",
+   "note": "Harness only: the waiting read gets 30 s and is cancelled after the step when the model owes nothing (same wake as its time running out). The finding's 2 s spin needs a waiter that never registers; it no longer can time out first.",
+   "tests": [
+    "AppEventsOracleTests"
+   ]
+  },
+  {
+   "id": "NR-P8-067",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/AppNavigationTests.swift",
+   "title": "Unsynchronized fixed 250ms Task.sleep in testSessionExpiredLeavesPortalAndRemembersDestination",
+   "status": "fixed",
+   "note": "Waits for the sign-in sheet instead of 250 ms.",
+   "tests": [
+    "AppNavigationTests"
+   ]
+  },
+  {
+   "id": "NR-P8-143",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/AnalysisInspectorTests.swift",
+   "title": "testPressingRunAlwaysRuns asserts a static boolean constant instead of Run behavior",
+   "status": "fixed",
+   "note": "The test presses Run twice through AnalysisInspector.run with runs kept and a counting engine; a press that reused a kept run now fails. AppState.analyses is settable for it.",
+   "tests": [
+    "AnalysisInspectorTests"
+   ]
+  },
+  {
+   "id": "NR-P8-144",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/AnalysisRunLoadingTests.swift",
+   "title": "Swallowed error with try? hides whether blocked engine actually refused the run",
+   "status": "fixed",
+   "note": "The blocked run must throw blocked(.signedOut).",
+   "tests": [
+    "AnalysisRunLoadingTests"
+   ]
+  },
+  {
+   "id": "NR-P8-145",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/AnalysisToolsTests.swift",
+   "title": "Request-contract test only tests AppState.checksum and never builds a request",
+   "status": "fixed",
+   "note": "New request test (band, unit, checksum, parameter) through AnalysisInspector.request; the old one is named for the checksum it checks.",
+   "tests": [
+    "AnalysisToolsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-146",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/AppNavigationTests.swift",
+   "title": "Tautological AppMode count test and stale hardcoded auth-gating subset omit 3+ modes",
+   "status": "fixed",
+   "note": "Modes are pinned against allCases and the auth rule checked for every one.",
+   "tests": [
+    "AppNavigationTests"
+   ]
+  },
+  {
+   "id": "NR-P8-229",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "VerbinalTests/AppSourcesOracleTests.swift",
+   "title": "Hidden oracle model mutation inside coverage-tracking reach(_:_:) method",
+   "status": "fixed",
+   "note": "Harness only: the types are remembered where the last read is, after the check; reach changes nothing.",
+   "tests": [
+    "AppSourcesOracleTests"
+   ]
+  },
+  {
+   "id": "NR-P8-262",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "VerbinalTests/AnalysisInspectorTests.swift",
+   "title": "Duplicated 10ms Task.sleep spin-wait polling loops without timeout diagnostics",
+   "status": "fixed",
+   "note": "The polling loops are the shared waitUntil, which fails naming what never came.",
+   "tests": [
+    "AnalysisInspectorTests",
+    "AnalysisRunLoadingTests",
+    "AppNavigationTests"
+   ]
+  },
+  {
+   "id": "NR-P8-263",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "VerbinalTests/AnalysisInspectorTests.swift",
+   "title": "AsyncStream gates not closed in defer leak hanging tasks on early test failure",
+   "status": "fixed",
+   "note": "Both gated tests finish the gate and cancel in a defer.",
+   "tests": [
+    "AnalysisInspectorTests"
+   ]
+  },
+  {
+   "id": "NR-P8-264",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "VerbinalTests/AppPolishTests.swift",
+   "title": "2.9-second wall-clock Task.sleep in AgentSounds burst test due to non-injectable quietAfter",
+   "status": "fixed",
+   "note": "AgentSounds takes quietAfter (default unchanged); the test uses 50 ms and waits.",
+   "tests": [
+    "AppPolishTests"
+   ]
+  },
+  {
+   "id": "NR-P8-302",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "VerbinalTests/AnalysisParityGuardrailTests.swift",
+   "title": "Duplicated temp-folder setup, CSV spectrum fixture writers, and tool-call helpers across 5 analysis test files",
+   "status": "partial",
+   "note": "Temporary folders are XCTestCase.temporaryFolder and tool calls go through RoutedCall. The CSV writers differ in content test by test and stay where they are.",
+   "tests": [
+    "AnalysisParityGuardrailTests",
+    "AnalysisToolsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-303",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "VerbinalTests/AnalysisViewTwinsTests.swift",
+   "title": "Duplicate unrouted call helper bypasses MCP router validation alongside RoutedCall.call",
+   "status": "fixed",
+   "note": "Every call goes through the router (RoutedCall).",
+   "tests": [
+    "AnalysisViewTwinsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-304",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "VerbinalTests/AppEventsOracleTests.swift",
+   "title": "Duplicated E5 catalogue payload validator across AppEventsOracleTests and AppSourcesOracleTests",
+   "status": "fixed",
+   "note": "Both oracles and the guardrail use Helpers/EventPayloadCheck.",
+   "tests": [
+    "AppEventsOracleTests",
+    "AppSourcesOracleTests",
+    "AgentEventsGuardrailTests"
+   ]
+  },
+  {
+   "id": "NR-P8-338",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "VerbinalTests/AppEventsOracleTests.swift",
+   "title": "Unnecessary 3ms per-step Task.sleep during E5 runs and per-event ISO8601DateFormatter allocation",
+   "status": "fixed",
+   "note": "Harness only: E5 runs do not sleep; the date formatter is made once.",
+   "tests": [
+    "AppEventsOracleTests"
+   ]
+  },
+  {
+   "id": "NR-P8-373",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/AnalysisInspectorTests.swift",
+   "title": "Bare catch {} in testCancelStopsAnAssistantsRun accepts any error instead of cancellation",
+   "status": "fixed",
+   "note": "The error must be a cancellation.",
+   "tests": [
+    "AnalysisInspectorTests"
+   ]
+  },
+  {
+   "id": "NR-P8-374",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/AnalysisPackageBundleTests.swift",
+   "title": "Hardcoded recipe list, single-line def check, and nil-coalesced enumerator in bundle guardrail tests",
+   "status": "fixed",
+   "note": "Recipes come from the catalogue's CANFAR engines, the whole def header is matched, and the package enumeration is unwrapped and checked to have read something.",
+   "tests": [
+    "AnalysisPackageBundleTests"
+   ]
+  },
+  {
+   "id": "NR-P8-375",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/AnalysisParityGuardrailTests.swift",
+   "title": "Parity guardrail omits .ranges round-trip, assumes shownFacts order, and misses !oneSource.ok assertion",
+   "status": "fixed",
+   "note": "Ranges defaults are round-tripped, medium is looked up by name, and the refused `sources` call is asserted not ok.",
+   "tests": [
+    "AnalysisParityGuardrailTests"
+   ]
+  },
+  {
+   "id": "NR-P8-376",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/AnalysisToolsTests.swift",
+   "title": "Weak inequality assertion on availability and try? XCTUnwrap anti-pattern",
+   "status": "fixed",
+   "note": "availability is pinned to \"blocked\"; the listing test throws and unwraps.",
+   "tests": [
+    "AnalysisToolsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-377",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/AnalysisViewTwinsTests.swift",
+   "title": "Uncleaned FileOrigins.shared singleton mutation and dead local state reset",
+   "status": "partial",
+   "note": "The dead reset line is gone. The FileOrigins entry stays: a test host keeps it in memory only, keyed by a path no other test has, and there is no removal API to add only for this.",
+   "tests": [
+    "AnalysisViewTwinsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-378",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/AppEventsOracleTests.swift",
+   "title": "E5 oracle silently skips payload word checks if a refused read unexpectedly returns .data",
+   "status": "fixed",
+   "note": "A read the model refuses that answers with data is still held to E5.",
+   "tests": [
+    "AppEventsOracleTests"
+   ]
+  },
+  {
+   "id": "NR-P8-379",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/AppSourcesOracleTests.swift",
+   "title": "E2 oracle shares production AppEventCatalogue vocabulary constants instead of an independent model",
+   "status": "partial",
+   "note": "The oracle's model is left as it is (E5 names the catalogue as the list; changing a model is the person's). The words are pinned in AgentEventsGuardrailTests, so a dropped status now fails.",
+   "tests": [
+    "AgentEventsGuardrailTests"
+   ]
+  },
+  {
+   "id": "NR-P8-569",
+   "severity": "S4",
+   "category": "TEST",
+   "file": "VerbinalTests/AnalysisPackageSurveyTests.swift",
+   "title": "Bare catch {} on path-traversal rejection test accepts any error",
+   "status": "fixed",
+   "note": "The refusal must be the version check's error.",
+   "tests": [
+    "AnalysisPackageSurveyTests"
+   ]
+  },
+  {
+   "id": "NR-P8-570",
+   "severity": "S4",
+   "category": "TEST",
+   "file": "VerbinalTests/AppDatabaseTests.swift",
+   "title": "Missing FTS5 UPDATE synchronization test and force-unwrapped SQLite counts",
+   "status": "fixed",
+   "note": "UPDATE sync test added; force unwraps are XCTUnwrap.",
+   "tests": [
+    "AppDatabaseTests"
+   ]
+  }
+ ]
+}

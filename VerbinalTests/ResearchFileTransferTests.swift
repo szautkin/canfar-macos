@@ -72,7 +72,7 @@ final class ResearchFileTransferTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        fileName = "test-file-transfer-\(UUID().uuidString).json"
+        fileName = temporaryStoreName("file-transfer")
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("downloads-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         // Never the person's Downloads.
@@ -90,9 +90,6 @@ final class ResearchFileTransferTests: XCTestCase {
     override func tearDown() {
         DownloadsFolder.chosen.withLock { $0 = nil }
         try? FileManager.default.removeItem(at: folder)
-        let dir = Optional(AppSupport.directory)?
-            .appendingPathComponent("Verbinal")
-        if let dir { try? FileManager.default.removeItem(at: dir.appendingPathComponent(fileName)) }
         super.tearDown()
     }
 
@@ -332,13 +329,22 @@ final class ResearchFileTransferTests: XCTestCase {
         let registry = TaskRegistry()
         transfer.tasks = registry
         await storage.failNext()
-        do { try await transfer.send(fitsName, of: record.id); XCTFail("storage out of service") } catch {}
+        do {
+            try await transfer.send(fitsName, of: record.id)
+            XCTFail("storage out of service")
+        } catch {
+            // As the transfer says it, or as storage did.
+            XCTAssertTrue((error as? URLError)?.code == .cannotConnectToHost || error is ResearchFileTransfer.Failure, "\(error)")
+        }
         let failed = try XCTUnwrap(registry.tasks.last)
         XCTAssertEqual(failed.progress, .failed)
         XCTAssertTrue(failed.canRetry)
         XCTAssertNotNil(registry.retry(failed.id, by: .assistant), "an assistant calls the tool again instead")
         XCTAssertNil(registry.retry(failed.id, by: .person))
-        try await Task.sleep(for: .milliseconds(300))
+        try await eventually("it went when tried again") {
+            let arrived = await storage.files[inStorage] != nil
+            return arrived && store.record(identifiedBy: record.id.uuidString)?.mainKeptFile?.places.word == "both"
+        }
         let sent = await storage.files[inStorage]
         XCTAssertEqual(sent, bytes, "it went when tried again")
         XCTAssertEqual(store.record(identifiedBy: record.id.uuidString)?.mainKeptFile?.places.word, "both")

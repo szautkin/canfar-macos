@@ -104,6 +104,21 @@ final class FITSTabHostModelTests: XCTestCase {
         XCTAssertTrue(host.syncUsesImpreciseWCS)
     }
 
+    /// Linked tabs that both have a sky position are not warned about; one
+    /// without is enough to warn.
+    func testSyncWCSWarning_FollowsEachTabsWCS() {
+        let host = FITSTabHostModel()
+        let cards = [("CTYPE1", "RA---TAN"), ("CTYPE2", "DEC--TAN"), ("CRVAL1", "180"), ("CRVAL2", "45"),
+                     ("CRPIX1", "50"), ("CRPIX2", "50"), ("CDELT1", "-0.001"), ("CDELT2", "0.001")]
+        for _ in 0..<2 { FITSTestFixtures.loadRamp(into: host.addTab(), wcsCards: cards) }
+        host.linkedState.linkCrosshair = true
+        host.linkedState.linkZoom = true
+        XCTAssertFalse(host.syncUsesImpreciseWCS)
+
+        FITSTestFixtures.loadRamp(into: host.addTab())
+        XCTAssertTrue(host.syncUsesImpreciseWCS)
+    }
+
     func testOpenFileKeepsFailedTabForUIRetry() async throws {
         let host = FITSTabHostModel()
         let url = try FITSTestFixtures.writeNonFITSFile()

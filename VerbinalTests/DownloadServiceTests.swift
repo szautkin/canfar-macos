@@ -37,6 +37,7 @@ final class DownloadServiceTests: XCTestCase {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("dl-del-\(UUID().uuidString).bin")
         try Data("x".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
         XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
 
         try await service.deleteFile(at: url)
@@ -53,6 +54,7 @@ final class DownloadServiceTests: XCTestCase {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("dl-log-del-\(UUID().uuidString).bin")
         try Data("x".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
         XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
 
         let ok = await service.deleteFileLoggingFailure(at: url)
@@ -70,6 +72,24 @@ final class DownloadServiceTests: XCTestCase {
         // report failure — it returns success without logging a warning.
         let ok = await service.deleteFileLoggingFailure(at: url)
         XCTAssertTrue(ok, "deleting a non-existent file is a successful no-op")
+    }
+
+    /// A delete the system refuses is reported, and the file is still there.
+    func testDeleteFileLoggingFailureReportsARefusal() async throws {
+        try XCTSkipIf(geteuid() == 0, "root may delete from a folder it may not write")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("dl-locked-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let url = folder.appendingPathComponent("a.bin")
+        try Data("x".utf8).write(to: url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+
+        let ok = await DownloadService().deleteFileLoggingFailure(at: url)
+        XCTAssertFalse(ok)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
     }
 
     // MARK: - Ticket 006: filename sanitization (path-traversal guard)
@@ -131,6 +151,9 @@ final class DownloadServiceTests: XCTestCase {
             suggested: "pkg.txt")
         XCTAssertNotEqual(unique, "pkg.txt")
         XCTAssertFalse(unique.lowercased().hasPrefix("pkg"))
+        XCTAssertEqual(DownloadService.uniqueSuggestedFilename(publisherID: "ivo://cadc.nrc.ca/CFHT?1525350/1525350o",
+                                                               suggested: "pkg.txt"),
+                       "1525350o.fits", "named from the product")
         XCTAssertEqual(
             DownloadService.uniqueSuggestedFilename(
                 publisherID: "ivo://cadc.nrc.ca/CFHT?1525350/1525350i",

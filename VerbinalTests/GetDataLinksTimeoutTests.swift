@@ -22,14 +22,6 @@ import XCTest
 /// watchdog wiring the docs describe.
 final class GetDataLinksTimeoutTests: XCTestCase {
 
-    private func ctx() -> AIToolContext {
-        AIToolContext(
-            origin: .external(clientID: "test"),
-            proposals: InMemoryProposalStore(),
-            budget: ProposalBudget(limit: 9)
-        )
-    }
-
     /// A `fetch` closure that returns an empty-but-valid result.
     /// Used to confirm the watchdog never interferes with the happy
     /// path through `invoke`.
@@ -60,7 +52,7 @@ final class GetDataLinksTimeoutTests: XCTestCase {
     /// `withToolTimeout` wrapper must not strangle the happy path.
     func testFastFetchReturnsDataEnvelope() async throws {
         let tool = GetDataLinksTool(fetch: emptyFetch())
-        let result = await tool.invoke(arguments: Data(#"{"publisher_id":"x"}"#.utf8), context: ctx())
+        let result = await tool.invoke(arguments: Data(#"{"publisher_id":"x"}"#.utf8), context: .test())
         switch result {
         case .data(let bytes):
             // Confirm it decodes as the tool's Output shape. GetDataLinksTool.Output
@@ -74,6 +66,17 @@ final class GetDataLinksTimeoutTests: XCTestCase {
         case .image:
             XCTFail("read tool should not surface an image")
         }
+    }
+
+    /// The tool itself gives up on a fetch that does not come back.
+    func testAHangingFetchFailsTheCallAtItsDeadline() async {
+        let tool = GetDataLinksTool(toolTimeoutSeconds: 0.2, fetch: { _ in
+            try await Task.sleep(for: .seconds(60))
+            throw CancellationError()
+        })
+        let result = await tool.invoke(arguments: Data(#"{"publisher_id":"x"}"#.utf8), context: .test())
+        guard case .failed(.backendError(let message)) = result else { return XCTFail("expected a deadline, got \(result)") }
+        XCTAssertTrue(message.contains("get_data_links") && message.contains("deadline"), message)
     }
 
     // MARK: - Files CADC does not keep (plan 55)
@@ -94,7 +97,7 @@ final class GetDataLinksTimeoutTests: XCTestCase {
             ],
             packageDownloadURL: nil, faults: []
         ) })
-        let result = await tool.invoke(arguments: Data(#"{"publisher_id":"x"}"#.utf8), context: ctx())
+        let result = await tool.invoke(arguments: Data(#"{"publisher_id":"x"}"#.utf8), context: .test())
         guard case .data(let bytes) = result else { return XCTFail("expected data, got \(result)") }
         struct Decoded: Decodable {
             struct File: Decodable { let atCADC: Bool }

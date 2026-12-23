@@ -19,8 +19,16 @@ final class ToolShapesTests: XCTestCase {
         return nil
     }
 
+    /// Made once a test: a whole app's state for each lookup is slow.
+    private lazy var appTools = AppState().makeAgentTools()
+
     private func tool(_ name: String) throws -> any AITool {
-        try XCTUnwrap(AppState().makeAgentTools().first { $0.definition.name == name })
+        try XCTUnwrap(appTools.first { $0.definition.name == name })
+    }
+
+    private func refused(_ result: ToolResult) -> String {
+        if case .failed(.invalidArgument(let why)) = result { return why }
+        return "not refused: \(result)"
     }
 
     /// The QA pass: a rating sent as text was refused, and the fields nested
@@ -56,11 +64,6 @@ final class ToolShapesTests: XCTestCase {
             given == kept || given == "4CD2AA56" ? kept : given == other ? other : nil
         }
         let context = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 9))
-        func refused(_ result: ToolResult) -> String {
-            if case .failed(.invalidArgument(let why)) = result { return why }
-            return "not refused: \(result)"
-        }
-
         let single = UpdateObservationNoteTool(record: record)
         let madeUp = await single.invoke(arguments: Data(#"{"publisher_id":"ivo://cadc.nrc.ca/QA74?nope/nope","text":"x"}"#.utf8), context: context)
         XCTAssertEqual(refused(madeUp),
@@ -108,7 +111,7 @@ final class ToolShapesTests: XCTestCase {
         state.searchModel.resultsModel.loadResults(headers: ["RA (J2000.0)"], rows: [["10.5"]], query: "SELECT 1", maxRec: 10)
         let setView = try XCTUnwrap(state.makeAgentTools().first { $0.definition.name == "set_results_view" })
         let result = await setView.invoke(arguments: Data(#"{"columnUnits":{"ra(j20000)":"deg"}}"#.utf8), context: context)
-        XCTAssertTrue("\(result)".contains("it takes hms, degrees"), "\(result)")
+        XCTAssertTrue(refused(result).contains("it takes hms, degrees"), refused(result))
 
         // A page past the last shows the last, and says so (QA 76 S4).
         guard case .data(let body) = await setView.invoke(arguments: Data(#"{"page":1}"#.utf8), context: context) else {
@@ -120,7 +123,7 @@ final class ToolShapesTests: XCTestCase {
 
         // A column that is not there is said to be so, with the ones that have units (handout 31).
         let unknown = await setView.invoke(arguments: Data(#"{"columnUnits":{"ra":"degrees"}}"#.utf8), context: context)
-        XCTAssertTrue("\(unknown)".contains("Unknown column 'ra'; the columns with units are ra(j20000)"), "\(unknown)")
+        XCTAssertTrue(refused(unknown).contains("Unknown column 'ra'; the columns with units are ra(j20000)"), refused(unknown))
     }
 
     /// Plan 30 N4: navigate_to says when the screen changed where no one
@@ -145,13 +148,17 @@ final class ToolShapesTests: XCTestCase {
 
     /// Plan 30 N5: an export of the table says it holds the columns shown.
     func testAnExportSaysItsRowsAndColumns() async throws {
+        let file = "test-activity-\(UUID().uuidString).json"
+        defer { try? FileManager.default.removeItem(at: AppSupport.directory.appendingPathComponent("Verbinal/\(file)")) }
+        let activity = AgentActivityStore(fileName: file)
         let applier = ExportSearchResultsApplier(
             run: { _ in SearchExport(path: "/Users/u/Downloads/results.csv", shape: SearchExport.shown(rows: 120, columns: 8)) },
-            activity: AgentActivityStore(fileName: "test-activity-\(UUID().uuidString).json"))
+            activity: activity)
         let proposal = PendingProposal(toolName: "export_search_results", kind: "export_search_results", summary: "Export",
                                        payload: try JSONEncoder().encode(ExportSearchResultsTool.Payload(format: "csv", adql: nil, maxRecords: nil)),
                                        origin: .external(clientID: "t"))
         let extra = try JSONDecoder().decode(AutoAppliedAck.Extra.self, from: try await applier.applyReturningResult(proposal))
+        XCTAssertEqual(activity.entries.count, 1, "the apply is in the activity list")
         XCTAssertEqual(extra.file, "/Users/u/Downloads/results.csv")
         XCTAssertTrue(extra.note?.hasPrefix("120 rows × 8 columns: the columns shown") == true, extra.note ?? "")
         XCTAssertTrue(SearchExport.shown(rows: 1, columns: 1).hasPrefix("1 row × 1 column:"), "not \"1 rows × 1 columns\" (QA 79 S11)")

@@ -57,10 +57,13 @@ final class CopyTextTests: XCTestCase {
         XCTAssertTrue(obs.facts.detailsText.contains("Observation: 123"))
     }
 
-    func testTheSearchBoxStillTakesNamesAndDecimalDegrees() {
+    func testTheSearchBoxStillTakesNamesAndDecimalDegrees() throws {
         XCTAssertNil(SpatialBuilder.parseCoordinatePair("NGC 224"))
-        XCTAssertNotNil(SpatialBuilder.parseCoordinatePair("10.68 41.27 2arcmin"))
-        XCTAssertNotNil(SpatialBuilder.parseCoordinatePair("10,68 41,27"))
+        for typed in ["10.68 41.27 2arcmin", "10,68 41,27"] {
+            let pair = try XCTUnwrap(SpatialBuilder.parseCoordinatePair(typed), typed)
+            XCTAssertEqual(pair.ra, 10.68, accuracy: 1e-9, typed)
+            XCTAssertEqual(pair.dec, 41.27, accuracy: 1e-9, typed)
+        }
     }
 
     /// A row's ID pasted with its newline is that row; a blank one is no source; JSON null is nothing.
@@ -82,10 +85,12 @@ final class CopyTextTests: XCTestCase {
         let tool = CopyToClipboardTool(copy: { args in (args.text ?? "", true) })
         let ctx = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(),
                                 budget: ProposalBudget(limit: 9))
-        let both = await tool.invoke(arguments: Data(#"{"text":"a","publisherId":"b"}"#.utf8), context: ctx)
-        guard case .failed = both else { return XCTFail("two sources must be refused") }
+        for two in [#"{"text":"a","publisherId":"b"}"#, #"{"text":"a","downloadedObservationId":"b"}"#] {
+            let both = await tool.invoke(arguments: Data(two.utf8), context: ctx)
+            guard case .failed(.invalidArgument) = both else { return XCTFail("two sources must be refused: \(both)") }
+        }
         let none = await tool.invoke(arguments: Data("{}".utf8), context: ctx)
-        guard case .failed = none else { return XCTFail("no source must be refused") }
+        guard case .failed(.invalidArgument) = none else { return XCTFail("no source must be refused: \(none)") }
         let one = await tool.invoke(arguments: Data(#"{"text":"hello"}"#.utf8), context: ctx)
         guard case .data(let bytes) = one else { return XCTFail("\(one)") }
         let body = try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [String: Any])

@@ -100,9 +100,21 @@ final class BlinkAlignerTests: XCTestCase {
         XCTAssertEqual(ty, 0, accuracy: 1e-6)
     }
 
+    /// A point off the centre, scaled and turned, comes back to the centre.
+    func testCenterTranslate_OffCentreScaledAndTurned() {
+        let straight = BlinkAligner.computeCenterTranslate(localX: 612, localY: 562, scaleX: -2, scaleY: 3,
+                                                           rotation: 0, imgW: 1024, imgH: 1024)
+        XCTAssertEqual(straight.translateX, 200, accuracy: 1e-6)
+        XCTAssertEqual(straight.translateY, -150, accuracy: 1e-6)
+        let turned = BlinkAligner.computeCenterTranslate(localX: 612, localY: 512, scaleX: 2, scaleY: 2,
+                                                         rotation: .pi / 2, imgW: 1024, imgH: 1024)
+        XCTAssertEqual(turned.translateX, 0, accuracy: 1e-6)
+        XCTAssertEqual(turned.translateY, -200, accuracy: 1e-6)
+    }
+
     // MARK: - computeAlignedTransform
 
-    func testAlignedTransform_SameWCS_CentersReferencePoint() {
+    func testAlignedTransform_SameWCS_CentersReferencePoint() throws {
         // With identical WCS, the reference point (crval) should map to canvas center.
         let wcs = makeWCS(crval1: 180, crval2: 45, cdelt: 0.001)
 
@@ -113,22 +125,24 @@ final class BlinkAlignerTests: XCTestCase {
             imageWidthB: 1024, imageHeightB: 1024
         )
 
-        XCTAssertNotNil(result)
+        let transform = try XCTUnwrap(result)
+        XCTAssertEqual(transform.scaleX, 1, accuracy: 1e-9)
+        XCTAssertEqual(transform.scaleY, 1, accuracy: 1e-9)
+        XCTAssertEqual(transform.rotation, 0, accuracy: 1e-9)
+        // The reference's place in the image, moved by the translate, is the canvas centre.
+        let pixel = try XCTUnwrap(wcs.worldToPixel(ra: 180, dec: 45))
+        let display = FITSDisplayGrid(width: 1024, height: 1024).display(ofPixel: pixel.x, pixel.y)
+        XCTAssertEqual(display.x - 512 + transform.translateX, 0, accuracy: 1e-6)
+        XCTAssertEqual(display.y - 512 + transform.translateY, 0, accuracy: 1e-6)
     }
 
-    func testAlignedTransform_DifferentPixelScale_MatchesZoom() {
+    func testAlignedTransform_DifferentPixelScale_MatchesZoom() throws {
         // B has 2x coarser pixels (same width) → 2x wider field → matched zoom = 2·A's zoom.
         let wcsA = makeWCS(crval1: 180, crval2: 45, cdelt: 0.001) // ~3.6"/px
         let wcsB = makeWCS(crval1: 180, crval2: 45, cdelt: 0.002) // ~7.2"/px
         let zoomA = 2.0
         // Both images are 1024 px wide, so the field ratio equals the pixel-scale
         // ratio here (B 2x coarser → 2x wider field → matched zoom = 2·zoomA).
-        let expectedZoom = BlinkAligner.computeMatchedZoom(
-            zoomA: zoomA,
-            angularFieldA: 1024 * wcsA.pixelScaleArcsec,
-            angularFieldB: 1024 * wcsB.pixelScaleArcsec
-        )
-
         let result = BlinkAligner.computeAlignedTransform(
             wcsA: wcsA, wcsB: wcsB,
             rotationA: 0, zoomA: zoomA,
@@ -136,12 +150,12 @@ final class BlinkAlignerTests: XCTestCase {
             imageWidthB: 1024, imageHeightB: 1024
         )
 
-        XCTAssertNotNil(result)
-        XCTAssertEqual(result!.scaleY, expectedZoom, accuracy: tolerance)
-        XCTAssertEqual(abs(result!.scaleX), expectedZoom, accuracy: tolerance)
+        let transform = try XCTUnwrap(result)
+        XCTAssertEqual(transform.scaleY, 4, accuracy: 1e-6)
+        XCTAssertEqual(transform.scaleX, 4, accuracy: 1e-6)
     }
 
-    func testAlignedTransform_SameParity_ScaleXPositive() {
+    func testAlignedTransform_SameParity_ScaleXPositive() throws {
         // Both images have same parity flip (both have negative det) → scaleX positive.
         // A standard astronomical CD matrix with negative CD1_1 has det > 0 (parity flip).
         // Create two images with same parity.
@@ -157,9 +171,21 @@ final class BlinkAlignerTests: XCTestCase {
             imageWidthB: 1024, imageHeightB: 1024
         )
 
-        XCTAssertNotNil(result)
         // Same parity → no mirror → scaleX is positive
-        XCTAssertTrue(result!.scaleX > 0, "scaleX should be positive when parity matches")
+        XCTAssertGreaterThan(try XCTUnwrap(result).scaleX, 0, "scaleX should be positive when parity matches")
+    }
+
+    func testAlignedTransform_OppositeParity_ScaleXNegative() throws {
+        let wcs = makeWCS(crval1: 180, crval2: 45, cdelt: 0.001)
+        let other = mirrored(wcs)
+        XCTAssertNotEqual(wcs.hasParityFlip, other.hasParityFlip)
+        let result = BlinkAligner.computeAlignedTransform(
+            wcsA: wcs, wcsB: other,
+            rotationA: 0, zoomA: 1.0,
+            referenceRA: 180, referenceDec: 45,
+            imageWidthB: 1024, imageHeightB: 1024
+        )
+        XCTAssertEqual(try XCTUnwrap(result).scaleX, -1, accuracy: 1e-9, "mirrored")
     }
 
     /// Every point of the sky that A shows falls at the same place in the
@@ -205,11 +231,8 @@ final class BlinkAlignerTests: XCTestCase {
                                 cd: cd, cdInv: simd_inverse(cd), ctype1: wcs.ctype1, ctype2: wcs.ctype2)
     }
 
-    func testAlignedTransform_NilWhenReferenceNotInImageB() {
-        // If the reference point is wildly far from image B's WCS center,
-        // worldToPixel may return a pixel that is in-bounds but the transform
-        // should still succeed (we always return a transform, never nil for this case).
-        // This test just checks that we get a non-nil result regardless.
+    func testAlignedTransform_DistantReference_ReturnsFiniteTransform() throws {
+        // A reference far from image B still gives a transform, centred as best it can.
         let wcsA = makeWCS(crval1: 180, crval2: 45, cdelt: 0.001)
         let wcsB = makeWCS(crval1: 90, crval2: 0, cdelt: 0.001) // far away
 
@@ -220,8 +243,11 @@ final class BlinkAlignerTests: XCTestCase {
             imageWidthB: 1024, imageHeightB: 1024
         )
 
-        // Should return a transform (possibly with large translate) rather than nil
-        XCTAssertNotNil(result)
+        // A transform (possibly with large translate) rather than nil
+        let transform = try XCTUnwrap(result)
+        for value in [transform.scaleX, transform.scaleY, transform.rotation, transform.translateX, transform.translateY] {
+            XCTAssertTrue(value.isFinite, "\(transform)")
+        }
     }
 
     // MARK: - FITSTabHostModel blink state machine

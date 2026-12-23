@@ -71,8 +71,11 @@ struct PortalSettingsTab: View {
             .sorted()
     }
 
-    private var availableProjects: [String] {
-        grouped[selectedType].map { Array($0.keys).sorted() } ?? []
+    private var availableProjects: [String] { Self.projects(of: selectedType, in: grouped) }
+
+    /// The projects holding images of `type`, in order.
+    static func projects(of type: String, in grouped: [String: [String: [ParsedImage]]]) -> [String] {
+        grouped[type].map { Array($0.keys).sorted() } ?? []
     }
 
     private var availableImages: [ParsedImage] {

@@ -16,6 +16,8 @@ final class DownloadedFileCheckTests: XCTestCase {
 
     override func tearDown() {
         files.forEach { try? FileManager.default.removeItem(at: $0) }
+        files.removeAll()
+        super.tearDown()
     }
 
     private func file(_ bytes: Data, _ name: String = "f") throws -> URL {
@@ -76,20 +78,15 @@ final class DownloadedFileCheckTests: XCTestCase {
     /// Plan 17 G2 (QA regression, H2): a file that cannot be opened is not
     /// one known to hold something, and such a record is not `downloaded`.
     func testAFileThatCannotBeOpenedIsAProblem() throws {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("locked-\(UUID().uuidString).tar")
-        try Data(count: 1024).write(to: url)
-        defer {
-            try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
-            try? FileManager.default.removeItem(at: url)
-        }
+        try XCTSkipIf(geteuid() == 0, "root reads a file whatever its permissions")
+        let url = try file(Data(count: 1024), "locked.tar")
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path) }
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: url.path)
         XCTAssertEqual(DownloadedFileCheck.problem(at: url), .unreadable)
     }
 
     func testARecordWhoseFileHoldsNothingIsNotDownloaded() throws {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("empty-\(UUID().uuidString).tar")
-        try Data(count: 1024).write(to: url)
-        defer { try? FileManager.default.removeItem(at: url) }
+        let url = try file(Data(count: 1024), "empty.tar")
         let record = DownloadedObservation(publisherID: "ivo://cadc.nrc.ca/NOAO?tu636792/tu636792", collection: "NOAO",
                                            observationID: "tu636792", targetName: "", instrument: "", filter: "",
                                            ra: "", dec: "", startDate: "", calLevel: "", localPath: url.path)
@@ -103,6 +100,7 @@ final class DownloadedFileCheckTests: XCTestCase {
 
     /// A file that may not be looked at is not one that is gone.
     func testAFileThatMayNotBeLookedAtIsUnreadableNotMissing() throws {
+        try XCTSkipIf(geteuid() == 0, "root looks into any folder")
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("check-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let file = folder.appendingPathComponent("a.fits")

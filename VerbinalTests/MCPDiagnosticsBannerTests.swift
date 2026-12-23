@@ -13,17 +13,17 @@ import XCTest
 @MainActor
 final class MCPDiagnosticsBannerTests: XCTestCase {
 
-    private func makeModel() -> MCPDiagnosticsModel {
-        let defaults = UserDefaults(suiteName: "mcp-banner-test-\(UUID().uuidString)")!
+    private func makeModel() throws -> MCPDiagnosticsModel {
+        let defaults = try temporaryDefaults("mcp-banner-test")
         return MCPDiagnosticsModel(
-            agents: AgentsService(),
+            agents: AgentsService(defaults: defaults),
             settings: MCPIntegrationSettingsService(defaults: defaults)  // no config access granted
         )
     }
 
     /// Switching on what is already on would repair nothing.
     func testTheSelfTestOfAServerSwitchedOnButDownOffersARestart() async throws {
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "mcp-selftest-\(UUID().uuidString)"))
+        let defaults = try temporaryDefaults("mcp-selftest")
         let agents = AgentsService(defaults: defaults)
         agents.isEnabled = true   // a test host never listens
         let model = MCPDiagnosticsModel(agents: agents, settings: MCPIntegrationSettingsService(defaults: defaults))
@@ -39,19 +39,32 @@ final class MCPDiagnosticsBannerTests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(started), 15)
     }
 
-    func testFreshModelHasNoBanner() {
-        XCTAssertFalse(makeModel().didUpdateConfig)
+    func testFreshModelHasNoBanner() throws {
+        XCTAssertFalse(try makeModel().didUpdateConfig)
     }
 
-    func testRunAllClearsBanner() {
-        let model = makeModel()
+    func testAMergeRaisesTheBanner() throws {
+        let defaults = try temporaryDefaults("mcp-banner-merge")
+        let (settings, _) = try grantedClaudeSettings("{}")
+        let model = MCPDiagnosticsModel(agents: AgentsService(defaults: defaults), settings: settings)
+
+        model.applyFix(.updateConfig)
+
+        XCTAssertNil(model.actionError)
+        XCTAssertTrue(model.didUpdateConfig, "a merge raises the restart banner")
+        model.runAll()
+        XCTAssertFalse(model.didUpdateConfig, "the next refresh clears it")
+    }
+
+    func testRunAllClearsBanner() throws {
+        let model = try makeModel()
         model.didUpdateConfig = true   // simulate a prior merge having raised it
         model.runAll()
         XCTAssertFalse(model.didUpdateConfig, "a diagnostics refresh clears the stale restart banner")
     }
 
-    func testFailedMergeDoesNotRaiseBanner() {
-        let model = makeModel()        // no bookmark => mergeVerbinalEntry throws .noAccess
+    func testFailedMergeDoesNotRaiseBanner() throws {
+        let model = try makeModel()      // no bookmark => mergeVerbinalEntry throws .noAccess
         model.applyFix(.updateConfig)
         XCTAssertFalse(model.didUpdateConfig, "a failed merge must not raise the banner")
         XCTAssertNotNil(model.actionError, "a failed merge surfaces an error")

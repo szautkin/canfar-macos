@@ -77,7 +77,9 @@ final class BatchJobsAtScaleTests: XCTestCase {
     func testManyEndingAtOnceAreOneNotification() {
         XCTAssertNil(HeadlessMonitorModel.endedTogether(jobs(3, status: { _ in "Completed" })), "a few: each by name")
         let sweep = jobs(15, status: { $0 < 12 ? "Completed" : "Failed" })
-        XCTAssertEqual(HeadlessMonitorModel.endedTogether(sweep), "12 done · 3 failed")
+        XCTAssertEqual(HeadlessMonitorModel.endedTogether(sweep),
+                       [HeadlessMonitorModel.StatusCount(status: .done, count: 12),
+                        HeadlessMonitorModel.StatusCount(status: .failed, count: 3)].map(\.text).joined(separator: " · "))
         XCTAssertEqual(HeadlessMonitorModel.endedTogether(jobs(1_000, status: { _ in "Completed" })),
                        HeadlessMonitorModel.StatusCount(status: .done, count: 1_000).text, "none failed: not said")
     }
@@ -90,16 +92,17 @@ final class BatchJobsAtScaleTests: XCTestCase {
             headlessService: HeadlessService(network: NetworkClient(session: MockURLProtocol.mockSession())),
             history: JobHistoryStore(persistence: nil))
         XCTAssertTrue(model.jobs.isEmpty)
-        let window = NSWindow(contentRect: NSRect(x: 220, y: 220, width: 480, height: 260),
-                              styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: HeadlessJobsView(model: model).padding().uiWindowPlace(.main))
-        window.makeKeyAndOrderFront(nil)
-        defer { window.close() }
-        try await Task.sleep(for: .milliseconds(400))
+        let window = ShownWindow.open(HeadlessJobsView(model: model).padding().uiWindowPlace(.main),
+                                      size: CGSize(width: 480, height: 260))
+        defer { ShownWindow.close(window) }
         let source = AXElementSource(screenName: { _, _, _ in "portal" })
         await source.ready()
-        let open = try XCTUnwrap(source.snapshot().elements.first { $0.id == "portal.batchJobs" }, "a button with no jobs too")
+        var found: UIElement?
+        try await eventually("the Jobs button") {
+            found = source.snapshot().elements.first { $0.id == "portal.batchJobs" }
+            return found != nil
+        }
+        let open = try XCTUnwrap(found, "a button with no jobs too")
         XCTAssertEqual(open.kind, .button)
         XCTAssertEqual(open.name, "Jobs & History…", "in sight, saying what it opens")
     }
@@ -123,16 +126,13 @@ final class BatchJobsAtScaleTests: XCTestCase {
             history: JobHistoryStore(persistence: nil))
         model.jobs = jobs(10_000, status: { _ in "Running" })
         model.runningCount = 10_000
-        let window = NSWindow(contentRect: NSRect(x: 200, y: 150, width: 700, height: 600),
-                              styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: HeadlessJobsDetailSheet(model: model).frame(width: 700, height: 600))
-        window.makeKeyAndOrderFront(nil)
-        defer { window.close() }
-        try await Task.sleep(for: .milliseconds(400))
+        let window = ShownWindow.open(HeadlessJobsDetailSheet(model: model).frame(width: 700, height: 600),
+                                      size: CGSize(width: 700, height: 600))
+        defer { ShownWindow.close(window) }
         func table(_ view: NSView) -> NSTableView? {
             (view as? NSTableView) ?? view.subviews.lazy.compactMap(table).first
         }
+        try await eventually("the list to hold rows") { (window.contentView.flatMap(table)?.numberOfRows ?? 0) > 0 }
         let rows = try XCTUnwrap(window.contentView.flatMap(table)).numberOfRows
         XCTAssertEqual(rows, HeadlessJobsDetailSheet.pageSize)
     }
@@ -169,17 +169,14 @@ final class BatchJobsAtScaleTests: XCTestCase {
         let model = HeadlessMonitorModel(
             headlessService: HeadlessService(network: NetworkClient(session: MockURLProtocol.mockSession())),
             history: JobHistoryStore(persistence: nil))
-        let window = NSWindow(contentRect: NSRect(x: 220, y: 220, width: 700, height: 500),
-                              styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: HeadlessJobsDetailSheet(model: model).frame(width: 700, height: 500)
-            .uiWindowPlace(.main))
-        window.makeKeyAndOrderFront(nil)
-        defer { window.close() }
-        try await Task.sleep(for: .milliseconds(400))
+        let window = ShownWindow.open(HeadlessJobsDetailSheet(model: model).frame(width: 700, height: 500).uiWindowPlace(.main),
+                                      size: CGSize(width: 700, height: 500))
+        defer { ShownWindow.close(window) }
         let source = AXElementSource(screenName: { _, _, _ in "portal" })
         await source.ready()
-        XCTAssertNotNil(source.snapshot().elements.first { $0.kind == .textField && $0.name == "Filter jobs by name, image or id" })
+        try await eventually("the filter field") {
+            source.snapshot().elements.contains { $0.kind == .textField && $0.name == "Filter jobs by name, image or id" }
+        }
     }
 
     /// Plan 30 B: History is filtered too — by a job's name, image, id, or

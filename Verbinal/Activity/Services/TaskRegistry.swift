@@ -58,6 +58,8 @@ final class TaskRegistry {
     /// A count changes the bar at most this often: work that counts fast
     /// must not redraw it for every item.
     nonisolated static let countInterval: TimeInterval = 0.25
+    /// The time counts are spaced by; a test stops it.
+    @ObservationIgnored var clock: () -> Date = { Date() }
     private var counted: [Int: Date] = [:]
     private var pendingCount: [Int: (done: Int, total: Int?)] = [:]
 
@@ -217,7 +219,7 @@ final class TaskRegistry {
 
     fileprivate func setCount(_ id: Int, _ done: Int, _ total: Int?) {
         guard tasks.contains(where: { $0.id == id && !$0.isFinished }) else { return }
-        if let last = counted[id], Date().timeIntervalSince(last) < Self.countInterval, done != total {
+        if let last = counted[id], clock().timeIntervalSince(last) < Self.countInterval, done != total {
             if pendingCount.updateValue((done, total), forKey: id) == nil {
                 Task { @MainActor [weak self] in
                     try? await Task.sleep(for: .seconds(Self.countInterval))
@@ -239,7 +241,7 @@ final class TaskRegistry {
         guard let index = tasks.firstIndex(where: { $0.id == id }), !tasks[index].isFinished else { return }
         tasks[index].done = done
         tasks[index].total = total
-        counted[id] = Date()
+        counted[id] = clock()
     }
 
     /// Forgets what has finished, leaving what is running.

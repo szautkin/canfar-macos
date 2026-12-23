@@ -1,0 +1,203 @@
+{
+ "batch": "P8-B09",
+ "findings": [
+  {
+   "id": "NR-P8-084",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/JobHistoryTests.swift",
+   "title": "Leaked global MockURLProtocol.requestHandler and uncleaned Application Support JSON files",
+   "status": "fixed",
+   "note": "The handler is cleared by defer and the two store files removed at teardown (temporaryStoreName). They were in the test run's folder, not the person's."
+  },
+  {
+   "id": "NR-P8-085",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/LocalCutoutTests.swift",
+   "title": "Fixed shared temp path <tmp>/G.fits creates parallel-test race condition",
+   "status": "fixed",
+   "note": "G.fits is written in a folder of its own, removed at teardown."
+  },
+  {
+   "id": "NR-P8-167",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/ImageDiscoveryModelInFlightSubscriptionTests.swift",
+   "title": "In-flight count convergence test is tautological and swallows discovery errors with try?",
+   "status": "fixed",
+   "note": "Probes are held Pending, the model must reach 3, then they are let go; discover errors now fail the test. The private manifest builder became the shared one.",
+   "tests": [
+    "ImageDiscoveryModelInFlightSubscriptionTests.testInFlightProbeCountConvergesToFinalValue"
+   ]
+  },
+  {
+   "id": "NR-P8-168",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/LaunchFormGPULayoutTests.swift",
+   "title": "Repeated 900ms blind Task.sleep, live URLSession.shared/RecentLaunchStore coupling, and AX ID collision dropping",
+   "status": "fixed",
+   "note": "The 900 ms sleep is a bounded wait for two equal reads (ShownWindow.settled); mock sessions and own recent-launch files; steppers are found in elements, not byID.values.",
+   "tests": [
+    "LaunchFormGPULayoutTests"
+   ]
+  },
+  {
+   "id": "NR-P8-169",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/LaunchHeadlessJobValidationTests.swift",
+   "title": "Script auto-stage routing tests bypass plan() and only verify 2x hex length arithmetic",
+   "status": "fixed",
+   "note": "The three tests now call plan() at 1000, 1024 and 1025 bytes and assert the payload, so a moved threshold or lost staging fails.",
+   "tests": [
+    "LaunchHeadlessJobValidationTests.testLongScriptOverflowsHex"
+   ]
+  },
+  {
+   "id": "NR-P8-170",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/LegalAgreementGateTests.swift",
+   "title": "Blind 900ms sleep in Shown.init, leaked window on cancellation, and swallowed CancellationError in until(_:)",
+   "status": "fixed",
+   "note": "The 900 ms sleep is a bounded wait for the gate's controls read the same twice; the window closes (content dropped) if the set-up throws; until(_:) lets cancellation through. AppState's stores are already the test run's.",
+   "tests": [
+    "LegalAgreementGateTests"
+   ]
+  },
+  {
+   "id": "NR-P8-171",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/MCPDiagnosticsBannerTests.swift",
+   "title": "Banner tests never verify a successful merge raises didUpdateConfig and couple runAll() to live AgentsService",
+   "status": "fixed",
+   "note": "Added a successful merge into a granted temporary folder: the banner rises, runAll clears it. AgentsService gets own defaults.",
+   "tests": [
+    "MCPDiagnosticsBannerTests.testAMergeRaisesTheBanner"
+   ]
+  },
+  {
+   "id": "NR-P8-172",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/ManifestDetailSheetTests.swift",
+   "title": "ManifestDetailSheetTests never tests ManifestDetailSheet behavior and tests local JSONEncoder instead",
+   "status": "fixed",
+   "note": "ManifestDetailSheet.clipboardJSON is what the button copies and the tests read; the smoke test lays the sheet out so body runs.",
+   "tests": [
+    "ManifestDetailSheetTests"
+   ]
+  },
+  {
+   "id": "NR-P8-231",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "VerbinalTests/LegalAgreementServiceTests.swift",
+   "title": "UUID-named UserDefaults test suites are never removed, leaking plist files in ~/Library/Preferences",
+   "status": "fixed",
+   "note": "All suites of these files come from temporaryDefaults, emptied at teardown."
+  },
+  {
+   "id": "NR-P8-275",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "VerbinalTests/LanguagePreferenceTests.swift",
+   "title": "Language preference tests mutate global UserDefaults.standard and AppleLanguages",
+   "status": "fixed",
+   "note": "AppState already takes preferences:; the tests pass defaults of their own, so .standard is not touched.",
+   "tests": [
+    "LanguagePreferenceTests"
+   ]
+  },
+  {
+   "id": "NR-P8-309",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "VerbinalTests/ImageManifestV3Tests.swift",
+   "title": "Stale test name asserting schema v4 in V3 suite and triplicated manifest round-trip tests",
+   "status": "partial",
+   "note": "Renamed the stale V3 test; the encode-and-parse round trip is one helper (ManifestParserTests.encodedAndParsed) for two files. The literal version pins stay: they are a deliberate catch on a schema bump."
+  },
+  {
+   "id": "NR-P8-310",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "VerbinalTests/LaunchHeadlessJobValidationTests.swift",
+   "title": "Duplicated AIToolContext test stub factory across five test suites",
+   "status": "fixed",
+   "note": "The private fake() and the inline contexts in these files use AIToolContext.test() (Helpers/TestContext.swift)."
+  },
+  {
+   "id": "NR-P8-422",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/ImageParserTests.swift",
+   "title": "Tests claiming to mirror PortalSettingsTab.availableProjects reimplement the logic inline",
+   "status": "fixed",
+   "note": "PortalSettingsTab.projects(of:in:) is the picker's own rule, and the tests call it.",
+   "tests": [
+    "ImageParserTests"
+   ]
+  },
+  {
+   "id": "NR-P8-423",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/JSONManifestStoreTests.swift",
+   "title": "Tautological bootstrap-idempotency test and swallowed try? errors in concurrent write test",
+   "status": "fixed",
+   "note": "Bootstrap test writes a second file between the two loads, so a reload would show; concurrent writes throw; a fixed date.",
+   "tests": [
+    "JSONManifestStoreTests.testBootstrapTwiceIsNoOp"
+   ]
+  },
+  {
+   "id": "NR-P8-424",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/LocalFolderAccessStoreTests.swift",
+   "title": "Sandbox path remapping test silently skips remapping assertions in unsandboxed hosts",
+   "status": "fixed",
+   "note": "resolveSandboxPath takes the two roots as defaulted parameters (userFacingPath did already); differing and equal roots are each tested on every host.",
+   "tests": [
+    "LocalFolderAccessStoreTests"
+   ]
+  },
+  {
+   "id": "NR-P8-425",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/MCPClaudeCodeConfigTests.swift",
+   "title": "Weak assertions on `--` separator placement and sandbox-vs-real-home contract",
+   "status": "fixed",
+   "note": "Asserts the flags come before -- and the quoted path after, and that the home is not a sandbox container.",
+   "tests": [
+    "MCPClaudeCodeConfigTests"
+   ]
+  },
+  {
+   "id": "NR-P8-583",
+   "severity": "S4",
+   "category": "TEST",
+   "file": "VerbinalTests/ListSessionImagesGuidanceTests.swift",
+   "title": "Unchecked tiers[1] subscript after non-halting XCTAssertGreaterThanOrEqual crashes test host on failure",
+   "status": "fixed",
+   "note": "XCTUnwrap instead of indexing."
+  },
+  {
+   "id": "NR-P8-584",
+   "severity": "S4",
+   "category": "TEST",
+   "file": "VerbinalTests/ManifestParserTests.swift",
+   "title": "Same-process scriptHash self-equality check and overlap with ImageProbeScriptHashTests",
+   "status": "fixed",
+   "note": "The hash tests compare with the SHA-256 prefix of the body; the self-comparisons and repeated count check are gone from ManifestParserTests.",
+   "tests": [
+    "ImageProbeScriptHashTests"
+   ]
+  }
+ ]
+}

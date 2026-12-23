@@ -22,7 +22,7 @@ enum AXReadable {
         probe.isReleasedWhenClosed = false
         probe.contentView = NSHostingView(rootView: Text("probe"))
         probe.orderFrontRegardless()
-        defer { probe.close() }
+        defer { probe.contentView = nil; probe.close() }
         try await Task.sleep(for: .milliseconds(150))
         if !AXElementSource.readable {
             throw XCTSkip("the accessibility service is not answering for this process's windows (is the screen locked?)")

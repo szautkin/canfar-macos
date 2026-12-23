@@ -19,10 +19,21 @@ final class RemoteComputeServiceTests: XCTestCase {
     private var user = "me"
 
     private func service(poll: Duration = .milliseconds(10), allowance: TimeInterval = 5 * 60) -> RemoteComputeService {
-        RemoteComputeService(
+        let service = RemoteComputeService(
             runs: ComputeRunStore(persistence: nil), sessions: sessions, files: files,
-            username: { [unowned self] in user }, configuration: { [unowned self] in .init(image: image, cores: 2, ram: 8) },
+            username: { [weak self] in self?.user ?? "" },
+            configuration: { [weak self] in .init(image: self?.image ?? "", cores: 2, ram: 8) },
             registryAuth: { ("robot", "s3cret") }, pollInterval: poll, startupAllowance: allowance)
+        made.append(service)
+        return service
+    }
+
+    /// Every service a test made: none is left watching.
+    private var made: [RemoteComputeService] = []
+
+    override func tearDown() async throws {
+        made.forEach { $0.stopWatching() }
+        made = []
     }
 
     private func request(_ id: String = "r1", code: String = "print(1)\r\n", timeout: Int = 60) -> RunCodeContract.Request {
@@ -203,7 +214,6 @@ final class RemoteComputeServiceTests: XCTestCase {
         XCTAssertEqual(reusing.runs.find("r1")?.image, "images.canfar.net/p/compute:0")
         XCTAssertEqual(reusing.images.entries.map(\.image), ["images.canfar.net/p/compute:0"],
                        "the image used is remembered, to go back to (2026-11-10)")
-        reusing.stopWatching()
 
         sessions = FakeComputeSessions()
         let launching = service(poll: .seconds(60))
@@ -212,7 +222,6 @@ final class RemoteComputeServiceTests: XCTestCase {
         XCTAssertEqual(run.image, image)
         XCTAssertEqual(ListComputeRunsTool.Entry(run).image, image)
         XCTAssertEqual(RemoteComputeView.meta(of: run, truncated: false), "running · compute:1")
-        launching.stopWatching()
     }
 
     // MARK: - The session
@@ -247,11 +256,15 @@ final class RemoteComputeServiceTests: XCTestCase {
         XCTAssertEqual(files.folders, [".verbinal", ".verbinal/exec", ".verbinal/exec/inbox", ".verbinal/exec/out"])
 
         files.failUploads = true
-        _ = try? await compute.submit(request("r3"), by: .agent)
+        do {
+            try await compute.submit(request("r3"), by: .agent)
+            XCTFail("the upload fails")
+        } catch {
+            XCTAssertEqual((error as? URLError)?.code, .notConnectedToInternet, "\(error)")
+        }
         files.failUploads = false
         try await compute.submit(request("r4"), by: .agent)
         XCTAssertEqual(files.ensured, 4, "after a failed upload, the next run looks again")
-        compute.stopWatching()
     }
 
     /// Plan 19 S3 (QA N18): kept a 1-core session and said "4 cores / 8 GB".
@@ -309,7 +322,6 @@ final class RemoteComputeServiceTests: XCTestCase {
         XCTAssertEqual(run.status, "ok")
         XCTAssertEqual(run.durationMs, 12)
         XCTAssertNotNil(run.finishedAt)
-        compute.stopWatching()
     }
 
     func testARunThatCannotBeSentSaysSo() async {
@@ -318,7 +330,9 @@ final class RemoteComputeServiceTests: XCTestCase {
         do {
             try await compute.submit(request(), by: .agent)
             XCTFail("the upload fails")
-        } catch {}
+        } catch {
+            XCTAssertEqual((error as? URLError)?.code, .notConnectedToInternet, "\(error)")
+        }
         XCTAssertEqual(compute.runs.find("r1")?.status, ComputeRun.notSent)
     }
 
@@ -327,9 +341,7 @@ final class RemoteComputeServiceTests: XCTestCase {
         try await compute.submit(request("done", timeout: 1), by: .agent)
         try await compute.submit(request("lost", timeout: 1), by: .agent)
         files.put(RunCodeContract.outPath(id: "done"), #"{"status":"error","exit_code":1}"#)
-        for _ in 0..<200 where compute.runs.runs.contains(where: { !$0.isFinished }) {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        try await eventually("every watched run is settled") { !compute.runs.runs.contains(where: { !$0.isFinished }) }
         XCTAssertEqual(compute.runs.find("done")?.status, "error")
         XCTAssertEqual(compute.runs.find("lost")?.status, ComputeRun.noResult, "nothing back in the time it could take")
     }
@@ -400,7 +412,7 @@ final class RemoteComputeServiceTests: XCTestCase {
         XCTAssertEqual(store.find("fresh")?.state, ComputeRun.running, "time left: watched again")
 
         files.put(RunCodeContract.outPath(id: "fresh"), #"{"status":"ok"}"#)
-        for _ in 0..<100 where store.find("fresh")?.isFinished == false { try await Task.sleep(for: .milliseconds(10)) }
+        try await eventually("the fresh run is finished") { store.find("fresh")?.isFinished != false }
         XCTAssertEqual(store.find("fresh")?.state, "ok")
     }
 

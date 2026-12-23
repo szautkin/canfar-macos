@@ -17,7 +17,7 @@ final class SearchFormSnapshotTests: XCTestCase {
     /// Equatable and toSnapshot() reads every persisted field, this locks in
     /// that the snapshot covers 100% of the form state that survives a
     /// recent-search / saved-query round-trip (no field silently dropped).
-    func testFullyPopulatedSnapshotRoundTripIsLossless() {
+    func testFullyPopulatedSnapshotRoundTripIsLossless() throws {
         let state = SearchFormState()
         state.observationID = "obs123"
         state.piName = "Jane Doe"
@@ -29,6 +29,7 @@ final class SearchFormSnapshotTests: XCTestCase {
         state.intent = .calibration
         state.target = "M31"
         state.resolver = .ned
+        state.searchRadius = "0.2"
         state.pixelScale = "0.05"
         state.observationDate = "2020..2021"
         state.datePreset = .pastMonth
@@ -50,8 +51,8 @@ final class SearchFormSnapshotTests: XCTestCase {
         let original = state.toSnapshot()
 
         // Persist + reload through JSON, simulating recent-search storage.
-        let data = try! JSONEncoder().encode(original)
-        let decoded = try! JSONDecoder().decode(SearchFormSnapshot.self, from: data)
+        let data = try JSONEncoder().encode(original)
+        let decoded = try JSONDecoder().decode(SearchFormSnapshot.self, from: data)
 
         let restored = SearchFormState()
         restored.loadFromSnapshot(decoded)
@@ -68,7 +69,7 @@ final class SearchFormSnapshotTests: XCTestCase {
         XCTAssertEqual(restored.selectedCollections, ["JWST", "HST"])
     }
 
-    func testSnapshotRoundTrip() {
+    func testSnapshotRoundTrip() throws {
         let state = SearchFormState()
         state.target = "M31"
         state.selectedCollections = ["JWST"]
@@ -82,11 +83,11 @@ final class SearchFormSnapshotTests: XCTestCase {
 
         // Encode to JSON
         let encoder = JSONEncoder()
-        let data = try! encoder.encode(snapshot)
+        let data = try encoder.encode(snapshot)
 
         // Decode from JSON
         let decoder = JSONDecoder()
-        let decoded = try! decoder.decode(SearchFormSnapshot.self, from: data)
+        let decoded = try decoder.decode(SearchFormSnapshot.self, from: data)
 
         // Load into new state
         let newState = SearchFormState()
@@ -113,7 +114,7 @@ final class SearchFormSnapshotTests: XCTestCase {
         XCTAssertEqual(snapshot.intent, "")
     }
 
-    func testSnapshotEncodesAllFields() {
+    func testSnapshotEncodesAllFields() throws {
         let state = SearchFormState()
         state.observationID = "obs123"
         state.piName = "PI"
@@ -138,8 +139,8 @@ final class SearchFormSnapshotTests: XCTestCase {
         state.selectedObsTypes = ["OBJECT"]
 
         let snapshot = state.toSnapshot()
-        let data = try! JSONEncoder().encode(snapshot)
-        let decoded = try! JSONDecoder().decode(SearchFormSnapshot.self, from: data)
+        let data = try JSONEncoder().encode(snapshot)
+        let decoded = try JSONDecoder().decode(SearchFormSnapshot.self, from: data)
 
         XCTAssertEqual(decoded.observationID, "obs123")
         XCTAssertEqual(decoded.piName, "PI")

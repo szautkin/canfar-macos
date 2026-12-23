@@ -44,7 +44,7 @@ final class AgentLiveActivity {
     /// Calls within this window from the same agent collapse together.
     private let burstWindow: TimeInterval = 2.5
     /// Banner lingers this long after the last call, then hides.
-    private let lingerSeconds: TimeInterval = 3.0
+    private let lingerSeconds: TimeInterval
 
     private var lastCallAt: Date?
     private var hideTask: Task<Void, Never>?
@@ -57,7 +57,8 @@ final class AgentLiveActivity {
 
     private static let enabledKey = "com.codebg.Verbinal.agents.showActivitySnackbar"
 
-    init(enabledOverride: Bool? = nil, defaults: UserDefaults = .standard) {
+    init(enabledOverride: Bool? = nil, defaults: UserDefaults = .standard, lingerSeconds: TimeInterval = 3.0) {
+        self.lingerSeconds = lingerSeconds
         if let enabledOverride {
             self.isEnabled = enabledOverride
             self.defaults = nil

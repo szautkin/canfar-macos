@@ -57,6 +57,25 @@ extension FITSViewerModel {
         makeTransform(imgSize: imgSize, canvasSize: canvasSize).screenToImage(screenPoint)
     }
 
+    /// One scroll step: zooms about the crosshair when one is placed, else
+    /// about the cursor, keeping the image pixel there where it is on screen.
+    func zoomByScroll(delta: CGFloat, cursor: CGPoint, imgSize: CGSize, canvasSize: CGSize) {
+        let factor = FITSViewerConstants.scrollZoomFactor
+        let newZoom = max(FITSViewerConstants.zoomMin, min(FITSViewerConstants.zoomMax,
+            viewport.zoom * (delta > 0 ? factor : 1.0 / factor)))
+
+        // Both read at the old zoom.
+        let anchorScreen = crosshairPixel.map { imageToScreen($0, imgSize: imgSize, canvasSize: canvasSize) } ?? cursor
+        let anchorImg = crosshairPixel ?? screenToImage(anchorScreen, imgSize: imgSize, canvasSize: canvasSize)
+        viewport.zoom = newZoom
+
+        // The pan that centres anchorImg, moved on to the anchor.
+        let pan = makeTransform(imgSize: imgSize, canvasSize: canvasSize).panToCenter(anchorImg)
+        viewport.panX = pan.panX + anchorScreen.x - canvasSize.width / 2
+        viewport.panY = pan.panY + anchorScreen.y - canvasSize.height / 2
+        onZoomChanged?()
+    }
+
     /// Center viewport on an image pixel, accounting for flip and rotation.
     func centerOnPixel(_ imgPoint: CGPoint, canvasSize: CGSize) {
         guard let imgSize = imageSize else { return }

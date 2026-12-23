@@ -62,37 +62,19 @@ final class ImageDiscoveryModelInFlightSubscriptionTests: XCTestCase {
         headless.onLaunchSimulate = { [weak vospace] params in
             let safe = ImageManifest.sanitize(imageID: params.image)
             let path = "\(ProbeScript.homeSubdirectory)/manifests/\(safe).json"
-            vospace?.fileContents[path] = Self.manifestJSON(imageID: params.image)
+            vospace?.setFile(ImageDiscoveryCoordinatorTests.manifestJSON(imageID: params.image, packages: ["astropy"]),
+                             at: path)
         }
         let coord = ImageDiscoveryCoordinator(
             store: store,
             headless: headless,
             vospace: vospace,
             username: "testuser",
-            probeJobTimeout: 5.0,
+            probeJobTimeout: 60.0,
             pollInterval: 0.01,
             imageTypesLookup: { _ in ["headless"] }
         )
         return (coord, headless, vospace)
-    }
-
-    private static nonisolated func manifestJSON(imageID: String) -> Data {
-        let body: [String: Any] = [
-            "schemaVersion": 1,
-            "imageID": imageID,
-            "contentHash": "sha256:test",
-            "capturedAt": "2026-05-19T12:00:00Z",
-            "osFamily": "ubuntu",
-            "osVersion": "22.04",
-            "kernel": "Linux",
-            "dpkgPackages": [],
-            "rpmPackages": [],
-            "apkPackages": [],
-            "pythonPackages": [],
-            "rPackages": [],
-            "condaEnvs": []
-        ]
-        return try! JSONSerialization.data(withJSONObject: body)
     }
 
     /// Poll `predicate` every 20ms until true or `timeout` elapses;
@@ -117,30 +99,30 @@ final class ImageDiscoveryModelInFlightSubscriptionTests: XCTestCase {
     /// sequence of count changes (several probes launch, all
     /// complete, count returns to 0).
     func testInFlightProbeCountConvergesToFinalValue() async throws {
-        // Probes stay Pending for several polls so the count rises
-        // above zero before draining.
-        let (coord, _, _) = makeCoord(completeAfterPolls: 4)
+        // The probes stay Pending until the test lets them go.
+        let (coord, headless, _) = makeCoord(completeAfterPolls: .max)
         let model = ImageDiscoveryModel(coordinator: coord)
 
         // Initial subscribe yields 0.
         try await poll(timeout: 2.0) { model.inFlightProbeCount == 0 }
 
-        // Launch a batch of probes concurrently. Each increments the
-        // coordinator's in-flight count; the model's subscription
-        // mirrors the changes onto `inFlightProbeCount`. The probes
-        // sit Pending for several polls (completeAfterPolls: 4) so
-        // the count genuinely rises above zero before draining.
+        // Three probes, held Pending: the model mirrors the count while
+        // they are in flight.
         let ids = (1...3).map { "test:img\($0)" }
         let batch = Task {
-            await withTaskGroup(of: Void.self) { group in
+            try await withThrowingTaskGroup(of: Void.self) { group in
                 for id in ids {
-                    group.addTask { _ = try? await coord.discover(id) }
+                    group.addTask { _ = try await coord.discover(id) }
                 }
+                try await group.waitForAll()
             }
         }
+        try await poll(timeout: 10.0) { model.inFlightProbeCount == 3 }
+        XCTAssertEqual(model.inFlightProbeCount, 3, "the model follows the probes in flight")
 
         // Let every probe finish.
-        _ = await batch.value
+        headless.completeAfterPolls = 1
+        try await batch.value
 
         // The final coordinator count is 0; the model must converge
         // to exactly that value.

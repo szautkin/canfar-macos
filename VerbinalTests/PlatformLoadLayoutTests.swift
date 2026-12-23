@@ -40,29 +40,32 @@ final class PlatformLoadLayoutTests: XCTestCase {
         return model
     }
 
+    /// What a ring says, its numbers written as this Mac's language writes them.
+    private func spoken(_ percent: Double, _ free: Double, of total: Double, _ unit: String.LocalizationValue) -> String {
+        let share = (percent / 100).formatted(.percent.precision(.fractionLength(0)))
+        let count = String(localized: "\(LoadDonutView.count(free)) of \(LoadDonutView.count(total))")
+        return "\(share), \(count) \(String(localized: unit))"
+    }
+
     /// The card in a window `width` wide, as the Portal draws it; `body`
     /// reads its rings: id → (frame, help), and the window's width.
     private func card(_ model: PlatformLoadModel, width: CGFloat, capture: String? = nil, dark: Bool = false,
                       _ body: ([String: UIElement], CGFloat) throws -> Void) async throws {
-        let window = NSWindow(contentRect: NSRect(x: 120, y: 120, width: width, height: 360), styleMask: [.titled],
-                              backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        window.contentView = NSHostingView(rootView: PlatformLoadView(model: model)
+        let window = ShownWindow.open(PlatformLoadView(model: model)
             .groupBoxStyle(PortalCardStyle())
             .padding(8)
             .frame(width: width, alignment: .top)
-            .uiWindowPlace(.main))
-        window.makeKeyAndOrderFront(nil)
-        defer { window.close() }
+            .uiWindowPlace(.main), size: CGSize(width: width, height: 360))
+        defer { ShownWindow.close(window) }
+        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         let source = AXElementSource(screenName: { _, _, _ in "portal" })
         await source.ready()
-        try await Task.sleep(for: .milliseconds(800))
-        if let capture { await TestCaptures.save(window, as: capture) }
-        let snapshot = source.snapshot()
-        let ref = try XCTUnwrap(snapshot.windows.first { $0.number == window.windowNumber })
         let ringIDs: Set = ["portal.load.cpu", "portal.load.ram", "portal.load.gpu"]
-        let rings = Dictionary(snapshot.elements(in: ref.index).filter { ringIDs.contains($0.id) }.map { ($0.id, $0) },
+        let elements = try await ShownWindow.settled(window, by: source, "the three rings") { all in
+            ringIDs.isSubset(of: Set(all.map(\.id)))
+        }.1
+        if let capture { await TestCaptures.save(window, as: capture) }
+        let rings = Dictionary(elements.filter { ringIDs.contains($0.id) }.map { ($0.id, $0) },
                                uniquingKeysWith: { first, _ in first })
         try body(rings, width)
     }
@@ -73,9 +76,9 @@ final class PlatformLoadLayoutTests: XCTestCase {
         try await card(model, width: 420, capture: "load-gpus") { rings, _ in
             XCTAssertEqual(rings.keys.sorted(), ["portal.load.cpu", "portal.load.gpu", "portal.load.ram"])
             XCTAssertEqual(rings["portal.load.cpu"]?.name, "CPU load")
-            XCTAssertEqual(rings["portal.load.cpu"]?.help, "39%, 1,836 of 3,000 cores free")
-            XCTAssertEqual(rings["portal.load.ram"]?.help, "79%, 3,185 of 15,032 GB free")
-            XCTAssertEqual(rings["portal.load.gpu"]?.help, "18%, 92 of 112 GPUs free")
+            XCTAssertEqual(rings["portal.load.cpu"]?.help, spoken(39, 1836, of: 3000, "cores free"))
+            XCTAssertEqual(rings["portal.load.ram"]?.help, spoken(79, 3185, of: 15032, "GB free"))
+            XCTAssertEqual(rings["portal.load.gpu"]?.help, spoken(18, 92, of: 112, "GPUs free"))
         }
     }
 
@@ -85,7 +88,7 @@ final class PlatformLoadLayoutTests: XCTestCase {
         for dark in [false, true] {
             try await card(model, width: 420, capture: dark ? "load-no-gpus-dark" : "load-no-gpus", dark: dark) { rings, _ in
                 XCTAssertEqual(rings["portal.load.gpu"]?.help, "This platform does not report GPUs yet")
-                XCTAssertEqual(rings["portal.load.cpu"]?.help, "39%, 1,836 of 3,000 cores free", "CPU and RAM as before")
+                XCTAssertEqual(rings["portal.load.cpu"]?.help, spoken(39, 1836, of: 3000, "cores free"), "CPU and RAM as before")
             }
         }
     }

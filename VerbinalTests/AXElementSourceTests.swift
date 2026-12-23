@@ -41,7 +41,7 @@ final class AXElementSourceTests: XCTestCase {
     private var window: NSWindow?
 
     override func tearDown() async throws {
-        window?.close()
+        window.map(ShownWindow.close)
         window = nil
     }
 
@@ -69,20 +69,13 @@ final class AXElementSourceTests: XCTestCase {
     private func show(_ root: some View, maxNodes: Int = AXElementSource.maxNodes,
                       readTime: Duration = AXElementSource.readTime) async throws -> (UISnapshot, [UIElement]) {
         try await AXReadable.require()
-        let window = NSWindow(contentRect: NSRect(x: 120, y: 120, width: 480, height: 520),
-                              styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: root)
-        window.makeKeyAndOrderFront(nil)
+        let window = ShownWindow.open(root, size: CGSize(width: 480, height: 520))
         self.window = window
-        try await Task.sleep(for: .milliseconds(400))
         let source = AXElementSource(maxNodes: maxNodes, readTime: readTime,
                                      screenName: { kind, _, _ in kind == .main ? "sample" : "other" })
         // SwiftUI builds its tree on the first ask, a run-loop turn or more later.
         await source.ready()
-        let snapshot = source.snapshot()
-        let ref = try XCTUnwrap(snapshot.windows.first { $0.number == window.windowNumber }, "the window is listed")
-        return (snapshot, snapshot.elements(in: ref.index))
+        return try await ShownWindow.settled(window, by: source)
     }
 
     func testEveryControlIsATargetByWhatItSays() async throws {
@@ -130,10 +123,12 @@ final class AXElementSourceTests: XCTestCase {
     /// every tool for over four minutes (QA 76 A, after navigate_to Storage).
     /// A read in time says nothing of it.
     func testAReadStopsAtItsTimeAndSaysSo() async throws {
-        let (whole, elements) = try await show(LongListBeside(), maxNodes: 400)
-        XCTAssertNil(whole.slowRead, "a window reads well inside its time")
+        // Time no machine runs out of. A read that took over `slowRead` still
+        // says how long, which is not a read that stopped.
+        let (whole, elements) = try await show(LongListBeside(), maxNodes: 400, readTime: .seconds(120))
+        if let said = whole.slowRead { XCTAssertTrue(said.hasPrefix("Reading the screen took "), said) }
         XCTAssertNotNil(elements.first { $0.name == "Use This Image" })
-        window?.close()
+        window.map(ShownWindow.close)
 
         let (stopped, few) = try await show(LongListBeside(), readTime: .zero)
         let words = try XCTUnwrap(stopped.slowRead)
@@ -163,23 +158,29 @@ final class AXElementSourceTests: XCTestCase {
             return sheet
         }
         let first = sheet("First Sheet"), second = sheet("Second Sheet")
+        // Gone at once, not sliding away under the next test.
         main.beginSheet(first, completionHandler: nil)
-        try await Task.sleep(for: .milliseconds(500))
-        first.beginSheet(second, completionHandler: nil)
-        try await Task.sleep(for: .milliseconds(500))
         defer {
-            // Gone at once, not sliding away under the next test.
-            first.endSheet(second)
             main.endSheet(first)
-            [second, first].forEach { $0.orderOut(nil) }
+            first.orderOut(nil)
         }
+        try await eventually("the first sheet to show") { first.isVisible }
+        first.beginSheet(second, completionHandler: nil)
+        defer {
+            first.endSheet(second)
+            second.orderOut(nil)
+        }
+        try await eventually("the second sheet to show") { second.isVisible }
         let source = AXElementSource(screenName: { kind, parent, _ in kind == .sheet ? "\(parent ?? "window").sheet" : "sample" })
         await source.ready()
-        let snapshot = source.snapshot()
+        var snapshot = source.snapshot()
+        try await eventually("both sheets to be read, the second in front") {
+            snapshot = source.snapshot()
+            guard let front = snapshot.windows.first, front.number == second.windowNumber else { return false }
+            return snapshot.elements(in: front.index).contains { $0.name == "Second Sheet" }
+        }
         let front = try XCTUnwrap(snapshot.windows.first)
-        XCTAssertEqual(front.number, second.windowNumber, "the sheet in front first")
         XCTAssertEqual(front.screen, "sample.sheet.sheet")
-        XCTAssertTrue(snapshot.elements(in: front.index).contains { $0.name == "Second Sheet" })
         XCTAssertEqual(snapshot.windows.dropFirst().first?.number, first.windowNumber)
     }
 

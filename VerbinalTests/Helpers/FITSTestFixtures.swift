@@ -80,6 +80,17 @@ enum FITSTestFixtures {
         ], data: data, name: "cube")
     }
 
+    /// A one-row float32 image on disk holding `values`. The caller removes it.
+    static func writeRow(_ values: [Float]) throws -> URL {
+        var data = Data()
+        for value in values {
+            var be = value.bitPattern.bigEndian
+            data.append(Data(bytes: &be, count: 4))
+        }
+        return try write([("SIMPLE", "T"), ("BITPIX", "-32"), ("NAXIS", "2"),
+                          ("NAXIS1", "\(values.count)"), ("NAXIS2", "1")], data: data, name: "row")
+    }
+
     /// A small FITS image on disk: `nx`×`ny` float32 with value `y*nx + x`,
     /// a TAN WCS, HST's names for its object and instrument. The caller removes it.
     static func writeImage(nx: Int = 16, ny: Int = 12) throws -> URL {
@@ -99,24 +110,24 @@ enum FITSTestFixtures {
         ], data: data, name: "image")
     }
 
+    /// `cards` and END, 80 characters each, space-padded to 2880.
+    private static func headerBlock(_ cards: [(String, String)]) -> Data {
+        var text = cards.map { k, v in
+            String((k.padding(toLength: 8, withPad: " ", startingAt: 0) + "= " + v).prefix(80))
+                .padding(toLength: 80, withPad: " ", startingAt: 0)
+        }.joined()
+        text += "END".padding(toLength: 80, withPad: " ", startingAt: 0)
+        return padded(Data(text.utf8), with: 0x20)
+    }
+
+    private static func padded(_ data: Data, with byte: UInt8) -> Data {
+        data + Data(repeating: byte, count: (2880 - data.count % 2880) % 2880)
+    }
+
     /// A one-HDU FITS file of `cards` and `data`, each padded to 2880.
     private static func write(_ cards: [(String, String)], data: Data, name: String) throws -> URL {
-        var header = ""
-        for (k, v) in cards {
-            let key = k.padding(toLength: 8, withPad: " ", startingAt: 0)
-            header += String((key + "= " + v).prefix(80)).padding(toLength: 80, withPad: " ", startingAt: 0)
-        }
-        header += "END".padding(toLength: 80, withPad: " ", startingAt: 0)
-
-        func pad(_ data: inout Data, with byte: UInt8) {
-            let rem = data.count % 2880
-            if rem != 0 { data.append(Data(repeating: byte, count: 2880 - rem)) }
-        }
-        var bytes = Data(header.utf8)
-        var body = data
-        pad(&bytes, with: 0x20)   // space-pad header to 2880
-        pad(&body, with: 0x00)    // zero-pad data to 2880
-        bytes.append(body)
+        var bytes = headerBlock(cards)
+        bytes.append(padded(data, with: 0x00))
 
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(name)-\(UUID().uuidString).fits")
         try bytes.write(to: url)
@@ -128,18 +139,8 @@ enum FITSTestFixtures {
     /// arrays of four: 5000, 5010, 5020, 5030 Å and 1, 2, 3, 4 × 10⁻¹⁴.
     /// The caller removes it.
     static func writeSpectrumTable() throws -> URL {
-        func block(_ cards: [(String, String)]) -> Data {
-            var text = cards.map { k, v in
-                String((k.padding(toLength: 8, withPad: " ", startingAt: 0) + "= " + v).prefix(80))
-                    .padding(toLength: 80, withPad: " ", startingAt: 0)
-            }.joined()
-            text += "END".padding(toLength: 80, withPad: " ", startingAt: 0)
-            var data = Data(text.utf8)
-            data.append(Data(repeating: 0x20, count: (2880 - data.count % 2880) % 2880))
-            return data
-        }
-        var bytes = block([("SIMPLE", "T"), ("BITPIX", "8"), ("NAXIS", "0"), ("EXTEND", "T")])
-        bytes += block([("XTENSION", "'BINTABLE'"), ("BITPIX", "8"), ("NAXIS", "2"), ("NAXIS1", "48"), ("NAXIS2", "1"),
+        var bytes = headerBlock([("SIMPLE", "T"), ("BITPIX", "8"), ("NAXIS", "0"), ("EXTEND", "T")])
+        bytes += headerBlock([("XTENSION", "'BINTABLE'"), ("BITPIX", "8"), ("NAXIS", "2"), ("NAXIS1", "48"), ("NAXIS2", "1"),
                         ("PCOUNT", "0"), ("GCOUNT", "1"), ("TFIELDS", "2"),
                         ("TTYPE1", "'WAVELENGTH'"), ("TFORM1", "'4D'"), ("TUNIT1", "'Angstroms'"),
                         ("TTYPE2", "'FLUX'"), ("TFORM2", "'4E'"), ("TUNIT2", "'erg/s/cm**2/Angstrom'"),
@@ -153,8 +154,7 @@ enum FITSTestFixtures {
             var be = f.bitPattern.bigEndian
             row.append(Data(bytes: &be, count: 4))
         }
-        row.append(Data(repeating: 0, count: 2880 - row.count))
-        bytes += row
+        bytes += padded(row, with: 0x00)
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("x1d-\(UUID().uuidString).fits")
         try bytes.write(to: url)
         return url

@@ -69,7 +69,7 @@ final class PortalLayoutTests: XCTestCase {
     }
 
     private func ctx() -> AIToolContext {
-        AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 9))
+        .test()
     }
 
     func testTheLaunchFormClosesAndIsOnlyOpenedForSomeoneSignedIn() async throws {
@@ -79,11 +79,10 @@ final class PortalLayoutTests: XCTestCase {
         guard case .data = closed else { return XCTFail("\(closed)") }
         XCTAssertFalse(state.launchFormPresented)
 
-        if !state.isAuthenticated {
-            let refused = await state.makeShowLaunchFormTool().invoke(arguments: Data(#"{"tab":"advanced"}"#.utf8), context: ctx())
-            guard case .failed(.notOpen) = refused else { return XCTFail("\(refused)") }
-            XCTAssertNil(state.launchFormRequest)
-        }
+        XCTAssertFalse(state.isAuthenticated, "a new app state is signed out")
+        let refused = await state.makeShowLaunchFormTool().invoke(arguments: Data(#"{"tab":"advanced"}"#.utf8), context: ctx())
+        guard case .failed(.notOpen) = refused else { return XCTFail("\(refused)") }
+        XCTAssertNil(state.launchFormRequest)
         let badTab = await state.makeShowLaunchFormTool().invoke(arguments: Data(#"{"tab":"gpu"}"#.utf8), context: ctx())
         guard case .failed(.invalidArgument) = badTab else { return XCTFail("\(badTab)") }
     }
@@ -94,8 +93,8 @@ final class PortalLayoutTests: XCTestCase {
         let state = AppState(marks: MarkStore(persistence: nil))
         state.auth.apply(username: "qa-person", userInfo: nil)
         let model = SessionLaunchModel(sessionService: NoLaunch(),
-                                       imageService: ImageService(network: NetworkClient(session: .shared)),
-                                       recentLaunchStore: RecentLaunchStore())
+                                       imageService: ImageService(network: NetworkClient(session: MockURLProtocol.mockSession())),
+                                       recentLaunchStore: RecentLaunchStore(fileName: temporaryStoreName("launch-form")))
         model.coreOptions = [1, 2, 4]
         model.ramOptions = [4, 8, 16]
         model.gpuOffer = GPUOffer(options: [0, 1])

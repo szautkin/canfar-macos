@@ -12,30 +12,16 @@ import XCTest
 /// preference's didSet fired in `init` (QA 82, session H).
 @MainActor
 final class LanguagePreferenceTests: XCTestCase {
-    private let keys = ["VerbinalPreferredLocale", "AppleLanguages"]
-    private var kept: [String: Any] = [:]
-
-    override func setUp() {
-        super.setUp()
-        for key in keys { kept[key] = UserDefaults.standard.object(forKey: key) }
-    }
-
-    override func tearDown() {
-        for key in keys {
-            if let value = kept[key] { UserDefaults.standard.set(value, forKey: key) } else { UserDefaults.standard.removeObject(forKey: key) }
-        }
-        super.tearDown()
-    }
-
-    func testALaunchInTheChosenLanguageNeedsNoRestart() {
-        UserDefaults.standard.set("fr", forKey: "VerbinalPreferredLocale")
-        let state = AppState()
+    func testALaunchInTheChosenLanguageNeedsNoRestart() throws {
+        let preferences = try temporaryDefaults("language")
+        preferences.set("fr", forKey: "VerbinalPreferredLocale")
+        let state = AppState(preferences: preferences)
         XCTAssertEqual(state.preferredLocaleIdentifier, "fr")
         XCTAssertFalse(state.languageChangePendingRelaunch, "launched in French: nothing to restart for")
 
         state.preferredLocaleIdentifier = "en"
         XCTAssertTrue(state.languageChangePendingRelaunch, "another language: a relaunch applies it")
-        XCTAssertEqual(UserDefaults.standard.stringArray(forKey: "AppleLanguages"), ["en"], "written for the next launch")
+        XCTAssertEqual(preferences.stringArray(forKey: "AppleLanguages"), ["en"], "written for the next launch")
 
         state.preferredLocaleIdentifier = "fr"
         XCTAssertFalse(state.languageChangePendingRelaunch, "chosen back: the launch's own language")
@@ -60,9 +46,8 @@ final class LanguagePreferenceTests: XCTestCase {
         XCTAssertEqual(french.localizedString(forKey: "Filter", value: nil, table: "Localizable"), "Filtre", "a filter, not to filter")
     }
 
-    func testALaunchWithNoChoiceFollowsTheSystem() {
-        UserDefaults.standard.removeObject(forKey: "VerbinalPreferredLocale")
-        let state = AppState()
+    func testALaunchWithNoChoiceFollowsTheSystem() throws {
+        let state = AppState(preferences: try temporaryDefaults("language"))
         XCTAssertEqual(state.preferredLocaleIdentifier, "system")
         XCTAssertFalse(state.languageChangePendingRelaunch)
         state.preferredLocaleIdentifier = "fr"

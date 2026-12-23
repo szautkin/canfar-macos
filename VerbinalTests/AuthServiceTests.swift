@@ -10,6 +10,11 @@ import VerbinalKit
 
 final class AuthServiceTests: XCTestCase {
 
+    override func tearDown() {
+        MockURLProtocol.requestHandler = nil
+        super.tearDown()
+    }
+
     private func makeService() -> AuthService {
         AuthService(network: NetworkClient(session: MockURLProtocol.mockSession()))
     }
@@ -35,30 +40,30 @@ final class AuthServiceTests: XCTestCase {
     func testValidateTokenUsesTheLookupTimeout() async {
         let service = makeService()
 
-        var capturedTimeout: TimeInterval?
+        let capturedTimeout = Locked<TimeInterval?>(nil)
         MockURLProtocol.requestHandler = { request in
-            capturedTimeout = request.timeoutInterval
+            capturedTimeout.set(request.timeoutInterval)
             let resp = HTTPURLResponse(url: URL(string: "https://example.com")!, statusCode: 200, httpVersion: nil, headerFields: nil)!
             return (resp, Data("alice".utf8))
         }
 
         _ = await service.validateToken("good-token")
-        XCTAssertEqual(capturedTimeout, RequestTimeout.lookup)
+        XCTAssertEqual(capturedTimeout.value, RequestTimeout.lookup)
     }
 
     /// Signing in waits the standard timeout, the one every CADC call has.
     func testLoginUsesTheStandardTimeout() async {
         let service = makeService()
 
-        var capturedTimeout: TimeInterval?
+        let capturedTimeout = Locked<TimeInterval?>(nil)
         MockURLProtocol.requestHandler = { request in
-            if request.url?.path.hasSuffix("/login") == true { capturedTimeout = request.timeoutInterval }
+            if request.url?.path.hasSuffix("/login") == true { capturedTimeout.set(request.timeoutInterval) }
             let resp = HTTPURLResponse(url: request.url!, statusCode: 401, httpVersion: nil, headerFields: nil)!
             return (resp, Data())
         }
 
         _ = await service.login(username: "alice", password: "wrong", rememberMe: false)
-        XCTAssertEqual(capturedTimeout, RequestTimeout.standard)
+        XCTAssertEqual(capturedTimeout.value, RequestTimeout.standard)
     }
 
     func testValidateTokenReturnsExpiredOn401() async {

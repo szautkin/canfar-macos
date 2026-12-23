@@ -54,14 +54,15 @@ enum HostedContentView {
                               styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         let root = TermsForTests.agreed(removedAfter: test).uiWindowPlace(.main).environment(state).mainWindowMinimum()
+        func hosting<V: View>(_ view: V) -> NSView {
+            let host = NSHostingView(rootView: view)
+            host.sizingOptions = [.minSize]
+            return host
+        }
         if let locale {
-            let host = NSHostingView(rootView: root.environment(\.locale, locale))
-            host.sizingOptions = [.minSize]
-            window.contentView = host
+            window.contentView = hosting(root.environment(\.locale, locale))
         } else {
-            let host = NSHostingView(rootView: root)
-            host.sizingOptions = [.minSize]
-            window.contentView = host
+            window.contentView = hosting(root)
         }
         window.orderFrontRegardless()
         // A closed window kept drawing `state`: the next screen it was moved to
@@ -75,14 +76,19 @@ enum HostedContentView {
             try await Task.sleep(for: max(settle, .seconds(1)))
         }
         var shown: [UIElement] = []
+        var satisfied = false
         for _ in 0..<25 {
             let snapshot = source.snapshot()
             let mine = snapshot.windows.first { $0.number == window.windowNumber }
             shown = mine.map { window in
                 snapshot.elements(in: window.index) + (includeScrolled ? snapshot.outOfSight.filter { $0.window == window.index } : [])
             } ?? []
-            if enough(shown) { break }
+            satisfied = enough(shown)
+            if satisfied { break }
             try await Task.sleep(for: .milliseconds(200))
+        }
+        if !satisfied {
+            XCTFail("what was waited for did not show in five seconds; \(shown.count) elements read")
         }
         return Shown(elements: shown, contentSize: window.contentLayoutRect.size)
     }

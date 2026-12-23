@@ -27,24 +27,31 @@ final class ArchitectureBoundaryTests: XCTestCase {
     static let allowed: [String: Set<String>] = [:]
 
     /// Each Swift file under `folder`, by its path from the repository's root, comments left out.
-    static func swiftFiles(in folder: String) -> [(path: String, code: String)] {
+    static func swiftFiles(in folder: String) throws -> [(path: String, code: String)] {
         let base = root.appendingPathComponent(folder)
         let files = FileManager.default.enumerator(at: base, includingPropertiesForKeys: nil)?
             .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
-        return files.compactMap { url in
-            guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
-            let code = text.split(separator: "\n", omittingEmptySubsequences: false)
-                .map { line in line.range(of: "//").map { String(line[..<$0.lowerBound]) } ?? String(line) }
-                .joined(separator: "\n")
+        return try files.map { url in
+            let code = withoutComments(try String(contentsOf: url, encoding: .utf8))
             return (String(url.path.dropFirst(root.path.count + 1)), code)
         }.sorted { $0.path < $1.path }
     }
 
+    /// `text` without its `//` and `/* */` comments; a string's own `//`, as in a URL, stays.
+    static func withoutComments(_ text: String) -> String {
+        // Strings first, so that what looks like a comment inside one is read as the string.
+        // A raw string of several lines before one of one line: `#"""` begins as `#"` does.
+        let pattern = ##"(#"""(?s:.*?)"""#|#"(?s:.*?)"#|"""(?s:.*?)"""|"(?:\\.|[^"\\\n])*")|//[^\n]*|/\*(?s:.*?)\*/"##
+        return text.replacingOccurrences(of: pattern, with: "$1", options: .regularExpression)
+    }
+
     /// Each viewer file's Swift, comments left out, and what it names of Remote Analysis's.
-    static func viewerNames() -> [String: Set<String>] {
+    static func viewerNames() throws -> [String: Set<String>] {
         var found: [String: Set<String>] = [:]
         for folder in viewerFolders {
-            for (path, code) in swiftFiles(in: folder) {
+            let files = try swiftFiles(in: folder)
+            XCTAssertFalse(files.isEmpty, "\(folder) is there to be read")
+            for (path, code) in files {
                 let names = Set(remoteAnalysisNames.matches(in: code, range: NSRange(code.startIndex..., in: code))
                     .compactMap { Range($0.range, in: code).map { String(code[$0]) } })
                 if !names.isEmpty { found[path] = names }
@@ -53,8 +60,8 @@ final class ArchitectureBoundaryTests: XCTestCase {
         return found
     }
 
-    func testTheViewerNamesNoAnalysisAndNoProject() {
-        let found = Self.viewerNames()
+    func testTheViewerNamesNoAnalysisAndNoProject() throws {
+        let found = try Self.viewerNames()
         var added: [String] = [], gone: [String] = []
         for (path, names) in found.sorted(by: { $0.key < $1.key }) {
             let more = names.subtracting(Self.allowed[path] ?? [])
@@ -78,17 +85,31 @@ final class ArchitectureBoundaryTests: XCTestCase {
         """#.trimmingCharacters(in: .whitespacesAndNewlines))
 
     /// The chart is below both tiles: it names neither, nor an analysis or a project. No allowlist.
-    func testTheChartNamesNoTileAndNoAnalysis() {
+    func testTheChartNamesNoTileAndNoAnalysis() throws {
         var found: [String] = []
-        for (path, code) in Self.swiftFiles(in: "Verbinal/SpectrumCharts") {
+        let files = try Self.swiftFiles(in: "Verbinal/SpectrumCharts")
+        for (path, code) in files {
             let names = [Self.tileNames, Self.remoteAnalysisNames].flatMap { pattern in
                 pattern.matches(in: code, range: NSRange(code.startIndex..., in: code))
                     .compactMap { Range($0.range, in: code).map { String(code[$0]) } }
             }
             if !names.isEmpty { found.append("\(path): \(Set(names).sorted().joined(separator: ", "))") }
         }
-        XCTAssertFalse(Self.swiftFiles(in: "Verbinal/SpectrumCharts").isEmpty, "the chart's folder is there")
+        XCTAssertFalse(files.isEmpty, "the chart's folder is there")
         XCTAssertEqual(found, [], "the chart takes a SpectrumChartModel and values (plan 69)")
+    }
+
+    func testCommentsGoAndStringsStay() {
+        let code = """
+            let url = "https://host/a" // SpecProject
+            /* two
+               lines */ let b = ProjectSession()
+            """
+        let read = Self.withoutComments(code)
+        XCTAssertTrue(read.contains("\"https://host/a\""), read)
+        XCTAssertTrue(read.contains("let b = ProjectSession()"), read)
+        XCTAssertFalse(read.contains("SpecProject"), read)
+        XCTAssertFalse(read.contains("two"), read)
     }
 
     /// The scan finds what it looks for: the analyses' own files are full of it.
@@ -97,7 +118,7 @@ final class ArchitectureBoundaryTests: XCTestCase {
         let text = try String(contentsOf: inspector, encoding: .utf8)
         XCTAssertGreaterThan(Self.remoteAnalysisNames.numberOfMatches(in: text, range: NSRange(text.startIndex..., in: text)), 20)
         // Every analysis and project file is Remote Analysis's (plan 69 phases 6, 7): none is in a viewer's folder.
-        let scanned = Self.viewerFolders.flatMap { Self.swiftFiles(in: $0).map(\.path) }
+        let scanned = try Self.viewerFolders.flatMap { try Self.swiftFiles(in: $0).map(\.path) }
         XCTAssertTrue(scanned.contains("Verbinal/SpecViewer/Views/SpecViewerRootView.swift"), "the viewer's root is scanned")
         XCTAssertFalse(scanned.contains { $0.contains("/Analyses/") || $0.contains("/Projects/") || $0.contains("AnalysisFormTool") })
     }

@@ -248,14 +248,17 @@ final class ManifestParserTests: XCTestCase {
             dpkgPackages: [.init(name: "a", version: "1")],
             pythonPackages: [.init(name: "astropy", version: "6", source: "pip", env: "base")]
         )
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        let data = try encoder.encode(original)
-
-        let decoded = try ManifestParser.parse(data)
+        let decoded = try Self.encodedAndParsed(original)
         XCTAssertEqual(decoded.imageID, original.imageID)
         XCTAssertEqual(decoded.dpkgPackages, original.dpkgPackages)
         XCTAssertEqual(decoded.pythonPackages, original.pythonPackages)
+    }
+
+    /// `manifest` as the cache writes it (ISO-8601 dates), parsed again.
+    static func encodedAndParsed(_ manifest: ImageManifest) throws -> ImageManifest {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        return try ManifestParser.parse(encoder.encode(manifest))
     }
 
     // MARK: - Probe script integrity
@@ -301,14 +304,9 @@ final class ManifestParserTests: XCTestCase {
         )
     }
 
-    func testProbeScriptHashIsStableAcrossInvocations() {
+    func testProbeScriptUploadFilenameCarriesTheHash() {
         // The hash drives the on-VOSpace upload filename
-        // (probe-<hash>.sh). It must be deterministic across runs of
-        // the same Verbinal binary or we'd re-upload the script every
-        // launch.
-        XCTAssertEqual(ProbeScript.scriptHash, ProbeScript.scriptHash)
-        XCTAssertFalse(ProbeScript.scriptHash.isEmpty)
-        XCTAssertEqual(ProbeScript.scriptHash.count, 12)
+        // (probe-<hash>.sh): see ImageProbeScriptHashTests for the hash.
         XCTAssertEqual(ProbeScript.uploadFilename, "probe-\(ProbeScript.scriptHash).sh")
     }
 

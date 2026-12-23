@@ -15,44 +15,34 @@ import VerbinalKit
 /// client side of it. No network — stubbed closures only.
 final class RunCodeToolTests: XCTestCase {
 
-    private func ctx() -> AIToolContext {
-        AIToolContext(origin: .external(clientID: "test"),
-                      proposals: InMemoryProposalStore(),
-                      budget: ProposalBudget(limit: 9))
-    }
-
-    private func argsData(_ dict: [String: Any]) -> Data {
-        try! JSONSerialization.data(withJSONObject: dict)
-    }
-
     private let setImage: @Sendable () -> String = { "images.canfar.net/p/verbinal-compute:1.0" }
 
     // MARK: - run_code (write / plan)
 
     func testDisabledWhenImageUnset() async {
         let tool = RunCodeTool(resolveImage: { "" })
-        let r = await tool.invoke(arguments: argsData(["code": "print(1)"]), context: ctx())
+        let r = await tool.invoke(arguments: jsonArguments(["code": "print(1)"]), context: AIToolContext.test())
         guard case .failed(let reason) = r else { return XCTFail("expected .failed, got \(r)") }
         XCTAssertEqual(reason.auditTag, "invalidArgument")
     }
 
     func testEmptyCodeRejected() async {
         let tool = RunCodeTool(resolveImage: setImage)
-        let r = await tool.invoke(arguments: argsData(["code": "   "]), context: ctx())
+        let r = await tool.invoke(arguments: jsonArguments(["code": "   "]), context: AIToolContext.test())
         guard case .failed(let reason) = r else { return XCTFail("expected .failed") }
         XCTAssertEqual(reason.auditTag, "invalidArgument")
     }
 
     func testUnsupportedLanguageRejected() async {
         let tool = RunCodeTool(resolveImage: setImage)
-        let r = await tool.invoke(arguments: argsData(["code": "puts 1", "language": "ruby"]), context: ctx())
+        let r = await tool.invoke(arguments: jsonArguments(["code": "puts 1", "language": "ruby"]), context: AIToolContext.test())
         guard case .failed(let reason) = r else { return XCTFail("expected .failed") }
         XCTAssertEqual(reason.auditTag, "invalidArgument")
     }
 
     func testProposalCarriesPayloadAndExecutionID() async throws {
         let tool = RunCodeTool(resolveImage: setImage)
-        let r = await tool.invoke(arguments: argsData(["code": "print(2+2)", "language": "python"]), context: ctx())
+        let r = await tool.invoke(arguments: jsonArguments(["code": "print(2+2)", "language": "python"]), context: AIToolContext.test())
         guard case .proposed(let p) = r else { return XCTFail("expected .proposed, got \(r)") }
         XCTAssertEqual(p.kind, "run_code")
         let payload = try JSONDecoder().decode(RunCodeTool.Payload.self, from: p.payload)
@@ -68,7 +58,7 @@ final class RunCodeToolTests: XCTestCase {
 
     func testTimeoutClampedToCeiling() async throws {
         let tool = RunCodeTool(resolveImage: setImage)
-        let r = await tool.invoke(arguments: argsData(["code": "x=1", "timeout_seconds": 99999]), context: ctx())
+        let r = await tool.invoke(arguments: jsonArguments(["code": "x=1", "timeout_seconds": 99999]), context: AIToolContext.test())
         guard case .proposed(let p) = r else { return XCTFail("expected .proposed") }
         let payload = try JSONDecoder().decode(RunCodeTool.Payload.self, from: p.payload)
         XCTAssertEqual(payload.timeout_seconds, RunCodeContract.maxTimeoutSeconds)
@@ -76,7 +66,7 @@ final class RunCodeToolTests: XCTestCase {
 
     func testBashAccepted() async throws {
         let tool = RunCodeTool(resolveImage: setImage)
-        let r = await tool.invoke(arguments: argsData(["code": "echo hi", "language": "bash"]), context: ctx())
+        let r = await tool.invoke(arguments: jsonArguments(["code": "echo hi", "language": "bash"]), context: AIToolContext.test())
         guard case .proposed(let p) = r else { return XCTFail("expected .proposed") }
         let payload = try JSONDecoder().decode(RunCodeTool.Payload.self, from: p.payload)
         XCTAssertEqual(payload.language, "bash")
@@ -86,7 +76,7 @@ final class RunCodeToolTests: XCTestCase {
         // run_code is NOT given per-call resources; its self-launch size
         // comes from the Settings default, carried in the payload.
         let tool = RunCodeTool(resolveImage: setImage, resolveResources: { (4, 16) })
-        let r = await tool.invoke(arguments: argsData(["code": "x=1"]), context: ctx())
+        let r = await tool.invoke(arguments: jsonArguments(["code": "x=1"]), context: AIToolContext.test())
         guard case .proposed(let p) = r else { return XCTFail("expected .proposed") }
         let payload = try JSONDecoder().decode(RunCodeTool.Payload.self, from: p.payload)
         XCTAssertEqual(payload.cores, 4)
@@ -95,7 +85,7 @@ final class RunCodeToolTests: XCTestCase {
 
     func testLazyLaunchClampsResolvedResources() async throws {
         let tool = RunCodeTool(resolveImage: setImage, resolveResources: { (0, 9999) })
-        let r = await tool.invoke(arguments: argsData(["code": "x=1"]), context: ctx())
+        let r = await tool.invoke(arguments: jsonArguments(["code": "x=1"]), context: AIToolContext.test())
         guard case .proposed(let p) = r else { return XCTFail("expected .proposed") }
         let payload = try JSONDecoder().decode(RunCodeTool.Payload.self, from: p.payload)
         XCTAssertEqual(payload.cores, 1, "0 cores clamps up to the 1-core floor")
@@ -111,21 +101,22 @@ final class RunCodeToolTests: XCTestCase {
 
     private func decode(_ result: ToolResult) throws -> [String: Any] {
         guard case .data(let bytes) = result else {
-            throw XCTSkip("expected .data, got \(result)")
+            XCTFail("expected .data, got \(result)")
+            throw URLError(.badServerResponse)
         }
         return try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
     }
 
     func testOutputEmptyIDRejected() async {
         let tool = outputTool { _ in nil }
-        let r = await tool.invoke(arguments: argsData(["execution_id": "  "]), context: ctx())
+        let r = await tool.invoke(arguments: jsonArguments(["execution_id": "  "]), context: AIToolContext.test())
         guard case .failed(let reason) = r else { return XCTFail("expected .failed") }
         XCTAssertEqual(reason.auditTag, "invalidArgument")
     }
 
     func testOutputNotReadyWhenAbsent() async throws {
         let tool = outputTool { _ in nil }   // 404 → nil
-        let r = await tool.invoke(arguments: argsData(["execution_id": "abc"]), context: ctx())
+        let r = await tool.invoke(arguments: jsonArguments(["execution_id": "abc"]), context: AIToolContext.test())
         let obj = try decode(r)
         XCTAssertEqual(obj["ready"] as? Bool, false)
         XCTAssertEqual(obj["execution_id"] as? String, "abc")
@@ -142,7 +133,7 @@ final class RunCodeToolTests: XCTestCase {
             XCTAssertEqual(id, "abc")
             return Data(resultJSON.utf8)
         }
-        let r = await tool.invoke(arguments: argsData(["execution_id": "abc"]), context: ctx())
+        let r = await tool.invoke(arguments: jsonArguments(["execution_id": "abc"]), context: AIToolContext.test())
         let obj = try decode(r)
         XCTAssertEqual(obj["ready"] as? Bool, true)
         XCTAssertEqual(obj["status"] as? String, "ok")
@@ -157,7 +148,7 @@ final class RunCodeToolTests: XCTestCase {
         {"id":"bin","status":"ok","exit_code":0,"stdout":"AAEC","stdout_encoding":"base64"}
         """
         let tool = outputTool { _ in Data(resultJSON.utf8) }
-        let r = await tool.invoke(arguments: argsData(["execution_id": "bin"]), context: ctx())
+        let r = await tool.invoke(arguments: jsonArguments(["execution_id": "bin"]), context: AIToolContext.test())
         let obj = try decode(r)
         XCTAssertEqual(obj["ready"] as? Bool, true)
         XCTAssertEqual(obj["stdout"] as? String, "AAEC")
@@ -166,14 +157,14 @@ final class RunCodeToolTests: XCTestCase {
 
     func testOutputUnparseableTreatedAsNotReady() async throws {
         let tool = outputTool { _ in Data("{ partial".utf8) }   // mid-write / propagating
-        let r = await tool.invoke(arguments: argsData(["execution_id": "abc"]), context: ctx())
+        let r = await tool.invoke(arguments: jsonArguments(["execution_id": "abc"]), context: AIToolContext.test())
         let obj = try decode(r)
         XCTAssertEqual(obj["ready"] as? Bool, false)
     }
 
     func testOutputAuthRequiredPropagates() async {
         let tool = outputTool { _ in throw ToolFailureReason.authRequired }
-        let r = await tool.invoke(arguments: argsData(["execution_id": "abc"]), context: ctx())
+        let r = await tool.invoke(arguments: jsonArguments(["execution_id": "abc"]), context: AIToolContext.test())
         guard case .failed(let reason) = r else { return XCTFail("expected .failed") }
         XCTAssertEqual(reason.auditTag, "authRequired")
     }

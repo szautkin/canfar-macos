@@ -20,8 +20,8 @@ final class ParityToolsTests: XCTestCase {
                       budget: ProposalBudget(limit: 9))
     }
 
-    private func argsData(_ dict: [String: Any]) -> Data {
-        try! JSONSerialization.data(withJSONObject: dict)
+    private func argsData(_ dict: [String: Any]) throws -> Data {
+        try JSONSerialization.data(withJSONObject: dict)
     }
 
     private func decodeJSON(_ result: ToolResult) throws -> [String: Any] {
@@ -57,7 +57,7 @@ final class ParityToolsTests: XCTestCase {
         let box = Box()
         let applier = RenewSessionApplier(
             renew: { id in await box.set(id) },
-            activity: AgentActivityStore(fileName: "test-activity-\(UUID().uuidString).json"))
+            activity: AgentActivityStore(fileName: temporaryStoreName("activity")))
         let plan = try await RenewSessionTool().plan(.init(id: "s42"), context: ctx())
         let proposal = PendingProposal(
             toolName: "renew_session", kind: plan.kind, summary: plan.summary,
@@ -153,10 +153,10 @@ final class ParityToolsTests: XCTestCase {
 
     // MARK: - load_saved_search
 
-    func testLoadSavedSearchRequiresExactlyOneTarget() async {
+    func testLoadSavedSearchRequiresExactlyOneTarget() async throws {
         let tool = LoadSavedSearchTool(apply: { _, _ in nil })
         let both = await tool.invoke(
-            arguments: argsData(["savedQueryID": "a", "recentSearchID": "b"]), context: ctx())
+            arguments: try argsData(["savedQueryID": "a", "recentSearchID": "b"]), context: ctx())
         guard case .failed = both else { return XCTFail("expected .failed for both ids") }
         let neither = await tool.invoke(arguments: Data("{}".utf8), context: ctx())
         guard case .failed = neither else { return XCTFail("expected .failed for no ids") }
@@ -166,22 +166,24 @@ final class ParityToolsTests: XCTestCase {
         let tool = LoadSavedSearchTool(apply: { saved, recent in
             XCTAssertEqual(saved, "q1"); XCTAssertNil(recent); return nil
         })
-        let result = await tool.invoke(arguments: argsData(["savedQueryID": "q1"]), context: ctx())
+        let result = await tool.invoke(arguments: try argsData(["savedQueryID": "q1"]), context: ctx())
         let json = try decodeJSON(result)
         XCTAssertEqual(json["applied"] as? Bool, true)
     }
 
     // MARK: - upload_file_to_vospace
 
-    func testUploadFilePlanRejectsMissingFileAndTraversal() async {
+    func testUploadFilePlanRejectsMissingFileAndTraversal() async throws {
         let tool = UploadFileToVOSpaceTool()
         do {
             _ = try await tool.plan(.init(localPath: "/nonexistent/x.fits", remotePath: "a/b"), context: ctx())
             XCTFail("expected failure for missing file")
-        } catch { /* expected */ }
+        } catch let f as ToolFailureReason {
+            guard case .unknownTarget = f else { return XCTFail("wrong case: \(f)") }
+        } catch { XCTFail("unexpected: \(error)") }
 
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent("parity-up-\(UUID().uuidString).bin")
-        try? Data([1, 2, 3]).write(to: temp)
+        try Data([1, 2, 3]).write(to: temp)
         defer { try? FileManager.default.removeItem(at: temp) }
         do {
             _ = try await tool.plan(.init(localPath: temp.path, remotePath: "../escape"), context: ctx())
@@ -224,9 +226,16 @@ final class ParityToolsTests: XCTestCase {
 
     @MainActor
     func testUploadFileApplierReturnsWithoutWaitingForPUT() async throws {
+        let (gate, open) = AsyncStream.makeStream(of: Void.self)
+        defer { open.finish() }
+        let finished = Locked(false)
         let applier = UploadFileToVOSpaceApplier(
-            upload: { _, _ in try await Task.sleep(for: .seconds(2)) },
-            activity: AgentActivityStore(fileName: "test-activity-upload-\(UUID().uuidString).json"))
+            upload: { _, _ in
+                // Held until the test lets it go.
+                for await _ in gate {}
+                finished.withValue { $0 = true }
+            },
+            activity: AgentActivityStore(fileName: temporaryStoreName("activity-upload")))
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent("parity-up-\(UUID().uuidString).bin")
         try Data([1, 2, 3]).write(to: temp)
         defer { try? FileManager.default.removeItem(at: temp) }
@@ -235,15 +244,21 @@ final class ParityToolsTests: XCTestCase {
         let proposal = PendingProposal(
             toolName: "upload_file_to_vospace", kind: plan.kind, summary: plan.summary,
             payload: plan.payload, origin: .external(clientID: "test"), requestID: UUID())
-        let started = ContinuousClock.now
-        let extra = try await applier.applyReturningResult(proposal)
-        let elapsed = started.duration(to: .now)
-        XCTAssertLessThan(elapsed, Duration.milliseconds(500),
-                          "MCP must not wait on the PUT; elapsed \(elapsed)")
+        // Answering at all, with the PUT still held, is not waiting for it.
+        let answered = Locked<Data?>(nil)
+        let call = Task { @MainActor in
+            let data = try await applier.applyReturningResult(proposal)
+            answered.withValue { $0 = data }
+        }
+        try await eventually("an answer while the upload is held") { answered.value != nil }
+        XCTAssertFalse(finished.value, "MCP must not wait on the PUT")
+        let extra = try XCTUnwrap(answered.value)
         let ack = try JSONDecoder().decode(AutoAppliedAck.Extra.self, from: extra)
         XCTAssertEqual(ack.id, "exports/x.bin")
         XCTAssertTrue(ack.note?.contains("list_vospace_path") == true)
-        try await Task.sleep(for: .seconds(2.2))
+        open.finish()
+        try await eventually("the upload to end") { finished.value }
+        try await call.value
     }
 
     func testStageCopyForUploadPreservesBytesAndRejectsEmpty() throws {
@@ -280,7 +295,7 @@ final class ParityToolsTests: XCTestCase {
         let ok = SetFITSViewTool(apply: { args in
             XCTAssertEqual(args.stretch, "log"); return nil
         })
-        let good = await ok.invoke(arguments: argsData(["stretch": "log"]), context: ctx())
+        let good = await ok.invoke(arguments: try argsData(["stretch": "log"]), context: ctx())
         let json = try decodeJSON(good)
         XCTAssertEqual(json["applied"] as? Bool, true)
 
@@ -307,7 +322,7 @@ final class ParityToolsTests: XCTestCase {
     func testFITSGotoDistinguishesNoViewerFromOffImage() async throws {
         let noViewer = FITSGotoCoordinateTool(goTo: { _, _ in nil })
         let failed = await noViewer.invoke(
-            arguments: argsData(["raDeg": 10.0, "decDeg": 20.0]), context: ctx())
+            arguments: try argsData(["raDeg": 10.0, "decDeg": 20.0]), context: ctx())
         guard case .failed(let reason) = failed, case .notOpen = reason else {
             return XCTFail("expected notOpen, got \(failed)")
         }
@@ -316,7 +331,7 @@ final class ParityToolsTests: XCTestCase {
             .offImage(x: -320, y: 40, whereItFalls: "320 px left of the image")
         })
         let json = try decodeJSON(await offImage.invoke(
-            arguments: argsData(["raDeg": 10.0, "decDeg": 20.0]), context: ctx()))
+            arguments: try argsData(["raDeg": 10.0, "decDeg": 20.0]), context: ctx()))
         XCTAssertEqual(json["onImage"] as? Bool, false)
         XCTAssertEqual(json["pixelX"] as? Double, -320)
         XCTAssertTrue((json["message"] as? String ?? "").contains("320 px left of the image"))
@@ -342,11 +357,11 @@ final class ParityToolsTests: XCTestCase {
         XCTAssertEqual(camera["distance"] as? Double, 2.6)
     }
 
-    func testProbeCubeSpectrumForwardsTypedFailure() async {
+    func testProbeCubeSpectrumForwardsTypedFailure() async throws {
         let tool = ProbeCubeSpectrumTool(probe: { _ in
             throw ToolFailureReason.notOpen("No cube is open in the Cube Viewer")
         })
-        let result = await tool.invoke(arguments: argsData(["x": 1, "y": 2]), context: ctx())
+        let result = await tool.invoke(arguments: try argsData(["x": 1, "y": 2]), context: ctx())
         guard case .failed(let reason) = result, case .notOpen = reason else {
             return XCTFail("expected notOpen, got \(result)")
         }
@@ -361,7 +376,7 @@ final class ParityToolsTests: XCTestCase {
             return .applied(.init(azimuthDeg: 130.1, elevationDeg: 28.6, distance: 2.6))
         })
         let json = try decodeJSON(await ok.invoke(
-            arguments: argsData(["orbitByAzimuthDeg": 90, "reveal": true]), context: ctx()))
+            arguments: try argsData(["orbitByAzimuthDeg": 90, "reveal": true]), context: ctx()))
         let camera = try XCTUnwrap(json["camera"] as? [String: Any])
         XCTAssertEqual(camera["azimuthDeg"] as? Double, 130.1)
 
@@ -393,43 +408,43 @@ final class ParityToolsTests: XCTestCase {
             return .init(applied: true, viewer: "cube", path: "/tmp/c.fits",
                          note: "Opened in the 3D Cube Viewer.")
         })
-        let result = await tool.invoke(arguments: argsData(["viewer": "CUBE"]), context: ctx())
+        let result = await tool.invoke(arguments: try argsData(["viewer": "CUBE"]), context: ctx())
         let json = try decodeJSON(result)
         XCTAssertEqual(json["applied"] as? Bool, true)
         XCTAssertEqual(json["viewer"] as? String, "cube")
         XCTAssertEqual(json["path"] as? String, "/tmp/c.fits")
     }
 
-    func testChooseViewerRejectsUnknownViewer() async {
+    func testChooseViewerRejectsUnknownViewer() async throws {
         let tool = ChooseViewerTool(choose: { _ in
             XCTFail("should not choose")
             return .init(applied: true, viewer: "fits", path: nil, note: "")
         })
-        let result = await tool.invoke(arguments: argsData(["viewer": "carta"]), context: ctx())
+        let result = await tool.invoke(arguments: try argsData(["viewer": "carta"]), context: ctx())
         guard case .failed(let reason) = result, case .invalidArgument = reason else {
             return XCTFail("expected invalidArgument, got \(result)")
         }
     }
 
-    func testChooseViewerSurfacesNoSheetError() async {
+    func testChooseViewerSurfacesNoSheetError() async throws {
         let tool = ChooseViewerTool(choose: { _ in
             throw ToolFailureReason.invalidArgument("No Open as… sheet is showing")
         })
-        let result = await tool.invoke(arguments: argsData(["viewer": "fits"]), context: ctx())
+        let result = await tool.invoke(arguments: try argsData(["viewer": "fits"]), context: ctx())
         guard case .failed(let reason) = result, case .invalidArgument(let msg) = reason else {
             return XCTFail("expected invalidArgument, got \(result)")
         }
         XCTAssertTrue(msg.contains("Open as"))
     }
 
-    func testOpenLocalFileRejectsBadViewer() async {
+    func testOpenLocalFileRejectsBadViewer() async throws {
         let tool = OpenLocalFileTool(open: { _, _ in
             XCTFail("should not open")
             return .init(applied: true, path: "/tmp/a.fits", viewer: nil,
                          pendingViewerChoice: false, note: nil)
         })
         let result = await tool.invoke(
-            arguments: argsData(["path": "/tmp/a.fits", "viewer": "carta"]), context: ctx())
+            arguments: try argsData(["path": "/tmp/a.fits", "viewer": "carta"]), context: ctx())
         guard case .failed(let reason) = result, case .invalidArgument = reason else {
             return XCTFail("expected invalidArgument, got \(result)")
         }
@@ -444,7 +459,7 @@ final class ParityToolsTests: XCTestCase {
                          note: AppState.viewerChoiceAgentNote(filename: "cube.fits"))
         })
         let result = await tool.invoke(
-            arguments: argsData(["path": "/tmp/cube.fits"]), context: ctx())
+            arguments: try argsData(["path": "/tmp/cube.fits"]), context: ctx())
         let json = try decodeJSON(result)
         XCTAssertEqual(json["pendingViewerChoice"] as? Bool, true)
         XCTAssertTrue((json["note"] as? String)?.contains("choose_viewer") == true)
@@ -475,16 +490,16 @@ final class ParityToolsTests: XCTestCase {
 
     // MARK: - tabs
 
-    func testCloseTabReportsClosureError() async {
+    func testCloseTabReportsClosureError() async throws {
         let tool = ViewerTabActions.closeTab { _ in "No tabs are open" }
-        let result = await tool.invoke(arguments: argsData(["kind": "fits"]), context: ctx())
+        let result = await tool.invoke(arguments: try argsData(["kind": "fits"]), context: ctx())
         guard case .failed = result else { return XCTFail("expected .failed, got \(result)") }
     }
 
     func testCloseTabPassesKindAndIndex() async throws {
         let seen = Locked<(String, Int?)?>(nil)
         let tool = ViewerTabActions.closeTab { args in seen.set((args.kind, args.index)); return nil }
-        let result = await tool.invoke(arguments: argsData(["kind": "cube", "index": 2]), context: ctx())
+        let result = await tool.invoke(arguments: try argsData(["kind": "cube", "index": 2]), context: ctx())
         guard case .data = result else { return XCTFail("expected data, got \(result)") }
         XCTAssertEqual(seen.value?.0, "cube")
         XCTAssertEqual(seen.value?.1, 2)
@@ -500,7 +515,7 @@ final class ParityToolsTests: XCTestCase {
         ))
         let tool = GetProposalStateTool()
         let result = await tool.invoke(
-            arguments: argsData(["proposalId": proposal.id.uuidString]),
+            arguments: try argsData(["proposalId": proposal.id.uuidString]),
             context: AIToolContext(origin: .external(clientID: "test"),
                                    proposals: store, budget: ProposalBudget(limit: 9))
         )
@@ -522,15 +537,15 @@ final class ParityToolsTests: XCTestCase {
         let context = AIToolContext(origin: origin, proposals: store, budget: budget)
 
         let state = try decodeJSON(await GetProposalStateTool().invoke(
-            arguments: argsData(["id": proposal.id.uuidString]), context: context))
+            arguments: try argsData(["id": proposal.id.uuidString]), context: context))
         XCTAssertEqual(state["state"] as? String, "failed")
         XCTAssertEqual(state["failureReason"] as? String, "probe job failed to submit")
-        let listed = try decodeJSON(await ListPendingProposalsTool().invoke(arguments: argsData([:]), context: context))
+        let listed = try decodeJSON(await ListPendingProposalsTool().invoke(arguments: try argsData([:]), context: context))
         XCTAssertEqual((listed["proposals"] as? [[String: Any]])?.first?["failureReason"] as? String,
                        "probe job failed to submit")
 
         let withdrawn = try decodeJSON(await WithdrawProposalTool().invoke(
-            arguments: argsData(["id": proposal.id.uuidString]), context: context))
+            arguments: try argsData(["id": proposal.id.uuidString]), context: context))
         XCTAssertEqual(withdrawn["withdrew"] as? Bool, true)
         XCTAssertEqual(withdrawn["budgetRemaining"] as? Int, 8, "7 of 8 before; the slot is back")
         XCTAssertNil(withdrawn["state"])
@@ -538,14 +553,14 @@ final class ParityToolsTests: XCTestCase {
         // Plan 36 2.13 (QA P4-3): asked again — as after an auto-apply that
         // failed, withdrawn at once — it says where it stands.
         let again = try decodeJSON(await WithdrawProposalTool().invoke(
-            arguments: argsData(["id": proposal.id.uuidString]), context: context))
+            arguments: try argsData(["id": proposal.id.uuidString]), context: context))
         XCTAssertEqual(again["withdrew"] as? Bool, false)
         XCTAssertEqual(again["state"] as? String, "withdrawn")
     }
 
-    func testGetProposalStateRequiresAnId() async {
+    func testGetProposalStateRequiresAnId() async throws {
         let tool = GetProposalStateTool()
-        let result = await tool.invoke(arguments: argsData([:]), context: ctx())
+        let result = await tool.invoke(arguments: try argsData([:]), context: ctx())
         guard case .failed(.invalidArgument) = result else {
             return XCTFail("expected invalidArgument, got \(result)")
         }

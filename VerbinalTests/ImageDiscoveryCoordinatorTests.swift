@@ -33,23 +33,23 @@ final class ImageDiscoveryCoordinatorTests: XCTestCase {
     final class MockHeadless: HeadlessProbeLauncher, @unchecked Sendable {
         private let lock = NSLock()
         private var nextID: Int = 0
-        private(set) var launchCalls: [HeadlessLaunchParams] = []
-        private(set) var jobs: [HeadlessJob] = []
-        var launchError: Error?
+        @Guarded private(set) var launchCalls: [HeadlessLaunchParams] = []
+        @Guarded private(set) var jobs: [HeadlessJob] = []
+        @Guarded var launchError: Error? = nil
         /// Errors to throw on consecutive launch calls — first call
         /// dequeues errorSequence[0], second call errorSequence[1],
         /// etc. Empty queue falls back to launchError or success.
         /// Lets retry-path tests assert the exact pattern (e.g.
         /// "first launch fails with race error, second succeeds").
-        var launchErrorSequence: [Error] = []
+        @Guarded var launchErrorSequence: [Error] = []
 
         /// Auto-complete launched jobs after this many polls.
         /// Default 0 = complete immediately.
-        var completeAfterPolls: Int = 0
+        @Guarded var completeAfterPolls: Int = 0
         private var pollCounts: [String: Int] = [:]
 
         /// If true, every launched job ends in Failed instead of Completed.
-        var failJobs: Bool = false
+        @Guarded var failJobs: Bool = false
 
         /// Called inside `launchHeadlessJob` after a successful
         /// launch — lets a test mirror real probe behaviour by
@@ -58,27 +58,28 @@ final class ImageDiscoveryCoordinatorTests: XCTestCase {
         /// last step). Without this, tests that pre-seed the
         /// VOSpace mock would now hit the coordinator's recovery
         /// short-circuit and skip launching at all.
-        var onLaunchSimulate: (@Sendable (HeadlessLaunchParams) -> Void)?
+        @Guarded var onLaunchSimulate: (@Sendable (HeadlessLaunchParams) -> Void)? = nil
 
         func launchHeadlessJob(_ params: HeadlessLaunchParams) async throws -> [String] {
-            return try lock.withLock {
-                launchCalls.append(params)
+            let ids = try lock.withLock {
+                $launchCalls.withValue { $0.append(params) }
                 if !launchErrorSequence.isEmpty {
-                    let err = launchErrorSequence.removeFirst()
+                    let err = $launchErrorSequence.withValue { $0.removeFirst() }
                     throw err
                 }
                 if let err = launchError { throw err }
                 nextID += 1
                 let id = "job-\(nextID)"
                 let job = makeJob(id: id, status: completeAfterPolls > 0 ? "Pending" : (failJobs ? "Failed" : "Completed"))
-                jobs.append(job)
+                $jobs.withValue { $0.append(job) }
                 pollCounts[id] = 0
-                // Side-effect: simulate the probe writing its manifest.
-                // Tests can populate VOSpace via this hook so the
-                // coordinator's post-poll fetch finds something.
-                onLaunchSimulate?(params)
                 return [id]
             }
+            // Side-effect: simulate the probe writing its manifest.
+            // Tests can populate VOSpace via this hook so the
+            // coordinator's post-poll fetch finds something.
+            onLaunchSimulate?(params)
+            return ids
         }
 
         func getHeadlessJobs() async throws -> [HeadlessJob] {
@@ -99,20 +100,12 @@ final class ImageDiscoveryCoordinatorTests: XCTestCase {
             }
         }
 
-        var stubbedLogs: [String: String] = [:]
-        var stubbedEvents: [String: String] = [:]
+        @Guarded var stubbedLogs: [String: String] = [:]
+        @Guarded var stubbedEvents: [String: String] = [:]
 
-        func getLogs(id: String) async throws -> String {
-            return lock.withLock {
-                return stubbedLogs[id] ?? ""
-            }
-        }
+        func getLogs(id: String) async throws -> String { stubbedLogs[id] ?? "" }
 
-        func getEvents(id: String) async throws -> String {
-            return lock.withLock {
-                return stubbedEvents[id] ?? ""
-            }
-        }
+        func getEvents(id: String) async throws -> String { stubbedEvents[id] ?? "" }
 
         private func makeJob(id: String, status: String) -> HeadlessJob {
             let raw = SkahaHeadlessResponse(
@@ -130,41 +123,44 @@ final class ImageDiscoveryCoordinatorTests: XCTestCase {
     /// write to a "remote" tempdir, downloads return content from the
     /// dictionary or an injectable error.
     final class MockVOSpace: VOSpaceFileTransfer, @unchecked Sendable {
-        private let lock = NSLock()
-        private(set) var uploads: [(remotePath: String, content: Data)] = []
-        private(set) var foldersCreated: [(parentPath: String, folderName: String)] = []
-        var fileContents: [String: Data] = [:]
-        var downloadError: Error?
-        var uploadError: Error?
-        var createFolderError: Error?
+        @Guarded private(set) var uploads: [(remotePath: String, content: Data)] = []
+        @Guarded private(set) var foldersCreated: [(parentPath: String, folderName: String)] = []
+        @Guarded var fileContents: [String: Data] = [:]
+        @Guarded var downloadError: Error? = nil
+        @Guarded var uploadError: Error? = nil
+        @Guarded var createFolderError: Error? = nil
+        /// Where downloads are written, removed with the double.
+        private let downloads = FileManager.default.temporaryDirectory
+            .appendingPathComponent("mock-downloads-\(UUID().uuidString)")
+
+        deinit { try? FileManager.default.removeItem(at: downloads) }
+
+        /// What a probe job wrote.
+        func setFile(_ data: Data, at path: String) {
+            $fileContents.withValue { $0[path] = data }
+        }
 
         func uploadFile(username: String, remotePath: String, fileURL: URL) async throws {
-            try lock.withLock {
-                if let err = uploadError { throw err }
-                let content = (try? Data(contentsOf: fileURL)) ?? Data()
-                uploads.append((remotePath: remotePath, content: content))
-            }
+            if let err = uploadError { throw err }
+            let content = try Data(contentsOf: fileURL)
+            $uploads.withValue { $0.append((remotePath: remotePath, content: content)) }
         }
 
         func downloadFile(username: String, path: String) async throws -> (tempURL: URL, filename: String) {
-            return try lock.withLock {
-                if let err = downloadError { throw err }
-                guard let data = fileContents[path] else {
-                    throw NSError(domain: "MockVOSpace", code: 404,
-                                  userInfo: [NSLocalizedDescriptionKey: "no file at \(path)"])
-                }
-                let tempURL = FileManager.default.temporaryDirectory
-                    .appendingPathComponent("mock-download-\(UUID().uuidString)")
-                try data.write(to: tempURL)
-                return (tempURL, (path as NSString).lastPathComponent)
+            if let err = downloadError { throw err }
+            guard let data = fileContents[path] else {
+                throw NSError(domain: "MockVOSpace", code: 404,
+                              userInfo: [NSLocalizedDescriptionKey: "no file at \(path)"])
             }
+            try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: true)
+            let tempURL = downloads.appendingPathComponent(UUID().uuidString)
+            try data.write(to: tempURL)
+            return (tempURL, (path as NSString).lastPathComponent)
         }
 
         func createFolder(username: String, parentPath: String, folderName: String) async throws {
-            try lock.withLock {
-                if let err = createFolderError { throw err }
-                foldersCreated.append((parentPath: parentPath, folderName: folderName))
-            }
+            if let err = createFolderError { throw err }
+            $foldersCreated.withValue { $0.append((parentPath: parentPath, folderName: folderName)) }
         }
     }
 
@@ -198,8 +194,11 @@ final class ImageDiscoveryCoordinatorTests: XCTestCase {
             vospace: vospace,
             username: "testuser",
             probeJobTimeout: timeout,
+            graceJobTimeout: 0,         // no watch left running after a test
             pollInterval: 0.01,         // fast polling for tests
             imageTypesLookup: imageTypesLookup,
+            inspectorImageResolver: { InspectorScript.builtinInspectorImageID },
+            skahaRaceBackoffsSec: [0, 0, 0],
             tasks: tasks,
             recordJob: recordJob
         )
@@ -222,13 +221,18 @@ final class ImageDiscoveryCoordinatorTests: XCTestCase {
         headless.onLaunchSimulate = { [weak vospace] params in
             let safe = ImageManifest.sanitize(imageID: params.image)
             let path = "\(ProbeScript.homeSubdirectory)/manifests/\(safe).json"
-            vospace?.fileContents[path] = json(params.image)
+            vospace?.setFile(json(params.image), at: path)
         }
     }
 
     private func sampleManifestJSON(imageID: String, packages: [String] = ["astropy"]) -> Data {
+        Self.manifestJSON(imageID: imageID, packages: packages)
+    }
+
+    /// A probe's list as it is written to storage.
+    static func manifestJSON(imageID: String, packages: [String], schema: Int = ProbeScript.schemaVersion) -> Data {
         let body: [String: Any] = [
-            "schemaVersion": ProbeScript.schemaVersion,
+            "schemaVersion": schema,
             "imageID": imageID,
             "contentHash": "sha256:test",
             "capturedAt": "2026-04-30T18:00:00Z",
@@ -243,6 +247,20 @@ final class ImageDiscoveryCoordinatorTests: XCTestCase {
             "condaEnvs": []
         ]
         return try! JSONSerialization.data(withJSONObject: body)
+    }
+
+    /// Discovery of `imageID` fails, and with the error `expected` accepts.
+    private func expectFailure(_ coord: ImageDiscoveryCoordinator, _ imageID: String,
+                               file: StaticString = #filePath, line: UInt = #line,
+                               _ expected: (ImageDiscoveryError) -> Bool) async {
+        do {
+            _ = try await coord.discover(imageID)
+            XCTFail("\(imageID): expected a failure", file: file, line: line)
+        } catch let error as ImageDiscoveryError {
+            XCTAssertTrue(expected(error), "\(imageID): \(error)", file: file, line: line)
+        } catch {
+            XCTFail("\(imageID): \(error)", file: file, line: line)
+        }
     }
 
     // MARK: - Cache hit short-circuits
@@ -605,7 +623,7 @@ final class ImageDiscoveryCoordinatorTests: XCTestCase {
             guard let target = params.env.first(where: { $0.key == "TARGET_IMAGE" })?.value else { return }
             let safe = ImageManifest.sanitize(imageID: target)
             let path = "\(ProbeScript.homeSubdirectory)/manifests/\(safe).json"
-            v?.fileContents[path] = self.sampleManifestJSON(imageID: target)
+            v?.setFile(self.sampleManifestJSON(imageID: target), at: path)
         }
 
         let nonHeadlessImage = "images.canfar.net/skaha/notebook:24.07"
@@ -714,8 +732,7 @@ final class ImageDiscoveryCoordinatorTests: XCTestCase {
 
         let imageID = "test:already-probed"
         let safe = ImageManifest.sanitize(imageID: imageID)
-        v.fileContents["\(ProbeScript.homeSubdirectory)/manifests/\(safe).json"] =
-            sampleManifestJSON(imageID: imageID, packages: ["recovered"])
+        v.setFile(sampleManifestJSON(imageID: imageID, packages: ["recovered"]), at: "\(ProbeScript.homeSubdirectory)/manifests/\(safe).json")
 
         let coord = makeCoord(store: store, headless: h, vospace: v)
 
@@ -742,7 +759,7 @@ final class ImageDiscoveryCoordinatorTests: XCTestCase {
         let safe = ImageManifest.sanitize(imageID: imageID)
         let path = "\(ProbeScript.homeSubdirectory)/manifests/\(safe).json"
         // Pre-existing stale manifest from a previous probe:
-        v.fileContents[path] = sampleManifestJSON(imageID: imageID, packages: ["stale"])
+        v.setFile(sampleManifestJSON(imageID: imageID, packages: ["stale"]), at: path)
 
         let coord = makeCoord(store: store, headless: h, vospace: v)
 
@@ -753,7 +770,7 @@ final class ImageDiscoveryCoordinatorTests: XCTestCase {
         XCTAssertEqual(h.launchCalls.count, 0)
 
         // Now the probe will produce an updated manifest:
-        v.fileContents[path] = sampleManifestJSON(imageID: imageID, packages: ["fresh"])
+        v.setFile(sampleManifestJSON(imageID: imageID, packages: ["fresh"]), at: path)
 
         // rediscover bypasses BOTH cache and VOSpace pre-check:
         let m2 = try await coord.rediscover(imageID)
@@ -772,15 +789,14 @@ final class ImageDiscoveryCoordinatorTests: XCTestCase {
         let v = MockVOSpace()
 
         let imageID = "test:landed-after-timeout"
-        let safe = ImageManifest.sanitize(imageID: imageID)
-        // Manifest IS in VOSpace by the time poll times out:
-        v.fileContents["\(ProbeScript.homeSubdirectory)/manifests/\(safe).json"] =
-            sampleManifestJSON(imageID: imageID, packages: ["completed-late"])
+        // Not there before the probe: the job writes it, and never ends.
+        wireLaunchToWriteManifest(v, h, packages: ["completed-late"])
 
         let coord = makeCoord(store: store, headless: h, vospace: v, timeout: 0.05)
 
         let manifest = try await coord.discover(imageID)
         XCTAssertEqual(manifest.pythonPackages.first?.name, "completed-late")
+        XCTAssertEqual(h.launchCalls.count, 1, "a probe was launched and waited for")
     }
 
     // MARK: - Skaha race retry (F-31)
@@ -854,13 +870,11 @@ final class ImageDiscoveryCoordinatorTests: XCTestCase {
             guard let target = params.env.first(where: { $0.key == "TARGET_IMAGE" })?.value else { return }
             let safe = ImageManifest.sanitize(imageID: target)
             let path = "\(ProbeScript.homeSubdirectory)/manifests/\(safe).json"
-            v?.fileContents[path] = self.sampleManifestJSON(imageID: target)
+            v?.setFile(self.sampleManifestJSON(imageID: target), at: path)
         }
 
-        let coord = ImageDiscoveryCoordinator(
-            store: store, headless: h, vospace: v, username: "testuser",
-            probeJobTimeout: 5.0, pollInterval: 0.01,            imageTypesLookup: { _ in ["notebook"] }     // forces inspector strategy
-        )
+        let coord = makeCoord(store: store, headless: h, vospace: v,
+                              imageTypesLookup: { _ in ["notebook"] })     // forces inspector strategy
 
         _ = try await coord.discover("images.canfar.net/cirada/notebook:1")
 
@@ -907,6 +921,11 @@ final class ImageDiscoveryCoordinatorTests: XCTestCase {
             // must return the same friendly text.
             XCTAssertEqual(err.localizedDescription, err.displayMessage)
         }
+    }
+
+    /// The tests above run the schedule with no delays; this is the app's.
+    func testTheRaceBackoffScheduleTheAppRuns() {
+        XCTAssertEqual(ImageDiscoveryCoordinator.defaultSkahaRaceBackoffsSec, [3, 7, 15])
     }
 
     func testProbeDoesNotRetryOnUnrelated500() async throws {
@@ -963,7 +982,7 @@ final class ImageDiscoveryCoordinatorTests: XCTestCase {
         h.stubbedLogs["job-1"] = "Collecting packages\nModuleNotFoundError: No module named 'yaml'\n\n"
         let coord = makeCoord(store: store, headless: h, vospace: MockVOSpace())
 
-        _ = try? await coord.discover("test:badimage")
+        await expectFailure(coord, "test:badimage") { if case .jobFailed = $0 { true } else { false } }
 
         guard case .failure(_, let category, let message, let attemptedAt, let jobID) = await store.outcome(for: "test:badimage") else {
             return XCTFail("expected .failure outcome")
@@ -1005,7 +1024,7 @@ final class ImageDiscoveryCoordinatorTests: XCTestCase {
         h.failJobs = true
         h.stubbedEvents["job-1"] = events
         let coord = makeCoord(store: store, headless: h, vospace: MockVOSpace())
-        _ = try? await coord.discover("test:unpullable")
+        await expectFailure(coord, "test:unpullable") { if case .jobFailed = $0 { true } else { false } }
         guard case .failure(_, _, let message, _, _) = await store.outcome(for: "test:unpullable") else {
             return XCTFail("expected .failure outcome")
         }
@@ -1042,7 +1061,7 @@ final class ImageDiscoveryCoordinatorTests: XCTestCase {
         // First call uses the launch path: the probe writes "v1" to
         // VOSpace and the coordinator picks it up post-poll.
         h.onLaunchSimulate = { [weak v] _ in
-            v?.fileContents[path] = self.sampleManifestJSON(imageID: id, packages: ["v1"])
+            v?.setFile(self.sampleManifestJSON(imageID: id, packages: ["v1"]), at: path)
         }
 
         let coord = makeCoord(store: store, headless: h, vospace: v)
@@ -1055,7 +1074,7 @@ final class ImageDiscoveryCoordinatorTests: XCTestCase {
         // fresh probe even though the manifest sits in VOSpace.
         // Wire the next probe to write "v2" to VOSpace.
         h.onLaunchSimulate = { [weak v] _ in
-            v?.fileContents[path] = self.sampleManifestJSON(imageID: id, packages: ["v2"])
+            v?.setFile(self.sampleManifestJSON(imageID: id, packages: ["v2"]), at: path)
         }
 
         let m2 = try await coord.rediscover(id)
@@ -1168,8 +1187,8 @@ final class ImageDiscoveryCoordinatorTests: XCTestCase {
         XCTAssertEqual(success.targetImage, imageID)
         XCTAssertFalse(success.id.isEmpty, "keyed by the platform's job id")
 
-        _ = try? await makeCoord(store: makeStore(), headless: MockHeadless(), vospace: MockVOSpace(), recordJob: record)
-            .discover("missing:1")
+        let missing = makeCoord(store: makeStore(), headless: MockHeadless(), vospace: MockVOSpace(), recordJob: record)
+        await expectFailure(missing, "missing:1") { if case .manifestFetchFailed = $0 { true } else { false } }
         let failure = try XCTUnwrap(recorded.value.last)
         XCTAssertEqual(failure.outcome, .failed)
         XCTAssertEqual(failure.targetImage, "missing:1")

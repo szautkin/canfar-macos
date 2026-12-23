@@ -29,7 +29,8 @@ final class VOSpaceRecursiveDeleteTests: XCTestCase {
     }
 
     private func listingXML(parentURI: String, children: [(uri: String, container: Bool)]) -> Data {
-        let kids = children.map { child in
+        // Said to be String: GRDB's SQL is string interpolation too, and was chosen.
+        let kids = children.map { child -> String in
             let type = child.container ? "vos:ContainerNode" : "vos:DataNode"
             return """
             <vos:node uri="\(child.uri)" xsi:type="\(type)">
@@ -48,79 +49,51 @@ final class VOSpaceRecursiveDeleteTests: XCTestCase {
         """.utf8)
     }
 
-    /// Post-order: child file DELETE before parent folder DELETE.
-    func testRecursiveDeleteRemovesChildrenThenParent() async throws {
-        var deletes: [String] = []
-        var gets: [String] = []
+    /// A storage holding `folders` (by home path, each with its children); what is deleted is noted.
+    private func storage(_ folders: [String: [(name: String, container: Bool)]]) -> (VOSpaceBrowserService, Locked<[String]>) {
+        let deletes = Locked<[String]>([])
         let service = makeService { request in
             let url = request.url!
-            let absolute = url.absoluteString
+            let path = url.path.components(separatedBy: "/testuser/").last ?? ""
             if request.httpMethod == "DELETE" {
-                deletes.append(absolute)
+                deletes.withValue { $0.append(path) }
                 return self.ok(url)
             }
-            gets.append(absolute)
-            // Same listing shape as the model test that already passes.
-            if absolute.contains("/testuser/trash") && !absolute.contains("/trash/") {
-                let body = Data("""
-                <?xml version="1.0" encoding="UTF-8"?>
-                <vos:node xmlns:vos="http://www.ivoa.net/xml/VOSpace/v2.0"
-                          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-                          uri="vos://cadc.nrc.ca~arc/home/testuser/trash"
-                          xsi:type="vos:ContainerNode">
-                  <vos:nodes>
-                    <vos:node uri="vos://cadc.nrc.ca~arc/home/testuser/trash/a.txt"
-                              xsi:type="vos:DataNode"><vos:properties/></vos:node>
-                    <vos:node uri="vos://cadc.nrc.ca~arc/home/testuser/trash/b.txt"
-                              xsi:type="vos:DataNode"><vos:properties/></vos:node>
-                  </vos:nodes>
-                </vos:node>
-                """.utf8)
-                return self.ok(url, body: body)
-            }
-            let empty = Data("""
-            <?xml version="1.0" encoding="UTF-8"?>
-            <vos:node xmlns:vos="http://www.ivoa.net/xml/VOSpace/v2.0"
-                      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-                      uri="vos://cadc.nrc.ca~arc/home/testuser/trash/leaf"
-                      xsi:type="vos:ContainerNode">
-              <vos:nodes/>
-            </vos:node>
-            """.utf8)
-            return self.ok(url, body: empty)
+            let uri = "vos://cadc.nrc.ca~arc/home/testuser/\(path)"
+            let children = (folders[path] ?? []).map { (uri: "\(uri)/\($0.name)", container: $0.container) }
+            return self.ok(url, body: self.listingXML(parentURI: uri, children: children))
         }
+        return (service, deletes)
+    }
+
+    /// Post-order: child file DELETE before parent folder DELETE.
+    func testRecursiveDeleteRemovesChildrenThenParent() async throws {
+        let (service, deletes) = storage(["trash": [("a.txt", false), ("b.txt", false)]])
 
         // Prove the listing path parses two children before deleting.
         let listed = try await service.listNodes(username: "testuser", path: "trash")
-        XCTAssertEqual(listed.map(\.name).sorted(), ["a.txt", "b.txt"], "gets=\(gets)")
+        XCTAssertEqual(listed.map(\.name).sorted(), ["a.txt", "b.txt"])
 
-        let count = try await service.deleteNode(
-            username: "testuser",
-            path: "trash",
-            recursive: true
-        )
-        XCTAssertEqual(count, 3, "expected 2 files + folder; deletes=\(deletes) gets=\(gets)")
-        XCTAssertEqual(deletes.count, 3, "deletes=\(deletes)")
-        guard deletes.count == 3 else { return }
-        XCTAssertTrue(
-            deletes[0].contains("/trash/a.txt") || deletes[0].contains("/trash/b.txt"),
-            deletes[0]
-        )
-        XCTAssertTrue(
-            deletes[1].contains("/trash/a.txt") || deletes[1].contains("/trash/b.txt"),
-            deletes[1]
-        )
-        XCTAssertTrue(deletes[2].contains("/trash"), deletes[2])
-        XCTAssertFalse(deletes[2].contains(".txt"), "parent should be last: \(deletes[2])")
-        XCTAssertNotEqual(deletes[0], deletes[1])
+        let count = try await service.deleteNode(username: "testuser", path: "trash", recursive: true)
+        XCTAssertEqual(count, 3, "expected 2 files + folder; deletes=\(deletes.value)")
+        XCTAssertEqual(Set(deletes.value.prefix(2)), ["trash/a.txt", "trash/b.txt"], "\(deletes.value)")
+        XCTAssertEqual(deletes.value.dropFirst(2), ["trash"], "parent last")
+    }
+
+    /// Each folder goes after all it holds, however deep.
+    func testRecursiveDeleteGoesDeepestFirst() async throws {
+        let (service, deletes) = storage(["root": [("folder", true)], "root/folder": [("file.txt", false)]])
+        let count = try await service.deleteNode(username: "testuser", path: "root", recursive: true)
+        XCTAssertEqual(count, 3)
+        XCTAssertEqual(deletes.value, ["root/folder/file.txt", "root/folder", "root"])
     }
 
     func testNonRecursiveSingleDelete() async throws {
-        var deletes = 0
+        let deletes = Locked(0)
         let service = makeService { request in
             let url = request.url!
             XCTAssertEqual(request.httpMethod, "DELETE")
-            deletes += 1
+            deletes.increment()
             return self.ok(url)
         }
         let count = try await service.deleteNode(
@@ -129,7 +102,7 @@ final class VOSpaceRecursiveDeleteTests: XCTestCase {
             recursive: false
         )
         XCTAssertEqual(count, 1)
-        XCTAssertEqual(deletes, 1)
+        XCTAssertEqual(deletes.value, 1)
     }
 
     func testNonRecursiveConflictMapsToNotEmptyError() async {
@@ -162,70 +135,13 @@ final class VOSpaceRecursiveDeleteTests: XCTestCase {
 
     @MainActor
     func testModelDeletesFolderRecursively() async throws {
-        var deletes: [String] = []
-        MockURLProtocol.requestHandler = { request in
-            let url = request.url!
-            let absolute = url.absoluteString
-            if request.httpMethod == "DELETE" {
-                deletes.append(absolute)
-                return (
-                    HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!,
-                    Data()
-                )
-            }
-            if absolute.contains("/home/testuser/nest?") || absolute.hasSuffix("/home/testuser/nest") {
-                let body = Data("""
-                <?xml version="1.0" encoding="UTF-8"?>
-                <vos:node xmlns:vos="http://www.ivoa.net/xml/VOSpace/v2.0"
-                          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-                          uri="vos://cadc.nrc.ca~arc/home/testuser/nest"
-                          xsi:type="vos:ContainerNode">
-                  <vos:nodes>
-                    <vos:node uri="vos://cadc.nrc.ca~arc/home/testuser/nest/x.txt"
-                              xsi:type="vos:DataNode"><vos:properties/></vos:node>
-                  </vos:nodes>
-                </vos:node>
-                """.utf8)
-                return (
-                    HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!,
-                    body
-                )
-            }
-            let empty = Data("""
-            <?xml version="1.0" encoding="UTF-8"?>
-            <vos:node xmlns:vos="http://www.ivoa.net/xml/VOSpace/v2.0"
-                      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-                      uri="vos://cadc.nrc.ca~arc/home/testuser"
-                      xsi:type="vos:ContainerNode">
-              <vos:nodes/>
-            </vos:node>
-            """.utf8)
-            return (
-                HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!,
-                empty
-            )
-        }
-        let network = NetworkClient(session: MockURLProtocol.mockSession())
-        let service = VOSpaceBrowserService(network: network)
-        let model = StorageBrowserModel(service: service, username: "testuser")
-        model.selectedNode = VOSpaceNode(
-            name: "nest",
-            path: "nest",
-            type: .container
-        )
+        let (service, deletes) = storage(["nest": [("x.txt", false)]])
+        let model = StorageBrowserModel(service: service, username: "testuser", tasks: TaskRegistry())
+        model.selectedNode = VOSpaceNode(name: "nest", path: "nest", type: .container)
         await model.deleteSelected()
         XCTAssertFalse(model.isDeleting)
         XCTAssertNil(model.selectedNode)
-        XCTAssertEqual(deletes.count, 2, "deletes=\(deletes)")
-        if deletes.count == 2 {
-            XCTAssertTrue(deletes[0].contains("/nest/x.txt"), deletes[0])
-            XCTAssertTrue(deletes[1].hasSuffix("/nest") || deletes[1].contains("/nest?"), deletes[1])
-        }
-        XCTAssertTrue(
-            model.statusMessage.contains("2")
-                || model.statusMessage.localizedCaseInsensitiveContains("Deleted")
-                || model.statusMessage.localizedCaseInsensitiveContains("supprim"),
-            "got \(model.statusMessage)"
-        )
+        XCTAssertEqual(deletes.value, ["nest/x.txt", "nest"])
+        XCTAssertEqual(model.statusMessage, String(format: String(localized: "Deleted %lld items"), Int64(2)))
     }
 }

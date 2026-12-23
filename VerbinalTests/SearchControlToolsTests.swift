@@ -13,16 +13,6 @@ import VerbinalKit
 /// Stub closures — no network, no live view models.
 final class SearchControlToolsTests: XCTestCase {
 
-    private func ctx() -> AIToolContext {
-        AIToolContext(origin: .external(clientID: "test"),
-                      proposals: InMemoryProposalStore(),
-                      budget: ProposalBudget(limit: 9))
-    }
-
-    private func argsData(_ dict: [String: Any]) -> Data {
-        try! JSONSerialization.data(withJSONObject: dict)
-    }
-
     private func decodeJSON(_ result: ToolResult) throws -> [String: Any] {
         guard case .data(let data) = result else {
             XCTFail("expected .data, got \(result)")
@@ -41,8 +31,8 @@ final class SearchControlToolsTests: XCTestCase {
             return .init(executed: true, resultCount: 42, searchError: nil)
         })
         let json = try decodeJSON(await tool.invoke(
-            arguments: argsData(["piName": "Hubble", "collections": ["CFHT"], "execute": true]),
-            context: ctx()))
+            arguments: jsonArguments(["piName": "Hubble", "collections": ["CFHT"], "execute": true]),
+            context: AIToolContext.test()))
         XCTAssertEqual(json["applied"] as? Bool, true)
         XCTAssertEqual(json["executed"] as? Bool, true)
         XCTAssertEqual(json["resultCount"] as? Int, 42)
@@ -50,7 +40,7 @@ final class SearchControlToolsTests: XCTestCase {
 
     func testSetSearchFormSurfacesApplyError() async {
         let tool = SetSearchFormTool(apply: { _ in .init(error: "Unknown intent 'bogus'") })
-        let result = await tool.invoke(arguments: argsData(["intent": "bogus"]), context: ctx())
+        let result = await tool.invoke(arguments: jsonArguments(["intent": "bogus"]), context: AIToolContext.test())
         guard case .failed(let reason) = result, case .invalidArgument(let msg) = reason else {
             return XCTFail("expected invalidArgument, got \(result)")
         }
@@ -62,9 +52,9 @@ final class SearchControlToolsTests: XCTestCase {
     func testSetADQLEditorRejectsConflictingAndEmptyRequests() async {
         let tool = SetADQLEditorTool(apply: { _ in .init() })
         let both = await tool.invoke(
-            arguments: argsData(["adql": "SELECT 1", "generateFromForm": true]), context: ctx())
+            arguments: jsonArguments(["adql": "SELECT 1", "generateFromForm": true]), context: AIToolContext.test())
         guard case .failed = both else { return XCTFail("expected .failed for both sources") }
-        let nothing = await tool.invoke(arguments: Data("{}".utf8), context: ctx())
+        let nothing = await tool.invoke(arguments: Data("{}".utf8), context: AIToolContext.test())
         guard case .failed = nothing else { return XCTFail("expected .failed for no-op call") }
     }
 
@@ -74,8 +64,8 @@ final class SearchControlToolsTests: XCTestCase {
             return .init(adql: args.adql ?? "", executed: true, resultCount: 5, searchError: nil)
         })
         let json = try decodeJSON(await tool.invoke(
-            arguments: argsData(["adql": "SELECT TOP 5 * FROM caom2.Plane", "execute": true]),
-            context: ctx()))
+            arguments: jsonArguments(["adql": "SELECT TOP 5 * FROM caom2.Plane", "execute": true]),
+            context: AIToolContext.test()))
         XCTAssertEqual(json["executed"] as? Bool, true)
         XCTAssertEqual(json["resultCount"] as? Int, 5)
         XCTAssertEqual(json["adql"] as? String, "SELECT TOP 5 * FROM caom2.Plane")
@@ -88,11 +78,11 @@ final class SearchControlToolsTests: XCTestCase {
             XCTAssertEqual(tab, "results"); return nil
         })
         let json = try decodeJSON(await ok.invoke(
-            arguments: argsData(["tab": "results"]), context: ctx()))
+            arguments: jsonArguments(["tab": "results"]), context: AIToolContext.test()))
         XCTAssertEqual(json["applied"] as? Bool, true)
 
         let failing = SelectSearchTabTool(select: { _ in "Unknown tab 'bogus'" })
-        let bad = await failing.invoke(arguments: argsData(["tab": "bogus"]), context: ctx())
+        let bad = await failing.invoke(arguments: jsonArguments(["tab": "bogus"]), context: AIToolContext.test())
         guard case .failed = bad else { return XCTFail("expected .failed, got \(bad)") }
     }
 
@@ -105,7 +95,7 @@ final class SearchControlToolsTests: XCTestCase {
             return .init(resultCount: 7, searchError: nil)
         })
         let json = try decodeJSON(await tool.invoke(
-            arguments: argsData(["columnID": "collection", "value": "JWST"]), context: ctx()))
+            arguments: jsonArguments(["columnID": "collection", "value": "JWST"]), context: AIToolContext.test()))
         XCTAssertEqual(json["resultCount"] as? Int, 7)
     }
 
@@ -125,7 +115,7 @@ final class SearchControlToolsTests: XCTestCase {
                          rowsTruncated: false)
         })
         let json = try decodeJSON(await tool.invoke(
-            arguments: argsData(["page": 3, "allColumns": true]), context: ctx()))
+            arguments: jsonArguments(["page": 3, "allColumns": true]), context: AIToolContext.test()))
         XCTAssertEqual(json["filteredCount"] as? Int, 120)
         XCTAssertEqual(json["returnedPage"] as? Int, 3)
         let filters = try XCTUnwrap(json["activeFilters"] as? [String: String])
@@ -141,13 +131,13 @@ final class SearchControlToolsTests: XCTestCase {
             return .applied(.init(filteredCount: 12, currentPage: 0, totalPages: 1))
         })
         let json = try decodeJSON(await ok.invoke(
-            arguments: argsData(["sortColumnID": "instrument", "filters": ["piname": "smith"]]),
-            context: ctx()))
+            arguments: jsonArguments(["sortColumnID": "instrument", "filters": ["piname": "smith"]]),
+            context: AIToolContext.test()))
         XCTAssertEqual(json["filteredCount"] as? Int, 12)
 
         let rejected = SetResultsViewTool(apply: { _ in .rejected("Unknown column 'bogus'") })
         let bad = await rejected.invoke(
-            arguments: argsData(["sortColumnID": "bogus"]), context: ctx())
+            arguments: jsonArguments(["sortColumnID": "bogus"]), context: AIToolContext.test())
         guard case .failed(let reason) = bad, case .invalidArgument = reason else {
             return XCTFail("expected invalidArgument, got \(bad)")
         }
@@ -163,15 +153,14 @@ final class SearchControlToolsTests: XCTestCase {
             XCTAssertEqual(args.columnUnits?["ra(j20000)"], "deg")
             return .applied(.init(filteredCount: 3, currentPage: 0, totalPages: 1))
         })
-        let json = try decodeJSON(await tool.invoke(arguments: argsData([
+        let json = try decodeJSON(await tool.invoke(arguments: jsonArguments([
             "sortColumnID": "ra(j2000)", "filters": ["dec(j2000)": ">40"],
             "visibleColumns": ["ra(j2000)", "instrument"], "columnUnits": ["ra(j2000)": "deg"],
-        ]), context: ctx()))
+        ]), context: AIToolContext.test()))
         XCTAssertEqual(json["filteredCount"] as? Int, 3)
         let columns = SearchResultColumns(headers: ["RA (J2000.0)", "Dec. (J2000.0)"], sampleRows: [])
-        if columns.column(id: "ra(j20000)") != nil {
-            XCTAssertNotNil(columns.column(id: "ra(j2000)"), "the lookup finds it by either spelling")
-        }
+        XCTAssertNotNil(columns.column(id: "ra(j20000)"))
+        XCTAssertNotNil(columns.column(id: "ra(j2000)"), "the lookup finds it by either spelling")
     }
 
     /// Plan 36 1.2: the cone query asks TAP for the rows it reports.
@@ -187,7 +176,7 @@ final class SearchControlToolsTests: XCTestCase {
     /// Plan 36 1.4: an id that is not a background apply's says what it may be, whole.
     func testGetJobStatusSaysWhereABatchJobsIdGoes() async {
         let tool = GetJobStatusTool(status: { _ in nil })
-        let result = await tool.invoke(arguments: argsData(["jobId": "t9nqdskz"]), context: ctx())
+        let result = await tool.invoke(arguments: jsonArguments(["jobId": "t9nqdskz"]), context: AIToolContext.test())
         guard case .failed(let reason) = result else { return XCTFail("\(result)") }
         XCTAssertTrue(reason.description.contains("get_headless_job"), reason.description)
         XCTAssertFalse(reason.description.contains("truncated"), "the clip keeps it whole")
@@ -198,7 +187,7 @@ final class SearchControlToolsTests: XCTestCase {
 
     func testOpenObservationDetailReportsUnknownRow() async {
         let tool = ObservationDetailActions.openByRowID { _ in "No results row with id 'nope'" }
-        let result = await tool.invoke(arguments: argsData(["rowID": "nope"]), context: ctx())
+        let result = await tool.invoke(arguments: jsonArguments(["rowID": "nope"]), context: AIToolContext.test())
         guard case .failed = result else { return XCTFail("expected .failed, got \(result)") }
     }
 
@@ -207,19 +196,19 @@ final class SearchControlToolsTests: XCTestCase {
     func testRenameRecentSearchPlanValidates() async throws {
         let tool = RenameRecentSearchTool()
         do {
-            _ = try await tool.plan(.init(id: "not-a-uuid", name: "x"), context: ctx())
+            _ = try await tool.plan(.init(id: "not-a-uuid", name: "x"), context: AIToolContext.test())
             XCTFail("expected invalidArgument for bad id")
         } catch let f as ToolFailureReason {
             guard case .invalidArgument = f else { return XCTFail("wrong case: \(f)") }
         }
         do {
-            _ = try await tool.plan(.init(id: UUID().uuidString, name: "   "), context: ctx())
+            _ = try await tool.plan(.init(id: UUID().uuidString, name: "   "), context: AIToolContext.test())
             XCTFail("expected invalidArgument for empty name")
         } catch let f as ToolFailureReason {
             guard case .invalidArgument = f else { return XCTFail("wrong case: \(f)") }
         }
         let plan = try await tool.plan(
-            .init(id: UUID().uuidString, name: "  M31 sweep  "), context: ctx())
+            .init(id: UUID().uuidString, name: "  M31 sweep  "), context: AIToolContext.test())
         XCTAssertEqual(plan.kind, "rename_recent_search")
         let payload = try JSONDecoder().decode(RenameRecentSearchTool.Payload.self, from: plan.payload)
         XCTAssertEqual(payload.name, "M31 sweep")
@@ -227,7 +216,7 @@ final class SearchControlToolsTests: XCTestCase {
 
     func testRemoveRecentSearchPlanRejectsNonUUID() async {
         do {
-            _ = try await RemoveRecentSearchTool().plan(.init(id: "42"), context: ctx())
+            _ = try await RemoveRecentSearchTool().plan(.init(id: "42"), context: AIToolContext.test())
             XCTFail("expected invalidArgument")
         } catch let f as ToolFailureReason {
             guard case .invalidArgument = f else { return XCTFail("wrong case: \(f)") }
@@ -243,14 +232,14 @@ final class SearchControlToolsTests: XCTestCase {
         let saved = try XCTUnwrap(store.searches.first)
 
         let renamePlan = try await RenameRecentSearchTool().plan(
-            .init(id: saved.id.uuidString, name: "after"), context: ctx())
+            .init(id: saved.id.uuidString, name: "after"), context: AIToolContext.test())
         try await RenameRecentSearchApplier(store: store, activity: activity).apply(
             PendingProposal(toolName: "rename_recent_search", kind: renamePlan.kind,
                             summary: renamePlan.summary, payload: renamePlan.payload,
                             origin: .external(clientID: "test"), requestID: UUID()))
         XCTAssertEqual(store.searches.first?.name, "after")
 
-        let clearPlan = try await ClearRecentSearchesTool().plan(EmptyArgs(), context: ctx())
+        let clearPlan = try await ClearRecentSearchesTool().plan(EmptyArgs(), context: AIToolContext.test())
         try await ClearRecentSearchesApplier(store: store, activity: activity).apply(
             PendingProposal(toolName: "clear_recent_searches", kind: clearPlan.kind,
                             summary: clearPlan.summary, payload: clearPlan.payload,
@@ -266,8 +255,7 @@ final class SearchControlToolsTests: XCTestCase {
             headers: ["\"Collection\"", "\"Target Name\"", "\"publisherID\""],
             rows: [["JWST", "M31", "ivo://cadc.nrc.ca/JWST?x/y"]], query: "Q", maxRec: 10)
         let tool = state.makeGetSearchResultsTool()
-        let ctx = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(),
-                                budget: ProposalBudget(limit: 9))
+        let ctx = AIToolContext.test()
         let out = try await tool.handle(.init(allColumns: true, includeRows: false), context: ctx)
         XCTAssertEqual(out.columns.map(\.id), ["collection", "targetname", "publisherid"])
         XCTAssertTrue(out.rows.isEmpty)

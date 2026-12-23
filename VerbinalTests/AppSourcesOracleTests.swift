@@ -258,6 +258,8 @@ final class AppSourcesOracleTests: XCTestCase {
 
         func check(_ told: Told, _ checking: Checking, _ context: OracleContext) throws {
             defer {
+                // Kept after the check: a session gone at the next read is still told by its type.
+                for item in platform where item.kind == .session { types[item.id] = item.type }
                 for kind in [Kind.session, .job] {
                     read[kind] = Dictionary(platform.filter { $0.kind == kind }.map { ($0.id, $0.status) },
                                             uniquingKeysWith: { _, last in last })
@@ -299,7 +301,6 @@ final class AppSourcesOracleTests: XCTestCase {
         }
 
         func reach(_ told: Told, _ context: OracleContext) {
-            for item in platform where item.kind == .session { types[item.id] = item.type }
             if read[.session] == nil { context.reach("a first read") }
             for notice in told.notices {
                 switch notice {
@@ -360,31 +361,7 @@ final class AppSourcesOracleTests: XCTestCase {
 
     /// E5: each event of the read holds its type's declared fields, of their kinds and words, and no CANARY.
     static func checkE5(_ told: Told) throws {
-        for item in told.events {
-            guard let type = AppEventCatalogue.catalogue.types.first(where: { $0.name == item.name }) else {
-                return try Oracle.require(false, "Every event told is one of the catalogue's", observed: item.name)
-            }
-            let text = String(decoding: try JSONEncoder().encode(item.data), as: UTF8.self)
-            try Oracle.require(!text.localizedCaseInsensitiveContains("canary"),
-                               "\(item.name)'s data holds no word a person or a service wrote", observed: text)
-            let declared = Set(type.fields.map(\.name))
-            try Oracle.require(Set(item.data.keys).isSubset(of: declared), "\(item.name) holds only its declared fields",
-                               observed: "\(Set(item.data.keys).subtracting(declared).sorted())")
-            for field in type.fields {
-                guard let value = item.data[field.name] else {
-                    try Oracle.require(!field.required, "\(item.name) always has \(field.name)", observed: text)
-                    continue
-                }
-                let fits: Bool = switch (field.kind, value) {
-                case (.id, .string(let id)): !id.isEmpty && !id.contains(" ")
-                case (.word(let words), .string(let word)): words.contains(word)
-                case (.integer, .int), (.boolean, .bool): true
-                case (.number, .int), (.number, .double): true
-                default: false
-                }
-                try Oracle.require(fits, "\(item.name)'s \(field.name) is \(field.kind)", observed: "\(value)")
-            }
-        }
+        for item in told.events { try EventPayloadCheck.require(item.name, item.data) }
     }
 
     // MARK: Calibration

@@ -23,13 +23,7 @@ final class ListSessionImagesGuidanceTests: XCTestCase {
         ListSessionImagesTool(fetch: { raw })
     }
 
-    private func ctx() -> AIToolContext {
-        AIToolContext(
-            origin: .external(clientID: "test"),
-            proposals: InMemoryProposalStore(),
-            budget: ProposalBudget(limit: 9)
-        )
-    }
+    private func ctx() -> AIToolContext { .test() }
 
     // MARK: - First-tier invariant
 
@@ -54,9 +48,9 @@ final class ListSessionImagesGuidanceTests: XCTestCase {
     func testSecondTierIs2c8g() async throws {
         let out = try await makeTool().handle(.init(type: nil), context: ctx())
         let tiers = out.schedulingGuidance.tiers
-        XCTAssertGreaterThanOrEqual(tiers.count, 2)
-        XCTAssertEqual(tiers[1].cores, 2)
-        XCTAssertEqual(tiers[1].ram, 8)
+        let second = try XCTUnwrap(tiers.dropFirst().first)
+        XCTAssertEqual(second.cores, 2)
+        XCTAssertEqual(second.ram, 8)
     }
 
     /// At least one GPU tier must exist so agents driving CUDA

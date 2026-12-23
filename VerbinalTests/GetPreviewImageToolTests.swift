@@ -12,17 +12,13 @@ import VerbinalKit
 /// is designed out and pinned. Uses stub resolver/fetcher closures — no network.
 final class GetPreviewImageToolTests: XCTestCase {
 
-    private func ctx() -> AIToolContext {
-        AIToolContext(origin: .external(clientID: "test"),
-                      proposals: InMemoryProposalStore(),
-                      budget: ProposalBudget(limit: 9))
-    }
+    private func ctx() -> AIToolContext { .test() }
 
     private let gifBytes = Data([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00]) // "GIF89a.."
     private let pngBytes = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00])
 
     private func artifact(band: String?, ct: String? = "image/gif", len: Int64? = nil, name: String = "p.gif") -> GetPreviewImageTool.PreviewArtifact {
-        .init(band: band, url: URL(string: "https://ws.cadc/data/pub/x")!, contentType: ct, contentLength: len, filename: name)
+        .init(band: band, url: URL(string: "https://ws.cadc/data/pub/\(name)")!, contentType: ct, contentLength: len, filename: name)
     }
 
     private func argsData(_ dict: [String: Any]) -> Data {
@@ -76,16 +72,25 @@ final class GetPreviewImageToolTests: XCTestCase {
         XCTAssertEqual(reason.auditTag, "previewTooLarge")
     }
 
-    func testNoBandPicksFirstPreview() async {
+    func testNoBandPicksFirstPreview() async throws {
         let png = pngBytes
+        let fetched = Locked<[String]>([])
         let tool = makeTool(
             resolve: { _ in [self.artifact(band: "U.MP9301", ct: "image/png", name: "u.png"),
                              self.artifact(band: "G.MP9401")] },
-            fetch: { _, _ in (png, "image/png") }
+            fetch: { url, _ in
+                fetched.withValue { $0.append(url.lastPathComponent) }
+                return (png, "image/png")
+            }
         )
         let result = await tool.invoke(arguments: argsData(["publisher_id": "ivo://x"]), context: ctx())
-        guard case .image(_, let mime, _) = result else { return XCTFail("expected .image") }
-        XCTAssertEqual(mime, "image/png", "picks the first preview when no band is given")
+        guard case .image(_, let mime, let caption) = result else { return XCTFail("expected .image") }
+        XCTAssertEqual(mime, "image/png")
+        XCTAssertEqual(fetched.value, ["u.png"], "picks the first preview when no band is given")
+        let words = try XCTUnwrap(caption?.data(using: .utf8))
+        let obj = try XCTUnwrap(JSONSerialization.jsonObject(with: words) as? [String: Any])
+        XCTAssertEqual(obj["band"] as? String, "U.MP9301")
+        XCTAssertEqual(obj["filename"] as? String, "u.png")
     }
 
     func testJpegPreviewIsRecognised() async {

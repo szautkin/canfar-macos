@@ -18,11 +18,7 @@ import XCTest
 final class RecursiveDeleteVOSpaceTests: XCTestCase {
 
     private func ctx() -> AIToolContext {
-        AIToolContext(
-            origin: .external(clientID: "test"),
-            proposals: InMemoryProposalStore(),
-            budget: ProposalBudget(limit: 9)
-        )
+        .test()
     }
 
     /// Default `recursive` is false. The summary must match the

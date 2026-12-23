@@ -44,7 +44,9 @@ final class AnalysisPackageSurveyTests: XCTestCase {
         do {
             try await deployer.remove("someone", version: "../data")
             XCTFail("only a version's folder")
-        } catch {}
+        } catch {
+            XCTAssertEqual((error as? CocoaError)?.code, .fileNoSuchFile, "\(error)")
+        }
         XCTAssertEqual(arc.removed.count, 1)
     }
 

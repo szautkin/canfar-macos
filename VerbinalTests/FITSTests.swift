@@ -11,17 +11,16 @@ import VerbinalKit
 
 final class FITSWCSTransformTests: XCTestCase {
 
-    private func makeWCS() -> FITSWCSTransform {
-        // Simple WCS: 1 arcsec/pixel, no rotation
+    /// 1 arcsec/pixel, no rotation.
+    private func makeWCS(crpix: Double = 512, crval1: Double = 180, crval2: Double = 45,
+                         ctype1: String = "RA---TAN", ctype2: String = "DEC--TAN") -> FITSWCSTransform {
         let cd = simd_double2x2(columns: (
-            simd_double2(1.0 / 3600.0, 0),  // CDELT1 = 1 arcsec in degrees
-            simd_double2(0, 1.0 / 3600.0)   // CDELT2 = 1 arcsec in degrees
+            simd_double2(1.0 / 3600.0, 0),
+            simd_double2(0, 1.0 / 3600.0)
         ))
         return FITSWCSTransform(
-            crpix1: 512, crpix2: 512,
-            crval1: 180.0, crval2: 45.0,
-            cd: cd, cdInv: simd_inverse(cd),
-            ctype1: "RA---TAN", ctype2: "DEC--TAN"
+            crpix1: crpix, crpix2: crpix, crval1: crval1, crval2: crval2,
+            cd: cd, cdInv: simd_inverse(cd), ctype1: ctype1, ctype2: ctype2
         )
     }
 
@@ -32,7 +31,7 @@ final class FITSWCSTransformTests: XCTestCase {
         XCTAssertEqual(dec, 45.0, accuracy: 1e-10)
     }
 
-    func testPixelToWorldOffset() {
+    func testPixelToWorldOffset() throws {
         let wcs = makeWCS()
         // 3600 pixels = 1° of xi in intermediate world coords at 1 arcsec/pixel.
         // With TAN projection at dec0=45°, the gnomonic deprojection means:
@@ -42,14 +41,13 @@ final class FITSWCSTransformTests: XCTestCase {
         // Verify the result via a pixel round-trip rather than hardcoded linear values.
         let x: Double = 512 + 3600
         let y: Double = 512
-        let (ra, _) = wcs.pixelToWorld(x: x, y: y)
+        let (ra, dec) = wcs.pixelToWorld(x: x, y: y)
         // RA must be east of 180° (xi > 0).
         XCTAssertGreaterThan(ra, 180.0)
         // Round-trip: world → pixel must recover the original pixel coordinates.
-        let result = wcs.worldToPixel(ra: ra, dec: wcs.pixelToWorld(x: x, y: y).dec)
-        XCTAssertNotNil(result)
-        XCTAssertEqual(result!.x, x, accuracy: 1e-8)
-        XCTAssertEqual(result!.y, y, accuracy: 1e-8)
+        let result = try XCTUnwrap(wcs.worldToPixel(ra: ra, dec: dec))
+        XCTAssertEqual(result.x, x, accuracy: 1e-8)
+        XCTAssertEqual(result.y, y, accuracy: 1e-8)
     }
 
     func testIsValidRejectsHalfZeroCDMatrix() {
@@ -83,13 +81,12 @@ final class FITSWCSTransformTests: XCTestCase {
         XCTAssertFalse(wcs.isValid, "Symmetric half-zero CD matrix should be rejected")
     }
 
-    func testWorldToPixelRoundTrip() {
+    func testWorldToPixelRoundTrip() throws {
         let wcs = makeWCS()
         let (ra, dec) = wcs.pixelToWorld(x: 100, y: 200)
-        let result = wcs.worldToPixel(ra: ra, dec: dec)
-        XCTAssertNotNil(result)
-        XCTAssertEqual(result!.x, 100, accuracy: 1e-8)
-        XCTAssertEqual(result!.y, 200, accuracy: 1e-8)
+        let result = try XCTUnwrap(wcs.worldToPixel(ra: ra, dec: dec))
+        XCTAssertEqual(result.x, 100, accuracy: 1e-8)
+        XCTAssertEqual(result.y, 200, accuracy: 1e-8)
     }
 
     func testNorthAngleNoRotation() {
@@ -110,36 +107,24 @@ final class FITSWCSTransformTests: XCTestCase {
 
     func testFormatRA() {
         // 180 degrees = 12 hours
-        let formatted = Sexagesimal.readoutHMS(degrees: 180.0)
-        XCTAssertTrue(formatted.hasPrefix("12h00m"), "Expected 12h00m, got: \(formatted)")
+        XCTAssertEqual(Sexagesimal.readoutHMS(degrees: 180.0), "12h00m00.00s")
     }
 
     func testFormatDec() {
-        let formatted = Sexagesimal.readoutDMS(degrees: 45.0)
-        XCTAssertTrue(formatted.hasPrefix("+45"), "Expected +45, got: \(formatted)")
+        XCTAssertEqual(Sexagesimal.readoutDMS(degrees: 45.0), "+45\u{00B0}00'00.0\"")
     }
 
     func testFormatDecNegative() {
-        let formatted = Sexagesimal.readoutDMS(degrees: -30.5)
-        XCTAssertTrue(formatted.hasPrefix("-30"), "Expected -30, got: \(formatted)")
+        XCTAssertEqual(Sexagesimal.readoutDMS(degrees: -30.5), "-30\u{00B0}30'00.0\"")
     }
 
     // MARK: - TAN projection tests
 
     /// Round-trip at a large offset (10° away from reference pixel) must recover
     /// the original pixel to sub-pixel accuracy.
-    func testRoundTripLargeOffset() {
+    func testRoundTripLargeOffset() throws {
         // 1 arcsec/pixel, centre at (180°, 45°). 10° = 36 000 pixels.
-        let cd = simd_double2x2(columns: (
-            simd_double2(1.0 / 3600.0, 0),
-            simd_double2(0, 1.0 / 3600.0)
-        ))
-        let wcs = FITSWCSTransform(
-            crpix1: 18000, crpix2: 18000,
-            crval1: 180.0, crval2: 45.0,
-            cd: cd, cdInv: simd_inverse(cd),
-            ctype1: "RA---TAN", ctype2: "DEC--TAN"
-        )
+        let wcs = makeWCS(crpix: 18000)
 
         // Test several large-offset pixels.
         let testPixels: [(Double, Double)] = [
@@ -150,29 +135,19 @@ final class FITSWCSTransformTests: XCTestCase {
         ]
         for (px, py) in testPixels {
             let (ra, dec) = wcs.pixelToWorld(x: px, y: py)
-            let result = wcs.worldToPixel(ra: ra, dec: dec)
-            XCTAssertNotNil(result, "worldToPixel returned nil for pixel (\(px), \(py))")
-            XCTAssertEqual(result!.x, px, accuracy: 1e-6,
+            let result = try XCTUnwrap(wcs.worldToPixel(ra: ra, dec: dec), "pixel (\(px), \(py))")
+            XCTAssertEqual(result.x, px, accuracy: 1e-6,
                 "Round-trip x failed for pixel (\(px), \(py)): ra=\(ra) dec=\(dec)")
-            XCTAssertEqual(result!.y, py, accuracy: 1e-6,
+            XCTAssertEqual(result.y, py, accuracy: 1e-6,
                 "Round-trip y failed for pixel (\(px), \(py)): ra=\(ra) dec=\(dec)")
         }
     }
 
     /// Coordinates near the RA=0°/360° wrap boundary must survive the full
     /// pixel→world→pixel round-trip without drifting across the boundary.
-    func testRAWrappingNearZero() {
+    func testRAWrappingNearZero() throws {
         // Centre near RA=1° so that a small negative xi lands below RA=0°.
-        let cd = simd_double2x2(columns: (
-            simd_double2(1.0 / 3600.0, 0),
-            simd_double2(0, 1.0 / 3600.0)
-        ))
-        let wcs = FITSWCSTransform(
-            crpix1: 512, crpix2: 512,
-            crval1: 1.0, crval2: 0.0,
-            cd: cd, cdInv: simd_inverse(cd),
-            ctype1: "RA---TAN", ctype2: "DEC--TAN"
-        )
+        let wcs = makeWCS(crval1: 1.0, crval2: 0.0)
 
         // Reference pixel → must be exactly at CRVAL.
         let (raRef, decRef) = wcs.pixelToWorld(x: 512, y: 512)
@@ -185,27 +160,17 @@ final class FITSWCSTransformTests: XCTestCase {
         XCTAssertLessThan(raNeg, 360.0, "RA must be < 360 after wrap")
 
         // Round-trip must recover the original pixel.
-        let result = wcs.worldToPixel(ra: raNeg, dec: 0.0)
-        XCTAssertNotNil(result)
-        XCTAssertEqual(result!.x, 512 - 7200, accuracy: 1e-6)
-        XCTAssertEqual(result!.y, 512, accuracy: 1e-6)
+        let result = try XCTUnwrap(wcs.worldToPixel(ra: raNeg, dec: 0.0))
+        XCTAssertEqual(result.x, 512 - 7200, accuracy: 1e-6)
+        XCTAssertEqual(result.y, 512, accuracy: 1e-6)
     }
 
     /// Non-TAN CTYPE must fall back to the linear approximation; at small offsets
     /// the linear and TAN values are nearly identical, but the test confirms the
     /// correct code path is taken (no atan2 distortion).
     func testNonTANCTypeLinearFallback() {
-        let cd = simd_double2x2(columns: (
-            simd_double2(1.0 / 3600.0, 0),
-            simd_double2(0, 1.0 / 3600.0)
-        ))
         // Use CAR (plate-carrée) projection — must use linear path.
-        let wcs = FITSWCSTransform(
-            crpix1: 512, crpix2: 512,
-            crval1: 180.0, crval2: 0.0,
-            cd: cd, cdInv: simd_inverse(cd),
-            ctype1: "RA---CAR", ctype2: "DEC--CAR"
-        )
+        let wcs = makeWCS(crval2: 0.0, ctype1: "RA---CAR", ctype2: "DEC--CAR")
 
         // At the reference pixel the result is always exact.
         let (ra0, dec0) = wcs.pixelToWorld(x: 512, y: 512)
@@ -219,12 +184,7 @@ final class FITSWCSTransformTests: XCTestCase {
         XCTAssertEqual(dec1, 0.0, accuracy: 1e-10)
 
         // Empty CTYPE also falls back to linear.
-        let wcsEmpty = FITSWCSTransform(
-            crpix1: 512, crpix2: 512,
-            crval1: 180.0, crval2: 45.0,
-            cd: cd, cdInv: simd_inverse(cd),
-            ctype1: "", ctype2: ""
-        )
+        let wcsEmpty = makeWCS(ctype1: "", ctype2: "")
         let (raE, decE) = wcsEmpty.pixelToWorld(x: 512 + 3600, y: 512)
         XCTAssertEqual(raE, 181.0, accuracy: 1e-10, "Empty CTYPE must use linear formula")
         XCTAssertEqual(decE, 45.0, accuracy: 1e-10)
@@ -242,18 +202,29 @@ final class FITSRenderEngineTests: XCTestCase {
         XCTAssertEqual(image?.height, 10)
     }
 
-    func testRenderWithLogStretch() {
-        let pixels: [Float] = (0..<(4 * 4)).map { Float($0) }
-        let params = FITSRenderParams(minCut: 0, maxCut: 15, stretch: .log, colormap: .grayscale)
-        let image = FITSRenderEngine.render(pixels: pixels, width: 4, height: 4, params: params)
-        XCTAssertNotNil(image)
+    /// The RGBA bytes of a 4×4 ramp.
+    private func rgba(_ stretch: FITSRenderParams.StretchMode, _ colormap: FITSRenderParams.ColormapType) throws -> [UInt8] {
+        let params = FITSRenderParams(minCut: 0, maxCut: 15, stretch: stretch, colormap: colormap)
+        let image = try XCTUnwrap(FITSRenderEngine.render(pixels: (0..<16).map { Float($0) }, width: 4, height: 4, params: params))
+        var bytes = [UInt8](repeating: 0, count: 4 * 4 * 4)
+        let context = try XCTUnwrap(CGContext(data: &bytes, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 16,
+                                              space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: 4, height: 4))
+        return bytes
     }
 
-    func testRenderWithHeatColormap() {
-        let pixels: [Float] = (0..<(4 * 4)).map { Float($0) }
-        let params = FITSRenderParams(minCut: 0, maxCut: 15, stretch: .linear, colormap: .heat)
-        let image = FITSRenderEngine.render(pixels: pixels, width: 4, height: 4, params: params)
-        XCTAssertNotNil(image)
+    private func hasColour(_ bytes: [UInt8]) -> Bool {
+        stride(from: 0, to: bytes.count, by: 4).contains { abs(Int(bytes[$0]) - Int(bytes[$0 + 2])) > 20 }
+    }
+
+    func testRenderWithLogStretch() throws {
+        XCTAssertNotEqual(try rgba(.log, .grayscale), try rgba(.linear, .grayscale))
+    }
+
+    func testRenderWithHeatColormap() throws {
+        XCTAssertTrue(hasColour(try rgba(.linear, .heat)))
+        XCTAssertFalse(hasColour(try rgba(.linear, .grayscale)))
     }
 
     func testRenderEmptyReturnsNil() {
@@ -284,8 +255,9 @@ final class FITSParserTests: XCTestCase {
         pixels[50] = .nan
         pixels[51] = .infinity
         let (min, max) = FITSParser.autoCut(pixels: pixels)
-        XCTAssertTrue(min.isFinite)
-        XCTAssertTrue(max.isFinite)
+        // The NaN and the infinity are left out, not counted as values.
+        XCTAssertTrue(min >= 0 && min < 5, "got \(min)")
+        XCTAssertTrue(max > 95 && max <= 99, "got \(max)")
     }
 
     func testAutoCutAllSame() {

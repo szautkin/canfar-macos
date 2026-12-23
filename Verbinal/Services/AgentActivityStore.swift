@@ -37,9 +37,10 @@ final class AgentActivityStore {
     private(set) var entries: [AgentActivityEntry] = []
     /// Hard cap on retained entries; older ones drop off the back when
     /// new ones land.
-    let cap: Int = 200
+    let cap: Int
 
-    init(fileName: String = "agent_activity.json") {
+    init(fileName: String = "agent_activity.json", cap: Int = 200) {
+        self.cap = cap
         self.persistence = DiskPersistence(
             subdirectory: "Verbinal",
             fileName: fileName,

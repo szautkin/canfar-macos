@@ -32,12 +32,13 @@ final class HalfScreenLayoutTests: XCTestCase {
     func testEveryScreenFitsHalfALaptop() async throws {
         expectOlderMacOSControls("controls' frames over one another, a pop-up and Research's scroll view past their room")
         let state = try await stateWithEverythingOpen()
+        // One set of accepted Terms for every screen.
+        let app = TermsForTests.agreed(removedAfter: self).environment(state)
         for mode in AppMode.allCases {
             state.currentMode = mode
-            let taken = NSHostingController(rootView: TermsForTests.agreed(removedAfter: self).environment(state))
-                .sizeThatFits(in: half)
+            let taken = NSHostingController(rootView: app).sizeThatFits(in: half)
             XCTAssertLessThanOrEqual(taken.width, half.width + 0.5, "\(mode): wider than \(Int(half.width)) points")
-            LaidOut.window(TermsForTests.agreed(removedAfter: self).environment(state), half, settle: 1.2) { host in
+            LaidOut.window(app, half, settle: 1.2) { host in
                 XCTAssertEqual(LaidOut.splitsWiderThanTheirRoom(host), [], "\(mode)")
                 XCTAssertEqual(LaidOut.controlsOutsideTheirPanes(host), [], "\(mode)")
                 XCTAssertEqual(LaidOut.controlsOutside(host), [], "\(mode): past the window's edges")
@@ -111,17 +112,13 @@ final class HalfScreenLayoutTests: XCTestCase {
         let state = try await stateWithEverythingOpen()
         state.currentMode = .research
         try LaidOut.window(TermsForTests.agreed(removedAfter: self).environment(state), half, settle: 1.2) { host in
-            let lists = Self.views(NSOutlineView.self, in: host) + Self.views(NSTableView.self, in: host)
+            let lists = LaidOut.views(NSOutlineView.self, in: host) + LaidOut.views(NSTableView.self, in: host)
             let list = try XCTUnwrap(lists.first, "the downloads are listed")
             let width = list.enclosingScrollView?.frame.width ?? list.frame.width
             XCTAssertGreaterThanOrEqual(width, ResearchPanes.listMin - 1, "the list at 720")
             XCTAssertEqual(ResearchPanes.listWidth(MainWindowSize.minWidth), ResearchPanes.listMin)
             XCTAssertEqual(ResearchPanes.listWidth(1600), 400, "a quarter, where a quarter is more")
         }
-    }
-
-    private static func views<T: NSView>(_ type: T.Type, in view: NSView) -> [T] {
-        ((view as? T).map { [$0] } ?? []) + view.subviews.flatMap { views(type, in: $0) }
     }
 
     /// Spec Viewer and Remote Analysis with their three panes: the list, the

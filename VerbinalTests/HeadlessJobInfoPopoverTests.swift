@@ -136,21 +136,53 @@ final class HeadlessJobInfoPopoverTests: XCTestCase {
 
     // MARK: - Model: deletingJobIDs set
 
-    /// Starts empty — the row's delete button reads this on every
-    /// render; a stale entry would surface a phantom "delete in
-    /// progress" indicator for a job not actually being deleted.
-    @MainActor
-    func testDeletingJobIDsStartsEmpty() {
-        // We construct a model without making a real network
-        // call by passing a service with a dummy NetworkClient.
-        // The set is exposed independent of any service work,
-        // so this is purely a state-on-init pin.
-        let net = NetworkClient(session: .shared)
-        let svc = HeadlessService(network: net)
-        let model = HeadlessMonitorModel(headlessService: svc)
-        XCTAssertTrue(model.deletingJobIDs.isEmpty,
-                      "row should never show in-flight indicator on app start")
+    override func tearDown() {
+        MockURLProtocol.requestHandler = nil
+        super.tearDown()
     }
+
+    /// Deletes job "j1" through the model, the platform answering the delete
+    /// with `status`: the row is in flight until the answer, and not after.
+    @MainActor
+    private func delete(answering status: Int) async throws -> HeadlessMonitorModel {
+        let asked = Locked(false)
+        let answer = DispatchSemaphore(value: 0)
+        MockURLProtocol.requestHandler = { request in
+            var code = 200
+            if request.httpMethod == "DELETE" {
+                asked.set(true)
+                _ = answer.wait(timeout: .now() + 10)
+                code = status
+            }
+            return (HTTPURLResponse(url: request.url!, statusCode: code, httpVersion: nil, headerFields: nil)!,
+                    Data("[]".utf8))
+        }
+        let model = HeadlessMonitorModel(
+            headlessService: HeadlessService(network: NetworkClient(session: MockURLProtocol.mockSession())),
+            happenings: Observers())
+        XCTAssertTrue(model.deletingJobIDs.isEmpty, "no row in flight before a delete")
+        let deleting = Task { await model.deleteJob(id: "j1") }
+        for _ in 0..<500 where !asked.value { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(asked.value, "the delete was sent")
+        XCTAssertEqual(model.deletingJobIDs, ["j1"])
+        answer.signal()
+        await deleting.value
+        XCTAssertTrue(model.deletingJobIDs.isEmpty)
+        return model
+    }
+
+    @MainActor
+    func testADeletedJobIsInFlightOnlyUntilAnswered() async throws {
+        let model = try await delete(answering: 200)
+        XCTAssertNil(model.load.problem)
+    }
+
+    @MainActor
+    func testAFailedDeleteLeavesNoRowInFlightAndSaysSo() async throws {
+        let model = try await delete(answering: 500)
+        XCTAssertNotNil(model.load.problem)
+    }
+
     /// A bare number is decimal GB of a request made in GiB, as the session card reads it; a number
     /// too large for a whole one is echoed, not trapped on.
     func testFormatMemoryReadsABareNumberAsTheCardsDoAndNeverTraps() {

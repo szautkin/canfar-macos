@@ -86,14 +86,17 @@ enum ManualModel {
         return (sections(coverage: coverage, english: english, modes: modes), table("Sections", in: coverage).count)
     }
 
+    private static let parityTable = Result { try String(contentsOf: docs.appendingPathComponent("agent-ui-parity.md"), encoding: .utf8) }
+    // swiftlint:disable:next force_try
+    private static let ticked = try! NSRegularExpression(pattern: "`([a-z_/]+)`")
+
     /// The tools the parity table pairs, in the section's own part of it,
     /// with a control whose words open with the section's name; only names
     /// of tools there are kept.
     static func parityTools(for section: ManualSection, known: Set<String>) throws -> Set<String> {
         guard let part = section.parity else { return [] }
-        let text = try String(contentsOf: docs.appendingPathComponent("agent-ui-parity.md"), encoding: .utf8)
+        let text = try parityTable.get()
         var tools: Set<String> = [], inside = false
-        let ticked = try NSRegularExpression(pattern: "`([a-z_/]+)`")
         for line in text.components(separatedBy: "\n") {
             if line.hasPrefix("## ") { inside = line == "## " + part; continue }
             guard inside, line.hasPrefix("| "), !line.hasPrefix("| UI interaction") else { continue }
@@ -397,9 +400,7 @@ final class FindabilityOracleTests: XCTestCase {
                 failures.append("(c) \(section): \(violation.observed); expected \(violation.expected)")
             }
             for start in section.starts {
-                if let walk = U4Checks.walk(from: start, to: section, surface) {
-                    print("U4 walk from \"\(start)\": \(walk.calls.joined(separator: " → "))")
-                } else {
+                if U4Checks.walk(from: start, to: section, surface) == nil {
                     failures.append("(d) \(section), from \"\(start)\": no words lead to its screen within 4 calls")
                 }
             }
@@ -417,8 +418,10 @@ final class FindabilityOracleTests: XCTestCase {
         var failures: [String] = []
         for (screen, mine) in Dictionary(grouping: sections, by: \.screen).sorted(by: { $0.key < $1.key }) {
             let mode = try XCTUnwrap(AppMode(rawValue: screen), screen)
-            for state in try Self.states(of: mode) {
-                defer { state.cleanUp() }
+            let states = try Self.states(of: mode)
+            // All of them, whichever one a throw stops at.
+            defer { states.forEach { $0.cleanUp() } }
+            for state in states {
                 state.app.currentMode = mode
                 if mode.requiresAuthentication { state.app.auth.apply(username: "qa-person", userInfo: nil) }
                 let expected = mine.filter { state.tab == nil || state.tab == .search || $0.onEveryTab }
@@ -476,13 +479,19 @@ final class FindabilityOracleTests: XCTestCase {
                 }
             }
         case .fitsViewer, .cubeViewer, .specViewer:
-            return try [1, 3].map { entries in
+            var made: [() -> Void] = []
+            var complete = false
+            defer { if !complete { made.forEach { $0() } } }
+            let states = try [1, 3].map { entries in
                 let (recents, cleanUp) = try Self.recents(entries)
+                made.append(cleanUp)
                 let app = mode == .specViewer ? AppState(specViewer: SpecViewerModel(recentFiles: recents)) : AppState()
                 if mode == .fitsViewer { app.fitsTabHost.recentFiles = recents }
                 if mode == .cubeViewer { app.cubeTabHost.tabs.first?.recentFiles = recents }
                 return ScreenState(name: "\(entries) recent files", app: app, cleanUp: cleanUp)
             }
+            complete = true
+            return states
         case .remoteCompute:
             let name = "u4-\(UUID().uuidString)"
             let defaults = try XCTUnwrap(UserDefaults(suiteName: name))

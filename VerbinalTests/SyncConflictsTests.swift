@@ -18,8 +18,8 @@ final class SyncConflictsTests: XCTestCase {
     typealias FakeResearch = StorageSyncTests.FakeResearch
 
     private var directory: URL!
-    private let key = "ivo://cadc.nrc.ca/CFHT?1525350/1525350p"
-    private var path: String { ".verbinal/research/" + ResearchItem.fileName(for: key) }
+    private let key = SyncFixtures.key
+    private let path = SyncFixtures.path
 
     override func setUp() {
         super.setUp()
@@ -35,31 +35,23 @@ final class SyncConflictsTests: XCTestCase {
         StorageKindCatalog(kinds: [CollectionKind(id: "research", defaultFolder: ".verbinal/research", collection: research)])
     }
 
-    private func item(note: String = "first", target: String = "M31") -> ResearchItem {
-        ResearchItem(recordKey: key, changedAt: Date(timeIntervalSince1970: 100),
-                     details: .init(publisherID: key, collection: "CFHT", observationID: "1525350", targetName: target,
-                                    instrument: "MegaPrime", filter: "r", ra: "", dec: "", startDate: "", calLevel: "2"),
-                     note: .init(text: note, rating: 3, tags: ["usable"]))
-    }
-
     private func revision(_ remote: FakeVOSpace) async throws -> SyncRevision {
         SyncRevision(of: try ResearchItem.decode(try await remote.read(path)))
     }
 
     /// This Mac as the app has it — the model hearing its sync, on a bar of
     /// its own — and another device, both synced once with the record.
-    private func devices() async -> (remote: FakeVOSpace, registry: TaskRegistry, model: StorageSyncModel,
+    private func devices(in folder: URL? = nil) async -> (remote: FakeVOSpace, registry: TaskRegistry, model: StorageSyncModel,
                                      a: FakeResearch, b: FakeResearch, syncB: StorageSync) {
-        let remote = FakeVOSpace()
-        let manifest = #"{ "format": "verbinal.vospace-manifest", "version": 1, "kinds": { "research": { "folder": ".verbinal/research", "format": 1, "since": "2026-10-17T12:00:00Z" } } }"#
-        await remote.put(StorageManifest.path, Data(manifest.utf8))
+        let remote = await SyncFixtures.remote()
+        let folder: URL = folder ?? directory
         let a = FakeResearch(), b = FakeResearch()
-        await a.set(item())
+        await a.set(SyncFixtures.item())
         let registry = TaskRegistry()
         let model = StorageSyncModel(tasks: registry)
-        model.attach(StorageSync(remote: remote, catalog: catalog(a), stateFile: directory.appendingPathComponent("state-a.json"),
+        model.attach(StorageSync(remote: remote, catalog: catalog(a), stateFile: folder.appendingPathComponent("state-a.json"),
                                  watcher: { [weak model] event in await model?.heard(event) }))
-        let syncB = StorageSync(remote: remote, catalog: catalog(b), stateFile: directory.appendingPathComponent("state-b.json"))
+        let syncB = StorageSync(remote: remote, catalog: catalog(b), stateFile: folder.appendingPathComponent("state-b.json"))
         await model.run(.signedIn)?.value
         await syncB.sync(.signedIn)
         return (remote, registry, model, a, b, syncB)
@@ -68,9 +60,9 @@ final class SyncConflictsTests: XCTestCase {
     /// The same note changed on both: storage's (B's) stays, this Mac's waits.
     private func bothChanged() async throws -> (FakeVOSpace, TaskRegistry, StorageSyncModel, FakeResearch, FakeResearch, StorageSync, SyncConflict) {
         let (remote, registry, model, a, b, syncB) = await devices()
-        await b.set(item(note: "from B"))
+        await b.set(SyncFixtures.item(note: "from B"))
         await syncB.sync(.changed)
-        await a.set(item(note: "from A"))
+        await a.set(SyncFixtures.item(note: "from A"))
         await model.run(.changed)?.value
         let conflict = try XCTUnwrap(model.conflicts.first, "a conflict waits")
         XCTAssertEqual(conflict.reason, .bothChanged)
@@ -91,9 +83,9 @@ final class SyncConflictsTests: XCTestCase {
     /// "qa44 here", while the list showed storage's, "qa44 other".
     func testAConflictIsNamedAsItReadsHereNow() async throws {
         let (_, _, model, a, b, syncB) = await devices()
-        await b.set(item(target: "M31 from B"))
+        await b.set(SyncFixtures.item(target: "M31 from B"))
         await syncB.sync(.changed)
-        await a.set(item(target: "M31 from A"))
+        await a.set(SyncFixtures.item(target: "M31 from A"))
         await model.run(.changed)?.value
         let conflict = try XCTUnwrap(model.conflicts.first)
         XCTAssertEqual(conflict.title, "M31 from B", "storage's name, as it reads here now")
@@ -106,24 +98,22 @@ final class SyncConflictsTests: XCTestCase {
     /// on a French Mac, after a restart into French. It is named as its
     /// item reads here now, each time the sync says what waits.
     func testAWaitingConflictIsNamedAsItsItemReadsNow() async throws {
-        let remote = FakeVOSpace()
-        let manifest = #"{ "format": "verbinal.vospace-manifest", "version": 1, "kinds": { "research": { "folder": ".verbinal/research", "format": 1, "since": "2026-10-17T12:00:00Z" } } }"#
-        await remote.put(StorageManifest.path, Data(manifest.utf8))
+        let remote = await SyncFixtures.remote()
         let a = FakeResearch(), b = FakeResearch()
-        await a.set(item())
+        await a.set(SyncFixtures.item())
         let syncA = StorageSync(remote: remote, catalog: catalog(a), stateFile: directory.appendingPathComponent("state-a.json"))
         let syncB = StorageSync(remote: remote, catalog: catalog(b), stateFile: directory.appendingPathComponent("state-b.json"))
         await syncA.sync(.signedIn)
         await syncB.sync(.signedIn)
-        await b.set(item(note: "from B"))
+        await b.set(SyncFixtures.item(note: "from B"))
         await syncB.sync(.changed)
-        await a.set(item(note: "from A"))
+        await a.set(SyncFixtures.item(note: "from A"))
         await syncA.sync(.changed)
         let first = await syncA.status()
         let found = try XCTUnwrap(first.conflicts.first, "a conflict waits")
         XCTAssertEqual(found.title, "M31")
 
-        await a.set(item(note: "from A", target: "M31, named again"))
+        await a.set(SyncFixtures.item(note: "from A", target: "M31, named again"))
         let now = await syncA.status()
         let waiting = try XCTUnwrap(now.conflicts.first)
         XCTAssertEqual(waiting.id, found.id)
@@ -280,13 +270,11 @@ final class SyncConflictsTests: XCTestCase {
     /// Removed here, changed there: it came back. Remove It removes it
     /// everywhere; OK keeps it, writing nothing.
     func testARemovalNoticeRemovesItOrKeepsIt() async throws {
-        let top: URL = directory
-        defer { directory = top }
         for removing in [true, false] {
             // Each pass its own devices: nothing kept from the one before.
-            directory = top.appendingPathComponent(removing ? "removing" : "keeping", isDirectory: true)
-            let (remote, _, model, a, b, syncB) = await devices()
-            await b.set(item(note: "changed on B"))
+            let own = directory.appendingPathComponent(removing ? "removing" : "keeping", isDirectory: true)
+            let (remote, _, model, a, b, syncB) = await devices(in: own)
+            await b.set(SyncFixtures.item(note: "changed on B"))
             await syncB.sync(.changed)
             await a.drop(key)
             await model.run(.changed)?.value
@@ -358,15 +346,15 @@ final class SyncConflictsTests: XCTestCase {
         do {
             _ = try await tool.plan(.init(id: "research/gone.json", choice: "mine"), context: context)
             XCTFail("refused")
-        } catch {
-            XCTAssertTrue("\(error)".contains("list_sync_conflicts"), "\(error)")
+        } catch ToolFailureReason.invalidArgument(let why) {
+            XCTAssertTrue(why.contains("list_sync_conflicts"), why)
         }
         let one = conflict(.bothChanged)
         do {
             _ = try await ResolveSyncConflictTool(conflicts: { [one] }).plan(.init(id: one.id, choice: "both"), context: context)
             XCTFail("refused")
-        } catch {
-            XCTAssertTrue("\(error)".contains("mine or theirs"), "\(error)")
+        } catch ToolFailureReason.invalidArgument(let why) {
+            XCTAssertTrue(why.contains("mine or theirs"), why)
         }
     }
 

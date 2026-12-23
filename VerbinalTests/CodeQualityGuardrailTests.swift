@@ -19,16 +19,28 @@ final class CodeQualityGuardrailTests: XCTestCase {
 
     private static let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
 
-    /// Every Swift file under `folders`, by its path from the repository.
+    /// Each folder is read once for the whole class.
+    private static var read: [String: [(path: String, text: String)]] = [:]
+
+    /// Every Swift file under `folders`, by its path from the repository. A file
+    /// that cannot be read fails the test: a rule must not pass for not seeing it.
     private static func sources(in folders: [String]) -> [(path: String, text: String)] {
         folders.flatMap { folder -> [(path: String, text: String)] in
+            if let known = read[folder] { return known }
             let base = root.appendingPathComponent(folder)
             let found = FileManager.default.enumerator(at: base, includingPropertiesForKeys: nil)?
                 .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
-            return found.compactMap { url in
-                guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
-                return (String(url.path.dropFirst(root.path.count + 1)), text)
+            let texts: [(path: String, text: String)] = found.compactMap { url in
+                do {
+                    return (String(url.path.dropFirst(root.path.count + 1)), try String(contentsOf: url, encoding: .utf8))
+                } catch {
+                    XCTFail("\(url.path) was not read: \(error)")
+                    return nil
+                }
             }
+            XCTAssertFalse(texts.isEmpty, "no Swift file under \(folder)")
+            if texts.count == found.count { read[folder] = texts }
+            return texts
         }
     }
 
@@ -84,7 +96,9 @@ final class CodeQualityGuardrailTests: XCTestCase {
         var problems: [String] = []
         var over: Set<String> = []
         for (path, text) in Self.sources(in: ["Verbinal", "shared/VerbinalKit/Sources"]) {
-            let lines = text.reduce(0) { $1 == "\n" ? $0 + 1 : $0 }
+            // A last line without a newline is a line too.
+            let lines = text.utf8.reduce(0) { $1 == UInt8(ascii: "\n") ? $0 + 1 : $0 }
+                + (text.isEmpty || text.hasSuffix("\n") ? 0 : 1)
             guard lines > Self.budget else { continue }
             over.insert(path)
             if let ceiling = Self.overBudget[path] {
@@ -136,9 +150,11 @@ final class CodeQualityGuardrailTests: XCTestCase {
     func testLooseStateFlagsAreGoneOrKeptForAReason() throws {
         var found: Set<String> = []
         var problems: [String] = []
+        let patterns = try Self.looseFlags.map {
+            (flag: $0, pattern: try NSRegularExpression(pattern: "\\bvar\\s+\($0)\\b"))
+        }
         for (path, text) in Self.sources(in: ["Verbinal"]) {
-            for flag in Self.looseFlags {
-                let pattern = try NSRegularExpression(pattern: "\\bvar\\s+\(flag)\\b")
+            for (flag, pattern) in patterns {
                 guard pattern.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil else { continue }
                 let key = "\(path) \(flag)"
                 found.insert(key)
@@ -192,17 +208,65 @@ final class CodeQualityGuardrailTests: XCTestCase {
     func testNoSelectableTextIsGivenItsOwnLabel() {
         var found: [String] = []
         for (path, text) in Self.sources(in: ["Verbinal"]) {
-            let lines = text.components(separatedBy: "\n")
-            for (index, line) in lines.enumerated() where line.contains(".textSelection(.enabled)") {
-                // The same modifier chain: the lines after it that go on with "."
-                var next = index + 1
-                while next < lines.count, lines[next].trimmingCharacters(in: .whitespaces).hasPrefix(".") {
-                    if lines[next].contains(".accessibilityLabel(") { found.append("\(path):\(next + 1)") }
-                    next += 1
-                }
-            }
+            found += Self.labelledSelectableText(in: text).map { "\(path):\($0)" }
         }
         XCTAssertEqual(found, [], "a selectable Text's words are its name: no accessibilityLabel on it")
+    }
+
+    /// The lines giving an `accessibilityLabel` in the modifier chain of a
+    /// selectable Text — before it, after it or on its line.
+    static func labelledSelectableText(in text: String) -> [Int] {
+        let lines = text.components(separatedBy: "\n")
+        let code = lines.map { line -> String in
+            let bare = line.replacingOccurrences(of: #""(\\.|[^"\\])*""#, with: "\"\"", options: .regularExpression)
+            return String(bare.components(separatedBy: "//")[0]).trimmingCharacters(in: .whitespaces)
+        }
+        // How many more brackets a line opens than it closes.
+        let balance = code.map { line in
+            line.reduce(0) { "([{".contains($1) ? $0 + 1 : ")]}".contains($1) ? $0 - 1 : $0 }
+        }
+        var found: [Int] = []
+        for (index, line) in lines.enumerated() where line.contains(".textSelection(.enabled)") {
+            // Back to what the modifiers are on: past "." lines, and into
+            // brackets closed there and opened above.
+            var first = index, closed = balance[index]
+            while first > 0, closed < 0 || code[first].hasPrefix(".") {
+                first -= 1
+                closed += balance[first]
+            }
+            var last = index, open = balance[first...index].reduce(0, +)
+            while last + 1 < lines.count, open > 0 || code[last + 1].hasPrefix(".") {
+                last += 1
+                open += balance[last]
+            }
+            found += (first...last).filter { code[$0].contains(".accessibilityLabel(") }.map { $0 + 1 }
+        }
+        return found
+    }
+
+    /// The reading above sees a label wherever it is in the chain (calibration).
+    func testALabelIsFoundBeforeAndAfterTheSelection() {
+        XCTAssertEqual(Self.labelledSelectableText(in: """
+            Text("a")
+                .accessibilityLabel("b")
+                .textSelection(.enabled)
+            """), [2])
+        XCTAssertEqual(Self.labelledSelectableText(in: """
+            Text("a")
+                .textSelection(.enabled)
+                .help(String(
+                    localized: "c"))
+                .accessibilityLabel("b")
+            """), [5])
+        XCTAssertEqual(Self.labelledSelectableText(in: """
+            Text("a").textSelection(.enabled).accessibilityLabel("b")
+            """), [1])
+        XCTAssertEqual(Self.labelledSelectableText(in: """
+            Button("x") {}
+                .accessibilityLabel("b")
+            Text("a")
+                .textSelection(.enabled)
+            """), [])
     }
 
     func testOnlyAppSupportAsksForApplicationSupport() {
@@ -276,12 +340,16 @@ final class CodeQualityGuardrailTests: XCTestCase {
 
     // MARK: - One store over each file
 
+    /// Stores made once for each feature, each over keys of its own: the
+    /// registry sign-in of Image Discovery and of AI Compute.
+    static let madePerFeature: Set<String> = ["RegistryCredentialsStore"]
+
     /// Each store is made once in the app and handed round. Two over one
     /// file each keep a copy, and the last to write drops the other's:
     /// list_recent_launches had its own Recent Launches, read once, and an
     /// assistant's launches went to a third (the live check of plan 42).
     func testEachStoreIsMadeOnce() {
-        let regex = try! NSRegularExpression(pattern: #"\b([A-Z][A-Za-z]*Store)\(\)"#)
+        let regex = try! NSRegularExpression(pattern: #"\b([A-Z][A-Za-z]*Store)\("#)
         var made: [String: [String]] = [:]
         for (path, text) in Self.sources(in: ["Verbinal"]) {
             for match in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
@@ -293,7 +361,10 @@ final class CodeQualityGuardrailTests: XCTestCase {
             }
         }
         XCTAssertGreaterThan(made.count, 10, "the scan finds the stores")
-        XCTAssertEqual(made.filter { $0.value.count > 1 }.mapValues { $0.sorted() }, [:], "make it once and pass it")
+        let twice = made.filter { $0.value.count > 1 }
+        XCTAssertEqual(twice.filter { !Self.madePerFeature.contains($0.key) }.mapValues { $0.sorted() }, [:],
+                       "make it once and pass it")
+        XCTAssertEqual(Self.madePerFeature.subtracting(twice.keys).sorted(), [], "made once now: take it off madePerFeature")
     }
 
     // MARK: - Symbols are drawn (plan 95 P14)
@@ -313,7 +384,7 @@ final class CodeQualityGuardrailTests: XCTestCase {
         let systemOnly = try! NSRegularExpression(pattern: #"\b(?:systemImage|systemName|systemSymbolName):\s*"# + literal)
         let either = try! NSRegularExpression(pattern: #"\b(?:symbol|icon|iconName|symbolName):\s*"# + literal)
         let property = try! NSRegularExpression(
-            pattern: #"\b(?:var|func)\s+\w*(?:[Ii]con|[Ss]ymbol|systemImage)\w*\b[^{\n]*?(?::|->)\s*String\s*\{"#)
+            pattern: #"\b(?:var|func)\s+(\w*(?:[Ii]con|[Ss]ymbol|systemImage)\w*)\b[^{\n]*?(?::|->)\s*String\s*\{"#)
         let quoted = try! NSRegularExpression(pattern: literal)
         var found: [NamedSymbol] = []
         for (path, text) in sources {
@@ -339,12 +410,18 @@ final class CodeQualityGuardrailTests: XCTestCase {
                 }
                 let body = ns.substring(with: NSRange(location: match.range.upperBound,
                                                       length: end - match.range.upperBound))
+                // A property named for `systemImage:` draws only the system's.
+                let declared = ns.substring(with: match.range(at: 1))
+                let only = declared.contains("systemImage") || declared.contains("systemName")
+                    || declared.contains("systemSymbol")
+                var rowStart = match.range.upperBound
                 for row in body.components(separatedBy: "\n") {
                     let returned = afterCasePattern(row) as NSString
                     for name in quoted.matches(in: returned as String, range: NSRange(location: 0, length: returned.length)) {
                         found.append(NamedSymbol(name: returned.substring(with: name.range(at: 1)),
-                                                 place: place(match.range.location), systemOnly: false))
+                                                 place: place(rowStart), systemOnly: only))
                     }
+                    rowStart += (row as NSString).length + 1
                 }
             }
         }
@@ -420,6 +497,9 @@ final class CodeQualityGuardrailTests: XCTestCase {
         let found = Self.namedSymbols(in: [("Probe.swift", source)])
         XCTAssertEqual(found.map(\.name), ["no.such.symbol", "robot", "star.circle", "doc.text", "doc"])
         XCTAssertEqual(found.map(\.systemOnly), [true, false, false, false, false])
+        XCTAssertEqual(found.map(\.place), [1, 2, 5, 6, 7].map { "Probe.swift:\($0)" }, "each at its own line")
+        let drawn = Self.namedSymbols(in: [("Probe.swift", "var systemImage: String { \"robot\" }")])
+        XCTAssertEqual(drawn.map(\.systemOnly), [true], "what `systemImage:` is given draws no asset of the app's")
         XCTAssertNil(NSImage(systemSymbolName: "no.such.symbol", accessibilityDescription: nil), "a wrong name is caught")
         XCTAssertTrue(Self.ownImages.contains("robot"), "the app's own are found")
     }

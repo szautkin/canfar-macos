@@ -5,6 +5,7 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import XCTest
+import VerbinalKit
 @testable import Verbinal
 
 /// Ticket 004: `ObservationDetailModel.loadCAOM2()` must be retryable from any
@@ -21,6 +22,11 @@ final class ObservationDetailLoadStateTests: XCTestCase {
         )
     }
 
+    private let sampleRecord = CAOM2Observation(
+        collection: "HST", observationID: "x", observationType: nil, intent: nil, sequenceNumber: nil,
+        metaRelease: nil, algorithm: nil, proposal: nil, target: nil, telescope: nil, instrument: nil,
+        environment: nil, planes: [])
+
     /// Plan 38: the record's load is a Phase; whether it may (re)start is
     /// whether trying again can help.
     func testMayLoadAcrossThePhases() {
@@ -30,6 +36,8 @@ final class ObservationDetailLoadStateTests: XCTestCase {
         XCTAssertTrue(model.mayLoad)
         model.load = .working(Attempt(), last: nil)
         XCTAssertFalse(model.mayLoad)
+        model.load = .ready(sampleRecord)
+        XCTAssertFalse(model.mayLoad, "loaded")
         model.load = .failed(Problem(.signInRequired, "sign in", retry: false), last: nil)
         XCTAssertFalse(model.mayLoad)
         model.load = .failed(Problem(.notFound, "gone", retry: false), last: nil)
@@ -55,6 +63,13 @@ final class ObservationDetailLoadStateTests: XCTestCase {
         model.load = .working(Attempt(), last: nil)
         await model.loadCAOM2()
         XCTAssertEqual(model.load.stateName, "working", "a load in progress must not be restarted")
+    }
+
+    func testNoOpOnceLoaded() async {
+        let model = makeModel()
+        model.load = .ready(sampleRecord)
+        await model.loadCAOM2()
+        XCTAssertEqual(model.load.stateName, "ready", "what was loaded is not fetched again")
     }
 
     func testTerminalProblemsAreNotRetried() async {

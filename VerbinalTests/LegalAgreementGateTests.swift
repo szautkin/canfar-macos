@@ -24,19 +24,19 @@ final class LegalAgreementGateTests: XCTestCase {
     func testAcceptWaitsForTheToggleThenLiftsTheGateAndKeepsTheVersion() async throws {
         try await AXReadable.require()
         let (legal, defaults) = TermsForTests.service(accepted: false, removedAfter: self)
-        let gate = try await Shown(legal, store: defaults, size: sizes[1])
+        let gate = try await Shown(legal, store: defaults, size: sizes[1], doc: doc)
         defer { gate.close() }
 
         let accept = try XCTUnwrap(gate.read().control(doc.agreeButton), "the gate shows Accept")
         XCTAssertFalse(accept.enabled, "Accept waits for the agree toggle")
 
         XCTAssertTrue(gate.press(doc.agreeToggle, role: kAXCheckBoxRole), "the agree toggle is there to press")
-        let agreed = await gate.until { $0.control(self.doc.agreeButton)?.enabled == true }
+        let agreed = try await gate.until { $0.control(self.doc.agreeButton)?.enabled == true }
         XCTAssertEqual(agreed?.control(doc.agreeButton)?.enabled, true, "agreed, Accept can be pressed")
         XCTAssertFalse(legal.hasAcceptedCurrent, "agreeing alone accepts nothing")
 
         XCTAssertTrue(gate.press(doc.agreeButton, role: kAXButtonRole), "Accept is there to press")
-        let lifted = await gate.until { $0.control(self.doc.agreeButton) == nil }
+        let lifted = try await gate.until { $0.control(self.doc.agreeButton) == nil }
         XCTAssertNotNil(lifted, "the gate is gone once accepted")
         XCTAssertTrue(legal.hasAcceptedCurrent)
         XCTAssertEqual(defaults.integer(forKey: "legal.acceptedTermsVersion"), LegalAgreementService.currentVersion,
@@ -47,7 +47,7 @@ final class LegalAgreementGateTests: XCTestCase {
     func testOnlyAcceptOrQuitLeavesTheGateAndTheAppBeneathCannotBeReached() async throws {
         try await AXReadable.require()
         let (legal, defaults) = TermsForTests.service(accepted: false, removedAfter: self)
-        let gate = try await Shown(legal, store: defaults, size: sizes[1])
+        let gate = try await Shown(legal, store: defaults, size: sizes[1], doc: doc)
         defer { gate.close() }
         let read = gate.read()
         for name in [doc.agreeToggle, doc.quitButton, doc.agreeButton] {
@@ -67,7 +67,7 @@ final class LegalAgreementGateTests: XCTestCase {
         try await AXReadable.require()
         for size in sizes {
             let (legal, defaults) = TermsForTests.service(accepted: false, removedAfter: self)
-            let gate = try await Shown(legal, store: defaults, size: size)
+            let gate = try await Shown(legal, store: defaults, size: size, doc: doc)
             let read = gate.read()
             gate.close()
             let place = "\(Int(size.width)) × \(Int(size.height))"
@@ -105,7 +105,7 @@ private final class Shown {
     let title = "Terms gate \(UUID().uuidString)"
     let source: AXElementSource
 
-    init(_ legal: LegalAgreementService, store: UserDefaults, size: CGSize) async throws {
+    init(_ legal: LegalAgreementService, store: UserDefaults, size: CGSize, doc: LegalText.Document) async throws {
         let state = AppState()
         window = NSWindow(contentRect: NSRect(x: 40, y: 40, width: size.width, height: size.height), styleMask: [.titled],
                           backing: .buffered, defer: false)
@@ -117,11 +117,26 @@ private final class Shown {
             .environment(state).environment(\.locale, Locale(identifier: "en")))
         window.orderFrontRegardless()
         source = AXElementSource(screenName: { state.screenName(of: $0, parentScreen: $1, title: $2) })
-        await source.ready()
-        try await Task.sleep(for: .milliseconds(900))
+        do {
+            await source.ready()
+            // Up, and no longer changing: what the app beneath would offer has had time to show.
+            var last: [String]?
+            try await eventually("the gate's controls, read the same twice") {
+                let read = self.read()
+                let now = read.controls.map { "\($0.id) \($0.frame)" }
+                defer { last = now }
+                return now == last && [doc.agreeToggle, doc.quitButton, doc.agreeButton].allSatisfy { read.control($0) != nil }
+            }
+        } catch {
+            close()
+            throw error
+        }
     }
 
-    func close() { window.close() }
+    func close() {
+        window.contentView = nil
+        window.close()
+    }
 
     /// What this window shows.
     func read() -> Read {
@@ -133,11 +148,11 @@ private final class Shown {
     }
 
     /// The window read again until `holds`, for three seconds at most.
-    func until(_ holds: @escaping (Read) -> Bool) async -> Read? {
+    func until(_ holds: @escaping (Read) -> Bool) async throws -> Read? {
         for _ in 0..<30 {
             let now = read()
             if holds(now) { return now }
-            try? await Task.sleep(for: .milliseconds(100))
+            try await Task.sleep(for: .milliseconds(100))
         }
         return nil
     }

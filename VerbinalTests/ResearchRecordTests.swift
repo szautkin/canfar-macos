@@ -17,14 +17,13 @@ final class ResearchRecordTests: XCTestCase {
     private var tempFiles: [URL] = []
 
     override func setUp() {
-        fileName = "test-research-records-\(UUID().uuidString).json"
+        super.setUp()
+        fileName = temporaryStoreName("research-records")
     }
 
     override func tearDown() {
-        let dir = Optional(AppSupport.directory)?
-            .appendingPathComponent("Verbinal")
-        if let dir { try? FileManager.default.removeItem(at: dir.appendingPathComponent(fileName)) }
         tempFiles.forEach { try? FileManager.default.removeItem(at: $0) }
+        super.tearDown()
     }
 
     private func store() -> ObservationStore {
@@ -149,6 +148,8 @@ final class ResearchRecordTests: XCTestCase {
         do {
             _ = try await RemoveDownloadedFileTool(check: { _ in }).plan(.init(id: "  "), context: ctx)
             XCTFail("an empty id")
-        } catch {}
+        } catch ToolFailureReason.invalidArgument(let why) {
+            XCTAssertFalse(why.isEmpty)
+        }
     }
 }

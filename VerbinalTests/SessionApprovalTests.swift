@@ -15,10 +15,17 @@ import MCPCore
 final class SessionApprovalTests: XCTestCase {
 
     private var defaults: UserDefaults!
+    private var suite = ""
 
     override func setUp() {
         super.setUp()
-        defaults = UserDefaults(suiteName: "SessionApprovalTests-\(UUID().uuidString)")
+        suite = "SessionApprovalTests-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suite)
+    }
+
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: suite)
+        super.tearDown()
     }
 
     private func request(_ session: UUID = UUID()) -> SessionApprovals.Request {
@@ -29,8 +36,12 @@ final class SessionApprovalTests: XCTestCase {
     /// Answers the first request asked, once it is asked.
     private func answer(_ approvals: SessionApprovals, _ decide: @escaping (UUID) -> Void) {
         Task { @MainActor in
-            for _ in 0..<200 where approvals.pending.isEmpty { try? await Task.sleep(for: .milliseconds(5)) }
-            if let first = approvals.pending.first { decide(first.id) }
+            do {
+                try await eventually("a request is asked") { !approvals.pending.isEmpty }
+                if let first = approvals.pending.first { decide(first.id) }
+            } catch {
+                approvals.declineAll()  // The test has failed: nobody is left waiting.
+            }
         }
     }
 
@@ -63,7 +74,8 @@ final class SessionApprovalTests: XCTestCase {
     func testAnAssistantThatStopsWaitingWithdrawsItsRequest() async throws {
         let approvals = SessionApprovals(defaults: defaults)
         let waiting = Task { await approvals.ask(self.request()) }
-        for _ in 0..<200 where approvals.pending.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        defer { approvals.declineAll() }
+        try await eventually("the request is asked") { !approvals.pending.isEmpty }
         XCTAssertEqual(approvals.pending.count, 1)
         waiting.cancel()
         let decision = await waiting.value
@@ -77,7 +89,8 @@ final class SessionApprovalTests: XCTestCase {
         let approvals = SessionApprovals(defaults: defaults)
         let first = Task { await approvals.ask(self.request()) }
         let second = Task { await approvals.ask(self.request()) }
-        for _ in 0..<200 where approvals.pending.count < 2 { try await Task.sleep(for: .milliseconds(5)) }
+        defer { approvals.declineAll() }
+        try await eventually("both are asked") { approvals.pending.count == 2 }
         approvals.declineAll()
         let answers = [await first.value, await second.value]
         XCTAssertEqual(answers, [.declined, .declined])
@@ -179,7 +192,7 @@ final class SessionApprovalTests: XCTestCase {
         return session
     }
 
-    func testAnAllowedSessionOutlivesARestartOfVerbinal() async {
+    func testAnAllowedSessionOutlivesARestartOfVerbinal() async throws {
         let clock = Clock()
         let file = file()
         defer { try? FileManager.default.removeItem(at: file) }
@@ -193,7 +206,8 @@ final class SessionApprovalTests: XCTestCase {
         XCTAssertTrue(after.use(session))
         XCTAssertEqual(after.allowedSessions, [session])
         XCTAssertNotEqual(after.session(forRelay: "relay-b", fresh: UUID()), session, "another relay is another session")
-        let raw = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+        let raw = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertTrue(raw.contains("relay-a"), "the fingerprint given is what is kept")
         XCTAssertFalse(raw.contains("secret"), "a fingerprint is kept, never a secret")
     }
 

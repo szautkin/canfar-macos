@@ -250,13 +250,12 @@ final class SearchResultsModelTests: XCTestCase {
 
     // MARK: - Export URL
 
-    func testExportURLFormation() {
+    func testExportURLFormation() throws {
         let model = makeModel()
         model.loadResults(headers: sampleHeaders, rows: sampleRows, query: "SELECT * FROM caom2.Plane", maxRec: 30000)
 
         let csvURL = model.exportURL(format: "csv")
-        XCTAssertNotNil(csvURL)
-        let urlString = csvURL!.absoluteString
+        let urlString = try XCTUnwrap(csvURL).absoluteString
         XCTAssertTrue(urlString.contains("FORMAT=csv"))
         XCTAssertTrue(urlString.contains("LANG=ADQL"))
         XCTAssertTrue(urlString.contains("argus/sync"))

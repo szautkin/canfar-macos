@@ -122,9 +122,10 @@ final class SessionDisplayHelpersTests: XCTestCase {
     /// QA 83, 83-H-1: Recent Launches showed the platform's "notebook" on a
     /// French Mac. A type reads as the person names it, in each language.
     func testSessionTypesAreNamedAsThePersonReadsThem() throws {
-        XCTAssertEqual(SessionDisplay.typeName("notebook"), "Notebook")
-        XCTAssertEqual(SessionDisplay.typeName("Desktop"), "Desktop")
-        XCTAssertEqual(SessionDisplay.typeName("contributed"), "Contributed")
+        XCTAssertEqual(SessionDisplay.typeName("notebook"), String(localized: "Notebook"))
+        XCTAssertEqual(SessionDisplay.typeName("Desktop"), String(localized: "Desktop"))
+        XCTAssertEqual(SessionDisplay.typeName("contributed"),
+                       String(localized: "sessionType.contributed", defaultValue: "Contributed"))
         XCTAssertEqual(SessionDisplay.typeName("carta"), "CARTA")
         XCTAssertEqual(SessionDisplay.typeName("somethingNew"), "somethingNew", "an unknown type as it is")
         let path = try XCTUnwrap(Bundle.main.path(forResource: "fr", ofType: "lproj"))

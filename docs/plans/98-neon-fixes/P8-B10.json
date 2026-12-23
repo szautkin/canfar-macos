@@ -1,0 +1,302 @@
+{
+ "batch": "P8-B10",
+ "findings": [
+  {
+   "id": "NR-P8-010",
+   "severity": "S1",
+   "category": "TEST",
+   "file": "VerbinalTests/ObservationStoreTests.swift",
+   "title": "testLegacyJSONWithoutBookmarkDecodes never decodes the legacy JSON payload",
+   "status": "fixed",
+   "note": "The legacy object is decoded as the file is read and its fields asserted.",
+   "tests": [
+    "ObservationStoreTests"
+   ]
+  },
+  {
+   "id": "NR-P8-031",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "VerbinalTests/NetworkClientTests.swift",
+   "title": "Swallowed errors and early-exit drain hide failures in concurrent token test",
+   "status": "fixed",
+   "note": "The group's errors fail the test (waitForAll) and all 60 requests are counted.",
+   "tests": [
+    "NetworkClientTests"
+   ]
+  },
+  {
+   "id": "NR-P8-032",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "VerbinalTests/NewFilesOracleTests.swift",
+   "title": "Stale timestamp calculation in earlyInTheSecond(minute:) and wall-clock sleep dependence",
+   "status": "partial",
+   "note": "The time is read again after the minute wait. No clock injected into the exporters and the 8 names left: an oracle, harness hygiene only.",
+   "tests": [
+    "NewFilesOracleTests"
+   ]
+  },
+  {
+   "id": "NR-P8-033",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "VerbinalTests/NewFilesOracleTests.swift",
+   "title": "Oracle snapshot() swallows read errors via try? and run() slices paths without symlink normalization",
+   "status": "fixed",
+   "note": "An unreadable file throws; the answered path and the folder are both resolved and checked before slicing.",
+   "tests": [
+    "NewFilesOracleTests"
+   ]
+  },
+  {
+   "id": "NR-P8-086",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/MoveToToolsTests.swift",
+   "title": "MoveToToolsTests mutates live AppState/ObservationStore, clobbers global DownloadsFolder, and force-unwraps in tearDown",
+   "status": "partial",
+   "note": "DownloadsFolder.chosen is restored and tearDown no longer crashes on a failed set-up. The records and sync are the test run's own (AppSupport is isolated), so AppState was not given a second store.",
+   "tests": [
+    "MoveToToolsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-087",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/NetworkClientTests.swift",
+   "title": "NetworkClientTests never clears global MockURLProtocol.requestHandler in tearDown",
+   "status": "fixed",
+   "note": "tearDown clears the handler.",
+   "tests": [
+    "NetworkClientTests"
+   ]
+  },
+  {
+   "id": "NR-P8-088",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/NetworkClientTests.swift",
+   "title": "Cancellation tests rely on 50ms sleep and race between cancel() and release.signal()",
+   "status": "fixed",
+   "note": "Cancel only after the protocol says the request started; bounded wait, no 50 ms sleep.",
+   "tests": [
+    "NetworkClientTests"
+   ]
+  },
+  {
+   "id": "NR-P8-089",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/ParityToolsTests.swift",
+   "title": "testUploadFileApplierReturnsWithoutWaitingForPUT uses 2s+2.2s sleeps and a flaky 500ms wall-clock assertion",
+   "status": "fixed",
+   "note": "The upload is held on a stream: an answer while it is held proves no waiting, then it is let go and awaited.",
+   "tests": [
+    "ParityToolsTests.testUploadFileApplierReturnsWithoutWaitingForPUT"
+   ]
+  },
+  {
+   "id": "NR-P8-090",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/PlatformLoadLayoutTests.swift",
+   "title": "PlatformLoadLayoutTests spends 4.8s in fixed 800ms sleeps and makes unpinned US-locale string assertions",
+   "status": "fixed",
+   "note": "Waits for the three rings; expected numbers are written with the app's own number formatting, so any locale reads the same (an environment locale does not reach String(localized:)).",
+   "tests": [
+    "PlatformLoadLayoutTests"
+   ]
+  },
+  {
+   "id": "NR-P8-173",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/NetworkClientTests.swift",
+   "title": "testPutFileWithProgressCompletesAndReportsMonotonicBytes passes when zero progress callbacks fire",
+   "status": "fixed",
+   "note": "Progress must be reported and end at the file's size. The stricter test showed a fault: upload progress passed the task's own units (100 for the whole) as bytes. TransferProgressTaskDelegate now reports the share of the file; not run since.",
+   "tests": [
+    "NetworkClientTests"
+   ]
+  },
+  {
+   "id": "NR-P8-174",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/NetworkPathMonitorTests.swift",
+   "title": "NetworkPathMonitorTests consists largely of assertionless and tautological tests",
+   "status": "fixed",
+   "note": "NetworkPathMonitor.apply(_:on:names:) is what a path update goes through; tests drive it for counting, VPN and each interface. The tautologies are replaced by these.",
+   "tests": [
+    "NetworkPathMonitorTests"
+   ]
+  },
+  {
+   "id": "NR-P8-175",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/ObservationStoreTests.swift",
+   "title": "testDiskPersistence has a vacuous `<= 1` assertion and pollutes live macOS Spotlight index",
+   "status": "fixed",
+   "note": "spotlight: nil and an exact count and fields.",
+   "tests": [
+    "ObservationStoreTests.testDiskPersistence"
+   ]
+  },
+  {
+   "id": "NR-P8-276",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "VerbinalTests/MenuChoiceTests.swift",
+   "title": "MenuChoiceTests relies on hardcoded 500ms/600ms/300ms sleeps for AX menu state",
+   "status": "fixed",
+   "note": "Fixed sleeps are bounded waits for the menus, their items (read the same twice) and their closing; the menu is closed even when the wait fails.",
+   "tests": [
+    "MenuChoiceTests"
+   ]
+  },
+  {
+   "id": "NR-P8-277",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "VerbinalTests/MenuShortcutTypingTests.swift",
+   "title": "MenuShortcutTypingTests uses 2.5s of hardcoded Task.sleep delays instead of polling",
+   "status": "fixed",
+   "note": "Waits for the scene's menu, the app coming front (skip stays) and the press.",
+   "tests": [
+    "MenuShortcutTypingTests"
+   ]
+  },
+  {
+   "id": "NR-P8-278",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "VerbinalTests/MoveToOnScreenTests.swift",
+   "title": "MoveToOnScreenTests has 700ms sleeps, un-deferred detail.close(), force-unwrapped tearDown, and unchecked createFile",
+   "status": "fixed",
+   "note": "Waits for the elements named (ShownWindow.elements); windows close by defer; tearDown no longer force-unwraps; fixture writes throw.",
+   "tests": [
+    "MoveToOnScreenTests"
+   ]
+  },
+  {
+   "id": "NR-P8-279",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "VerbinalTests/NetworkClientTests.swift",
+   "title": "makeTempFile uses fixed non-unique filenames in shared temporaryDirectory",
+   "status": "fixed",
+   "note": "Each temporary file has its own name.",
+   "tests": [
+    "NetworkClientTests"
+   ]
+  },
+  {
+   "id": "NR-P8-280",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "VerbinalTests/ObservationSourceTests.swift",
+   "title": "testTheFiguresCarryTheirSource implicitly depends on global FileOrigins.shared singleton",
+   "status": "partial",
+   "note": "The FITS caption is read with origins of its own. CubeViewerModel.figureMetadata takes none; a random temporary file has no origin there.",
+   "tests": [
+    "ObservationSourceTests"
+   ]
+  },
+  {
+   "id": "NR-P8-281",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "VerbinalTests/ObservationStoreTests.swift",
+   "title": "Order-dependent testRemove, unsafe shared-directory prefix cleanup, and missing tilde test case",
+   "status": "fixed",
+   "note": "Distinct dates in testRemove; stores' files removed per test (temporaryStoreName) instead of a prefix sweep; ~ expansion asserted.",
+   "tests": [
+    "ObservationStoreTests"
+   ]
+  },
+  {
+   "id": "NR-P8-311",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "VerbinalTests/PlatformLoadLayoutTests.swift",
+   "title": "Duplicated NSWindow/AX hosting boilerplate with fixed sleeps and inconsistent teardown across UI tests",
+   "status": "fixed",
+   "note": "These files use ShownWindow (open, close, elements) instead of their own window and sleeps; MenuChoice keeps its own placement, high on the screen."
+  },
+  {
+   "id": "NR-P8-426",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/ObservationNoteStoreTests.swift",
+   "title": "Force-unwraps in ObservationNoteStoreTests crash the test runner on failure",
+   "status": "fixed",
+   "note": "XCTUnwrap and a throwing makeStore.",
+   "tests": [
+    "ObservationNoteStoreTests"
+   ]
+  },
+  {
+   "id": "NR-P8-427",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/ParityToolsTests.swift",
+   "title": "Swallowed write error (try?) and unchecked catch block in upload validation test",
+   "status": "fixed",
+   "note": "The missing-file case must be unknownTarget; writes and argsData throw. The expectation was corrected after the check and not run since.",
+   "tests": [
+    "ParityToolsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-428",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/ParityToolsTests.swift",
+   "title": "ParityToolsTests leaks AgentActivityStore JSON files in Application Support on every run",
+   "status": "fixed",
+   "note": "Activity files are removed at teardown.",
+   "tests": [
+    "ParityToolsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-429",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/PasswordFieldTests.swift",
+   "title": "PasswordFieldTests uses fixed sleep, incomplete window close, and never tests dynamic toggle",
+   "status": "fixed",
+   "note": "Bounded wait, window closed; a new test clicks the eye both ways and reads the text each time.",
+   "tests": [
+    "PasswordFieldTests.testTheEyeShowsAndHidesWhatWasTyped"
+   ]
+  },
+  {
+   "id": "NR-P8-430",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/PendingChangesToolbarTests.swift",
+   "title": "PendingChangesToolbarTests does not test agents-disabled state or all AppMode toolbars",
+   "status": "fixed",
+   "note": "Every AppMode with agents off, and three with them on, from defaults of the test's own.",
+   "tests": [
+    "PendingChangesToolbarTests"
+   ]
+  },
+  {
+   "id": "NR-P8-585",
+   "severity": "S4",
+   "category": "TEST",
+   "file": "VerbinalTests/ObservationDetailLoadStateTests.swift",
+   "title": "ObservationDetailLoadStateTests omits the `.ready` terminal phase",
+   "status": "fixed",
+   "note": "mayLoad and loadCAOM2 are checked from .ready.",
+   "tests": [
+    "ObservationDetailLoadStateTests"
+   ]
+  }
+ ]
+}

@@ -98,6 +98,23 @@ final class FITSWCSProjectionTests: XCTestCase {
         }
     }
 
+    /// 30° out, where each projection's radius is its own (Calabretta &
+    /// Greisen 2002): tan, sin, 2 tan(θ/2), 2 sin(θ/2), in degrees.
+    func testEachProjectionsRadiusAtThirtyDegrees() throws {
+        let degrees = 180 / Double.pi, theta = 30 * Double.pi / 180
+        let radii: [(FITSWCSTransform.Projection, Double)] = [
+            (.tan, tan(theta)), (.sin, sin(theta)), (.stg, 2 * tan(theta / 2)), (.zea, 2 * sin(theta / 2)),
+        ]
+        for (projection, radius) in radii {
+            let east = try XCTUnwrap(FITSWCSTransform.project(ra: 30, dec: 0, crval1: 0, crval2: 0, projection: projection))
+            XCTAssertEqual(east.xi, radius * degrees, accuracy: 1e-9, "\(projection)")
+            XCTAssertEqual(east.eta, 0, accuracy: 1e-9, "\(projection)")
+            let north = try XCTUnwrap(FITSWCSTransform.project(ra: 0, dec: 30, crval1: 0, crval2: 0, projection: projection))
+            XCTAssertEqual(north.xi, 0, accuracy: 1e-9, "\(projection)")
+            XCTAssertEqual(north.eta, radius * degrees, accuracy: 1e-9, "\(projection)")
+        }
+    }
+
     // MARK: - Domain edge cases
 
     func testSINRejectsOutOfHemisphere() {

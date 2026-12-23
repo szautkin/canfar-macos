@@ -13,6 +13,10 @@ final class FileHelperTests: XCTestCase {
         let tempDir = FileManager.default.temporaryDirectory
         let src = tempDir.appendingPathComponent("fh_test_src_\(UUID().uuidString).txt")
         let dst = tempDir.appendingPathComponent("fh_test_dst_\(UUID().uuidString).txt")
+        defer {
+            try? FileManager.default.removeItem(at: src)
+            try? FileManager.default.removeItem(at: dst)
+        }
 
         try "hello".write(to: src, atomically: true, encoding: .utf8)
         try FileHelper.moveReplacing(from: src, to: dst)
@@ -20,22 +24,23 @@ final class FileHelperTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: src.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: dst.path))
         XCTAssertEqual(try String(contentsOf: dst, encoding: .utf8), "hello")
-
-        try? FileManager.default.removeItem(at: dst)
     }
 
     func testMoveReplacingOverwrites() throws {
         let tempDir = FileManager.default.temporaryDirectory
         let src = tempDir.appendingPathComponent("fh_test_src2_\(UUID().uuidString).txt")
         let dst = tempDir.appendingPathComponent("fh_test_dst2_\(UUID().uuidString).txt")
+        defer {
+            try? FileManager.default.removeItem(at: src)
+            try? FileManager.default.removeItem(at: dst)
+        }
 
         try "old".write(to: dst, atomically: true, encoding: .utf8)
         try "new".write(to: src, atomically: true, encoding: .utf8)
         try FileHelper.moveReplacing(from: src, to: dst)
 
         XCTAssertEqual(try String(contentsOf: dst, encoding: .utf8), "new")
-
-        try? FileManager.default.removeItem(at: dst)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: src.path), "moved, not copied")
     }
 
     func testAMoveThatCannotHappenKeepsWhatIsThere() throws {

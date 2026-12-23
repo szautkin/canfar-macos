@@ -11,7 +11,12 @@ import Foundation
 /// through this protocol, then set `requestHandler` to control responses.
 final class MockURLProtocol: URLProtocol {
     /// Set this before each test to define the mock response.
-    static var requestHandler: ((URLRequest) throws -> (HTTPURLResponse, Data))?
+    /// Written by tests and read on URLSession's queue, so behind a lock.
+    static var requestHandler: ((URLRequest) throws -> (HTTPURLResponse, Data))? {
+        get { handler.value }
+        set { handler.set(newValue) }
+    }
+    private static let handler = Locked<((URLRequest) throws -> (HTTPURLResponse, Data))?>(nil)
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     /// Download / upload tasks consult the task-based entry point on some

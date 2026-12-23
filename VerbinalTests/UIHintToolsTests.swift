@@ -89,7 +89,7 @@ final class UIHintToolsTests: XCTestCase {
         // With hints up, the screen is still the screen: their overlay shares
         // the window's frame and must never read as it (the running app's QA
         // pass found the bubbles listed as the controls).
-        try await waitUntil("both bubbles to be drawn") {
+        try await eventually("both bubbles to be drawn") {
             self.window.flatMap { state.uiHintPresenter.scene(on: $0.windowNumber)?.bubbles.count } == 2
         }
         let listed = try await call(state.makeListUITargetsTool(), "{}")
@@ -180,7 +180,7 @@ final class UIHintToolsTests: XCTestCase {
         }
         defer { events.observers.stopObserving(listening) }
         state.uiHints.clearAll(.closed)
-        try await waitUntil("the set's dismissal to be told") { !heard.value.isEmpty }
+        try await eventually("the set's dismissal to be told") { !heard.value.isEmpty }
         XCTAssertEqual(heard.value, ["closed"])
     }
 }

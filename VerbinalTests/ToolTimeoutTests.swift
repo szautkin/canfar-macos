@@ -38,9 +38,20 @@ final class ToolTimeoutTests: XCTestCase {
     /// (`JSONReadTool.invoke`) pattern-matches on this type to emit
     /// `isError: true` to the agent client.
     func testSlowWorkRaisesTypedTimeoutError() async {
+        let cancelled = Locked(false)
+        let began = ContinuousClock.now
+        defer {
+            XCTAssertTrue(cancelled.value, "the work past its deadline is cancelled")
+            XCTAssertLessThan(ContinuousClock.now - began, .seconds(30), "and not waited for")
+        }
         do {
-            _ = try await withToolTimeout(seconds: 0.2, label: "list_headless_jobs") {
-                try await Task.sleep(nanoseconds: 2_000_000_000)
+            _ = try await withToolTimeout(seconds: 0.2, label: "list_headless_jobs", decisions: DecisionLog()) {
+                do {
+                    try await Task.sleep(for: .seconds(60))
+                } catch {
+                    cancelled.set(true)
+                    throw error
+                }
                 return "never"
             }
             XCTFail("expected timeout to throw")
@@ -109,6 +120,7 @@ final class ToolTimeoutTests: XCTestCase {
     /// the conversion from `ToolFailureReason` to `ToolResult`.
     func testJSONReadToolHangingHandleSurfacesAsFailed() async throws {
         struct HangingTool: JSONReadTool {
+            let cancelled: Locked<Bool>
             typealias Args = EmptyArgs
             typealias Output = EmptyArgs
             let definition = AIToolDefinition.withStaticSchema(
@@ -118,17 +130,25 @@ final class ToolTimeoutTests: XCTestCase {
             )
             var toolTimeoutSeconds: TimeInterval { 0.2 }
             func handle(_ args: EmptyArgs, context: AIToolContext) async throws -> EmptyArgs {
-                try await Task.sleep(nanoseconds: 5_000_000_000)
+                do {
+                    try await Task.sleep(for: .seconds(60))
+                } catch {
+                    cancelled.set(true)
+                    throw error
+                }
                 return EmptyArgs()
             }
         }
-        let tool = HangingTool()
+        let tool = HangingTool(cancelled: Locked(false))
         let ctx = AIToolContext(
             origin: .external(clientID: "test"),
             proposals: InMemoryProposalStore(),
             budget: ProposalBudget(limit: 99)
         )
+        let began = ContinuousClock.now
         let result = await tool.invoke(arguments: Data(), context: ctx)
+        XCTAssertLessThan(ContinuousClock.now - began, .seconds(30), "the hanging handle is not waited for")
+        XCTAssertTrue(tool.cancelled.value, "and is cancelled")
         switch result {
         case .failed(let reason):
             guard case .backendError(let msg) = reason else {

@@ -49,7 +49,8 @@ final class SessionLaunchGPUTests: XCTestCase {
         }
         let client = NetworkClient(session: MockURLProtocol.mockSession())
         let model = SessionLaunchModel(sessionService: SessionService(network: client), imageService: ImageService(network: client),
-                                       recentLaunchStore: RecentLaunchStore())
+                                       recentLaunchStore: RecentLaunchStore(fileName: temporaryStoreName("gpu-launches")),
+                                       settingsService: PortalSettingsService(fileName: temporaryStoreName("gpu-settings")))
         model.selectedImage = ImageParser.parse(RawImage(id: "images.canfar.net/skaha/notebook:1.0", types: ["notebook"]))
         model.sessionName = "gpu-test"
         if loaded {
@@ -61,17 +62,8 @@ final class SessionLaunchGPUTests: XCTestCase {
     }
 
     private nonisolated static func fields(_ request: URLRequest) -> [String: String] {
-        var body = request.httpBody ?? Data()
-        if body.isEmpty, let stream = request.httpBodyStream {
-            stream.open()
-            defer { stream.close() }
-            var buffer = [UInt8](repeating: 0, count: 4096)
-            while stream.hasBytesAvailable {
-                let read = stream.read(&buffer, maxLength: buffer.count)
-                guard read > 0 else { break }
-                body.append(buffer, count: read)
-            }
-        }
+        // MockURLProtocol reads a body stream into httpBody.
+        let body = request.httpBody ?? Data()
         var fields: [String: String] = [:]
         for pair in String(decoding: body, as: UTF8.self).split(separator: "&") {
             let kv = pair.split(separator: "=", maxSplits: 1).map { String($0).removingPercentEncoding ?? String($0) }
@@ -206,14 +198,15 @@ final class SessionLaunchGPUTests: XCTestCase {
         let launched = await model.relaunch(recorded(gpus: 4))
         XCTAssertTrue(launched)
         XCTAssertEqual(try XCTUnwrap(posted.last)["gpus"], "4")
-        XCTAssertEqual(model.launchStatus, "Session relaunched!")
+        XCTAssertEqual(model.launchStatus, String(localized: "Session relaunched!"))
     }
 
     func testARelaunchTakesTheLargestOfferedBelow() async throws {
         let (model, posted) = form(offer: GPUOffer(options: [1, 2, 4]))
         _ = await model.relaunch(recorded(gpus: 3))
         XCTAssertEqual(try XCTUnwrap(posted.last)["gpus"], "2")
-        XCTAssertEqual(model.launchStatus, "Relaunched with 2 GPUs: this platform offers 1, 2, 4")
+        let offered = "1, 2, 4"
+        XCTAssertEqual(model.launchStatus, String(localized: "Relaunched with \(2) GPUs: this platform offers \(offered)"))
     }
 
     func testARecordedLaunchRelaunchesWithoutAGPUWhenNoneIsOffered() async throws {
@@ -221,7 +214,7 @@ final class SessionLaunchGPUTests: XCTestCase {
         let launched = await model.relaunch(recorded(gpus: 1))
         XCTAssertTrue(launched)
         XCTAssertNil(try XCTUnwrap(posted.last)["gpus"])
-        XCTAssertEqual(model.launchStatus, "Relaunched without a GPU: this platform offers none")
+        XCTAssertEqual(model.launchStatus, String(localized: "Relaunched without a GPU: this platform offers none"))
     }
 
     /// Before the context has loaded, a recorded GPU is not taken away.
@@ -255,8 +248,7 @@ final class SessionLaunchGPUTests: XCTestCase {
 
     private func plan(_ gpus: Int?, offer: GPUOffer?) async throws -> LaunchSessionTool.Payload {
         let tool = LaunchSessionTool(offer: { offer })
-        let ctx = AIToolContext(origin: .external(clientID: "test"), proposals: InMemoryProposalStore(),
-                                budget: ProposalBudget(limit: 9))
+        let ctx = AIToolContext.test()
         let plan = try await tool.plan(.init(type: "notebook", name: "n", image: "images.canfar.net/skaha/notebook:1.0", gpus: gpus),
                                        context: ctx)
         return try JSONDecoder().decode(LaunchSessionTool.Payload.self, from: plan.payload)

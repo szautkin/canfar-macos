@@ -20,32 +20,44 @@ final class NetworkPathMonitorTests: XCTestCase {
         XCTAssertEqual(monitor.changeCount, 0)
     }
 
+    /// Updates arrive on the main queue: none before this test lets it run.
     func testStartIsIdempotent() {
         let monitor = NetworkPathMonitor()
         monitor.start()
         monitor.start()
-        // No assertion needed — just shouldn't crash. Initial path-update
-        // callback fires asynchronously on the system queue and may or may
-        // not arrive before the test exits; either way the second `start()`
-        // is a no-op per the implementation contract.
+        XCTAssertEqual(monitor.changeCount, 0)
+        monitor.stop()
     }
 
     func testStopAfterStart() {
         let monitor = NetworkPathMonitor()
         monitor.start()
         monitor.stop()
-        // Subsequent reads still produce a value (initial state if no path
-        // update arrived) — the assertion is that stop() doesn't crash.
-        XCTAssertNotNil(monitor.connectivity)
+        XCTAssertEqual(monitor.connectivity, .unknown)
+        XCTAssertEqual(monitor.changeCount, 0)
     }
 
-    func testInterfaceClassificationCases() {
-        // Indirect coverage: the public Interface enum has the expected
-        // cases the UI may need to switch on.
-        XCTAssertEqual(NetworkPathMonitor.Interface.wifi, .wifi)
-        XCTAssertEqual(NetworkPathMonitor.Interface.wired, .wired)
-        XCTAssertEqual(NetworkPathMonitor.Interface.cellular, .cellular)
-        XCTAssertEqual(NetworkPathMonitor.Interface.loopback, .loopback)
-        XCTAssertEqual(NetworkPathMonitor.Interface.other, .other)
+    func testOnlyAChangeIsCounted() {
+        let monitor = NetworkPathMonitor()
+        monitor.apply(.satisfied, on: .wifi, names: ["en0"])
+        XCTAssertEqual(monitor.connectivity, .satisfied)
+        XCTAssertEqual(monitor.changeCount, 1)
+        monitor.apply(.satisfied, on: .wifi, names: ["en0"])
+        XCTAssertEqual(monitor.changeCount, 1, "the same path again")
+        // A VPN comes up under an unchanged Wi-Fi.
+        monitor.apply(.satisfied, on: .wifi, names: ["en0", "utun4"])
+        XCTAssertEqual(monitor.changeCount, 2)
+        monitor.apply(.unsatisfied, on: .wifi, names: ["en0", "utun4"])
+        XCTAssertEqual(monitor.connectivity, .unsatisfied)
+        XCTAssertEqual(monitor.changeCount, 3)
+    }
+
+    func testEveryInterfaceChangeIsCounted() {
+        let monitor = NetworkPathMonitor()
+        for (count, interface) in [NetworkPathMonitor.Interface.wifi, .wired, .cellular, .loopback, .other].enumerated() {
+            monitor.apply(.satisfied, on: interface, names: ["en0"])
+            XCTAssertEqual(monitor.interface, interface)
+            XCTAssertEqual(monitor.changeCount, count + 1)
+        }
     }
 }

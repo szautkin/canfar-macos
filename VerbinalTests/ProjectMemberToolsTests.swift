@@ -14,22 +14,28 @@ import VerbinalKit
 /// Project, Locate… and Project tab do, each by a tool.
 @MainActor
 final class ProjectMemberToolsTests: XCTestCase {
-    private let context = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 9))
-    private var folder: URL!
+    private let context = AIToolContext.test()
+    private var folder: URL?
     private var names: [String] = []
 
     override func setUpWithError() throws {
-        folder = FileManager.default.temporaryDirectory.appendingPathComponent("member-tools-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let made = FileManager.default.temporaryDirectory.appendingPathComponent("member-tools-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: made, withIntermediateDirectories: true)
+        folder = made
     }
 
     override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: folder)
+        if let folder { try? FileManager.default.removeItem(at: folder) }
         for name in names { try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(name)) }
+        try super.tearDownWithError()
+    }
+
+    private func inFolder(_ name: String) throws -> URL {
+        try XCTUnwrap(folder).appendingPathComponent(name)
     }
 
     private func spectrumFile(_ name: String) throws -> URL {
-        let url = folder.appendingPathComponent(name)
+        let url = try inFolder(name)
         try Data("wavelength [Angstrom],flux\n6500,1\n6600,2\n6700,1\n".utf8).write(to: url)
         return url
     }
@@ -73,7 +79,7 @@ final class ProjectMemberToolsTests: XCTestCase {
     func testANewProjectWithAFileOpensItAndAsksAndAnUnreadableOneDoesNot() async throws {
         let state = AppState()
         defer { state.projectSession.closeProject() }
-        let bad = folder.appendingPathComponent("nothing.csv")
+        let bad = try inFolder("nothing.csv")
         try Data("not a spectrum".utf8).write(to: bad)
         do {
             try await state.startProject(with: SpecSourceFile(url: bad))
@@ -258,7 +264,7 @@ final class ProjectMemberToolsTests: XCTestCase {
         }
         let plan = try await tool.plan(.init(title: "\(name) CO", notes: "Observed in 2024."), context: context)
         XCTAssertEqual(plan.summary, "Rename the project “\(name)” to “\(name) CO”, and change its notes")
-        let applier = try XCTUnwrap(state.makeRemoteAnalysisAppliers(activity: AgentActivityStore(fileName: "test-activity-\(UUID().uuidString).json"))
+        let applier = try XCTUnwrap(state.makeRemoteAnalysisAppliers(activity: AgentActivityStore(fileName: temporaryStoreName("activity")))
             .first { $0.kind == "update_project" } as? any ResultReportingApplier)
         let proposal = PendingProposal(toolName: "update_project", kind: plan.kind, summary: plan.summary, payload: plan.payload,
                                        origin: .external(clientID: "t"))
@@ -282,7 +288,9 @@ final class ProjectMemberToolsTests: XCTestCase {
         do {
             _ = try await applier.applyReturningResult(other)
             XCTFail("another project is open")
-        } catch {}
+        } catch {
+            XCTAssertTrue(errorWords(error).contains("is no longer the one open"), errorWords(error))
+        }
         XCTAssertEqual(state.projectSession.projects.open?.project.notes, "")
         state.projectSession.closeProject()
     }

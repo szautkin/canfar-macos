@@ -1,0 +1,374 @@
+{
+ "batch": "P8-B06",
+ "findings": [
+  {
+   "id": "NR-P8-075",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/EveryScreenNamedTests.swift",
+   "title": "Heavy blind Task.sleep, flaky 250ms wall-clock AX assertion, and non-defer sheet cleanup",
+   "status": "partial",
+   "note": "Sheets are closed by defer too. The 700 ms settle stays (screens without hand tags have no condition to wait on; the other waits are already bounded) and the 250 ms best-of-five limit is a calibrated gate documented in the test; widening it would weaken it.",
+   "tests": [
+    "EveryScreenNamedTests"
+   ]
+  },
+  {
+   "id": "NR-P8-076",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/ExportServiceTests.swift",
+   "title": "Tests write to real Application Support directory and wildcard-delete shared prefixes in tearDown",
+   "status": "fixed",
+   "note": "The stores were in the test run folder, not the real one, but the wildcard delete went: each store file and temp folder is removed by name.",
+   "tests": [
+    "ExportServiceTests"
+   ]
+  },
+  {
+   "id": "NR-P8-153",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/EndpointSettingsServiceTests.swift",
+   "title": "Tautological load-is-not-a-change test attaches onChange after init completes",
+   "status": "fixed",
+   "note": "onChange cannot be wired before init, so a load now is checked against what it could do: record nothing in the ChangeLog; a later real change is recorded. No source change.",
+   "tests": [
+    "EndpointSettingsServiceTests"
+   ]
+  },
+  {
+   "id": "NR-P8-154",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/EveryScreenNamedTests.swift",
+   "title": "UI accessibility test depends on live network or shared user cache for portal.launchForm",
+   "status": "fixed",
+   "note": "The launch form reads images and sizes seeded into this user's cache file, so none are asked of CANFAR.",
+   "tests": [
+    "EveryScreenNamedTests"
+   ]
+  },
+  {
+   "id": "NR-P8-155",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/ExportAllTests.swift",
+   "title": "Test claims to cover storage-only project exports but only exercises local Mac projects",
+   "status": "fixed",
+   "note": "A project cached from storage is seeded; its file, listing, count and README note are asserted.",
+   "tests": [
+    "ExportAllTests"
+   ]
+  },
+  {
+   "id": "NR-P8-156",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/FITSDisplayTests.swift",
+   "title": "Tautological non-nil renderedImage assertion and missing downsampled-picture case",
+   "status": "fixed",
+   "note": "Waits for isRendering to end, the new pixels must differ, and a smaller picture must not change the geometry.",
+   "tests": [
+    "FITSDisplayTests"
+   ]
+  },
+  {
+   "id": "NR-P8-157",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/FITSLinkedStoreTests.swift",
+   "title": "Tautological testWriteBlockedDuringApply neither tests blocking nor verifies coordinate updates",
+   "status": "fixed",
+   "note": "Renamed to what it does and asserts the stored position of a crosshair placed 100 px off the reference. The apply guard has no re-entrant path to test (see the next test's comment).",
+   "tests": [
+    "FITSLinkedStoreTests"
+   ]
+  },
+  {
+   "id": "NR-P8-158",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/FITSPixelRangeTests.swift",
+   "title": "Tautological model-flag tests assign pixelRangeDegenerate manually instead of testing model load path",
+   "status": "fixed",
+   "note": "The three flag tests open real one-row FITS files through FITSViewerModel.open.",
+   "tests": [
+    "FITSPixelRangeTests"
+   ]
+  },
+  {
+   "id": "NR-P8-159",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/FITSRenderDebounceTests.swift",
+   "title": "Tautological cancellation test reads already-mutated model.renderDebounceMs property",
+   "status": "fixed",
+   "note": "The superseded debounce is now the shorter one and renders are counted, so a missing cancel gives 2.",
+   "tests": [
+    "FITSRenderDebounceTests"
+   ]
+  },
+  {
+   "id": "NR-P8-269",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "VerbinalTests/DownloadedFileCheckTests.swift",
+   "title": "Global mutable MockURLProtocol.requestHandler creates parallel test race hazard",
+   "status": "already-ok",
+   "note": "XCTest runs the classes of one process one at a time and every user clears the handler; parallel runs are separate processes. No shared-state defect to fix."
+  },
+  {
+   "id": "NR-P8-270",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "VerbinalTests/EndpointRegistryServiceTests.swift",
+   "title": "Hardcoded UserDefaults suite name and global MockURLProtocol handler break parallel isolation",
+   "status": "partial",
+   "note": "Each test now has defaults of its own. The global MockURLProtocol handler stays: tests run serially per process and tearDown clears it.",
+   "tests": [
+    "EndpointRegistryServiceTests"
+   ]
+  },
+  {
+   "id": "NR-P8-271",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "VerbinalTests/EndpointSettingsServiceTests.swift",
+   "title": "Hardcoded static UserDefaults suite name risks parallel test interference",
+   "status": "fixed",
+   "note": "Unique suite per test, removed at teardown.",
+   "tests": [
+    "EndpointSettingsServiceTests"
+   ]
+  },
+  {
+   "id": "NR-P8-272",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "VerbinalTests/FITSDisplayTests.swift",
+   "title": "Polling and blind 50ms Task.sleep race with asynchronous render task",
+   "status": "fixed",
+   "note": "Polling and the blind sleep replaced by a bounded eventually; no source seam needed.",
+   "tests": [
+    "FITSDisplayTests"
+   ]
+  },
+  {
+   "id": "NR-P8-273",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "VerbinalTests/FITSRenderDebounceTests.swift",
+   "title": "Wall-clock debounce sleeps and polling loop create CI flakiness",
+   "status": "fixed",
+   "note": "No wall-clock sleeps: awaitDebounceForTesting and a bounded eventually; no injected clock needed.",
+   "tests": [
+    "FITSRenderDebounceTests"
+   ]
+  },
+  {
+   "id": "NR-P8-341",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "VerbinalTests/FITSLinkedStoreTests.swift",
+   "title": "~100 MB unnecessary pixel allocations, 22x tab-setup duplication, and fatal force-unwraps",
+   "status": "fixed",
+   "note": "addTab helper over one shared pixel buffer; force unwraps are XCTUnwrap.",
+   "tests": [
+    "FITSLinkedStoreTests"
+   ]
+  },
+  {
+   "id": "NR-P8-398",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/DownloadServiceTests.swift",
+   "title": "Missing failure-path test for DownloadService.deleteFileLoggingFailure",
+   "status": "fixed",
+   "note": "Added a refused delete (read-only folder): false, file still there.",
+   "tests": [
+    "DownloadServiceTests"
+   ]
+  },
+  {
+   "id": "NR-P8-399",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/EndpointResolutionTests.swift",
+   "title": "Locale-fragile English substring assertion against localized registryFooter",
+   "status": "fixed",
+   "note": "Compares with the catalogue line of the running language formatted with 6, so a French Mac passes and a wrong interval fails.",
+   "tests": [
+    "EndpointResolutionTests"
+   ]
+  },
+  {
+   "id": "NR-P8-400",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/EveryScreenNamedTests.swift",
+   "title": "Hardcoded ActiveSheet list lets newly added app-wide sheets bypass accessibility audit",
+   "status": "fixed",
+   "note": "AppState.ActiveSheet is CaseIterable and the test reads allCases.",
+   "tests": [
+    "EveryScreenNamedTests"
+   ]
+  },
+  {
+   "id": "NR-P8-401",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/ExportAllTests.swift",
+   "title": "Swallowed try? XCTUnwrap, live AppState instantiation, and missing super.tearDownWithError",
+   "status": "fixed",
+   "note": "try XCTUnwrap and super.tearDownWithError. AppState() uses the test run folder, not the person's stores.",
+   "tests": [
+    "ExportAllTests"
+   ]
+  },
+  {
+   "id": "NR-P8-402",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/ExportServiceTests.swift",
+   "title": "Weak assertions in ZIP archive verification and SearchExporter JSON/recent-search tests",
+   "status": "fixed",
+   "note": "The zip entries are read with unzip and compared; search exports are decoded and compared, with a real recent search.",
+   "tests": [
+    "ExportServiceTests"
+   ]
+  },
+  {
+   "id": "NR-P8-403",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/FITSBlinkLifecycleTests.swift",
+   "title": "Tautological blinkTransform nil-check and missing startBlink/viewport-restore coverage",
+   "status": "fixed",
+   "note": "A started, aligned session is stopped: transform nil and tab A's zoom restored; redundant assignment removed.",
+   "tests": [
+    "FITSBlinkLifecycleTests"
+   ]
+  },
+  {
+   "id": "NR-P8-404",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/FITSLinkedStoreTests.swift",
+   "title": "Disconnected blink test, assertion-free WCS-less test, and duplicated feedback tests",
+   "status": "fixed",
+   "note": "No-WCS tab asserts nothing applied; the fake blink test now starts a real blink; the explicit apply checks both tabs. The duplicate feedback test is kept (no test deleted).",
+   "tests": [
+    "FITSLinkedStoreTests"
+   ]
+  },
+  {
+   "id": "NR-P8-405",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/FITSParserDetailTests.swift",
+   "title": "Stretch and colormap tests assert only non-nil image without checking dimensions or distinctness",
+   "status": "fixed",
+   "note": "Each stretch and colour map must draw a distinct 4×4 picture.",
+   "tests": [
+    "FITSParserDetailTests"
+   ]
+  },
+  {
+   "id": "NR-P8-406",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/FITSParserDetailTests.swift",
+   "title": "Force try! in pixel extraction tests crashes test host on regression",
+   "status": "fixed",
+   "note": "throws instead of try!.",
+   "tests": [
+    "FITSParserDetailTests"
+   ]
+  },
+  {
+   "id": "NR-P8-407",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/FITSRenderDebounceTests.swift",
+   "title": "Optional CFData? equality check passes falsely if both rendered images are nil",
+   "status": "fixed",
+   "note": "Data is unwrapped and must differ from the superseded colour map's picture.",
+   "tests": [
+    "FITSRenderDebounceTests"
+   ]
+  },
+  {
+   "id": "NR-P8-574",
+   "severity": "S4",
+   "category": "TEST",
+   "file": "VerbinalTests/DeleteSessionsBulkValidationTests.swift",
+   "title": "Bulk-delete validation tests check summary text only and ignore proposal payload",
+   "status": "fixed",
+   "note": "Each acceptance decodes the payload and asserts the ids; a trim-then-dedupe case added.",
+   "tests": [
+    "DeleteSessionsBulkValidationTests"
+   ]
+  },
+  {
+   "id": "NR-P8-575",
+   "severity": "S4",
+   "category": "TEST",
+   "file": "VerbinalTests/DownloadServiceTests.swift",
+   "title": "Uncleaned temp files on failure and weak negative-only filename assertion",
+   "status": "fixed",
+   "note": "Temp files removed; the name derived for a pkg download asserted exactly (1525350o.fits from a full publisher id).",
+   "tests": [
+    "DownloadServiceTests"
+   ]
+  },
+  {
+   "id": "NR-P8-576",
+   "severity": "S4",
+   "category": "TEST",
+   "file": "VerbinalTests/DownloadedFileCheckTests.swift",
+   "title": "Missing super.tearDown(), root-sensitive chmod test, and bypassed fixture helper",
+   "status": "fixed",
+   "note": "super.tearDown, file() reused, root skips where permissions would not refuse.",
+   "tests": [
+    "DownloadedFileCheckTests"
+   ]
+  },
+  {
+   "id": "NR-P8-577",
+   "severity": "S4",
+   "category": "TEST",
+   "file": "VerbinalTests/DownloadsFolderTests.swift",
+   "title": "Source temp files lack defer cleanup and move semantics are partially unverified",
+   "status": "fixed",
+   "note": "Incoming files removed; the free-name move is checked for content and that the source is gone.",
+   "tests": [
+    "DownloadsFolderTests"
+   ]
+  },
+  {
+   "id": "NR-P8-578",
+   "severity": "S4",
+   "category": "TEST",
+   "file": "VerbinalTests/ExportServiceTests.swift",
+   "title": "Swallowed setup error (try?), fatal try! in fixture helper, and redundant assertions",
+   "status": "fixed",
+   "note": "Helpers throw, redundant wrapper and duplicate assertion removed (the exact-order assertion remains).",
+   "tests": [
+    "ExportServiceTests"
+   ]
+  },
+  {
+   "id": "NR-P8-579",
+   "severity": "S4",
+   "category": "TEST",
+   "file": "VerbinalTests/FITSFigureTests.swift",
+   "title": "Test name asserts FITS-only menu item but never checks non-FITS hosts",
+   "status": "fixed",
+   "note": "The cube's mark menu must not offer the figure.",
+   "tests": [
+    "FITSFigureTests"
+   ]
+  }
+ ]
+}

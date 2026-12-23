@@ -11,6 +11,7 @@
 // and copy-as-JSON affordances point at the right file and emit
 // the right contents.
 
+import SwiftUI
 import XCTest
 @testable import Verbinal
 
@@ -63,6 +64,7 @@ final class ManifestDetailSheetTests: XCTestCase {
     /// round-trip back through `ManifestParser.parse` so a user
     /// pasting the clipboard contents into a file and re-loading
     /// gets identical content.
+    @MainActor
     func testEncodedManifestRoundTrips() throws {
         let original = ImageManifest(
             schemaVersion: 3,
@@ -85,13 +87,10 @@ final class ManifestDetailSheetTests: XCTestCase {
             shells: ["bash", "sh"]
         )
 
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        encoder.dateEncodingStrategy = .iso8601
-        let data = try encoder.encode(original)
+        let copied = try XCTUnwrap(ManifestDetailSheet.clipboardJSON(original))
 
         // Round-trip via the same parser the cache uses.
-        let decoded = try ManifestParser.parse(data)
+        let decoded = try ManifestParser.parse(Data(copied.utf8))
         XCTAssertEqual(decoded.imageID, original.imageID)
         XCTAssertEqual(decoded.osFamily, original.osFamily)
         XCTAssertEqual(decoded.dpkgPackages.count, 2)
@@ -105,6 +104,7 @@ final class ManifestDetailSheetTests: XCTestCase {
     /// `capabilities` (alphabetical). Pin both invariants so a
     /// future change to JSONEncoder defaults doesn't silently
     /// emit minified or unsorted JSON to the clipboard.
+    @MainActor
     func testEncodedManifestIsPrettyAndSorted() throws {
         let manifest = ImageManifest(
             schemaVersion: 3,
@@ -115,11 +115,7 @@ final class ManifestDetailSheetTests: XCTestCase {
             osVersion: "3.18",
             kernel: "Linux"
         )
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        encoder.dateEncodingStrategy = .iso8601
-        let data = try encoder.encode(manifest)
-        let s = String(data: data, encoding: .utf8) ?? ""
+        let s = try XCTUnwrap(ManifestDetailSheet.clipboardJSON(manifest))
 
         XCTAssertTrue(s.contains("\n"), "pretty-printed output must contain newlines")
         // sortedKeys → alphabetical. `apkPackages` < `capabilities`.
@@ -134,9 +130,10 @@ final class ManifestDetailSheetTests: XCTestCase {
 
     // MARK: - Sheet construction smoke test
 
-    /// Building the sheet with a typical manifest must not crash
+    /// Laying the sheet out with a typical manifest must not crash
     /// (defensive — would catch a future refactor that loses the
     /// `.shells` / `.capabilities` field accessors).
+    @MainActor
     func testSheetConstructsForTypicalManifest() {
         let manifest = ImageManifest(
             schemaVersion: 3,
@@ -153,6 +150,9 @@ final class ManifestDetailSheetTests: XCTestCase {
             osRelease: "Ubuntu 22.04.3 LTS",
             shells: ["bash", "sh"]
         )
-        _ = ManifestDetailSheet(manifest: manifest)
+        // Sizing it runs its body.
+        let size = NSHostingController(rootView: ManifestDetailSheet(manifest: manifest))
+            .sizeThatFits(in: CGSize(width: 760, height: 600))
+        XCTAssertGreaterThanOrEqual(size.width, 640, "the sheet's least width")
     }
 }

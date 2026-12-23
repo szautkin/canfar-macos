@@ -25,12 +25,11 @@ final class PublisherIDResultsTests: XCTestCase {
         }
         return SearchFormModel(
             tapClient: TAPClient(session: MockURLProtocol.mockSession()),
-            recentSearchStore: RecentSearchStore(fileName: "test-recent-\(UUID().uuidString).json"),
-            savedQueryStore: SavedQueryStore(fileName: "test-saved-\(UUID().uuidString).json"))
+            recentSearchStore: RecentSearchStore(fileName: temporaryStoreName("recent")),
+            savedQueryStore: SavedQueryStore(fileName: temporaryStoreName("saved")))
     }
 
-    private let context = AIToolContext(origin: .external(clientID: "test"), proposals: InMemoryProposalStore(),
-                                        budget: ProposalBudget(limit: 9))
+    private let context = AIToolContext.test()
 
     private func results(_ headers: [String], _ rows: [[String]]) -> SearchResultsModel {
         let model = SearchResultsModel()
@@ -40,7 +39,7 @@ final class PublisherIDResultsTests: XCTestCase {
 
     // MARK: - B. The editor runs it with its publisher ID (D1)
 
-    func testTheEditorShowsTheQueryAsItRanAndKeepsItAsRecent() async {
+    func testTheEditorShowsTheQueryAsItRanAndKeepsItAsRecent() async throws {
         let model = makeModel(answering: "productID,Publisher ID\n1227446g,ivo://cadc.nrc.ca/CFHT?1227446/1227446g\n")
         let outcome = await model.executeRawQuery("SELECT TOP 1 p.productID FROM caom2.Plane AS p", fromEditor: true)
         XCTAssertEqual(outcome, .completed(rows: 1))
@@ -48,16 +47,16 @@ final class PublisherIDResultsTests: XCTestCase {
         XCTAssertEqual(model.resultsModel.adqlQuery, ran, "the editor's text is the query that ran")
         XCTAssertEqual(model.recentSearchStore.searches.first?.adql, ran)
         XCTAssertNil(model.resultsModel.identifierGap)
-        let row = try? XCTUnwrap(model.resultsModel.results.first)
-        XCTAssertEqual(row.map { model.resultsModel.columns.publisherID(in: $0) }, "ivo://cadc.nrc.ca/CFHT?1227446/1227446g")
+        let row = try XCTUnwrap(model.resultsModel.results.first)
+        XCTAssertEqual(model.resultsModel.columns.publisherID(in: row), "ivo://cadc.nrc.ca/CFHT?1227446/1227446g")
     }
 
-    func testAnObservationQuerySaysWhyItsRowsHaveNoPreviews() async {
+    func testAnObservationQuerySaysWhyItsRowsHaveNoPreviews() async throws {
         let model = makeModel(answering: "observationID,Observation URI\n1227446,caom:CFHT/1227446\n")
         await model.executeRawQuery("SELECT TOP 1 o.observationID FROM caom2.Observation AS o")
         XCTAssertEqual(model.resultsModel.identifierGap,
                        .observations(join: "JOIN caom2.Plane AS Plane ON Plane.obsID = o.obsID"))
-        let row = model.resultsModel.results[0]
+        let row = try XCTUnwrap(model.resultsModel.results.first)
         XCTAssertEqual(model.resultsModel.columns.publisherID(in: row), "", "no product: no previews or downloads")
         XCTAssertEqual(model.resultsModel.columns.metadataID(in: row), "caom:CFHT/1227446", "details open by its URI")
         XCTAssertEqual(row.id, "caom:CFHT/1227446")
@@ -65,42 +64,43 @@ final class PublisherIDResultsTests: XCTestCase {
 
     // MARK: - C. Found whatever the query called it
 
-    func testObsCoresIdentifierGivesEachRowItsPublisherID() {
+    func testObsCoresIdentifierGivesEachRowItsPublisherID() throws {
         let model = results(["obs_publisher_did", "target_name"], [["ivo://cadc.nrc.ca/HST?a/b", "M31"]])
         XCTAssertEqual(model.columns.identifier?.identifies, .product)
-        XCTAssertEqual(model.results[0].id, "ivo://cadc.nrc.ca/HST?a/b")
+        XCTAssertEqual(try XCTUnwrap(model.results.first).id, "ivo://cadc.nrc.ca/HST?a/b")
         XCTAssertNotNil(model.result(publisherID: "ivo://cadc.nrc.ca/HST?a/b"))
     }
 
-    func testAProductsIDWinsOverItsObservationsURI() {
+    func testAProductsIDWinsOverItsObservationsURI() throws {
         let model = results(["Preview", "Observation URI", "publisher_id"],
                             [["caom:CFHT/1", "caom:CFHT/1", "ivo://cadc.nrc.ca/CFHT?1/1g"]])
-        XCTAssertEqual(model.columns.publisherID(in: model.results[0]), "ivo://cadc.nrc.ca/CFHT?1/1g")
-        XCTAssertEqual(model.columns.metadataID(in: model.results[0]), "ivo://cadc.nrc.ca/CFHT?1/1g")
+        let row = try XCTUnwrap(model.results.first)
+        XCTAssertEqual(model.columns.publisherID(in: row), "ivo://cadc.nrc.ca/CFHT?1/1g")
+        XCTAssertEqual(model.columns.metadataID(in: row), "ivo://cadc.nrc.ca/CFHT?1/1g")
     }
 
-    func testResultsWithoutAnIdentifierHaveNone() {
+    func testResultsWithoutAnIdentifierHaveNone() throws {
         let model = results(["collection", "obsid"], [["CFHT", "1227446"]])
         XCTAssertNil(model.columns.identifier)
-        XCTAssertEqual(model.columns.publisherID(in: model.results[0]), "")
-        XCTAssertEqual(model.results[0].id, "1227446", "the observation ID, as before")
+        let row = try XCTUnwrap(model.results.first)
+        XCTAssertEqual(model.columns.publisherID(in: row), "")
+        XCTAssertEqual(row.id, "1227446", "the observation ID, as before")
     }
 
     // MARK: - D. The tools
 
     func testSearchObservationsAddsItAndCarriesItPerRow() async throws {
-        final class Ran: @unchecked Sendable { var adql = "" }
-        let ran = Ran()
+        let ran = Locked("")
         let tool = SearchObservationsTool(
             runQuery: { adql, _ in
-                ran.adql = adql
+                ran.set(adql)
                 return (["productID", "Publisher ID"], [["1g", "ivo://cadc.nrc.ca/CFHT?1/1g"], ["1o", ""]])
             },
             resolveTarget: { _ in (0, 0) })
         let output = try await tool.handle(.init(adql: "SELECT TOP 2 Plane.productID FROM caom2.Plane AS Plane"),
                                            context: context)
-        XCTAssertEqual(ran.adql, "SELECT TOP 2 Plane.productID, Plane.publisherID AS \"Publisher ID\" FROM caom2.Plane AS Plane")
-        XCTAssertEqual(output.adqlExecuted, ran.adql)
+        XCTAssertEqual(ran.value, "SELECT TOP 2 Plane.productID, Plane.publisherID AS \"Publisher ID\" FROM caom2.Plane AS Plane")
+        XCTAssertEqual(output.adqlExecuted, ran.value)
         XCTAssertEqual(output.identifierColumn, "Publisher ID")
         XCTAssertEqual(output.publisherIDs, ["ivo://cadc.nrc.ca/CFHT?1/1g", nil])
         XCTAssertEqual(output.identifier.added, "Plane.publisherID AS \"Publisher ID\"")
@@ -143,6 +143,8 @@ final class PublisherIDResultsTests: XCTestCase {
         XCTAssertEqual(ADQLIdentifier.joining(join, into: "SELECT o.observationID FROM caom2.Observation AS o\n"),
                        "SELECT o.observationID FROM caom2.Observation AS o\n\(join)")
         // A WHERE in a subquery of the select list is not the query's own.
+        XCTAssertEqual(ADQLIdentifier.joining(join, into: "SELECT (SELECT MAX(x) FROM t WHERE y = 1), o.observationID FROM caom2.Observation AS o ORDER BY o.observationID"),
+                       "SELECT (SELECT MAX(x) FROM t WHERE y = 1), o.observationID FROM caom2.Observation AS o \(join)\nORDER BY o.observationID")
         let joined = ADQLIdentifier.joining(join, into: "SELECT o.observationID FROM caom2.Observation AS o ORDER BY o.observationID")
         XCTAssertTrue(joined.contains("\(join)\nORDER BY"), joined)
         // Then the query is of products, and runs with their publisher ID.

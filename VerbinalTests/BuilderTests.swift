@@ -44,24 +44,25 @@ final class DateParserTests: XCTestCase {
         let range = try expandSingleDateToRange("2018")
         XCTAssertTrue(range.upper > range.lower, "Upper should be > lower")
         // 2018 spans ~365 days in MJD
-        XCTAssertEqual(range.upper - range.lower, 365, accuracy: 1.0)
+        XCTAssertEqual(range.upper - range.lower, 365, accuracy: 1e-6)
     }
 
     func testExpandSingleDateDay() throws {
         let range = try expandSingleDateToRange("2020-03-15")
-        XCTAssertEqual(range.upper - range.lower, 1.0, accuracy: 0.01)
+        XCTAssertEqual(range.upper - range.lower, 1.0, accuracy: 1e-6)
     }
 
     func testDateToMJDKnownValue() throws {
         // J2000 epoch: 2000-01-01 = MJD 51544
         let mjd = try dateToMJDValue("2000-01-01")
-        XCTAssertEqual(mjd, 51544.0, accuracy: 1.0)
+        XCTAssertEqual(mjd, 51544.0, accuracy: 1e-6)
     }
 
-    func testDatePresetPast24Hours() {
-        let result = expandDatePreset(.past24Hours)
-        XCTAssertNotNil(result)
-        XCTAssertTrue(result!.contains(".."), "Should be a range")
+    func testDatePresetPast24Hours() throws {
+        let result = try XCTUnwrap(expandDatePreset(.past24Hours))
+        let bounds = result.components(separatedBy: "..").compactMap(Double.init)
+        XCTAssertEqual(bounds.count, 2, "Should be a range: \(result)")
+        XCTAssertEqual(try XCTUnwrap(bounds.last) - XCTUnwrap(bounds.first), 1.0, accuracy: 1e-6)
     }
 
     func testInvalidDateThrows() {
@@ -105,9 +106,8 @@ final class TemporalBuilderTests: XCTestCase {
 
     func testDateRangeClause() {
         let clauses = TemporalBuilder.buildWhere(date: "2020..2021", preset: .none, exposure: "", timeSpan: "")
-        XCTAssertEqual(clauses.count, 1)
-        XCTAssertTrue(clauses[0].contains("INTERSECTS"), "Should use INTERSECTS for date range")
-        XCTAssertTrue(clauses[0].contains("INTERVAL"), "Should use INTERVAL")
+        // From 2020-01-01 to the end of 2021, as MJD.
+        XCTAssertEqual(clauses, ["INTERSECTS( INTERVAL( 58849.0, 59580.0 ), Plane.time_bounds_samples ) = 1"])
     }
 
     func testDatePresetClause() {
@@ -118,21 +118,17 @@ final class TemporalBuilderTests: XCTestCase {
 
     func testExposureRange() {
         let clauses = TemporalBuilder.buildWhere(date: "", preset: .none, exposure: "100..500", timeSpan: "")
-        XCTAssertEqual(clauses.count, 1)
-        XCTAssertTrue(clauses[0].contains("time_exposure"))
-        XCTAssertTrue(clauses[0].contains(">=") && clauses[0].contains("<="))
+        XCTAssertEqual(clauses, ["Plane.time_exposure >= 100.0 AND Plane.time_exposure <= 500.0"])
     }
 
     func testExposureGreaterThan() {
         let clauses = TemporalBuilder.buildWhere(date: "", preset: .none, exposure: "> 1h", timeSpan: "")
-        XCTAssertEqual(clauses.count, 1)
-        XCTAssertTrue(clauses[0].contains("3600"), "1h = 3600 seconds")
+        XCTAssertEqual(clauses, ["Plane.time_exposure > 3600.0"], "1h = 3600 seconds")
     }
 
     func testTimeSpanDays() {
-        let clauses = TemporalBuilder.buildWhere(date: "", preset: .none, exposure: "", timeSpan: "1d")
-        XCTAssertEqual(clauses.count, 1)
-        XCTAssertTrue(clauses[0].contains("time_bounds_width"))
+        let clauses = TemporalBuilder.buildWhere(date: "", preset: .none, exposure: "", timeSpan: "24h")
+        XCTAssertEqual(clauses, ["Plane.time_bounds_width = 1.0"], "the width is in days")
     }
 
     func testEmptyInputsNoClause() {
@@ -145,10 +141,12 @@ final class TemporalBuilderTests: XCTestCase {
 
 final class SpectralBuilderTests: XCTestCase {
 
+    /// Nanometres in metres, as the builder computes them.
+    private func nm(_ value: Double) -> Double { value * 1e-9 }
+
     func testCoverageRange() {
         let clauses = SpectralBuilder.buildWhere(coverage: "400..700nm", sampling: "", resolvingPower: "", bandpassWidth: "", restFrameEnergy: "")
-        XCTAssertEqual(clauses.count, 1)
-        XCTAssertTrue(clauses[0].contains("energy_bounds"), "Should reference energy bounds columns")
+        XCTAssertEqual(clauses, ["Plane.energy_bounds_lower <= \(nm(700)) AND \(nm(400)) <= Plane.energy_bounds_upper"])
     }
 
     func testCoveragePoint() {
@@ -160,15 +158,12 @@ final class SpectralBuilderTests: XCTestCase {
 
     func testResolvingPowerRange() {
         let clauses = SpectralBuilder.buildWhere(coverage: "", sampling: "", resolvingPower: "1000..5000", bandpassWidth: "", restFrameEnergy: "")
-        XCTAssertEqual(clauses.count, 1)
-        XCTAssertTrue(clauses[0].contains("resolvingPower"))
-        XCTAssertTrue(clauses[0].contains("1000") && clauses[0].contains("5000"))
+        XCTAssertEqual(clauses, ["Plane.energy_resolvingPower >= 1000.0 AND Plane.energy_resolvingPower <= 5000.0"])
     }
 
     func testBandpassWidthLessThan() {
         let clauses = SpectralBuilder.buildWhere(coverage: "", sampling: "", resolvingPower: "", bandpassWidth: "< 100nm", restFrameEnergy: "")
-        XCTAssertEqual(clauses.count, 1)
-        XCTAssertTrue(clauses[0].contains("bounds_width"))
+        XCTAssertEqual(clauses, ["Plane.energy_bounds_width < \(nm(100))"])
     }
 
     func testEmptyInputsNoClause() {
@@ -195,10 +190,10 @@ final class MiscBuilderTests: XCTestCase {
         XCTAssertNil(MiscBuilder.buildIntentClause(.any))
     }
 
-    func testPublicOnlyTrue() {
-        let clause = MiscBuilder.buildPublicOnlyClause(true)
-        XCTAssertNotNil(clause)
-        XCTAssertTrue(clause!.contains("dataRelease"))
+    func testPublicOnlyTrue() throws {
+        // 2026-01-02T00:00:00Z
+        let clause = MiscBuilder.buildPublicOnlyClause(true, now: Date(timeIntervalSince1970: 1_767_312_000))
+        XCTAssertEqual(clause, "Plane.dataRelease <= '2026-01-02'")
     }
 
     func testPublicOnlyFalseReturnsNil() {
@@ -207,9 +202,7 @@ final class MiscBuilderTests: XCTestCase {
 
     func testDataReleaseRange() {
         let clause = MiscBuilder.buildDataReleaseClause("2020..2021")
-        XCTAssertNotNil(clause)
-        XCTAssertTrue(clause!.contains("dataRelease"))
-        XCTAssertTrue(clause!.contains(">=") && clause!.contains("<="))
+        XCTAssertEqual(clause, "Plane.dataRelease >= '2020-01-01 00:00:00.000' AND Plane.dataRelease <= '2021-12-31 23:59:59.999'")
     }
 
     func testDataReleaseEmpty() {
@@ -225,7 +218,7 @@ final class SpatialBuilderAdditionalTests: XCTestCase {
         let params = SpatialBuilder.Params(target: "10..11 40..41", resolver: .all, resolverCoords: nil, pixelScale: "")
         let clauses = SpatialBuilder.buildWhere(params)
         XCTAssertEqual(clauses.count, 1)
-        XCTAssertTrue(clauses[0].contains("RANGE_S2D"))
+        XCTAssertEqual(clauses.first, "INTERSECTS( RANGE_S2D(10.0, 11.0, 40.0, 41.0), Plane.position_bounds ) = 1")
     }
 
     func testTargetNameNoResolver() {
@@ -240,7 +233,8 @@ final class SpatialBuilderAdditionalTests: XCTestCase {
         let params = SpatialBuilder.Params(target: "", resolver: .none, resolverCoords: nil, pixelScale: "0.5..2")
         let clauses = SpatialBuilder.buildWhere(params)
         XCTAssertEqual(clauses.count, 1)
-        XCTAssertTrue(clauses[0].contains("position_sampleSize"))
+        // Arcseconds, asked in degrees.
+        XCTAssertEqual(clauses.first, "Plane.position_sampleSize >= \(0.5 / 3600) AND Plane.position_sampleSize <= \(2.0 / 3600)")
     }
 
     func testEmptyTargetNoClause() {

@@ -8,20 +8,21 @@ import XCTest
 
 /// The condition never came true within the time given.
 struct NeverHappened: Error, CustomStringConvertible {
-    let what: String
-    var description: String { "never: \(what)" }
+    let description: String
 }
 
 /// Waits until `done`, looking every 10 ms, and fails the test when it has not
-/// by `timeout`: a wait is bounded, and one that runs out is never passed by.
-func eventually(_ what: String, timeout: Duration = .seconds(10), isolation: isolated (any Actor)? = #isolation,
-                file: StaticString = #filePath, line: UInt = #line, until done: () async throws -> Bool) async throws {
-    let clock = ContinuousClock()
-    let deadline = clock.now.advanced(by: timeout)
+/// within `limit`: a wait is bounded, and one that runs out is never passed by.
+/// `what` is read then, so it can say how far things came.
+func eventually(_ what: @autoclosure () -> String, within limit: Duration = .seconds(10),
+                isolation: isolated (any Actor)? = #isolation, file: StaticString = #filePath, line: UInt = #line,
+                until done: () async throws -> Bool) async throws {
+    let deadline = ContinuousClock.now + limit
     while try await !done() {
-        if clock.now >= deadline {
-            XCTFail("never: \(what)", file: file, line: line)
-            throw NeverHappened(what: what)
+        if ContinuousClock.now >= deadline {
+            let never = NeverHappened(description: "not within \(limit): \(what())")
+            XCTFail(never.description, file: file, line: line)
+            throw never
         }
         try await Task.sleep(for: .milliseconds(10))
     }

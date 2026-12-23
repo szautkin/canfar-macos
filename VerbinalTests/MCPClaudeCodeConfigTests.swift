@@ -15,25 +15,29 @@ import XCTest
 final class MCPClaudeCodeConfigTests: XCTestCase {
 
     @MainActor
-    private func service() -> MCPIntegrationSettingsService {
-        MCPIntegrationSettingsService(defaults: UserDefaults(suiteName: "test.mcpcc.\(UUID().uuidString)")!)
+    private func service() throws -> MCPIntegrationSettingsService {
+        MCPIntegrationSettingsService(defaults: try temporaryDefaults("test.mcpcc"))
     }
 
     @MainActor
-    func testAddCommandShape() {
-        let cmd = service().claudeCodeAddCommand()
+    func testAddCommandShape() throws {
+        let cmd = try service().claudeCodeAddCommand()
         XCTAssertTrue(cmd.hasPrefix("claude mcp add"), cmd)
         XCTAssertTrue(cmd.contains("--transport stdio"), cmd)
         XCTAssertTrue(cmd.contains("--scope user"), cmd)
         XCTAssertTrue(cmd.contains(MCPIntegrationSettingsService.serverKey), cmd)
         // The `--` separator must precede the command path so flags don't
-        // swallow it.
-        XCTAssertTrue(cmd.contains(" -- "), cmd)
+        // swallow it: every flag before it, the quoted helper after.
+        let parts = cmd.components(separatedBy: " -- ")
+        XCTAssertEqual(parts.count, 2, cmd)
+        XCTAssertTrue(parts.first?.contains("--scope user") ?? false, cmd)
+        XCTAssertTrue(parts.first?.contains("--transport stdio") ?? false, cmd)
+        XCTAssertTrue(parts.last?.hasPrefix("'") ?? false, "the helper path follows: \(cmd)")
     }
 
     @MainActor
     func testSnippetIsValidStdioEntry() throws {
-        let snippet = service().claudeCodeConfigSnippet()
+        let snippet = try service().claudeCodeConfigSnippet()
         let obj = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(snippet.utf8)) as? [String: Any])
         let servers = try XCTUnwrap(obj["mcpServers"] as? [String: Any])
         let entry = try XCTUnwrap(servers[MCPIntegrationSettingsService.serverKey] as? [String: Any])
@@ -49,6 +53,7 @@ final class MCPClaudeCodeConfigTests: XCTestCase {
         let home = MCPIntegrationSettingsService.realHomeDirectory.path
         XCTAssertEqual(MCPIntegrationSettingsService.claudeCodeConfigURL.lastPathComponent, ".claude.json")
         XCTAssertTrue(MCPIntegrationSettingsService.claudeCodeConfigURL.path.hasPrefix(home))
+        XCTAssertFalse(home.contains("/Library/Containers/"), "the sandbox's home: \(home)")
     }
 
     func testShellSingleQuotedEscapesPaths() {

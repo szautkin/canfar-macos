@@ -17,11 +17,13 @@ final class MoveToToolsTests: XCTestCase {
     private var storage: ResearchFileTransferTests.FakeStorage!
     private var folder: URL!
     private var record: DownloadedObservation!
+    private var chosenBefore: URL?
 
     override func setUp() async throws {
         try await super.setUp()
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("move-tools-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        chosenBefore = DownloadsFolder.chosen.withLock { $0 }
         let downloads = folder
         DownloadsFolder.chosen.withLock { $0 = downloads }
         state = AppState()
@@ -40,10 +42,11 @@ final class MoveToToolsTests: XCTestCase {
     }
 
     override func tearDown() {
-        if let record { state.researchModel.observationStore.remove(record) }
-        state.storageSync.signedOut()
-        DownloadsFolder.chosen.withLock { $0 = nil }
-        try? FileManager.default.removeItem(at: folder)
+        if let record { state?.researchModel.observationStore.remove(record) }
+        state?.storageSync.signedOut()
+        let before = chosenBefore
+        DownloadsFolder.chosen.withLock { $0 = before }
+        if let folder { try? FileManager.default.removeItem(at: folder) }
         super.tearDown()
     }
 

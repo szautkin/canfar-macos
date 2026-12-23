@@ -18,6 +18,8 @@ final class CubeViewPictureTests: XCTestCase {
 
     override func tearDown() {
         if let cubeURL { try? FileManager.default.removeItem(at: cubeURL) }
+        cubeURL = nil
+        super.tearDown()
     }
 
     private func openCube() async throws -> CubeViewerModel {
@@ -25,8 +27,7 @@ final class CubeViewPictureTests: XCTestCase {
         let model = CubeViewerModel()
         await model.open(url: cubeURL)
         XCTAssertTrue(model.hasData)
-        for _ in 0..<100 where model.sliceImage == nil { try await Task.sleep(for: .milliseconds(20)) }
-        _ = try XCTUnwrap(model.sliceImage, "the slice is drawn")
+        _ = try XCTUnwrap(model.sliceImage, "open ends with the slice drawn")
         return model
     }
 
@@ -70,11 +71,13 @@ final class CubeViewPictureTests: XCTestCase {
         var voxels: [Float] = []
         for z in 0..<5 { for y in 0..<3 { for x in 0..<4 { voxels.append(Float(z * 100 + y * 10 + x)) } } }
         XCTAssertEqual(stats.firstLook.lo, LinearCut.firstLook(samples: voxels).lo)
+        XCTAssertEqual(stats.firstLook.hi, LinearCut.firstLook(samples: voxels).hi)
         XCTAssertEqual(model.windowLo, model.firstLookWindow.lo)
         XCTAssertEqual(model.windowHi, model.firstLookWindow.hi)
         model.autoWindowPercentile()
         XCTAssertEqual([model.windowLo, model.windowHi], [0, 1])
         model.autoWindow()
+        XCTAssertEqual(model.windowLo, model.firstLookWindow.lo)
         XCTAssertEqual(model.windowHi, model.firstLookWindow.hi)
     }
 
@@ -102,7 +105,8 @@ final class CubeViewPictureTests: XCTestCase {
         XCTAssertEqual(model.windowHi, full.hi, accuracy: 1e-6)
 
         let past = await set.invoke(arguments: Data(#"{"windowLo":\#(min(0, full.lo) - 0.5)}"#.utf8), context: context)
-        XCTAssertTrue("\(past)".contains("lie within"), "\(past)")
+        guard case .failed(.invalidArgument(let why)) = past else { return XCTFail("\(past)") }
+        XCTAssertTrue(why.contains("lie within"), why)
     }
 
     // MARK: - The spectrum as a researcher asks for it (plan 15 V5, QA M13)

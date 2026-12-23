@@ -25,8 +25,8 @@ final class SettingsReadTests: XCTestCase {
         try await AXReadable.require()
         let state = AppState()
         state.settingsSection = .general
-        let window = TestWindow.show(SettingsView().environment(state).uiWindowPlace(.settings), Self.size)
-        defer { TestWindow.close(window) }
+        let window = ShownWindow.open(SettingsView().environment(state).uiWindowPlace(.settings), size: Self.size)
+        defer { ShownWindow.close(window) }
         let source = AXElementSource(screenName: { _, _, _ in "settings" })
         await source.ready()
         var shown: [SettingsSection: Set<String>] = [:]
@@ -54,7 +54,7 @@ final class SettingsReadTests: XCTestCase {
     /// the registry check's results (a Label), Remote Compute's banner.
     func testASelectableTextBesideALabelledIconReads() async throws {
         try await AXReadable.require()
-        let window = TestWindow.show(Form {
+        let window = ShownWindow.open(Form {
             Label {
                 Text("Couldn't reach the registry: offline").textSelection(.enabled)
             } icon: {
@@ -64,8 +64,8 @@ final class SettingsReadTests: XCTestCase {
                 Text("The session failed").textSelection(.enabled)
                 Button {} label: { Image(systemName: "xmark") }.accessibilityLabel(Text("Dismiss"))
             }
-        }.formStyle(.grouped).uiWindowPlace(.settings), Self.size)
-        defer { TestWindow.close(window) }
+        }.formStyle(.grouped).uiWindowPlace(.settings), size: Self.size)
+        defer { ShownWindow.close(window) }
         let source = AXElementSource(screenName: { _, _, _ in "settings" })
         await source.ready()
         let names = source.snapshot().elements.compactMap(\.name)
@@ -85,9 +85,9 @@ final class SettingsReadTests: XCTestCase {
     /// an assistant (plan 52 D4).
     func testTheAssistantPromptIsReadWhole() async throws {
         try await AXReadable.require()
-        let window = TestWindow.show(Form { AssistantPromptView(executable: "/Applications/Verbinal.app/Contents/MacOS/Verbinal") }
-            .formStyle(.grouped).uiWindowPlace(.settings), Self.size)
-        defer { TestWindow.close(window) }
+        let window = ShownWindow.open(Form { AssistantPromptView(executable: "/Applications/Verbinal.app/Contents/MacOS/Verbinal") }
+            .formStyle(.grouped).uiWindowPlace(.settings), size: Self.size)
+        defer { ShownWindow.close(window) }
         let source = AXElementSource(screenName: { _, _, _ in "settings" })
         await source.ready()
         let snapshot = source.snapshot()

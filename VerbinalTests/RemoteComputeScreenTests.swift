@@ -17,11 +17,21 @@ final class RemoteComputeScreenTests: XCTestCase {
     private var files = FakeComputeFiles()
     private var image = "images.canfar.net/p/compute:1"
 
+    /// Every service a test made: none is left watching.
+    private var made: [RemoteComputeService] = []
+
+    override func tearDown() async throws {
+        made.forEach { $0.stopWatching() }
+        made = []
+    }
+
     private func model() -> RemoteComputeModel {
-        RemoteComputeModel(service: RemoteComputeService(
+        let service = RemoteComputeService(
             runs: ComputeRunStore(persistence: nil), sessions: sessions, files: files,
-            username: { "me" }, configuration: { [unowned self] in .init(image: image, cores: 2, ram: 8) },
-            registryAuth: { nil }, pollInterval: .seconds(60)))
+            username: { "me" }, configuration: { [weak self] in .init(image: self?.image ?? "", cores: 2, ram: 8) },
+            registryAuth: { nil }, pollInterval: .seconds(60))
+        made.append(service)
+        return RemoteComputeModel(service: service)
     }
 
     func testWhatTheScreenOffersFollowsTheState() async {
@@ -87,7 +97,6 @@ final class RemoteComputeScreenTests: XCTestCase {
         await screen.runAgain()
         XCTAssertEqual(screen.runs.count, 2)
         XCTAssertNotEqual(screen.selectedRunID, run.id, "the new run is the one shown")
-        screen.service.stopWatching()
     }
 
     func testAnAgentReadsTheScreenAsItStands() async {
@@ -112,7 +121,7 @@ final class RemoteComputeScreenTests: XCTestCase {
 
     func testTheScreensToolsNeedSomeoneSignedIn() async {
         let state = AppState(marks: MarkStore(persistence: nil), userImages: UserImageStore(persistence: nil))
-        guard !state.isAuthenticated else { return }
+        XCTAssertFalse(state.isAuthenticated, "a new app state is signed out")
         let ctx = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 9))
         guard case .failed(.notOpen) = await state.makeShowComputeRunTool().invoke(arguments: Data("{}".utf8), context: ctx) else {
             return XCTFail()

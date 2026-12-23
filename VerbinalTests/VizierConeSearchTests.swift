@@ -18,29 +18,12 @@ import VerbinalKit
 
 final class VizierConeSearchTests: XCTestCase {
 
-    /// Records the arguments the tool passed to the underlying
-    /// TAP closure, so we can assert the shape.
-    private final class Spy: @unchecked Sendable {
-        var lastCatalogue: String = ""
-        var lastRaDeg: Double = 0
-        var lastDecDeg: Double = 0
-        var lastRadiusDeg: Double = 0
-        var lastRaCol: String = ""
-        var lastDecCol: String = ""
-        var lastMaxRec: Int = 0
-        var lastColumns: [String]?
-    }
+    /// The cones the tool asked for.
+    private typealias Asked = Locked<[VizierASU.Cone]>
 
-    private func makeTool(spy: Spy, rows: [[String]] = []) -> VizierConeSearchTool {
+    private func makeTool(_ asked: Asked, rows: [[String]] = []) -> VizierConeSearchTool {
         VizierConeSearchTool(search: { cone in
-            spy.lastColumns = cone.columns
-            spy.lastCatalogue = cone.catalogue
-            spy.lastRaDeg = cone.raDeg
-            spy.lastDecDeg = cone.decDeg
-            spy.lastRadiusDeg = cone.radiusDeg
-            spy.lastRaCol = cone.raColumn
-            spy.lastDecCol = cone.decColumn
-            spy.lastMaxRec = cone.maxRec
+            asked.withValue { $0.append(cone) }
             return VizierClient.Answer(headers: ["RAJ2000", "DEJ2000"], rows: rows, servedBy: "CDS (test)", tried: [])
         })
     }
@@ -54,60 +37,92 @@ final class VizierConeSearchTests: XCTestCase {
     }
 
     func testRadiusArcsecConvertsToDegrees() async throws {
-        let spy = Spy()
-        let tool = makeTool(spy: spy)
+        let asked = Asked([])
+        let tool = makeTool(asked)
         _ = try await tool.handle(
             .init(catalogue: "V/97/catalog", raDeg: 298.444,
                   decDeg: 18.779, radiusArcsec: 300,
                   raColumn: nil, decColumn: nil, maxRec: nil),
             context: ctx()
         )
-        XCTAssertEqual(spy.lastRadiusDeg, 300.0 / 3600.0, accuracy: 1e-9,
+        XCTAssertEqual(try XCTUnwrap(asked.value.last).radiusDeg, 300.0 / 3600.0, accuracy: 1e-9,
             "300 arcsec must convert to 1/12 degree exactly")
     }
 
+    func testWhatIsAskedForIsWhatWasGiven() async throws {
+        let asked = Asked([])
+        let out = try await makeTool(asked).handle(
+            .init(catalogue: " V/97/catalog\n", raDeg: 298.444, decDeg: -18.779, radiusArcsec: 60,
+                  raColumn: nil, decColumn: nil, columns: ["ID", "Vmag"], maxRec: nil),
+            context: ctx())
+        let cone = try XCTUnwrap(asked.value.last)
+        XCTAssertEqual(cone.catalogue, "V/97/catalog", "trimmed")
+        XCTAssertEqual(cone.raDeg, 298.444)
+        XCTAssertEqual(cone.decDeg, -18.779)
+        XCTAssertEqual(cone.columns, ["ID", "Vmag"])
+        XCTAssertEqual(out.catalogue, "V/97/catalog")
+        XCTAssertEqual(out.servedBy, "CDS (test)")
+    }
+
+    func testWhatIsOutOfBoundsIsRefusedBeforeAnythingIsAsked() async {
+        let asked = Asked([])
+        let tool = makeTool(asked)
+        func args(_ catalogue: String = "V/97/catalog", ra: Double = 10, dec: Double = 10, radius: Double = 60,
+                  raColumn: String? = nil) -> VizierConeSearchTool.Args {
+            .init(catalogue: catalogue, raDeg: ra, decDeg: dec, radiusArcsec: radius,
+                  raColumn: raColumn, decColumn: nil, maxRec: nil)
+        }
+        let refused = [args(""), args("a\" WHERE 1=1"), args("a\nb"), args(ra: 360), args(ra: -1), args(ra: .nan),
+                       args(dec: 90.5), args(radius: 0), args(radius: -5), args(radius: 1e9),
+                       args(raColumn: "RA, 1"), args(raColumn: "")]
+        for one in refused {
+            await assertInvalidArgument("\(one)") { _ = try await tool.handle(one, context: ctx()) }
+        }
+        XCTAssertEqual(asked.value.count, 0)
+    }
+
     func testDefaultColumnNamesAreRAJ2000_DEJ2000() async throws {
-        let spy = Spy()
-        let tool = makeTool(spy: spy)
+        let asked = Asked([])
+        let tool = makeTool(asked)
         _ = try await tool.handle(
             .init(catalogue: "V/97/catalog", raDeg: 0, decDeg: 0,
                   radiusArcsec: 60, raColumn: nil, decColumn: nil, maxRec: nil),
             context: ctx()
         )
-        XCTAssertEqual(spy.lastRaCol, "RAJ2000")
-        XCTAssertEqual(spy.lastDecCol, "DEJ2000")
+        XCTAssertEqual(asked.value.last?.raColumn, "RAJ2000")
+        XCTAssertEqual(asked.value.last?.decColumn, "DEJ2000")
     }
 
     func testOverridingColumnNamesIsRespected() async throws {
-        let spy = Spy()
-        let tool = makeTool(spy: spy)
+        let asked = Asked([])
+        let tool = makeTool(asked)
         _ = try await tool.handle(
             .init(catalogue: "I/355/gaiadr3",
                   raDeg: 0, decDeg: 0, radiusArcsec: 60,
                   raColumn: "ra", decColumn: "dec", maxRec: nil),
             context: ctx()
         )
-        XCTAssertEqual(spy.lastRaCol, "ra",
+        XCTAssertEqual(asked.value.last?.raColumn, "ra",
             "caller-supplied raColumn must override default; Gaia DR3 uses `ra`/`dec`, not RAJ2000")
-        XCTAssertEqual(spy.lastDecCol, "dec")
+        XCTAssertEqual(asked.value.last?.decColumn, "dec")
     }
 
     func testDefaultMaxRecIs500() async throws {
-        let spy = Spy()
-        let tool = makeTool(spy: spy)
+        let asked = Asked([])
+        let tool = makeTool(asked)
         _ = try await tool.handle(
             .init(catalogue: "V/97/catalog", raDeg: 0, decDeg: 0,
                   radiusArcsec: 60, raColumn: nil, decColumn: nil, maxRec: nil),
             context: ctx()
         )
-        XCTAssertEqual(spy.lastMaxRec, 500)
+        XCTAssertEqual(asked.value.last?.maxRec, 500)
     }
 
     func testProbablyTruncatedWhenRowCountHitsCap() async throws {
-        let spy = Spy()
+        let asked = Asked([])
         // 5 rows at maxRec=5 → truncation flag should fire.
         let tool = makeTool(
-            spy: spy,
+            asked,
             rows: Array(repeating: ["0", "0"], count: 5)
         )
         let out = try await tool.handle(
@@ -120,9 +135,9 @@ final class VizierConeSearchTests: XCTestCase {
     }
 
     func testProbablyTruncatedFalseWhenUnderCap() async throws {
-        let spy = Spy()
+        let asked = Asked([])
         let tool = makeTool(
-            spy: spy,
+            asked,
             rows: Array(repeating: ["0", "0"], count: 3)
         )
         let out = try await tool.handle(
@@ -134,15 +149,15 @@ final class VizierConeSearchTests: XCTestCase {
     }
 
     func testGaiaCatalogueDefaultsToICRSColumns() async throws {
-        let spy = Spy()
-        let tool = makeTool(spy: spy)
+        let asked = Asked([])
+        let tool = makeTool(asked)
         _ = try await tool.handle(
             .init(catalogue: "I/355/gaiadr3", raDeg: 10.68, decDeg: 41.27,
                   radiusArcsec: 30, raColumn: nil, decColumn: nil, maxRec: nil),
             context: ctx()
         )
-        XCTAssertEqual(spy.lastRaCol, "RA_ICRS")
-        XCTAssertEqual(spy.lastDecCol, "DE_ICRS")
+        XCTAssertEqual(asked.value.last?.raColumn, "RA_ICRS")
+        XCTAssertEqual(asked.value.last?.decColumn, "DE_ICRS")
     }
 
     func testVizierConeADQLOmitsSelectTop() {
@@ -209,19 +224,32 @@ final class VizierConeSearchTests: XCTestCase {
             (HTTPURLResponse(url: request.url!, statusCode: 400, httpVersion: nil, headerFields: nil)!, Data(body.utf8))
         }
         defer { MockURLProtocol.requestHandler = nil }
+        let cds = try CatalogueMirror.builtIn("cds-unistra")
+        let client = VizierClient(tap: TAPClient(session: MockURLProtocol.mockSession()), mirrors: { [cds] })
+        let tool = VizierConeSearchTool(search: { try await client.cone($0) })
         do {
-            _ = try await VizierClient(tap: TAPClient(session: MockURLProtocol.mockSession()),
-                                       mirrors: { [CatalogueMirror.defaults[0]] })
-                .cone(VizierASU.Cone(catalogue: "V/97/variabls", raDeg: 10.68, decDeg: 41.27, radiusDeg: 0.01,
-                                     raColumn: "RAJ2000", decColumn: "DEJ2000", columns: nil, maxRec: 500))
+            _ = try await tool.handle(.init(catalogue: "V/97/variabls", raDeg: 10.68, decDeg: 41.27, radiusArcsec: 36,
+                                            raColumn: "RAJ2000", decColumn: "DEJ2000", maxRec: nil), context: ctx())
             XCTFail("refused")
-        } catch {
-            let message = ToolFailureReason.backendError("vizier_cone_search: \(error.localizedDescription)").description
+        } catch let failure as ToolFailureReason {
+            let message = failure.description
             XCTAssertTrue(message.contains("V/97/variabls has no RAJ2000 or DEJ2000 column: pass raColumn and decColumn"), message)
             XCTAssertTrue(message.contains("refused the query: TAP query failed (HTTP 400): Incorrect ADQL query"), message)
             XCTAssertFalse(message.contains("<?xml"), message)
         }
     }
+
+    func testACancelledSearchIsNotCalledABackendError() async {
+        let tool = VizierConeSearchTool(search: { _ in throw CancellationError() })
+        do {
+            _ = try await tool.handle(.init(catalogue: "V/97/catalog", raDeg: 0, decDeg: 0, radiusArcsec: 60,
+                                            raColumn: nil, decColumn: nil, maxRec: nil), context: ctx())
+            XCTFail("cancelled")
+        } catch {
+            XCTAssertTrue(error is CancellationError, "\(error)")
+        }
+    }
+
     func testNamesACallerGivesAreQuoted() {
         let adql = TAPClient.vizierConeADQL(catalogue: "a\" WHERE 1=1 --", raDeg: 1, decDeg: 2, radiusDeg: 0.1,
                                             raColumn: "RA(ICRS)", decColumn: "DEJ2000")

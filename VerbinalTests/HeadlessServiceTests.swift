@@ -29,37 +29,24 @@ final class HeadlessServiceTests: XCTestCase {
         return (response, Data(body.utf8))
     }
 
-    /// Capture the form body of every POST so we can assert against
-    /// it. URLSession's MockURLProtocol drops `httpBody` on the
-    /// inbound request — we intercept via `bodyStreamForBody` instead.
-    private func bodyString(_ request: URLRequest) -> String {
-        if let bytes = request.httpBody {
-            return String(data: bytes, encoding: .utf8) ?? ""
-        }
-        if let stream = request.httpBodyStream {
-            stream.open()
-            defer { stream.close() }
-            var data = Data()
-            let bufferSize = 4096
-            var buffer = [UInt8](repeating: 0, count: bufferSize)
-            while stream.hasBytesAvailable {
-                let read = stream.read(&buffer, maxLength: bufferSize)
-                if read <= 0 { break }
-                data.append(buffer, count: read)
-            }
-            return String(data: data, encoding: .utf8) ?? ""
-        }
-        return ""
+    /// The form body of a POST: `MockURLProtocol` reads the stream back into `httpBody`.
+    private static func bodyString(_ request: URLRequest) -> String {
+        String(decoding: request.httpBody ?? Data(), as: UTF8.self)
+    }
+
+    override func tearDown() {
+        MockURLProtocol.requestHandler = nil
+        super.tearDown()
     }
 
     // MARK: - Single-replica wire shape
 
     func testLaunchSingleReplicaSendsExpectedFormFields() async throws {
         let service = makeService()
-        var capturedBody = ""
+        let capturedBody = Locked("")
 
         MockURLProtocol.requestHandler = { request in
-            capturedBody = self.bodyString(request)
+            capturedBody.set(Self.bodyString(request))
             return self.okResponse("xyz789\n")
         }
 
@@ -77,52 +64,47 @@ final class HeadlessServiceTests: XCTestCase {
 
         let ids = try await service.launchHeadlessJob(params)
         XCTAssertEqual(ids, ["xyz789"])
+        let body = capturedBody.value
 
-        XCTAssertTrue(capturedBody.contains("type=headless"), "body: \(capturedBody)")
-        XCTAssertTrue(capturedBody.contains("name=smoke-job"))
-        XCTAssertTrue(capturedBody.contains("image=images.canfar.net/skaha/terminal:1.1.2") ||
-                      capturedBody.contains("image=images.canfar.net%2Fskaha%2Fterminal%3A1.1.2"))
-        XCTAssertTrue(capturedBody.contains("cmd=echo%20hello"))
-        XCTAssertTrue(capturedBody.contains("args=--verbose"))
-        XCTAssertTrue(capturedBody.contains("cores=2"))
-        XCTAssertTrue(capturedBody.contains("ram=8"))
+        XCTAssertTrue(body.contains("type=headless"), "body: \(body)")
+        XCTAssertTrue(body.contains("name=smoke-job"))
+        XCTAssertTrue(body.contains("image=images.canfar.net/skaha/terminal:1.1.2") ||
+                      body.contains("image=images.canfar.net%2Fskaha%2Fterminal%3A1.1.2"))
+        XCTAssertTrue(body.contains("cmd=echo%20hello"))
+        XCTAssertTrue(body.contains("args=--verbose"))
+        XCTAssertTrue(body.contains("cores=2"))
+        XCTAssertTrue(body.contains("ram=8"))
         // gpus=0 is omitted (matches in-app launch convention).
-        XCTAssertFalse(capturedBody.contains("gpus="))
+        XCTAssertFalse(body.contains("gpus="))
         // env: user var + auto-injected REPLICA_ID + REPLICA_COUNT.
-        XCTAssertTrue(capturedBody.contains("env=FOO%3Dbar"))
-        XCTAssertTrue(capturedBody.contains("env=REPLICA_ID%3D1"))
-        XCTAssertTrue(capturedBody.contains("env=REPLICA_COUNT%3D1"))
+        XCTAssertTrue(body.contains("env=FOO%3Dbar"))
+        XCTAssertTrue(body.contains("env=REPLICA_ID%3D1"))
+        XCTAssertTrue(body.contains("env=REPLICA_COUNT%3D1"))
         // replicas form field is NOT sent for count == 1 (matches
         // Python client behaviour: it only sends replicas when > 1).
-        XCTAssertFalse(capturedBody.contains("replicas="))
+        XCTAssertFalse(body.contains("replicas="))
     }
 
     // MARK: - Multi-replica loop
 
     func testLaunchThreeReplicasIssuesThreePostsWithIncrementalNames() async throws {
         let service = makeService()
-        var capturedNames: [String] = []
-        var capturedReplicaIDs: [String] = []
-        var sequenceNumber = 0
-        let lock = NSLock()
+        let capturedNames = Locked<[String]>([])
+        let capturedReplicaIDs = Locked<[String]>([])
+        let sequenceNumber = Locked(0)
 
         MockURLProtocol.requestHandler = { request in
-            let body = self.bodyString(request)
+            let body = Self.bodyString(request)
             // Pull out the replicaName and the REPLICA_ID injected per request
             if let nameMatch = body.range(of: "name=([^&]+)", options: .regularExpression) {
                 let v = String(body[nameMatch]).replacingOccurrences(of: "name=", with: "")
-                lock.lock(); capturedNames.append(v); lock.unlock()
+                capturedNames.withValue { $0.append(v) }
             }
             if let idMatch = body.range(of: "REPLICA_ID%3D([0-9]+)", options: .regularExpression) {
-                let v = String(body[idMatch]).replacingOccurrences(of: "env=REPLICA_ID%3D", with: "")
-                                              .replacingOccurrences(of: "REPLICA_ID%3D", with: "")
-                lock.lock(); capturedReplicaIDs.append(v); lock.unlock()
+                let v = String(body[idMatch]).replacingOccurrences(of: "REPLICA_ID%3D", with: "")
+                capturedReplicaIDs.withValue { $0.append(v) }
             }
-            lock.lock()
-            sequenceNumber += 1
-            let id = sequenceNumber
-            lock.unlock()
-            return self.okResponse("job-\(id)\n")
+            return self.okResponse("job-\(sequenceNumber.increment())\n")
         }
 
         let params = HeadlessLaunchParams(
@@ -134,22 +116,18 @@ final class HeadlessServiceTests: XCTestCase {
 
         let ids = try await service.launchHeadlessJob(params)
         XCTAssertEqual(ids, ["job-1", "job-2", "job-3"])
-        XCTAssertEqual(capturedNames.sorted(), ["batch-1", "batch-2", "batch-3"])
-        XCTAssertEqual(capturedReplicaIDs.sorted(), ["1", "2", "3"])
+        XCTAssertEqual(capturedNames.value.sorted(), ["batch-1", "batch-2", "batch-3"])
+        XCTAssertEqual(capturedReplicaIDs.value.sorted(), ["1", "2", "3"])
     }
 
     // MARK: - Partial failure
 
     func testReplicaFailureMidLoopThrowsPartialErrorWithLaunchedIDs() async throws {
         let service = makeService()
-        var attempt = 0
-        let lock = NSLock()
+        let attempt = Locked(0)
 
         MockURLProtocol.requestHandler = { _ in
-            lock.lock()
-            attempt += 1
-            let n = attempt
-            lock.unlock()
+            let n = attempt.increment()
             if n == 3 {
                 return (
                     HTTPURLResponse(
@@ -184,10 +162,10 @@ final class HeadlessServiceTests: XCTestCase {
 
     func testEmptyCmdAndArgsAreOmittedFromBody() async throws {
         let service = makeService()
-        var capturedBody = ""
+        let capturedBody = Locked("")
 
         MockURLProtocol.requestHandler = { request in
-            capturedBody = self.bodyString(request)
+            capturedBody.set(Self.bodyString(request))
             return self.okResponse()
         }
 
@@ -199,7 +177,9 @@ final class HeadlessServiceTests: XCTestCase {
         )
         _ = try await service.launchHeadlessJob(params)
 
-        XCTAssertFalse(capturedBody.contains("cmd="), "body: \(capturedBody)")
-        XCTAssertFalse(capturedBody.contains("args="), "body: \(capturedBody)")
+        let body = capturedBody.value
+        XCTAssertTrue(body.contains("name=no-cmd"), "body: \(body)")
+        XCTAssertFalse(body.contains("cmd="), "body: \(body)")
+        XCTAssertFalse(body.contains("args="), "body: \(body)")
     }
 }

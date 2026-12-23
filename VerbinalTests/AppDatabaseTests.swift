@@ -69,12 +69,34 @@ final class AppDatabaseTests: XCTestCase {
             try d.execute(sql: "DELETE FROM note WHERE uuid = ?", arguments: ["u1"])
         }
         try db.reader.read { d in
-            let tagRows = try Int.fetchOne(d, sql: "SELECT COUNT(*) FROM noteTag")!
+            let tagRows = try XCTUnwrap(try Int.fetchOne(d, sql: "SELECT COUNT(*) FROM noteTag"))
             XCTAssertEqual(tagRows, 0, "ON DELETE CASCADE should remove the note's tags")
-            let ftsHits = try Int.fetchOne(d, sql: "SELECT COUNT(*) FROM noteSearch WHERE noteSearch MATCH ?",
-                                           arguments: ["deleteme"])!
+            let ftsHits = try XCTUnwrap(try Int.fetchOne(d, sql: "SELECT COUNT(*) FROM noteSearch WHERE noteSearch MATCH ?",
+                                                         arguments: ["deleteme"]))
             XCTAssertEqual(ftsHits, 0, "synchronize trigger should drop the deleted note from the FTS index")
         }
+    }
+
+    func testEditingNoteUpdatesFTS() throws {
+        let db = try AppDatabase.makeInMemory()
+        try db.writer.write { d in
+            try d.execute(sql: "INSERT INTO note (uuid, publisherID, text, tags) VALUES (?,?,?,?)",
+                          arguments: ["u1", "ivo://cadc/D", "before wording", "oldtag"])
+            try d.execute(sql: "UPDATE note SET text = ?, tags = ? WHERE uuid = ?", arguments: ["after wording", "newtag", "u1"])
+        }
+        func hits(_ word: String) throws -> [String] {
+            try db.reader.read { d in
+                try String.fetchAll(d, sql: """
+                    SELECT note.publisherID FROM noteSearch
+                    JOIN note ON note.rowid = noteSearch.rowid
+                    WHERE noteSearch MATCH ?
+                    """, arguments: [word])
+            }
+        }
+        XCTAssertEqual(try hits("before"), [])
+        XCTAssertEqual(try hits("oldtag"), [])
+        XCTAssertEqual(try hits("after"), ["ivo://cadc/D"])
+        XCTAssertEqual(try hits("newtag"), ["ivo://cadc/D"])
     }
 
     /// The store that stands in for an unopened file says so, and takes no file's notes away.

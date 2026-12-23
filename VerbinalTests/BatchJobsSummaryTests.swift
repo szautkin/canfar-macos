@@ -13,12 +13,18 @@ import VerbinalKit
 @MainActor
 final class BatchJobsSummaryTests: XCTestCase {
 
+    /// The four counts as the app words them, in the person's language.
+    private func said(done: Int, failed: Int) -> String {
+        [HeadlessMonitorModel.StatusCount(status: .running, count: 0), .init(status: .pending, count: 0),
+         .init(status: .done, count: done), .init(status: .failed, count: failed)].map(\.text).joined(separator: " · ")
+    }
+
     func testEveryCountIsSaidZerosIncluded() {
         let model = HeadlessMonitorModel(headlessService: HeadlessService(network: NetworkClient(session: MockURLProtocol.mockSession())))
-        XCTAssertEqual(model.statusSummary, "0 running · 0 pending · 0 done · 0 failed")
+        XCTAssertEqual(model.statusSummary, said(done: 0, failed: 0))
         model.completedCount = 1
         model.failedCount = 1
-        XCTAssertEqual(model.statusSummary, "0 running · 0 pending · 1 done · 1 failed")
+        XCTAssertEqual(model.statusSummary, said(done: 1, failed: 1))
         XCTAssertEqual(model.statusCounts.map(\.status), [.running, .pending, .done, .failed])
     }
 }

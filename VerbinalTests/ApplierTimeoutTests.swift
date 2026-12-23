@@ -29,9 +29,17 @@ final class ApplierTimeoutTests: XCTestCase {
     /// label and the budget. The dispatch path (AgentsService)
     /// pattern-matches on this type to emit `proposalRejected`.
     func testSlowWorkRaisesTypedTimeoutError() async {
+        let cancelled = Locked(false)
+        // Work far longer than the deadline: waited for instead of cancelled, it ends uncancelled.
+        defer { XCTAssertTrue(cancelled.value, "the work past its deadline is cancelled") }
         do {
             _ = try await withApplierTimeout(seconds: 0.2, label: "slow_op") {
-                try await Task.sleep(nanoseconds: 2_000_000_000)
+                do {
+                    try await Task.sleep(for: .seconds(30))
+                } catch {
+                    cancelled.set(true)
+                    throw error
+                }
                 return 99
             }
             XCTFail("expected timeout to throw")

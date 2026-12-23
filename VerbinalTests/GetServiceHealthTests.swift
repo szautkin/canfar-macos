@@ -21,12 +21,11 @@ import XCTest
 /// contract (so the tool stays testable without real network).
 final class GetServiceHealthTests: XCTestCase {
 
-    private func ctx() -> AIToolContext {
-        AIToolContext(
-            origin: .external(clientID: "test"),
-            proposals: InMemoryProposalStore(),
-            budget: ProposalBudget(limit: 9)
-        )
+    private func ctx() -> AIToolContext { .test() }
+
+    override func tearDown() {
+        MockURLProtocol.requestHandler = nil
+        super.tearDown()
     }
 
     // MARK: - Endpoint registry
@@ -122,9 +121,10 @@ final class GetServiceHealthTests: XCTestCase {
 
     /// The health check probes the person's mirrors: one switched off is not
     /// probed, one they added is.
-    func testTheHealthCheckProbesThePersonsMirrors() {
+    func testTheHealthCheckProbesThePersonsMirrors() throws {
         var mirrors = CatalogueMirror.defaults
-        mirrors[2].enabled = false
+        let cfa = try XCTUnwrap(mirrors.firstIndex { $0.coneServiceID == "vizier-cfa" })
+        mirrors[cfa].enabled = false
         mirrors.append(CatalogueMirror(id: "mine", name: "Mine", place: "", asu: "https://vizier.example.org/viz-bin"))
         let names = Set(GetServiceHealthTool.deploymentEndpoints(for: APIEndpoints(), mirrors: mirrors).map(\.name))
         XCTAssertFalse(names.contains("vizier-cfa"))
@@ -192,29 +192,39 @@ final class GetServiceHealthTests: XCTestCase {
     /// A plaintext-http endpoint is reported "skipped" (not "down") on
     /// Apple platforms, without a network round-trip — ATS would block it
     /// regardless of the mirror's real health.
-    func testPlaintextHTTPProbeIsSkipped() async {
+    func testPlaintextHTTPProbeIsSkipped() async throws {
         let httpEndpoint = GetServiceHealthTool.Endpoint(
             name: "vizier-china-vo", host: "vizier.china-vo.org",
             url: "http://vizier.china-vo.org/tap/availability")
-        // A session that would fail loudly if actually used — proves the
-        // skip returns before any request.
+        // The skip returns before any request.
+        let requests = Locked(0)
+        MockURLProtocol.requestHandler = { _ in
+            requests.increment()
+            throw URLError(.badServerResponse)
+        }
         let output = await GetServiceHealthTool.runCanonicalProbes(
-            endpoints: [httpEndpoint], perProbeBudget: 1)
-        let service = output.services.first
-        XCTAssertEqual(service?.status, "skipped")
-        XCTAssertNil(service?.latencyMs)
-        XCTAssertTrue(service?.message?.contains("Transport Security") ?? false)
+            endpoints: [httpEndpoint], perProbeBudget: 1, session: MockURLProtocol.mockSession())
+        let service = try XCTUnwrap(output.services.first)
+        XCTAssertEqual(service.status, "skipped")
+        XCTAssertNil(service.latencyMs)
+        XCTAssertTrue(service.message?.contains("Transport Security") ?? false)
+        XCTAssertEqual(requests.value, 0)
     }
 
-    func testHTTPSProbeIsNotSkipped() async {
-        // An https endpoint is NOT short-circuited — it actually probes
-        // (and, offline in CI, comes back "down", never "skipped").
+    func testHTTPSProbeIsNotSkipped() async throws {
+        // An https endpoint is NOT short-circuited — it actually probes.
         let httpsEndpoint = GetServiceHealthTool.Endpoint(
             name: "vizier-cds-unistra", host: "tap.cds.unistra.fr",
             url: "https://tap.cds.unistra.fr/tap/availability")
+        let requested = Locked<[String]>([])
+        MockURLProtocol.requestHandler = { request in
+            requested.withValue { $0.append(request.url!.absoluteString) }
+            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data())
+        }
         let output = await GetServiceHealthTool.runCanonicalProbes(
-            endpoints: [httpsEndpoint], perProbeBudget: 1)
-        XCTAssertNotEqual(output.services.first?.status, "skipped")
+            endpoints: [httpsEndpoint], perProbeBudget: 5, session: MockURLProtocol.mockSession())
+        XCTAssertEqual(try XCTUnwrap(output.services.first).status, "ok")
+        XCTAssertEqual(requested.value, [httpsEndpoint.url])
     }
 
     // MARK: - Tool surface

@@ -21,7 +21,7 @@ final class ResearchFilterTests: XCTestCase {
     }
 
     func testTheScreenAndTheToolFindTheSameRecords() async throws {
-        let store = ObservationStore(fileName: "test-filter-\(UUID().uuidString).json", spotlight: nil)
+        let store = ObservationStore(fileName: temporaryStoreName("filter"), spotlight: nil)
         let notes = ObservationNoteStore(database: try AppDatabase.makeInMemory(), legacyNotesSource: nil)
         let m31 = store.keep(record("1001", target: "M31")).record
         let ngc = store.keep(record("1002", target: "NGC 300")).record
@@ -30,7 +30,8 @@ final class ResearchFilterTests: XCTestCase {
 
         let model = ResearchModel(observationStore: store, downloadService: DownloadService(), noteStore: notes)
         model.filterText = "transit"
-        try await Task.sleep(for: .milliseconds(400))  // the note search is debounced
+        // The note search is debounced.
+        try await eventually("the note's record is found") { model.filteredObservations.map(\.id) == [ngc.id] }
         XCTAssertEqual(model.filteredObservations.map(\.id), [ngc.id])
 
         let tool = AppState().makeListDownloadedObservationsTool(store: store, notes: notes)

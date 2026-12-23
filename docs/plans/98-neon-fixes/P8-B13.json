@@ -1,0 +1,304 @@
+{
+ "batch": "P8-B13",
+ "findings": [
+  {
+   "id": "NR-P8-014",
+   "severity": "S2",
+   "category": "ARCH",
+   "file": "VerbinalTests/SessionApprovalTests.swift",
+   "title": "Per-test UserDefaults suites are never removed in tearDown, leaking plist files",
+   "status": "fixed",
+   "note": "The suite is removed in tearDown.",
+   "tests": [
+    "SessionApprovalTests"
+   ]
+  },
+  {
+   "id": "NR-P8-034",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "VerbinalTests/ScreenOracleTests.swift",
+   "title": "Hardcoded 1200×800 OracleCase fails keptItsSize on screens shorter than 800pt",
+   "status": "fixed",
+   "note": "The fixed Portal case is held to the screen like generated sizes (harness only).",
+   "tests": [
+    "ScreenOracleTests"
+   ]
+  },
+  {
+   "id": "NR-P8-035",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "VerbinalTests/ScreenOracleTests.swift",
+   "title": "checkTiles skips line-count check on the last line, missing single-row overflow",
+   "status": "needs-lead",
+   "note": "Real gap: checkTiles never bounds the last line (a single line of 6 full tiles at 1600 pt would pass). Adding it changes an oracle's law, which this batch may not. Proposal: in the loop require (1...columns).contains(line.count) for the last line, as checkFlow does, plus one calibration with a row of columns+1."
+  },
+  {
+   "id": "NR-P8-095",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/SearchCancelTests.swift",
+   "title": "Blind 50ms sleep and silent-timeout polling make superseding-search test flaky",
+   "status": "fixed",
+   "note": "The first search is awaited (cancelled by the newer one) before the held loader is freed; the wait for isSearching is bounded and fails.",
+   "tests": [
+    "SearchCancelTests.testANewerSearchSupersedesARunningOne"
+   ]
+  },
+  {
+   "id": "NR-P8-096",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/SearchCancelTests.swift",
+   "title": "Data race on holdRequests and unsafe [unowned self] capture in MockURLProtocol.requestHandler",
+   "status": "fixed",
+   "note": "The hold flag and the sent count are Locked.",
+   "tests": [
+    "SearchCancelTests"
+   ]
+  },
+  {
+   "id": "NR-P8-097",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/SearchablePickerTests.swift",
+   "title": "Hardcoded 300ms sleeps, missing contentView teardown, and silent fallback in picker UI test",
+   "status": "fixed",
+   "note": "Bounded waits instead of sleeps, content view dropped on close, no fallback row.",
+   "tests": [
+    "SearchablePickerTests.testTheToolsOpenItAndChooseInIt"
+   ]
+  },
+  {
+   "id": "NR-P8-098",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/SessionLaunchGPUTests.swift",
+   "title": "Shared default RecentLaunchStore() mutated across tests and live URLSession.shared injected",
+   "status": "fixed",
+   "note": "Each suite has its own recents and settings files and the mock session.",
+   "tests": [
+    "SessionLaunchGPUTests",
+    "SessionLaunchModelTests",
+    "SessionLaunchDefaultFlagsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-186",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/RunCodeToolTests.swift",
+   "title": "decode(_:) throws XCTSkip instead of failing on unexpected ToolResult",
+   "status": "fixed",
+   "note": "A non-.data result now fails instead of skipping.",
+   "tests": [
+    "RunCodeToolTests"
+   ]
+  },
+  {
+   "id": "NR-P8-187",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/SearchControlToolsTests.swift",
+   "title": "Conditional if guard silently skips column-alias assertion on nil lookup",
+   "status": "fixed",
+   "note": "Both lookups are asserted unconditionally.",
+   "tests": [
+    "SearchControlToolsTests.testSetResultsViewTakesTheCorrectedPositionIDs"
+   ]
+  },
+  {
+   "id": "NR-P8-188",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/SearchFormQuickSearchTests.swift",
+   "title": "Tautological quick-search tests bypass SearchFormModel.quickSearch entirely",
+   "status": "fixed",
+   "note": "The tests now call quickSearch on a model with a mocked TAPClient: each column, empty and unknown values, the cascade.",
+   "tests": [
+    "SearchFormQuickSearchTests"
+   ]
+  },
+  {
+   "id": "NR-P8-189",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/SessionApprovalTests.swift",
+   "title": "Plaintext-secret check reads with try? and searches for wrong token (\"secret\" vs \"relay-a\")",
+   "status": "partial",
+   "note": "The file is read with try. The reviewer missed that 'relay-a' IS the fingerprint (SessionApprovals.swift:230, session(forRelay fingerprint:)), so it is kept by design; asserted as kept.",
+   "tests": [
+    "SessionApprovalTests.testAnAllowedSessionOutlivesARestartOfVerbinal"
+   ]
+  },
+  {
+   "id": "NR-P8-190",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/SessionDisplayHelpersTests.swift",
+   "title": "Hardcoded English assertions on localized strings fail on non-English macOS hosts",
+   "status": "fixed",
+   "note": "Words compared through String(localized:); the Search cell names are read with locale en_CA.",
+   "tests": [
+    "SessionDisplayHelpersTests",
+    "SessionLaunchGPUTests",
+    "SessionActionsTests",
+    "SearchPointTargetsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-285",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "VerbinalTests/SearchResultsModelTests.swift",
+   "title": "Persisted column visibility in UserDefaults.standard leaks from SearchResultsModelTests",
+   "status": "fixed",
+   "note": "SearchResultsModelTests already uses an in-memory visibility store (makeModel). SearchPointTargetsTests now shows every column in memory, without saving; clearing UserDefaults would have wiped the person's settings.",
+   "tests": [
+    "SearchPointTargetsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-286",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "VerbinalTests/SessionApprovalTests.swift",
+   "title": "Task.sleep polling helpers can silently time out and deadlock await approvals.ask(...)",
+   "status": "fixed",
+   "note": "Bounded waits that fail; waiting asks are declined so none is left suspended.",
+   "tests": [
+    "SessionApprovalTests"
+   ]
+  },
+  {
+   "id": "NR-P8-315",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "VerbinalTests/SearchFormSnapshotTests.swift",
+   "title": "Three overlapping snapshot round-trip tests use try! and omit searchRadius",
+   "status": "partial",
+   "note": "searchRadius added and try! replaced. The other two round-trip tests are kept: tests are not deleted to tidy.",
+   "tests": [
+    "SearchFormSnapshotTests"
+   ]
+  },
+  {
+   "id": "NR-P8-347",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "VerbinalTests/ScreenOracleTests.swift",
+   "title": "Multi-second fixed settle sleeps burn >100s per run and 2 of 5 U1 checks lack calibration",
+   "status": "partial",
+   "note": "Calibrations added for 'panes wider than their room' and 'past its pane'. The settle times stay: they wait out screen transitions and AX settling in an oracle harness shared with other tests.",
+   "tests": [
+    "ScreenOracleTests.testU1ChecksRejectWrongAnswers"
+   ]
+  },
+  {
+   "id": "NR-P8-444",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/SearchRadiusTests.swift",
+   "title": "Non-blocking wait: false search behavior is untested and schema check uses loose substring match",
+   "status": "fixed",
+   "note": "The schema's properties.wait is asserted and both tools are invoked with wait:false while the request is held.",
+   "tests": [
+    "SearchRadiusTests.testTheToolsTakeTheRadiusAndTheWait"
+   ]
+  },
+  {
+   "id": "NR-P8-445",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/SearchResultsModelTests.swift",
+   "title": "Tautological stored-property test and crash-prone force unwrap in SearchResultsModelTests",
+   "status": "partial",
+   "note": "The force unwrap is XCTUnwrap. A saved query's Load is an inline view closure (SearchRootView.swift:119), so there is no model action to call without a product change; the property test stays.",
+   "tests": [
+    "SearchResultsModelTests"
+   ]
+  },
+  {
+   "id": "NR-P8-446",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/SearchSortFilterTests.swift",
+   "title": "Weak assertions in pagination and sorting tests cannot detect page-0 repeat or lexicographic sort",
+   "status": "fixed",
+   "note": "Full order asserted for the descending and cal-level sorts, and page 2's rows. Numeric-not-text order is already pinned by testUnreadNumbersStayLastWhenSortedDescending (2, 10).",
+   "tests": [
+    "SearchSortFilterTests"
+   ]
+  },
+  {
+   "id": "NR-P8-447",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/SessionActionsTests.swift",
+   "title": "Palindromic assertion cannot detect reversed task order and try? swallows expected error",
+   "status": "fixed",
+   "note": "Order asserted by labels; NoSuchSession asserted both times.",
+   "tests": [
+    "SessionActionsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-448",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/SessionLaunchDefaultFlagsTests.swift",
+   "title": "tearDown leaves orphan settings JSON files and cached-flag didSet tests omit ram/gpus/resourceType",
+   "status": "fixed",
+   "note": "The per-test file is removed; ram, gpus and resourceType invalidation asserted.",
+   "tests": [
+    "SessionLaunchDefaultFlagsTests.testChangingCoresInvalidatesResourcesFlag"
+   ]
+  },
+  {
+   "id": "NR-P8-449",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/SessionLaunchModelTests.swift",
+   "title": "Tautological copy of sessionLimitMessage formula and single-count substring check",
+   "status": "fixed",
+   "note": "total = limit+1 shows both numbers; the max and the absence of the ungrouped count are asserted.",
+   "tests": [
+    "SessionLaunchModelTests"
+   ]
+  },
+  {
+   "id": "NR-P8-537",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "VerbinalTests/RunCodeToolTests.swift",
+   "title": "Duplicated AIToolContext/argsData helpers and redundant httpBodyStream reader across suites",
+   "status": "fixed",
+   "note": "AIToolContext.test() and jsonArguments are shared in Helpers/TestContext.swift and used by the named suites; the body-stream loop is removed (MockURLProtocol.swift:33 already reads it)."
+  },
+  {
+   "id": "NR-P8-556",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "VerbinalTests/SavedQueryStoreTests.swift",
+   "title": "Redundant Optional(AppSupport.directory) wrapping and duplicate file cleanup in testDiskPersistence",
+   "status": "fixed",
+   "note": "removeStoreFiles in tearDown; the duplicate cleanup is gone.",
+   "tests": [
+    "SavedQueryStoreTests"
+   ]
+  },
+  {
+   "id": "NR-P8-588",
+   "severity": "S4",
+   "category": "TEST",
+   "file": "VerbinalTests/SearchFormStateTests.swift",
+   "title": "Repetitive single-field tests cover only 8 of 26 hasValues fields and omit reset checks for resolver/searchRadius",
+   "status": "fixed",
+   "note": "A loop sets each of the 26 fields alone and resets; reset also checked for resolver and searchRadius. The old tests stay.",
+   "tests": [
+    "SearchFormStateTests.testEachFieldAloneIsAValueUntilReset"
+   ]
+  }
+ ]
+}

@@ -9,26 +9,25 @@ import XCTest
 
 final class LocalFolderAccessStoreTests: XCTestCase {
 
+    /// Sandboxed: the user's Downloads and the container's differ, and each
+    /// maps to the other. Both roots given, so it runs on any host.
     func testUserFacingAndContainerDownloadsRoundTripWhenTheyDiffer() {
-        let user = LocalFolderAccessStore.userFacingDownloadsRoot
-        let container = LocalFolderAccessStore.downloadsRoot
-        guard user.standardizedFileURL.path != container.standardizedFileURL.path else {
-            // Not sandboxed in this test host — mapping is a no-op.
-            let nested = user.appendingPathComponent("verbinal-test.fits")
-            XCTAssertEqual(
-                LocalFolderAccessStore.resolveSandboxPath(nested).standardizedFileURL.path,
-                nested.standardizedFileURL.path)
-            XCTAssertEqual(LocalFolderAccessStore.userFacingPath(for: nested), nested.standardizedFileURL.path)
-            return
-        }
+        let user = URL(fileURLWithPath: "/Users/someone/Downloads", isDirectory: true)
+        let container = URL(fileURLWithPath: "/Users/someone/Library/Containers/app/Data/Downloads", isDirectory: true)
         let nestedUser = user.appendingPathComponent("shot.fits")
-        let resolved = LocalFolderAccessStore.resolveSandboxPath(nestedUser)
-        XCTAssertTrue(
-            resolved.path.hasPrefix(container.standardizedFileURL.path),
-            "user-facing Downloads must map onto the container path; got \(resolved.path)")
+        let resolved = LocalFolderAccessStore.resolveSandboxPath(nestedUser, container: container, user: user)
+        XCTAssertEqual(resolved.path, container.appendingPathComponent("shot.fits").path)
         XCTAssertEqual(
-            LocalFolderAccessStore.userFacingPath(for: resolved),
-            nestedUser.standardizedFileURL.path)
+            LocalFolderAccessStore.userFacingPath(for: resolved, container: container, user: user),
+            nestedUser.path)
+    }
+
+    /// Not sandboxed: one Downloads, and the mapping is a no-op.
+    func testDownloadsPathsStayWhenThereIsOneRoot() {
+        let user = URL(fileURLWithPath: "/Users/someone/Downloads", isDirectory: true)
+        let nested = user.appendingPathComponent("verbinal-test.fits")
+        XCTAssertEqual(LocalFolderAccessStore.resolveSandboxPath(nested, container: user, user: user).path, nested.path)
+        XCTAssertEqual(LocalFolderAccessStore.userFacingPath(for: nested, container: user, user: user), nested.path)
     }
 
     func testNonDownloadsPathsPassThrough() {

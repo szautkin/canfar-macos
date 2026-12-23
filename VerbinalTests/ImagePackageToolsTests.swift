@@ -11,7 +11,7 @@ import VerbinalKit
 /// What packages are called across the probed images, and what is inside one.
 final class ImagePackageToolsTests: XCTestCase {
 
-    private let ctx = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 9))
+    private let ctx = AIToolContext.test()
 
     private func manifest() -> ImageManifest {
         ImageManifest(

@@ -1,0 +1,430 @@
+{
+ "batch": "P8-B17",
+ "findings": [
+  {
+   "id": "NR-P8-045",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "VerbinalTests/ViewerLayoutTests.swift",
+   "title": "cubeWithAMark leaks temporary FITS cube files on every test run",
+   "status": "fixed",
+   "note": "The cube file is removed at teardown.",
+   "tests": [
+    "ViewerLayoutTests"
+   ]
+  },
+  {
+   "id": "NR-P8-111",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/UIHintPresenterTests.swift",
+   "title": "Hardcoded Task.sleep timings create flaky races in UIHintPresenterTests",
+   "status": "fixed",
+   "note": "Every sleep is a bounded wait (waitUntil) for the bubbles or rings the test reads.",
+   "tests": [
+    "UIHintPresenterTests"
+   ]
+  },
+  {
+   "id": "NR-P8-112",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/UIHintToolsTests.swift",
+   "title": "Fixed Task.sleep waits and brittle entries.last check in UIHintToolsTests",
+   "status": "fixed",
+   "note": "Waits for both bubbles; the dismissed event is heard through EventLog observers (asked by the coordinator: entries(since:) is going away).",
+   "tests": [
+    "UIHintToolsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-113",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/VOSpaceEnsureFolderTests.swift",
+   "title": "Data race on unsynchronized `asked` array in MockURLProtocol handler and missing error-path tests",
+   "status": "fixed",
+   "note": "Requests collected in Locked; added all-exist, 409 on PUT, and 403/500 on GET.",
+   "tests": [
+    "VOSpaceEnsureFolderTests"
+   ]
+  },
+  {
+   "id": "NR-P8-114",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/VOSpaceRecursiveDeleteTests.swift",
+   "title": "Unsynchronized cross-thread mutations in MockURLProtocol handlers across three tests",
+   "status": "fixed",
+   "note": "Deletes collected in Locked.",
+   "tests": [
+    "VOSpaceRecursiveDeleteTests"
+   ]
+  },
+  {
+   "id": "NR-P8-115",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/VOSpaceSensitivityTests.swift",
+   "title": "Lock-free @unchecked Sendable class creates data race in VOSpaceSensitivityTests",
+   "status": "fixed",
+   "note": "Locked in place of the @unchecked class.",
+   "tests": [
+    "VOSpaceSensitivityTests"
+   ]
+  },
+  {
+   "id": "NR-P8-134",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "VerbinalTests/ViewerLayoutTests.swift",
+   "title": "25+ seconds of hardcoded RunLoop spinning/sleeps and unchecked plot load timeout in ViewerLayoutTests",
+   "status": "fixed",
+   "note": "Fixed spins and sleeps are waits (frames unchanged for 0.3 s; a settled accessibility read); the spectrum is waited for and a timeout fails.",
+   "tests": [
+    "ViewerLayoutTests"
+   ]
+  },
+  {
+   "id": "NR-P8-203",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/UIHintToolsTests.swift",
+   "title": "Non-hermetic live CADC network calls force weakened control-count assertions",
+   "status": "fixed",
+   "note": "search() answers CADC from a stub that fails and removes the cached data train in the test container, so no request leaves and the columns are empty every time.",
+   "tests": [
+    "UIHintToolsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-204",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/VOSpaceDownloadPlaceTests.swift",
+   "title": "testAReadLeavesNoCopyAndNoOtherCopyIsTouched never asserts that no copy is left behind",
+   "status": "fixed",
+   "note": "Looks in every download folder for this run's own words and finds none after read().",
+   "tests": [
+    "VOSpaceDownloadPlaceTests"
+   ]
+  },
+  {
+   "id": "NR-P8-205",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/WindowCaptureTests.swift",
+   "title": "Long blind Task.sleep waits and XCTSkip conditions that silently mask WindowCapture regressions",
+   "status": "fixed",
+   "note": "Sleeps are bounded polls. Skip is decided by asking ScreenCaptureKit itself (and the AX probe for a locked screen), so a nil from Verbinal's capture now fails.",
+   "tests": [
+    "WindowCaptureTests"
+   ]
+  },
+  {
+   "id": "NR-P8-254",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "VerbinalTests/UIHintStoreTests.swift",
+   "title": "Force-try try! XCTUnwrap crashes the test runner on nil listFrame",
+   "status": "fixed",
+   "note": "try XCTUnwrap in a throwing test.",
+   "tests": [
+    "UIHintStoreTests"
+   ]
+  },
+  {
+   "id": "NR-P8-255",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "VerbinalTests/ViewModelTests.swift",
+   "title": "Force-unwraps in ViewModelTests crash the test runner on nil regressions",
+   "status": "fixed",
+   "note": "XCTUnwrap for ra, dec and the WCS.",
+   "tests": [
+    "FITSViewerModelTests",
+    "FITSWCSTransformAdditionalTests"
+   ]
+  },
+  {
+   "id": "NR-P8-256",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "VerbinalTests/WindowCaptureTests.swift",
+   "title": "Out-of-bounds fatalError crash if colour(of:at:) crop fails in WindowCaptureTests",
+   "status": "fixed",
+   "note": "colour() returns nil and the assertion says so.",
+   "tests": [
+    "WindowCaptureTests"
+   ]
+  },
+  {
+   "id": "NR-P8-292",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "VerbinalTests/ViewerLayoutTests.swift",
+   "title": "Test writes into user cachesDirectory and mutates persistent RecentFiles.fits singleton",
+   "status": "fixed",
+   "note": "In a test host the app's shared recents lists (FITS, cubes, spectra) are kept under keys of their own, so no test can push out one of the person's; the test removes its entry.",
+   "tests": [
+    "VerbinalTests/ViewerLayoutTests"
+   ]
+  },
+  {
+   "id": "NR-P8-293",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "VerbinalTests/WindowCaptureTests.swift",
+   "title": "Uncancelled 30-second detached Task.sleep leak and inconsistent NSWindow cleanup",
+   "status": "fixed",
+   "note": "The deaf task is cancelled with the test; windows are isReleasedWhenClosed=false and closed in tearDown.",
+   "tests": [
+    "WindowCaptureTests"
+   ]
+  },
+  {
+   "id": "NR-P8-324",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "VerbinalTests/UIHintPresenterTests.swift",
+   "title": "Duplicated NSWindow + UIHintPresenter setup across four tests omits store cleanup",
+   "status": "fixed",
+   "note": "One start() makes the window (ShownWindow.close in tearDown) and the presenter for all of them.",
+   "tests": [
+    "UIHintPresenterTests"
+   ]
+  },
+  {
+   "id": "NR-P8-325",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "VerbinalTests/ViewerLayoutTests.swift",
+   "title": "Extensive intra-file setup duplication across ViewerLayoutTests",
+   "status": "fixed",
+   "note": "Helpers for the FITS Viewer read, the spectrum, the two viewers in use; the inline split loop is assertSplitsFit; the vacuous call after isEmpty removed.",
+   "tests": [
+    "ViewerLayoutTests"
+   ]
+  },
+  {
+   "id": "NR-P8-354",
+   "severity": "S3",
+   "category": "REDUND",
+   "file": "VerbinalTests/VOSpaceRecursiveDeleteTests.swift",
+   "title": "Dead listingXML helper and bypassed makeService/ok helpers in VOSpaceRecursiveDeleteTests",
+   "status": "fixed",
+   "note": "The tests use makeService, ok and listingXML through one storage() stub.",
+   "tests": [
+    "VOSpaceRecursiveDeleteTests"
+   ]
+  },
+  {
+   "id": "NR-P8-356",
+   "severity": "S3",
+   "category": "SEC",
+   "file": "VerbinalTests/VOSpaceACLTests.swift",
+   "title": "Missing XML escaping and isPublic=false unit tests for buildSetACLNodeXml",
+   "status": "fixed",
+   "note": "isPublic false, and & < > \" escaped in the node and group URIs.",
+   "tests": [
+    "VOSpaceACLTests"
+   ]
+  },
+  {
+   "id": "NR-P8-470",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/UIHintStoreTests.swift",
+   "title": "Bubble obstacle-avoidance test checks enum flags but never passes controls to UIHintScene.build",
+   "status": "fixed",
+   "note": "New test passes controls to UIHintScene: the bubble goes round one, and still shows when there is no room.",
+   "tests": [
+    "UIHintSceneTests"
+   ]
+  },
+  {
+   "id": "NR-P8-471",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/UnitSwitchingParityTests.swift",
+   "title": "Tautological NaN assertion and untested unit formatters vs documented contract",
+   "status": "fixed",
+   "note": "positionresolution formatted in its 3 units, pixelscale arcminutes, enddate calendar; NaN, inf and words through units that do sums.",
+   "tests": [
+    "UnitSwitchingParityTests"
+   ]
+  },
+  {
+   "id": "NR-P8-472",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/VOSpaceRecursiveDeleteTests.swift",
+   "title": "No multi-level recursion test and overly loose disjunction on statusMessage",
+   "status": "fixed",
+   "note": "New depth test asserts the order; the status message is the one exact string.",
+   "tests": [
+    "VOSpaceRecursiveDeleteTests"
+   ]
+  },
+  {
+   "id": "NR-P8-473",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/VOSpaceSensitivityTests.swift",
+   "title": "Tautological exposedSecret assertion tests hardcoded stub data instead of production mapping",
+   "status": "fixed",
+   "note": "The nodes go through AppState.flatten (no longer private: an app source change) so the flag is the production mapping.",
+   "tests": [
+    "VOSpaceSensitivityTests"
+   ]
+  },
+  {
+   "id": "NR-P8-474",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/VOSpaceXMLParserTests.swift",
+   "title": "Date parser tests only assert non-nil and self-compare against the parser itself",
+   "status": "fixed",
+   "note": "Exact instants for each date shape, nil for what is no date, #ispublic true read.",
+   "tests": [
+    "VOSpaceXMLParserTests"
+   ]
+  },
+  {
+   "id": "NR-P8-475",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/ViewModelTests.swift",
+   "title": "Dead setup bypassing FITSViewerModel.renderImage, tautological property test, and ignored tool results",
+   "status": "fixed",
+   "note": "Now drives renderImage() and reads the pixels; the form tool's results are checked; testTabSwitching, which only read back a stored property, removed.",
+   "tests": [
+    "FITSViewerModelTests",
+    "DataTrainModelTests"
+   ]
+  },
+  {
+   "id": "NR-P8-476",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/ViewerOpeningTests.swift",
+   "title": "Pre-cancelled @MainActor tasks never exercise mid-flight cancellation, plus unchecked optional task and late defer",
+   "status": "fixed",
+   "note": "The open is started (yield, asserted opening) before the caller is cancelled; XCTUnwrap for the cube choice; each file removed from the line that makes it.",
+   "tests": [
+    "ViewerOpeningTests"
+   ]
+  },
+  {
+   "id": "NR-P8-477",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/ViewportTransformTests.swift",
+   "title": "Round-trip-only checks can mask symmetric transform bugs, and panToCenter omits rotation/flip coverage",
+   "status": "fixed",
+   "note": "Forward mapping against worked points (zoom, flip, turn, pan), panToCenter turned and flipped, zero canvas.",
+   "tests": [
+    "ViewportTransformTests"
+   ]
+  },
+  {
+   "id": "NR-P8-478",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/VizierConeSearchTests.swift",
+   "title": "Unused Spy fields and missing error/validation-path coverage in VizierConeSearchTests",
+   "status": "fixed",
+   "note": "Asked cones asserted whole; bounds refusals with nothing asked; the refusal goes through the tool; cancellation stays cancellation. maxRec below 1 is not refused by the tool (schema only): not changed.",
+   "tests": [
+    "VizierConeSearchTests"
+   ]
+  },
+  {
+   "id": "NR-P8-517",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "VerbinalTests/VOSpaceACLTests.swift",
+   "title": "Unrelated cube-export and guide-tool tests placed in VOSpaceACLTests.swift",
+   "status": "fixed",
+   "note": "Moved to ExportCubeFigureToolTests and GuideToolPlanTests.",
+   "tests": [
+    "ExportCubeFigureToolTests",
+    "GuideToolPlanTests"
+   ]
+  },
+  {
+   "id": "NR-P8-518",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "VerbinalTests/VizierClientTests.swift",
+   "title": "Tests coupled to magic positional indices in CatalogueMirror.defaults",
+   "status": "fixed",
+   "note": "Mirrors looked up by id (CatalogueMirror.builtIn).",
+   "tests": [
+    "VizierClientTests",
+    "VizierConeSearchTests"
+   ]
+  },
+  {
+   "id": "NR-P8-525",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "VerbinalTests/VOSpaceDownloadPlaceTests.swift",
+   "title": "Temp file from first download leaks if second download throws",
+   "status": "fixed",
+   "note": "Each download is discarded from the line after it.",
+   "tests": [
+    "VOSpaceDownloadPlaceTests"
+   ]
+  },
+  {
+   "id": "NR-P8-539",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "VerbinalTests/VOSpaceACLTests.swift",
+   "title": "Five-way duplicated invalidArgument do/catch assertion blocks",
+   "status": "fixed",
+   "note": "One assertInvalidArgument (Helpers/AssertInvalidArgument.swift).",
+   "tests": [
+    "VOSpaceACLTests",
+    "GuideToolPlanTests"
+   ]
+  },
+  {
+   "id": "NR-P8-540",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "VerbinalTests/ViewModelTests.swift",
+   "title": "Heavy FITSHeader card boilerplate and weak CDELT validation in FITSWCSTransformAdditionalTests",
+   "status": "fixed",
+   "note": "cards() builds the headers; CDELT test asserts scale and three positions.",
+   "tests": [
+    "FITSWCSTransformAdditionalTests"
+   ]
+  },
+  {
+   "id": "NR-P8-559",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "VerbinalTests/UIHintPresenterTests.swift",
+   "title": "Duplicate assertion and redundant nested element lookup in UIHintPresenterTests",
+   "status": "fixed",
+   "note": "Second assert line removed; the pop-up lookup is one search.",
+   "tests": [
+    "UIHintPresenterTests"
+   ]
+  },
+  {
+   "id": "NR-P8-591",
+   "severity": "S4",
+   "category": "TEST",
+   "file": "VerbinalTests/ViewportTransformTests.swift",
+   "title": "try? XCTUnwrap swallows throw and falls through to misleading fallback assertion",
+   "status": "fixed",
+   "note": "try XCTUnwrap in a throwing test.",
+   "tests": [
+    "ViewportTransformTests"
+   ]
+  }
+ ]
+}

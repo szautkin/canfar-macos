@@ -19,17 +19,27 @@ final class PortalCardsLayoutTests: XCTestCase {
 
     // MARK: - A network the test holds
 
-    /// Answers each card's request, after `hold` seconds; counts them.
+    /// Answers each card's request, once the test lets it; counts them.
     private final class Network: @unchecked Sendable {
-        private let lock = NSLock()
-        private var held: TimeInterval = 0
+        private let gate = NSCondition()
+        private var held = false
         private var counts: [String: Int] = [:]
-        var hold: TimeInterval {
-            get { lock.withLock { held } }
-            set { lock.withLock { held = newValue } }
+        func hold() { gate.withLock { held = true } }
+        func letGo() {
+            gate.withLock {
+                held = false
+                gate.broadcast()
+            }
         }
-        func count(_ what: String) -> Int { lock.withLock { counts[what, default: 0] } }
-        func asked(_ what: String) { lock.withLock { counts[what, default: 0] += 1 } }
+        /// On the loader's thread: waits while held, never past 30 seconds.
+        func waitWhileHeld() {
+            gate.withLock {
+                let limit = Date(timeIntervalSinceNow: 30)
+                while held, gate.wait(until: limit) {}
+            }
+        }
+        func count(_ what: String) -> Int { gate.withLock { counts[what, default: 0] } }
+        func asked(_ what: String) { gate.withLock { counts[what, default: 0] += 1 } }
     }
 
     private static let stats = #"""
@@ -51,8 +61,7 @@ final class PortalCardsLayoutTests: XCTestCase {
             let (what, body): (String, String) = url.contains("view=stats") ? ("stats", Self.stats)
                 : url.contains("/v1/session") ? ("jobs", "[]") : ("quota", Self.quota)
             network.asked(what)
-            let hold = network.hold
-            if hold > 0 { Thread.sleep(forTimeInterval: hold) }
+            network.waitWhileHeld()
             return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(body.utf8))
         }
         return (network, NetworkClient(session: MockURLProtocol.mockSession()))
@@ -111,11 +120,10 @@ final class PortalCardsLayoutTests: XCTestCase {
         window.contentView = NSHostingView(rootView: view.groupBoxStyle(PortalCardStyle()).padding(8)
             .frame(width: width, alignment: .top).uiWindowPlace(.main))
         window.makeKeyAndOrderFront(nil)
-        defer { window.close() }
+        defer { window.contentView = nil; window.close() }
         let source = AXElementSource(screenName: { _, _, _ in "portal" })
         await source.ready()
-        try await Task.sleep(for: .milliseconds(700))
-        try await body(source, {
+        let look: () async throws -> Seen = {
             if let capture { await shot(capture) }
             let snapshot = source.snapshot()
             let ref = try XCTUnwrap(snapshot.windows.first { $0.number == window.windowNumber })
@@ -124,8 +132,30 @@ final class PortalCardsLayoutTests: XCTestCase {
             for element in elements { if let name = element.name { frames[name] = element.frame } }
             return Seen(all: elements, byID: Dictionary(elements.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }),
                         frames: frames, bounds: elements.map(\.frame).reduce(CGRect.null) { $0.union($1) })
-        }, shot)
+        }
+        _ = try await settled(look) { !$0.all.isEmpty }
+        try await body(source, look, shot)
     }
+
+    /// The card once `holds` says so and nothing in it moves between two looks.
+    private func settled(_ look: () async throws -> Seen, _ what: String = "the card shows",
+                         _ holds: (Seen) -> Bool) async throws -> Seen {
+        var last: [String: CGRect] = [:]
+        var found: Seen?
+        try await eventually(what) {
+            try await Task.sleep(for: .milliseconds(150))
+            let seen = try await look()
+            defer { last = seen.frames }
+            guard holds(seen), seen.frames == last else { return false }
+            found = seen
+            return true
+        }
+        return try XCTUnwrap(found)
+    }
+
+    /// Whether the card's reload button can be pressed: not while it reloads.
+    private func canReload(_ id: String) -> (Seen) -> Bool { { $0.byID[id]?.enabled == true } }
+    private func isReloading(_ id: String) -> (Seen) -> Bool { { $0.byID[id]?.enabled == false } }
 
     private func same(_ a: CGRect, _ b: CGRect, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
         for (x, y, edge) in [(a.minX, b.minX, "left"), (a.maxX, b.maxX, "right"), (a.minY, b.minY, "top"), (a.maxY, b.maxY, "bottom")] {
@@ -161,14 +191,13 @@ final class PortalCardsLayoutTests: XCTestCase {
         for card in await cards(client) {
             try await onScreen(card.view, capture: "card-\(card.reloadID)") { _, look, _ in
                 let before = try await look()
-                network.hold = 1.5
+                network.hold()
+                defer { network.letGo() }
                 let reloading = Task { await card.reload() }
-                try await Task.sleep(for: .milliseconds(500))
-                let during = try await look()
-                network.hold = 0
+                let during = try await settled(look, "\(card.name) reloads", isReloading(card.reloadID))
+                network.letGo()
                 await reloading.value
-                try await Task.sleep(for: .milliseconds(400))
-                let after = try await look()
+                let after = try await settled(look, "\(card.name) reloaded", canReload(card.reloadID))
 
                 let button = { (seen: Seen) in seen.byID[card.reloadID]?.frame ?? .null }
                 same(button(before), button(during), "\(card.name)'s reload button, reloading")
@@ -187,24 +216,24 @@ final class PortalCardsLayoutTests: XCTestCase {
     func testACardIsAsTallBeforeItsFirstLoad() async throws {
         try await AXReadable.require()
         let (network, client) = network()
-        let views: [(String, AnyView, @MainActor () async -> Void)] = {
+        let views: [(String, String, AnyView, @MainActor () async -> Void)] = {
             let load = PlatformLoadModel(platformService: PlatformService(network: client))
             let storage = StorageModel(storageService: StorageService(network: client))
             let jobs = HeadlessMonitorModel(headlessService: HeadlessService(network: client))
-            return [("Platform Load", AnyView(PlatformLoadView(model: load)), { await load.loadStats() }),
-                    ("Storage", AnyView(StorageQuotaView(model: storage)), { await storage.loadQuota(username: "me") }),
-                    ("Batch Jobs", AnyView(HeadlessJobsView(model: jobs)), { await jobs.loadJobs() })]
+            return [("Platform Load", "portal.load.refresh", AnyView(PlatformLoadView(model: load)), { await load.loadStats() }),
+                    ("Storage", "portal.storage.refresh", AnyView(StorageQuotaView(model: storage)),
+                     { await storage.loadQuota(username: "me") }),
+                    ("Batch Jobs", "portal.batchJobs.refresh", AnyView(HeadlessJobsView(model: jobs)), { await jobs.loadJobs() })]
         }()
-        for (name, view, load) in views {
+        for (name, reloadID, view, load) in views {
             try await onScreen(view, capture: "first-\(name)") { _, look, _ in
-                network.hold = 1.5
+                network.hold()
+                defer { network.letGo() }
                 let loading = Task { await load() }
-                try await Task.sleep(for: .milliseconds(500))
-                let first = try await look()
-                network.hold = 0
+                let first = try await settled(look, "\(name) loads", isReloading(reloadID))
+                network.letGo()
                 await loading.value
-                try await Task.sleep(for: .milliseconds(400))
-                let loaded = try await look()
+                let loaded = try await settled(look, "\(name) loaded", canReload(reloadID))
                 XCTAssertEqual(first.bounds.height, loaded.bounds.height, accuracy: 0.5, "\(name): as tall before its first load")
             }
         }
@@ -222,9 +251,10 @@ final class PortalCardsLayoutTests: XCTestCase {
             let seen = try await look()
             let button = try XCTUnwrap(seen.byID["portal.storage.refresh"])
             let target = try XCTUnwrap(source.element(button.handle))
-            try await Task.sleep(for: .milliseconds(1100))   // a second on, for "Updated" to move
             XCTAssertEqual(AXUIElementPerformAction(target, kAXPressAction as CFString), .success)
-            try await Task.sleep(for: .milliseconds(600))
+            try await eventually("the quota read again") {
+                network.count("quota") == 2 && (storage.load.value ?? .distantPast) > first
+            }
             XCTAssertEqual(network.count("quota"), 2)
             XCTAssertGreaterThan(try XCTUnwrap(storage.load.value), first)
         }
@@ -305,36 +335,51 @@ final class PortalCardsLayoutTests: XCTestCase {
         XCTAssertEqual(StorageQuotaView.bar(usage: .nan, refreshing: false, reduceMotion: false), 0, "not a full bar")
     }
 
-    /// Pictures of the bar on a reload, to look at: running back, at the
-    /// start while it waits, filling, and full again — light and dark.
+    /// On screen the reload runs and ends with the card where it was. With
+    /// `VERBINAL_TEST_CAPTURES` set, pictures of the bar to look at: running
+    /// back, waiting, filling and full again, light and dark.
     func testStoragesBarOnScreen() async throws {
         try await AXReadable.require()
         let (network, client) = network()
         let storage = StorageModel(storageService: StorageService(network: client))
         await storage.loadQuota(username: "me")
-        for dark in [false, true] {
+        // The pictures wait for the bar's animation; nothing else does.
+        let capturing = ProcessInfo.processInfo.environment["VERBINAL_TEST_CAPTURES"] != nil
+        func pace(_ milliseconds: Int) async throws {
+            if capturing { try await Task.sleep(for: .milliseconds(milliseconds)) }
+        }
+        for (run, dark) in [false, true].enumerated() {
             try await onScreen(AnyView(StorageQuotaView(model: storage)), dark: dark) { _, look, shot in
                 let suffix = dark ? "-dark" : ""
                 let before = try await look()
-                network.hold = 1.2
+                network.hold()
+                defer { network.letGo() }
                 let reloading = Task { await storage.reload() }
-                try await Task.sleep(for: .milliseconds(120))
+                try await pace(120)
                 await shot("storage-bar-1-running-back\(suffix)")
-                try await Task.sleep(for: .milliseconds(600))
+                _ = try await settled(look, "Storage reloads", isReloading("portal.storage.refresh"))
+                try await pace(600)
                 await shot("storage-bar-2-waiting\(suffix)")
-                network.hold = 0
+                network.letGo()
                 await reloading.value
-                try await Task.sleep(for: .milliseconds(250))
+                try await pace(250)
                 await shot("storage-bar-3-filling\(suffix)")
-                try await Task.sleep(for: .milliseconds(1200))
+                try await pace(1200)
                 await shot("storage-bar-4-full\(suffix)")
-                let after = try await look()
+                let after = try await settled(look, "Storage reloaded", canReload("portal.storage.refresh"))
                 same(before.bounds, after.bounds, "Storage, after its bar ran")
+                XCTAssertEqual(network.count("quota"), run + 2, "it asked for the quota again")
             }
         }
     }
 
     // MARK: - Refreshing, seen (step 5)
+
+    /// "39%, 1,836 of 3,000 cores free", with this Mac's numbers and language.
+    private func spoken(_ used: Double, free: Int, of total: Int, _ unit: String) -> String {
+        let count = String(localized: "\(free.formatted()) of \(total.formatted())")
+        return "\(used.formatted(.percent.precision(.fractionLength(0)))), \(count) \(unit)"
+    }
 
     func testTheRingsSpinOnlyWithoutReduceMotion() {
         XCTAssertTrue(LoadDonutView.spins(refreshing: true, reduceMotion: false))
@@ -353,20 +398,23 @@ final class PortalCardsLayoutTests: XCTestCase {
         for (width, dark) in [(CGFloat(323), false), (323, true), (1000, false)] {
             let name = "refreshing-\(Int(width))\(dark ? "-dark" : "")"
             try await onScreen(AnyView(PlatformLoadView(model: load)), width: width, dark: dark) { _, look, shot in
-                network.hold = 1.5
+                network.hold()
+                defer { network.letGo() }
                 let reloading = Task { await load.loadStats() }
-                try await Task.sleep(for: .milliseconds(500))
+                let during = try await settled(look, "the rings refresh") { $0.byID["portal.load.cpu"]?.help == "Refreshing" }
                 await shot(name)
-                let during = try await look()
                 for id in ["portal.load.cpu", "portal.load.ram", "portal.load.gpu"] {
                     XCTAssertEqual(during.byID[id]?.help, "Refreshing", "\(id) at \(width)")
                 }
-                network.hold = 0
+                network.letGo()
                 await reloading.value
-                try await Task.sleep(for: .milliseconds(400))
-                let after = try await look()
-                XCTAssertEqual(after.byID["portal.load.cpu"]?.help, "39%, 1,836 of 3,000 cores free")
-                XCTAssertEqual(after.byID["portal.load.gpu"]?.help, "18%, 92 of 112 GPUs free")
+                let after = try await settled(look, "the rings' numbers are back") {
+                    $0.byID["portal.load.cpu"]?.help != "Refreshing"
+                }
+                XCTAssertEqual(after.byID["portal.load.cpu"]?.help,
+                               spoken(0.39, free: 1836, of: 3000, String(localized: "cores free")))
+                XCTAssertEqual(after.byID["portal.load.gpu"]?.help,
+                               spoken(0.18, free: 92, of: 112, String(localized: "GPUs free")))
             }
         }
     }
@@ -379,12 +427,12 @@ final class PortalCardsLayoutTests: XCTestCase {
         for card in await cards(client).dropFirst() {
             try await onScreen(card.view) { _, look, shot in
                 let before = try await look()
-                network.hold = 1.5
+                network.hold()
+                defer { network.letGo() }
                 let reloading = Task { await card.reload() }
-                try await Task.sleep(for: .milliseconds(500))
+                let during = try await settled(look, "\(card.name) refreshes", isReloading(card.reloadID))
                 await shot("refreshing-\(card.reloadID)")
-                let during = try await look()
-                network.hold = 0
+                network.letGo()
                 await reloading.value
                 for (name, frame) in before.frames where name != "Refresh storage" && name != "Refresh batch jobs" {
                     XCTAssertNotNil(during.frames[name], "\(card.name): \(name) stays while it refreshes")

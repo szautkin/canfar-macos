@@ -25,10 +25,10 @@ final class AppPolishTests: XCTestCase {
 
     func testABurstOfCallsIsOneStartAndOneStop() async throws {
         var heard: [AgentCue] = []
-        let sounds = AgentSounds(enabledOverride: true) { heard.append($0) }
+        let sounds = AgentSounds(enabledOverride: true, quietAfter: .milliseconds(50)) { heard.append($0) }
         for _ in 0..<5 { sounds.agentCalled() }
         XCTAssertEqual(heard, [.started])
-        try await Task.sleep(for: AgentSounds.quietAfter + .milliseconds(400))
+        try await eventually("the quiet after the burst: \(heard)") { heard.count == 2 }
         XCTAssertEqual(heard, [.started, .finished])
 
         heard = []

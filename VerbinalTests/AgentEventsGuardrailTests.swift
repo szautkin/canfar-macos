@@ -21,14 +21,22 @@ final class AgentEventsGuardrailTests: XCTestCase {
         try String(contentsOf: Self.root.appendingPathComponent(path), encoding: .utf8)
     }
 
-    /// The names of the cases declared at `indent` in `text`, from the line `from` to the line `to`.
-    private func cases(in text: String, from: String, to: String, indent: String) -> [String] {
+    /// The names of the cases declared at `indent` in `text`, from the line `from` to the line `to`,
+    /// several to a line or one.
+    private func cases(in text: String, from: String, to: String, indent: String) throws -> [String] {
         let lines = text.components(separatedBy: "\n")
-        guard let start = lines.firstIndex(where: { $0.contains(from) }),
-              let end = lines[start...].firstIndex(where: { $0.hasPrefix(to) }) else { return [] }
-        return lines[start..<end].compactMap { line in
-            guard line.hasPrefix(indent + "case ") else { return nil }
-            return String(line.dropFirst(indent.count + 5).prefix { $0.isLetter || $0.isNumber })
+        let start = try XCTUnwrap(lines.firstIndex { $0.contains(from) }, "\(from) is in the source")
+        let end = try XCTUnwrap(lines[start...].firstIndex { $0.hasPrefix(to) }, "\(from) ends")
+        return lines[start..<end].flatMap { line -> [String] in
+            guard line.hasPrefix(indent + "case ") else { return [] }
+            // Without the associated values and a comment, the names are what the commas part.
+            var names = "", depth = 0
+            for character in line.dropFirst(indent.count + 5) {
+                if character == "(" { depth += 1 } else if character == ")" { depth -= 1 } else if depth == 0 { names.append(character) }
+            }
+            return (names.components(separatedBy: "//").first ?? "").split(separator: ",").map {
+                String($0.trimmingCharacters(in: .whitespaces).prefix { $0.isLetter || $0.isNumber || $0 == "_" })
+            }.filter { !$0.isEmpty }
         }
     }
 
@@ -53,7 +61,7 @@ final class AgentEventsGuardrailTests: XCTestCase {
     ]
 
     func testEveryHappeningIsAnEventOfTheCatalogueInItsWordsOnly() throws {
-        let declared = cases(in: try source("Verbinal/Helpers/AppHappening.swift"), from: "enum AppHappening:", to: "}",
+        let declared = try cases(in: try source("Verbinal/Helpers/AppHappening.swift"), from: "enum AppHappening:", to: "}",
                              indent: "    ")
         let sampled = Self.happenings.map { "\($0)".prefix { $0 != "(" } }.map(String.init)
         XCTAssertEqual(sampled, declared, "every case of AppHappening is sampled here, in its order")
@@ -68,7 +76,7 @@ final class AgentEventsGuardrailTests: XCTestCase {
     }
 
     func testEverySourceOfTheHubIsToldOrTheBridges() throws {
-        let declared = cases(in: try source("Verbinal/AgentSession/Services/AppEventHub.swift"), from: "enum Event: Sendable {",
+        let declared = try cases(in: try source("Verbinal/AgentSession/Services/AppEventHub.swift"), from: "enum Event: Sendable {",
                              to: "    }", indent: "        ")
         // Told as events by the feed; the session log's own, which are not events.
         let told = ["request", "change", "decision", "proposal", "task", "auth", "happening"]
@@ -105,8 +113,17 @@ final class AgentEventsGuardrailTests: XCTestCase {
         let rule = try XCTUnwrap(catalogue.types.first { $0.name == "decision.made" }?.fields.first { $0.name == "rule" })
         XCTAssertEqual(rule.kind, .word(Decision.Rule.allCases.map(\.rawValue)))
         let states = try XCTUnwrap(catalogue.types.first { $0.name == "compute.state_changed" }?.fields.first { $0.name == "to" })
-        let all: [ComputeState] = [.notSetUp, .stopped, .starting, .notReady, .running, .stopping, .failed]
-        XCTAssertEqual(states.kind, .word(all.map(\.rawValue)), "every state of Remote Compute")
+        XCTAssertEqual(states.kind, .word(ComputeState.allCases.map(\.rawValue)), "every state of Remote Compute")
+    }
+
+    /// The platform's words the events tell, written here: the sources' oracle reads the catalogue's
+    /// own, so a word dropped from it would change both alike.
+    func testThePlatformsWordsAreAllThere() {
+        XCTAssertEqual(AppEventCatalogue.platformStatuses,
+                       ["pending", "running", "terminating", "succeeded", "completed", "failed", "error"])
+        XCTAssertEqual(AppEventCatalogue.settledStatuses, ["running", "succeeded", "completed", "failed", "error", "gone"])
+        XCTAssertEqual(AppEventCatalogue.sessionTypes,
+                       ["notebook", "desktop", "carta", "headless", "contributed", "firefly", "desktop-app", "other"])
     }
 
     /// The spec's rule for a subscription that outlives the list it came from: a type's fields are

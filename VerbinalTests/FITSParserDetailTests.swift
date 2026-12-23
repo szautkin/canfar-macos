@@ -12,7 +12,7 @@ final class FITSParserDetailTests: XCTestCase {
 
     // MARK: - Pixel Extraction
 
-    func testExtractPixelsInt16() {
+    func testExtractPixelsInt16() throws {
         // Create a synthetic 2x2 INT16 HDU
         var header = FITSHeader()
         header.add(FITSCard(keyword: "BITPIX", value: "16", comment: ""))
@@ -29,7 +29,7 @@ final class FITSParserDetailTests: XCTestCase {
             rawData.append(Data(bytes: &bigEndian, count: 2))
         }
 
-        let pixels = try! FITSParser.extractPixels(from: rawData, hdu: hdu)
+        let pixels = try FITSParser.extractPixels(from: rawData, hdu: hdu)
         XCTAssertEqual(pixels.count, 4)
         XCTAssertEqual(pixels[0], 100.0, accuracy: 0.001)
         XCTAssertEqual(pixels[1], 200.0, accuracy: 0.001)
@@ -37,7 +37,7 @@ final class FITSParserDetailTests: XCTestCase {
         XCTAssertEqual(pixels[3], 400.0, accuracy: 0.001)
     }
 
-    func testExtractPixelsWithBscaleBzero() {
+    func testExtractPixelsWithBscaleBzero() throws {
         var header = FITSHeader()
         header.add(FITSCard(keyword: "BITPIX", value: "16", comment: ""))
         header.add(FITSCard(keyword: "NAXIS", value: "2", comment: ""))
@@ -55,13 +55,13 @@ final class FITSParserDetailTests: XCTestCase {
             rawData.append(Data(bytes: &bigEndian, count: 2))
         }
 
-        let pixels = try! FITSParser.extractPixels(from: rawData, hdu: hdu)
+        let pixels = try FITSParser.extractPixels(from: rawData, hdu: hdu)
         // physical = BZERO + BSCALE * raw = 100 + 2*10 = 120, 100 + 2*20 = 140
         XCTAssertEqual(pixels[0], 120.0, accuracy: 0.1)
         XCTAssertEqual(pixels[1], 140.0, accuracy: 0.1)
     }
 
-    func testExtractPixelsUInt8() {
+    func testExtractPixelsUInt8() throws {
         var header = FITSHeader()
         header.add(FITSCard(keyword: "BITPIX", value: "8", comment: ""))
         header.add(FITSCard(keyword: "NAXIS", value: "2", comment: ""))
@@ -71,7 +71,7 @@ final class FITSParserDetailTests: XCTestCase {
         let hdu = FITSHDUnit(id: 0, header: header, dataOffset: 0, dataLength: 3, wcs: nil)
         let rawData = Data([0, 128, 255])
 
-        let pixels = try! FITSParser.extractPixels(from: rawData, hdu: hdu)
+        let pixels = try FITSParser.extractPixels(from: rawData, hdu: hdu)
         XCTAssertEqual(pixels.count, 3)
         XCTAssertEqual(pixels[0], 0.0)
         XCTAssertEqual(pixels[1], 128.0)
@@ -99,21 +99,25 @@ final class FITSParserDetailTests: XCTestCase {
 
     // MARK: - Stretch Functions via Render Engine
 
-    func testAllStretchModesProduceImage() {
-        let pixels: [Float] = (0..<16).map { Float($0) }
-        for stretch in FITSRenderParams.StretchMode.allCases {
-            let params = FITSRenderParams(minCut: 0, maxCut: 15, stretch: stretch, colormap: .grayscale)
-            let image = FITSRenderEngine.render(pixels: pixels, width: 4, height: 4, params: params)
-            XCTAssertNotNil(image, "Stretch \(stretch.rawValue) should produce non-nil image")
+    func testAllStretchModesProduceImage() throws {
+        let drawn = try FITSRenderParams.StretchMode.allCases.map { stretch in
+            try pixels(of: FITSRenderParams(minCut: 0, maxCut: 15, stretch: stretch, colormap: .grayscale), stretch.rawValue)
         }
+        XCTAssertEqual(Set(drawn).count, drawn.count, "each stretch draws its own picture")
     }
 
-    func testAllColormapsProduceImage() {
-        let pixels: [Float] = (0..<16).map { Float($0) }
-        for colormap in FITSRenderParams.ColormapType.allCases {
-            let params = FITSRenderParams(minCut: 0, maxCut: 15, stretch: .linear, colormap: colormap)
-            let image = FITSRenderEngine.render(pixels: pixels, width: 4, height: 4, params: params)
-            XCTAssertNotNil(image, "Colormap \(colormap.rawValue) should produce non-nil image")
+    func testAllColormapsProduceImage() throws {
+        let drawn = try FITSRenderParams.ColormapType.allCases.map { colormap in
+            try pixels(of: FITSRenderParams(minCut: 0, maxCut: 15, stretch: .linear, colormap: colormap), colormap.rawValue)
         }
+        XCTAssertEqual(Set(drawn).count, drawn.count, "each colour map draws its own picture")
+    }
+
+    /// The bytes of a 4×4 ramp drawn with `params`.
+    private func pixels(of params: FITSRenderParams, _ name: String) throws -> Data {
+        let ramp: [Float] = (0..<16).map { Float($0) }
+        let image = try XCTUnwrap(FITSRenderEngine.render(pixels: ramp, width: 4, height: 4, params: params), name)
+        XCTAssertEqual([image.width, image.height], [4, 4], name)
+        return try XCTUnwrap(image.dataProvider?.data, name) as Data
     }
 }

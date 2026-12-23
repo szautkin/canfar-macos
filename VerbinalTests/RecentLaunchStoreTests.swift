@@ -12,7 +12,7 @@ import VerbinalKit
 final class RecentLaunchStoreTests: XCTestCase {
 
     private func makeStore() -> RecentLaunchStore {
-        RecentLaunchStore()
+        RecentLaunchStore(fileName: temporaryStoreName("recent-launch-store"))
     }
 
     private func makeLaunch(name: String, type: String = "notebook", image: String = "images.canfar.net/skaha/notebook:latest") -> RecentLaunch {
@@ -67,14 +67,14 @@ final class RecentLaunchStoreTests: XCTestCase {
         XCTAssertEqual(store.launches[0].name, "session12") // most recent first
     }
 
-    func testRemoveDeletesEntry() {
+    func testRemoveDeletesEntry() throws {
         let store = makeStore()
         store.clear()
 
         store.save(makeLaunch(name: "nb1"))
         store.save(makeLaunch(name: "nb2"))
 
-        let toRemove = store.launches.first { $0.name == "nb1" }!
+        let toRemove = try XCTUnwrap(store.launches.first { $0.name == "nb1" })
         store.remove(toRemove)
 
         XCTAssertEqual(store.launches.count, 1)
@@ -102,7 +102,7 @@ final class RecentLaunchStoreTests: XCTestCase {
         let name = "one-list-\(UUID().uuidString.prefix(8))"
         app.recentLaunchStore.save(makeLaunch(name: name))
         defer { app.recentLaunchStore.launches.filter { $0.name == name }.forEach { app.recentLaunchStore.remove($0) } }
-        let context = AIToolContext(origin: .external(clientID: "test"), proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 9))
+        let context = AIToolContext.test()
         let listed = try await tool.handle(EmptyArgs(), context: context)
         XCTAssertEqual(listed.entries.first?.name, name)
     }

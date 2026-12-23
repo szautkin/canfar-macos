@@ -29,7 +29,7 @@ struct GetDataLinksTool: JSONReadTool {
     // Two deadlines: this one bounds the whole call; `dataLinks(within:)`
     // gives the DataLink fetch a shorter one, so that it can give up and the
     // CAOM-2 inventory still be read and answered before this one.
-    var toolTimeoutSeconds: TimeInterval { 30 }
+    var toolTimeoutSeconds: TimeInterval = 30
     static let dataLinkTimeoutSeconds: TimeInterval = 20
 
     /// DataLink's answer, or an empty one that says it did not come in time.

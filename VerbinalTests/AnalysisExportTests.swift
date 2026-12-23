@@ -18,20 +18,12 @@ final class AnalysisExportTests: XCTestCase {
     private var context: AIToolContext { AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(), budget: ProposalBudget()) }
 
     private func project(_ state: AppState) async throws -> (name: String, run: AnalysisRun) {
-        let name = "Export_\(UUID().uuidString.prefix(6))"
-        try await state.projectSession.createProject(named: name, in: .mac, adding: true)
-        let engine = FixtureEngine(kind: .canfar)
-        let runner = AnalysisRunner(catalog: .standard, engines: [engine],
-                                    cache: ProjectRunLog(projects: state.projectSession.projects), newRunID: { "20261109-150000-0001" })
-        let outcome = try await runner.run(AnalysisRequest(analysis: fit.id, inputs: [.init(identity: "vos:a.fits", name: "a.fits", checksum: "sha256:a")],
-                                                           band: .init(lower: 6550, upper: 6575, unit: "Angstrom")))
-        return (name, outcome.run)
+        try await FixtureProject.make(state, prefix: "Export", runID: "20261109-150000-0001", removedAfter: self)
     }
 
     func testValuesAndAFigureGoIntoTheRunsProjectBesideItsProducts() async throws {
         let state = AppState()
         let (name, run) = try await project(state)
-        defer { try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(name)) }
         XCTAssertEqual(AnalysisExport.fileName(run, .values, format: "ecsv"), "20261109-150000-0001_values.ecsv")
 
         let values = try await state.exportAnalysisRun(.init(run: run.id, what: .values, format: "ecsv", to: .project, place: "mac"))
@@ -47,8 +39,7 @@ final class AnalysisExportTests: XCTestCase {
 
     func testAnAssistantsExportIsTheKindOfWhereItWritesAndNamesTheRun() async throws {
         let state = AppState()
-        let (name, run) = try await project(state)
-        defer { try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(name)) }
+        let (_, run) = try await project(state)
         let tool = ExportAnalysisRunTool { [state] id in try await MainActor.run { try state.analysisRunPlace(id) } }
 
         let plan = try await tool.plan(.init(run: run.id, what: "values"), context: context)
@@ -87,7 +78,9 @@ final class AnalysisExportTests: XCTestCase {
         envelope.values = ["centre_1": .init(value: 6563.02, sigma: 0.03, unit: "Angstrom"),
                            "amplitude_1": .init(value: 2, sigma: 0.1, unit: "erg s-1 cm-2 Angstrom-1")]
         let run = AnalysisRun(call: call, cacheKey: nil, startedAt: Date(), finishedAt: Date(), envelope: envelope)
-        let legend = Dictionary(AnalysisFigure.legend(run, fit), uniquingKeysWith: { a, _ in a })
+        let rows = AnalysisFigure.legend(run, fit)
+        XCTAssertEqual(rows.map(\.0).count, Set(rows.map(\.0)).count, "no row twice: \(rows.map(\.0))")
+        let legend = Dictionary(rows, uniquingKeysWith: { a, _ in a })
         XCTAssertEqual(legend["Run ID"], "r1")
         XCTAssertEqual(legend["Band"], "6550–6575 Å")
         XCTAssertEqual(legend["Profile"], "Gaussian", "a choice by its title")

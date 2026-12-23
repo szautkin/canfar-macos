@@ -132,7 +132,7 @@ final class ComputeEnvironmentTests: XCTestCase {
         XCTAssertEqual(CanfarChip.state(known: false, of: "images.canfar.net/p/compute:1", environment, manifest: nil), .checking)
         XCTAssertEqual(CanfarChip.state(known: false, of: "images.canfar.net/p/other:1", environment, manifest: nil), .checking)
         XCTAssertEqual(CanfarChip.state(known: true, of: "images.canfar.net/p/compute:1", environment, manifest: nil),
-                       environment.state(of: "images.canfar.net/p/compute:1", manifest: nil))
+                       .verified(report))
         XCTAssertEqual(CanfarChip.state(known: true, of: "images.canfar.net/p/other:1", environment, manifest: nil), .unverified)
     }
 
@@ -161,6 +161,7 @@ final class ComputeEnvironmentTests: XCTestCase {
         environment.begin(image)
         XCTAssertEqual(environment.state(of: image, manifest: manifest), .checking)
         environment.end(image)
+        XCTAssertEqual(environment.state(of: image, manifest: manifest), .verified(report), "the check ended: the report again")
     }
 
     func testReportsAreKeptOnThisMacAcrossLaunches() throws {

@@ -35,19 +35,11 @@ final class FindImagesWithPackagesShapingTests: XCTestCase {
         )
     }
 
-    private func ctx() -> AIToolContext {
-        AIToolContext(
-            origin: .external(clientID: "test"),
-            proposals: InMemoryProposalStore(),
-            budget: ProposalBudget(limit: 8)
-        )
-    }
-
     // MARK: - imageIDs (existing behaviour, regression-pin)
 
     func testMatchesPassThrough() async throws {
         let tool = makeTool(searchResult: ["a:1", "b:1"])
-        let out = try await tool.handle(.init(), context: ctx())
+        let out = try await tool.handle(.init(), context: .test())
         XCTAssertEqual(Set(out.imageIDs), ["a:1", "b:1"])
     }
 
@@ -65,7 +57,7 @@ final class FindImagesWithPackagesShapingTests: XCTestCase {
             ],
             discovered: []
         )
-        let out = try await tool.handle(.init(), context: ctx())
+        let out = try await tool.handle(.init(), context: .test())
         XCTAssertEqual(Set(out.candidatesToProbe), ["img:a", "img:b", "img:c"])
         XCTAssertTrue(out.imageIDs.isEmpty)
     }
@@ -80,7 +72,7 @@ final class FindImagesWithPackagesShapingTests: XCTestCase {
             ],
             discovered: ["img:a"]
         )
-        let out = try await tool.handle(.init(), context: ctx())
+        let out = try await tool.handle(.init(), context: .test())
         XCTAssertEqual(Set(out.candidatesToProbe), ["img:b", "img:c"])
         XCTAssertFalse(out.candidatesToProbe.contains("img:a"))
     }
@@ -97,7 +89,7 @@ final class FindImagesWithPackagesShapingTests: XCTestCase {
             ],
             discovered: ["img:a"]
         )
-        let out = try await tool.handle(.init(), context: ctx())
+        let out = try await tool.handle(.init(), context: .test())
         XCTAssertEqual(out.imageIDs, ["img:a"])
         XCTAssertEqual(out.candidatesToProbe, ["img:b"],
             "candidatesToProbe must not duplicate the match list")
@@ -113,7 +105,7 @@ final class FindImagesWithPackagesShapingTests: XCTestCase {
                 (id: "m:1", types: ["headless"]),
             ]
         )
-        let out = try await tool.handle(.init(), context: ctx())
+        let out = try await tool.handle(.init(), context: .test())
         XCTAssertEqual(out.candidatesToProbe, ["a:1", "m:1", "z:1"])
     }
 
@@ -124,7 +116,7 @@ final class FindImagesWithPackagesShapingTests: XCTestCase {
             (id: String(format: "img:%02d", i), types: ["headless"])
         }
         let tool = makeTool(catalogue: catalogue)
-        let out = try await tool.handle(.init(), context: ctx())
+        let out = try await tool.handle(.init(), context: .test())
         XCTAssertEqual(out.candidatesToProbe.count, 10)
         // Sorted, so the first 10 alphabetically.
         XCTAssertEqual(out.candidatesToProbe.first, "img:01")
@@ -142,7 +134,7 @@ final class FindImagesWithPackagesShapingTests: XCTestCase {
         )
         var args = FindImagesWithPackagesTool.Args()
         args.type = "headless"
-        let out = try await tool.handle(args, context: ctx())
+        let out = try await tool.handle(args, context: .test())
         XCTAssertEqual(Set(out.candidatesToProbe), ["head:a", "head:b"],
             "notebook image must not appear in headless candidates")
     }
@@ -162,7 +154,7 @@ final class FindImagesWithPackagesShapingTests: XCTestCase {
         )
         var args = FindImagesWithPackagesTool.Args()
         args.type = "headless"
-        let out = try await tool.handle(args, context: ctx())
+        let out = try await tool.handle(args, context: .test())
         XCTAssertEqual(out.allDiscovered, ["head:a"],
             "type filter must scope allDiscovered too")
         XCTAssertEqual(out.coverage.total, 2,
@@ -181,7 +173,7 @@ final class FindImagesWithPackagesShapingTests: XCTestCase {
         )
         var args = FindImagesWithPackagesTool.Args()
         args.python = ["astropy"]
-        let out = try await tool.handle(args, context: ctx())
+        let out = try await tool.handle(args, context: .test())
         XCTAssertEqual(out.coverage.total, 3)
         XCTAssertEqual(out.coverage.discovered, 1, "b failed, and gone is not in the catalogue")
         XCTAssertEqual(out.coverage.matching, 1)
@@ -193,7 +185,7 @@ final class FindImagesWithPackagesShapingTests: XCTestCase {
         )
         var args = FindImagesWithPackagesTool.Args()
         args.type = "headless"
-        let out = try await tool.handle(args, context: ctx())
+        let out = try await tool.handle(args, context: .test())
         XCTAssertEqual(out.candidatesToProbe, ["head:a"],
             "type filter must match case-insensitively against the manifest's `types`")
     }
@@ -212,7 +204,7 @@ final class FindImagesWithPackagesShapingTests: XCTestCase {
         )
         var args = FindImagesWithPackagesTool.Args()
         args.python = ["numpy"]
-        let out = try await tool.handle(args, context: ctx())
+        let out = try await tool.handle(args, context: .test())
         XCTAssertEqual(out.imageIDs, ["a:1"], "matches stay scoped to the query")
         XCTAssertEqual(Set(out.allDiscovered), ["a:1", "b:1"],
             "allDiscovered surfaces probed-but-not-matching too — the agent's existing knowledge")
@@ -224,9 +216,33 @@ final class FindImagesWithPackagesShapingTests: XCTestCase {
         // Pre-auth or auth-failed: catalogue closure returns empty.
         // Tool must still produce a coherent response.
         let tool = makeTool()
-        let out = try await tool.handle(.init(), context: ctx())
+        let out = try await tool.handle(.init(), context: .test())
         XCTAssertEqual(out.coverage.total, 0)
         XCTAssertTrue(out.candidatesToProbe.isEmpty)
         XCTAssertTrue(out.allDiscovered.isEmpty)
+    }
+
+    // MARK: - partialMatches
+
+    private func near(_ ids: [String]) -> [PartialMatch] {
+        ids.map { PartialMatch(imageID: $0, score: 0.5, missing: ["numpy"]) }
+    }
+
+    func testNearMissesAreGivenOfTheAskedTypeAndAtMostFive() async throws {
+        let headless = (1...6).map { "img:\($0)" }
+        let tool = makeTool(catalogue: headless.map { (id: $0, types: ["headless"]) } + [(id: "img:nb", types: ["notebook"])],
+                            partial: near(["img:nb"] + headless))
+        let out = try await tool.handle(.init(python: ["numpy"], type: "headless"), context: .test())
+        XCTAssertEqual(out.partialMatches.map(\.imageID), Array(headless.prefix(5)))
+        XCTAssertEqual(out.partialMatches.first?.score, 0.5)
+        XCTAssertEqual(out.partialMatches.first?.missing, ["numpy"])
+    }
+
+    func testNoNearMissesWhenSomethingMatchesOrNothingWasAsked() async throws {
+        let matched = makeTool(searchResult: ["img:a"], partial: near(["img:b"]))
+        let hit = try await matched.handle(.init(python: ["numpy"]), context: .test())
+        XCTAssertTrue(hit.partialMatches.isEmpty)
+        let nothingAsked = try await makeTool(partial: near(["img:b"])).handle(.init(), context: .test())
+        XCTAssertTrue(nothingAsked.partialMatches.isEmpty)
     }
 }

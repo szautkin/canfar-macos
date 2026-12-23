@@ -23,15 +23,21 @@ final class DeleteSessionsBulkValidationTests: XCTestCase {
         )
     }
 
+    private func ids(_ plan: ProposalPlan) throws -> [String] {
+        try JSONDecoder().decode(DeleteSessionsBulkTool.Payload.self, from: plan.payload).ids
+    }
+
     func testSingleIDAccepted() async throws {
         let plan = try await plan(["nx0hjggr"])
         XCTAssertEqual(plan.kind, "delete_sessions_bulk")
         XCTAssertTrue(plan.summary.contains("1 session"))
+        XCTAssertEqual(try ids(plan), ["nx0hjggr"])
     }
 
     func testMultipleIDsAccepted() async throws {
         let plan = try await plan(["a", "b", "c", "d", "e"])
         XCTAssertTrue(plan.summary.contains("5 sessions"))
+        XCTAssertEqual(try ids(plan), ["a", "b", "c", "d", "e"])
     }
 
     func testDuplicatesDeduplicated() async throws {
@@ -39,6 +45,13 @@ final class DeleteSessionsBulkValidationTests: XCTestCase {
         // point firing two DELETEs for the same session.
         let plan = try await plan(["a", "a", "b"])
         XCTAssertTrue(plan.summary.contains("2 sessions"))
+        XCTAssertEqual(try ids(plan), ["a", "b"])
+    }
+
+    /// An id is what is between the spaces, and once.
+    func testSpacesAreTrimmedBeforeDuplicatesGo() async throws {
+        let plan = try await plan([" a ", "a", "b\n", " "])
+        XCTAssertEqual(try ids(plan), ["a", "b"])
     }
 
     func testEmptyListRejected() async {
@@ -81,7 +94,8 @@ final class DeleteSessionsBulkValidationTests: XCTestCase {
     func testCapBoundaryAccepted() async throws {
         // 50 is the inclusive cap; 50 unique ids must pass.
         let max = (1...50).map { "session-\($0)" }
-        _ = try await plan(max)
+        let accepted = try await plan(max)
+        XCTAssertEqual(try ids(accepted), max)
     }
 }
 

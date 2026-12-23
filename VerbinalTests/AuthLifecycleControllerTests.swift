@@ -73,6 +73,7 @@ final class AuthLifecycleControllerTests: XCTestCase {
 
     override func tearDown() async throws {
         await TestKeychain.clear()
+        MockURLProtocol.requestHandler = nil
         try await super.tearDown()
     }
 
@@ -165,7 +166,7 @@ final class AuthLifecycleControllerTests: XCTestCase {
         let controller = makeController { _ in self.errorResponse(401) }
         var sessionExpiredFires = 0
         controller.onSessionExpired = { sessionExpiredFires += 1 }
-        controller.handleTokenExpired()
+        XCTAssertNil(controller.handleTokenExpired(), "no renewal is started")
         XCTAssertEqual(sessionExpiredFires, 0)
     }
 
@@ -185,10 +186,11 @@ final class AuthLifecycleControllerTests: XCTestCase {
         controller.onSessionExpired = { sessionExpiredFires += 1 }
         controller.onAuthenticated = { authFires += 1 }
 
-        controller.handleTokenExpired()
+        let renewal = try XCTUnwrap(controller.handleTokenExpired())
         // Still authenticated during the in-flight silent reauth.
         XCTAssertTrue(controller.isAuthenticated)
-        try await Task.sleep(for: .milliseconds(200))
+        let outcome = await renewal.value
+        XCTAssertEqual(outcome, .renewed)
 
         XCTAssertTrue(controller.isAuthenticated)
         XCTAssertEqual(sessionExpiredFires, 0)
@@ -196,7 +198,17 @@ final class AuthLifecycleControllerTests: XCTestCase {
     }
 
     func testHandleTokenExpiredCoalescesConcurrentCalls() async throws {
-        let controller = makeController { _ in self.errorResponse(401) }
+        await TestKeychain.saveToken("stale-token", username: "alice")
+        let whoamis = Locked(0)
+        let answer = DispatchSemaphore(value: 0)
+        let controller = makeController { request in
+            if request.url?.path.contains("/whoami") == true {
+                whoamis.increment()
+                // Held, so that the calls overlap the check under way.
+                _ = answer.wait(timeout: .now() + 10)
+            }
+            return self.errorResponse(401)
+        }
         controller.apply(username: "alice", userInfo: nil)
 
         var sessionExpiredFires = 0
@@ -204,14 +216,13 @@ final class AuthLifecycleControllerTests: XCTestCase {
 
         // Fire a burst of expirations — they should all coalesce onto the
         // single in-flight reauth attempt.
-        controller.handleTokenExpired()
-        controller.handleTokenExpired()
-        controller.handleTokenExpired()
+        let renewals = (0..<3).compactMap { _ in controller.handleTokenExpired() }
+        XCTAssertEqual(renewals.count, 3)
+        try await eventually("CADC to be asked") { whoamis.value > 0 }
+        answer.signal()
+        for renewal in renewals { _ = await renewal.value }
 
-        // Wait for the reauth task to finish. Without a stored token it
-        // resolves quickly.
-        try await Task.sleep(for: .milliseconds(200))
-
+        XCTAssertEqual(whoamis.value, 1, "one check for the three")
         XCTAssertEqual(sessionExpiredFires, 1, "Concurrent 401s must collapse onto one reauth + one prompt")
         XCTAssertFalse(controller.isAuthenticated)
     }
@@ -261,10 +272,10 @@ final class AuthLifecycleControllerTests: XCTestCase {
         // Regression pin: the default (unwired) provider must not change
         // online behavior — .unknown proceeds with the network call.
         await TestKeychain.saveToken("valid-token", username: "alice")
-        var sawRequest = false
+        let sawRequest = Locked(false)
         let controller = makeController { request in
             if request.url?.path.contains("/whoami") == true {
-                sawRequest = true
+                sawRequest.set(true)
                 return self.okResponse(Data("alice".utf8))
             }
             return self.okResponse(Data())
@@ -272,7 +283,7 @@ final class AuthLifecycleControllerTests: XCTestCase {
 
         await controller.validateStoredToken()
 
-        XCTAssertTrue(sawRequest)
+        XCTAssertTrue(sawRequest.value)
         XCTAssertTrue(controller.isAuthenticated)
         XCTAssertFalse(controller.awaitingConnectivity)
     }
@@ -360,8 +371,7 @@ final class AuthLifecycleControllerTests: XCTestCase {
         var sessionExpiredFires = 0
         controller.onSessionExpired = { sessionExpiredFires += 1 }
 
-        controller.handleTokenExpired()
-        try await Task.sleep(for: .milliseconds(200))
+        _ = await controller.handleTokenExpired()?.value
 
         XCTAssertEqual(sessionExpiredFires, 0, "Offline must not masquerade as session expiry")
         XCTAssertTrue(controller.isAuthenticated, "Mid-session offline must keep the live session")
@@ -384,8 +394,7 @@ final class AuthLifecycleControllerTests: XCTestCase {
         controller.connectivityProvider = { connectivity }
         controller.apply(username: "alice", userInfo: nil)
 
-        controller.handleTokenExpired()
-        try await Task.sleep(for: .milliseconds(200))
+        _ = await controller.handleTokenExpired()?.value
         XCTAssertTrue(controller.awaitingConnectivity)
         XCTAssertTrue(controller.isAuthenticated)
 
@@ -407,8 +416,7 @@ final class AuthLifecycleControllerTests: XCTestCase {
         var sessionExpiredFires = 0
         controller.onSessionExpired = { sessionExpiredFires += 1 }
 
-        controller.handleTokenExpired()
-        try await Task.sleep(for: .milliseconds(200))
+        _ = await controller.handleTokenExpired()?.value
 
         XCTAssertEqual(sessionExpiredFires, 1)
         XCTAssertFalse(controller.isAuthenticated)
@@ -523,6 +531,15 @@ final class RenewalTests: XCTestCase {
         controller.apply(username: "alice", userInfo: nil)
     }
 
+    /// The one request of `results` failed for want of a sign-in.
+    private func assertRefused(_ results: [Result<String, Error>], _ message: String,
+                               file: StaticString = #filePath, line: UInt = #line) {
+        guard case .failure(let error) = results.first else {
+            return XCTFail("\(message): \(results)", file: file, line: line)
+        }
+        XCTAssertEqual((error as? NetworkError)?.isUnauthorized, true, "\(error)", file: file, line: line)
+    }
+
     private func fetchAll(_ count: Int) async -> [Result<String, Error>] {
         await withTaskGroup(of: Result<String, Error>.self) { group in
             for _ in 0..<count {
@@ -559,7 +576,7 @@ final class RenewalTests: XCTestCase {
     func testARefusedPasswordIsClearedAndTheSheetShows() async {
         await signedIn(rememberMe: true)
         cadc.password = "changed"
-        _ = await fetchAll(1)
+        assertRefused(await fetchAll(1), "the password is refused")
         XCTAssertEqual(cadc.signIns, 1)
         XCTAssertEqual(ended, 1)
         let storedPassword = await TestKeychain.loadCredentials().password
@@ -587,7 +604,7 @@ final class RenewalTests: XCTestCase {
         cadc.accepted = "old-token"
         cadc.serviceAccepts = "never"
         let results = await fetchAll(1)
-        if case .success = results.first { XCTFail("refused") }
+        assertRefused(results, "refused")
         XCTAssertEqual(cadc.signIns, 0)
         XCTAssertEqual(ended, 0)
         XCTAssertTrue(controller.isAuthenticated)
@@ -602,7 +619,7 @@ final class RenewalTests: XCTestCase {
         cadc.accepted = "old-token"
         cadc.serviceAccepts = "never"
         let results = await fetchAll(1)
-        if case .success = results.first { XCTFail("refused") }
+        assertRefused(results, "refused")
         XCTAssertEqual(cadc.signIns, 1)
         XCTAssertEqual(ended, 0)
         XCTAssertTrue(controller.isAuthenticated)
@@ -634,14 +651,14 @@ final class RenewalTests: XCTestCase {
 
     /// What a sign-in starts (watchers, sync) asks for a renewal on its own
     /// 401s, even when the sign-in was a renewal's.
-    func testWhatASignInStartsStillAsksForRenewals() async {
+    func testWhatASignInStartsStillAsksForRenewals() async throws {
         await TestKeychain.saveCredentials(token: "old-token", username: "alice", password: "pw")
-        let go = Flag()
-        var started: Task<String?, Never>?
+        let (go, goOn) = AsyncStream<Void>.makeStream()
+        var started: Task<String, Error>?
         controller.onAuthenticated = { [network, data] in
             started = Task {
-                while !go.isSet { try? await Task.sleep(for: .milliseconds(10)) }
-                return try? await network!.getText(data)
+                for await _ in go { break }
+                return try await network!.getText(data)
             }
         }
         await controller.validateStoredToken()
@@ -653,8 +670,9 @@ final class RenewalTests: XCTestCase {
         cadc.accepted = "token-3"
         cadc.serviceAccepts = "token-3"
         controller.now = { Date().addingTimeInterval(120) }
-        go.set()
-        let answer = await started?.value
+        goOn.yield()
+        goOn.finish()
+        let answer = try await XCTUnwrap(started).value
         XCTAssertEqual(answer, "data", "its 401 asked for a renewal")
         XCTAssertEqual(cadc.signIns, 2)
     }
@@ -758,20 +776,13 @@ final class RenewalTests: XCTestCase {
         XCTAssertEqual(cadc.signIns, 1)
     }
 
-    private final class Flag: @unchecked Sendable {
-        private let lock = NSLock()
-        private var on = false
-        var isSet: Bool { lock.withLock { on } }
-        func set() { lock.withLock { on = true } }
-    }
-
     /// CADC out of reach: the request fails, nothing is signed in or
     /// cleared, and the session stays.
     func testOfflineKeepsTheSignInAndSignsInNever() async {
         await signedIn(rememberMe: true)
         cadc.unreachable = true
         let results = await fetchAll(1)
-        if case .success = results.first { XCTFail("offline") }
+        assertRefused(results, "offline")
         XCTAssertEqual(cadc.signIns, 0)
         XCTAssertEqual(ended, 0)
         let storedPassword = await TestKeychain.loadCredentials().password
@@ -804,8 +815,8 @@ final class SignInDecisionTests: XCTestCase {
         controller.apply(username: "alice", userInfo: nil)
         let heard = HeardDecisions()
         defer { heard.stop() }
-        controller.handleTokenExpired()
-        try await Task.sleep(for: .milliseconds(300))
+        let renewal = try XCTUnwrap(controller.handleTokenExpired())
+        _ = await renewal.value
         XCTAssertEqual(heard.decisions.map(\.rule), [.signInLost])
         XCTAssertTrue(heard.decisions.first?.sentence.contains("no password is stored") == true, "\(heard.decisions)")
     }

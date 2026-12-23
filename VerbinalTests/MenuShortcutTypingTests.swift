@@ -23,10 +23,19 @@ final class MenuShortcutTypingTests: XCTestCase {
         @objc func press(_ sender: NSMenuItem) { pressed.append(sender.title) }
     }
 
+    /// The main menu's `title`, once the scene has built it with `item`.
+    private func menu(_ title: String, holding item: String) async throws -> NSMenu {
+        func built() -> NSMenu? {
+            let menu = NSApp.mainMenu?.items.first { $0.title == title }?.submenu
+            return menu?.items.contains { $0.title == item } == true ? menu : nil
+        }
+        try await eventually("\(title) ▸ \(item)") { built() != nil }
+        return try XCTUnwrap(built())
+    }
+
     func testHelpIsReachedByTheKeysThatTypeCommandQuestionMark() async throws {
         try await AXReadable.require()   // a key window, on an unlocked screen
-        try await Task.sleep(for: .seconds(1))   // the scene's menus are built
-        let help = try XCTUnwrap(NSApp.mainMenu?.items.first { $0.title == "Help" }?.submenu)
+        let help = try await menu("Help", holding: "Verbinal Help")
         let item = try XCTUnwrap(help.items.first { $0.title == "Verbinal Help" })
         XCTAssertEqual(item.keyEquivalent, "?")
         XCTAssertEqual(item.keyEquivalentModifierMask, .command, "shown as ⌘?")
@@ -37,13 +46,14 @@ final class MenuShortcutTypingTests: XCTestCase {
         item.target = probe
         item.action = #selector(Probe.press(_:))
         defer { item.target = target; item.action = action }
-        let window = NSWindow(contentRect: NSRect(x: 120, y: 120, width: 320, height: 200), styleMask: [.titled],
+        let window = NSWindow(contentRect: NSRect(x: 120, y: 120, width: 320, height: 200), styleMask: [.titled, .resizable],
                               backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.makeKeyAndOrderFront(nil)
-        defer { window.close() }
+        defer { ShownWindow.close(window) }
         NSApp.activate(ignoringOtherApps: true)
-        try await Task.sleep(for: .milliseconds(300))
+        let end = ContinuousClock.now + .seconds(5)
+        while !NSApp.isActive, ContinuousClock.now < end { try await Task.sleep(for: .milliseconds(25)) }
         // macOS may keep another app in front while the person works in it.
         guard NSApp.isActive else { throw XCTSkip("the test host could not come to the front") }
 
@@ -56,15 +66,14 @@ final class MenuShortcutTypingTests: XCTestCase {
             windowNumber: window.windowNumber, context: nil, characters: typed.characters ?? "",
             charactersIgnoringModifiers: typed.charactersIgnoringModifiers ?? "", isARepeat: false, keyCode: key.code))
         NSApp.sendEvent(event)
-        try await Task.sleep(for: .milliseconds(200))
+        try await eventually("the menu item to be pressed") { !probe.pressed.isEmpty }
         XCTAssertEqual(probe.pressed, ["Verbinal Help"], "⌘? as typed reaches it")
     }
 
     /// Plan 84 D3: ⌘8 is Remote Analysis's — Go's numbers are screens, and
     /// Image Discovery is a sheet in Portal.
     func testCommandEightIsRemoteAnalysis() async throws {
-        try await Task.sleep(for: .seconds(1))   // the scene's menus are built
-        let go = try XCTUnwrap(NSApp.mainMenu?.items.first { $0.title == "Go" }?.submenu)
+        let go = try await menu("Go", holding: "Remote Analysis")
         let analysis = try XCTUnwrap(go.items.first { $0.title == "Remote Analysis" })
         XCTAssertEqual(analysis.keyEquivalent, "8")
         XCTAssertEqual(analysis.keyEquivalentModifierMask, .command)

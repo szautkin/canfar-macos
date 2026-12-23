@@ -98,7 +98,7 @@ extension AppState {
         let monitor = HeadlessMonitorModel(headlessService: headlessService, history: jobHistory)
         monitor.onAuthFailure = { [weak self] in
             Task { @MainActor in
-                self?.auth.handleTokenExpired()
+                _ = self?.auth.handleTokenExpired()
             }
         }
         headlessMonitor = monitor

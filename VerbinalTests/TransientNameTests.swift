@@ -25,12 +25,11 @@ final class TransientNameTests: XCTestCase {
 
     /// The resolver finds nothing for the AT name and the SN name for NED.
     func testAnATNameResolvesThroughItsSNSpelling() async throws {
-        final class Asked: @unchecked Sendable { var names: [String] = [] }
-        let asked = Asked()
+        let asked = Locked<[String]>([])
         MockURLProtocol.requestHandler = { request in
             let target = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?
                 .queryItems?.first { $0.name == "target" }?.value ?? ""
-            asked.names.append(target)
+            asked.withValue { $0.append(target) }
             guard target == "SN 2023ixf" else {
                 return (HTTPURLResponse(url: request.url!, statusCode: 425, httpVersion: nil, headerFields: nil)!,
                         Data("error=Target not found\n".utf8))
@@ -44,7 +43,7 @@ final class TransientNameTests: XCTestCase {
 
         let found = try await resolver.resolve(target: "AT 2023ixf", service: .all)
         XCTAssertEqual(found.coordsRA, "210.910675")
-        XCTAssertEqual(asked.names, ["AT 2023ixf", "SN 2023ixf"])
+        XCTAssertEqual(asked.value, ["AT 2023ixf", "SN 2023ixf"])
 
         do {
             _ = try await resolver.resolve(target: "AT 2099zzz", service: .all)
@@ -66,7 +65,9 @@ final class TransientNameTests: XCTestCase {
         do {
             _ = try await client.resolveTarget(name: "Nowhere")
             XCTFail("a miss is not a position")
-        } catch {}
+        } catch {
+            XCTAssertEqual(error.localizedDescription, SearchError.networkError("Target resolution failed for \"Nowhere\"").localizedDescription)
+        }
     }
 
     // MARK: - Sesame at the mirrors (plan 58 C)
@@ -82,37 +83,46 @@ final class TransientNameTests: XCTestCase {
     /// CADC's resolver cannot place the name (its SIMBAD down, as on
     /// 2026-11-11): Sesame at a mirror does, and the answer says where from.
     func testWhenCADCCannotPlaceANameSesameAtAMirrorDoes() async throws {
-        final class Asked: @unchecked Sendable { var names: [String] = [] }
-        let asked = Asked()
+        let asked = Locked<[String]>([])
         MockURLProtocol.requestHandler = { request in
-            asked.names.append(request.url?.host ?? "")
+            asked.withValue { $0.append(request.url?.host ?? "") }
             if request.url?.host == "vizier.cfa.harvard.edu" {
                 return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(Self.sesameFound.utf8))
             }
             return (HTTPURLResponse(url: request.url!, statusCode: 425, httpVersion: nil, headerFields: nil)!, Data("error=Target not found\n".utf8))
         }
         defer { MockURLProtocol.requestHandler = nil }
-        let mirrors = LiveMirrors([CatalogueMirror.defaults[2]])
+        let mirrors = LiveMirrors([try .builtIn("cfa")])
         let resolver = TargetResolverService(tapClient: TAPClient(session: MockURLProtocol.mockSession()), mirrors: mirrors,
                                              session: MockURLProtocol.mockSession())
         let found = try await resolver.resolve(target: "HD 160922", service: .all)
         XCTAssertEqual(Double(found.coordsRA) ?? 0, 264.23789295, accuracy: 1e-8)
         XCTAssertEqual(Double(found.coordsDec) ?? 0, 68.75796709, accuracy: 1e-8)
         XCTAssertEqual(found.service, "Sesame at CfA, by Simbad", "the answer says where it came from")
-        XCTAssertEqual(asked.names.last, "vizier.cfa.harvard.edu")
+        XCTAssertEqual(asked.value.last, "vizier.cfa.harvard.edu")
     }
 
     /// NED alone was asked for: Sesame, which answers for SIMBAD first, is not.
-    func testNEDAloneIsNotAnsweredBySesame() async {
+    func testNEDAloneIsNotAnsweredBySesame() async throws {
+        let asked = Locked<[String]>([])
+        // Sesame would place the name, were it asked.
         MockURLProtocol.requestHandler = { request in
-            (HTTPURLResponse(url: request.url!, statusCode: 425, httpVersion: nil, headerFields: nil)!, Data("error=Target not found\n".utf8))
+            asked.withValue { $0.append(request.url?.host ?? "") }
+            if request.url?.host == "vizier.cfa.harvard.edu" {
+                return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(Self.sesameFound.utf8))
+            }
+            return (HTTPURLResponse(url: request.url!, statusCode: 425, httpVersion: nil, headerFields: nil)!, Data("error=Target not found\n".utf8))
         }
         defer { MockURLProtocol.requestHandler = nil }
         let resolver = TargetResolverService(tapClient: TAPClient(session: MockURLProtocol.mockSession()),
-                                             mirrors: LiveMirrors([CatalogueMirror.defaults[2]]), session: MockURLProtocol.mockSession())
+                                             mirrors: LiveMirrors([try .builtIn("cfa")]), session: MockURLProtocol.mockSession())
         do {
             _ = try await resolver.resolve(target: "HD 160922", service: .ned)
             XCTFail("NED did not find it")
-        } catch {}
+        } catch {
+            XCTAssertEqual(error.localizedDescription, SearchError.networkError("Target resolution failed for \"HD 160922\"").localizedDescription)
+        }
+        XCTAssertFalse(asked.value.isEmpty, "NED was asked")
+        XCTAssertFalse(asked.value.contains("vizier.cfa.harvard.edu"), "\(asked.value)")
     }
 }

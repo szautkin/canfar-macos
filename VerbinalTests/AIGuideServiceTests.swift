@@ -185,8 +185,16 @@ final class AIGuideServiceTests: XCTestCase {
         XCTAssertEqual(payload.id, id.uuidString)
         var update = UpdateGuideToolTool()
         update.findGuide = delete.findGuide
-        let updated = try await update.plan(.init(id: id.uuidString, name: "team_conventions", description: "d", body: nil), context: ctx)
-        XCTAssertEqual(try JSONDecoder().decode(UpdateGuideToolTool.Payload.self, from: updated.payload).id, id.uuidString)
+        for given in ["team_conventions", id.uuidString] {
+            let updated = try await update.plan(.init(id: given, name: "team_conventions", description: "d", body: nil), context: ctx)
+            XCTAssertEqual(try JSONDecoder().decode(UpdateGuideToolTool.Payload.self, from: updated.payload).id, id.uuidString, given)
+        }
+        do {
+            _ = try await update.plan(.init(id: "nobody", name: "x", description: "d", body: nil), context: ctx)
+            XCTFail("an unknown name")
+        } catch let failure as ToolFailureReason {
+            XCTAssertTrue(failure.description.contains("list_guide_tools"), failure.description)
+        }
         do {
             _ = try await delete.plan(.init(id: "nobody"), context: ctx)
             XCTFail("an unknown name")

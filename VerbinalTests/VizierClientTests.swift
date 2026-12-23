@@ -83,7 +83,7 @@ final class VizierClientTests: XCTestCase {
             asked.add(request.url?.host ?? "")
             return answer(request, 200, Self.vega)
         }
-        let cfa = CatalogueMirror.defaults[2], idia = CatalogueMirror.defaults[3]
+        let cfa = try CatalogueMirror.builtIn("cfa"), idia = try CatalogueMirror.builtIn("idia")
         let failing: @Sendable (CatalogueMirror) -> MirrorState = { $0.id == "cfa" ? .failing(since: .distantPast) : .unknown }
         let result = try await client([cfa, idia], state: failing).cone(cone)
         XCTAssertEqual(result.servedBy, "IDIA (vizier.idia.ac.za)")
@@ -109,7 +109,7 @@ final class VizierClientTests: XCTestCase {
         MockURLProtocol.requestHandler = { [self] request in
             request.url?.host == "vizier.idia.ac.za" ? answer(request, 200, Self.missing) : answer(request, 200, Self.vega)
         }
-        let idia = CatalogueMirror.defaults[3], cfa = CatalogueMirror.defaults[2]
+        let idia = try CatalogueMirror.builtIn("idia"), cfa = try CatalogueMirror.builtIn("cfa")
         let result = try await client([idia, cfa]).cone(cone)
         XCTAssertEqual(result.servedBy, "CfA (vizier.cfa.harvard.edu)")
         XCTAssertTrue(result.tried.first?.contains("not found") == true, "\(result.tried)")
@@ -120,15 +120,15 @@ final class VizierClientTests: XCTestCase {
             request.url?.host == "vizier.cds.unistra.fr" ? answer(request, 404, "Not Found") : answer(request, 200, Self.vega)
         }
         let cdsASU = CatalogueMirror(id: "cds-asu", name: "CDS", place: "", asu: "https://vizier.cds.unistra.fr/viz-bin")
-        let result = try await client([cdsASU, CatalogueMirror.defaults[2]]).cone(cone)
+        let result = try await client([cdsASU, try CatalogueMirror.builtIn("cfa")]).cone(cone)
         XCTAssertEqual(result.servedBy, "CfA (vizier.cfa.harvard.edu)")
         XCTAssertTrue(result.tried.first?.contains("HTTP 404") == true, "\(result.tried)")
     }
 
-    func testNoMirrorAnsweringSaysWhereToLook() async {
+    func testNoMirrorAnsweringSaysWhereToLook() async throws {
         MockURLProtocol.requestHandler = { _ in throw URLError(.cannotConnectToHost) }
         do {
-            _ = try await client([CatalogueMirror.defaults[2], CatalogueMirror.defaults[3]]).cone(cone)
+            _ = try await client([try CatalogueMirror.builtIn("cfa"), try CatalogueMirror.builtIn("idia")]).cone(cone)
             XCTFail("no answer")
         } catch {
             let message = error.localizedDescription
@@ -138,8 +138,8 @@ final class VizierClientTests: XCTestCase {
         }
     }
 
-    func testNoMirrorSwitchedOnIsSaid() async {
-        var off = CatalogueMirror.defaults[2]
+    func testNoMirrorSwitchedOnIsSaid() async throws {
+        var off = try CatalogueMirror.builtIn("cfa")
         off.enabled = false
         do {
             _ = try await client([off]).cone(cone)

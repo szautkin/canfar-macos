@@ -25,15 +25,18 @@ final class FITSViewSnapshotTests: XCTestCase {
                        provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
     }
 
-    private func brightness(of image: CGImage, u: Int, v: Int) -> UInt8 {
+    /// The colour of the picture's pixel (u, v from the top).
+    private func rgba(of image: CGImage, u: Int, v: Int) -> [UInt8] {
         var pixel = [UInt8](repeating: 0, count: 4)
         let context = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
                                 space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-        // Draw so picture pixel (u, v from the top) lands on the 1×1 context.
+        // Draw so that pixel lands on the 1×1 context.
         context.draw(image, in: CGRect(x: -u, y: -(image.height - 1 - v), width: image.width, height: image.height))
-        return pixel[0]
+        return pixel
     }
+
+    private func brightness(of image: CGImage, u: Int, v: Int) -> UInt8 { rgba(of: image, u: u, v: v)[0] }
 
     private func check(zoom: Double, rotation: Double, flipX: Bool, file: StaticString = #filePath, line: UInt = #line) throws {
         let viewport = ViewportTransform(zoom: zoom, rotation: rotation, flipX: flipX, panX: 12, panY: -7,
@@ -63,11 +66,10 @@ final class FITSViewSnapshotTests: XCTestCase {
 
     /// The encoder may shrink the picture; the map follows it.
     func testTheMapFollowsAShrunkPicture() throws {
-        let picture = ViewerPicture(image: image(), caption: [:], toFITSPixel: (a: 0.5, b: 0, c: 1, d: 0, e: -0.5, f: 99))
+        // A turned view: every term of the map is there.
+        let picture = ViewerPicture(image: image(), caption: [:], toFITSPixel: (a: 0.5, b: 0.25, c: 1, d: -0.75, e: -0.5, f: 99))
         let halved = try XCTUnwrap(picture.toFITSPixel(forWidth: 50))
-        XCTAssertEqual(halved.a, 1.0)
-        XCTAssertEqual(halved.e, -1.0)
-        XCTAssertEqual(halved.c, 1)
+        XCTAssertEqual([halved.a, halved.b, halved.c, halved.d, halved.e, halved.f], [1.0, 0.5, 1, -1.5, -1.0, 99])
     }
 
     func testAnImageTooLargeForTheReplyIsShrunkUntilItFits() throws {
@@ -104,12 +106,7 @@ final class FITSViewSnapshotTests: XCTestCase {
         XCTAssertEqual(marked.image.height, plain.image.height)
         // The circle's right edge: canvas (240, 150) → picture (120, 75).
         func colour(_ image: CGImage, _ u: Int, _ v: Int) -> Int {
-            var pixel = [UInt8](repeating: 0, count: 4)
-            let context = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
-                                    space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-            context.draw(image, in: CGRect(x: -u, y: -(image.height - 1 - v), width: image.width, height: image.height))
-            return Int(pixel[0]) + Int(pixel[1]) + Int(pixel[2])
+            rgba(of: image, u: u, v: v).prefix(3).reduce(0) { $0 + Int($1) }
         }
         let edge = (-2...2).flatMap { du in (-2...2).map { dv in colour(marked.image, 120 + du, 75 + dv) } }
         let before = (-2...2).flatMap { du in (-2...2).map { dv in colour(plain.image, 120 + du, 75 + dv) } }

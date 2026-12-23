@@ -13,18 +13,26 @@ import XCTest
 @MainActor
 final class PendingChangesToolbarTests: XCTestCase {
 
-    private func targets(in mode: AppMode) async throws -> Set<String> {
-        let state = AppState()
+    private func targets(in mode: AppMode, agentsOn: Bool) async throws -> Set<String> {
+        let defaults = try temporaryDefaults("pending-toolbar")
+        defaults.set(agentsOn, forKey: "com.codebg.Verbinal.agents.allowExternalAgents")
+        let state = AppState(agents: AgentsService(defaults: defaults))
+        XCTAssertEqual(state.agentsService.isEnabled, agentsOn)
         state.currentMode = mode
         return try await HostedContentView.pointTargets(state, waitingFor: "agent.pending", in: self)
     }
 
-    func testTheRobotIsOnLandingAndPortal() async throws {
-        let landing = try await targets(in: .landing)
-        XCTAssertTrue(landing.contains("agent.pending"), "Landing: \(landing.sorted())")
-        let portal = try await targets(in: .portal)
-        XCTAssertTrue(portal.contains("agent.pending"), "Portal: \(portal.sorted())")
-        let search = try await targets(in: .search)
-        XCTAssertTrue(search.contains("agent.pending"), "Search: \(search.sorted())")
+    func testTheRobotIsOnEveryScreenWithAgentsOff() async throws {
+        for mode in AppMode.allCases {
+            let shown = try await targets(in: mode, agentsOn: false)
+            XCTAssertTrue(shown.contains("agent.pending"), "\(mode): \(shown.sorted())")
+        }
+    }
+
+    func testTheRobotIsOnLandingAndPortalWithAgentsOn() async throws {
+        for mode in [AppMode.landing, .portal, .search] {
+            let shown = try await targets(in: mode, agentsOn: true)
+            XCTAssertTrue(shown.contains("agent.pending"), "\(mode): \(shown.sorted())")
+        }
     }
 }

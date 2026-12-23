@@ -5,7 +5,7 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import XCTest
-import VerbinalKit
+@testable import VerbinalKit
 @testable import Verbinal
 
 /// Plan 23 L7: a read tool never gives up on CADC before the request
@@ -21,21 +21,33 @@ final class ToolDeadlineTests: XCTestCase {
     @MainActor
     func testEveryReadToolWaitsAtLeastAsLongAsItsRequests() {
         var checked = 0
+        var seenReasoned: Set<String> = []
         for tool in AppState().makeAgentTools() {
-            guard let read = tool as? any JSONReadTool else { continue }
+            let read: TimeInterval? = (tool as? any JSONReadTool)?.toolTimeoutSeconds
+                ?? (tool as? any OwnDeadline)?.toolTimeoutSeconds
+            guard let deadline = read else { continue }
             checked += 1
+            XCTAssertLessThan(deadline, AIToolRouter.dispatchCeiling(for: type(of: tool).verbClass),
+                              "\(tool.name): the router would give up first")
             if Self.reasoned.contains(tool.name) {
-                XCTAssertLessThan(read.toolTimeoutSeconds, RequestTimeout.standard, "\(tool.name) keeps its reason")
+                seenReasoned.insert(tool.name)
+                XCTAssertLessThan(deadline, RequestTimeout.standard, "\(tool.name) keeps its reason")
             } else {
-                XCTAssertGreaterThan(read.toolTimeoutSeconds, RequestTimeout.standard,
+                XCTAssertGreaterThan(deadline, RequestTimeout.standard,
                                      "\(tool.name) would stop before its request's own timeout")
             }
         }
+        XCTAssertEqual(seenReasoned, Self.reasoned, "a name here is of no read tool")
         XCTAssertGreaterThan(checked, 60, "the read tools were not found")
     }
 
     func testTheDeadlineIsInsideTheRoutersCeiling() {
         XCTAssertEqual(RequestTimeout.toolDeadline, RequestTimeout.standard + 10)
-        XCTAssertLessThan(RequestTimeout.toolDeadline, 150, "the router's read ceiling")
+        XCTAssertLessThan(RequestTimeout.toolDeadline, AIToolRouter.dispatchCeiling(for: .read), "the router's read ceiling")
     }
 }
+
+/// The read tools that keep a deadline of their own, being no `JSONReadTool`.
+private protocol OwnDeadline { var toolTimeoutSeconds: TimeInterval { get } }
+extension GetPreviewImageTool: OwnDeadline {}
+extension RunCodeOutputTool: OwnDeadline {}

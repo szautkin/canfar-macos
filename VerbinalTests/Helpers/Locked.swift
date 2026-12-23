@@ -27,6 +27,23 @@ final class Locked<Value>: @unchecked Sendable {
     }
 }
 
+/// A stored property of a `@unchecked Sendable` double, read and written
+/// under a lock. A change that reads first (`+=`, an append) goes through
+/// `$name.withValue` to be one step.
+@propertyWrapper
+struct Guarded<Value> {
+    private let box: Locked<Value>
+
+    init(wrappedValue: Value) { box = Locked(wrappedValue) }
+
+    var wrappedValue: Value {
+        get { box.value }
+        nonmutating set { box.set(newValue) }
+    }
+
+    var projectedValue: Locked<Value> { box }
+}
+
 extension Locked where Value == Int {
     /// Adds one and returns the new count.
     @discardableResult

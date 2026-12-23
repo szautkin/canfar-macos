@@ -202,6 +202,19 @@ final class UIHintSceneTests: XCTestCase {
         XCTAssertFalse(UIElementKind.text.keptClear)
     }
 
+    /// The scene gives the layout the window's controls: a bubble goes round one, and still
+    /// shows when there is nowhere free of them.
+    func testABubbleGoesRoundAControlAndStillShowsWithNoRoom() throws {
+        func bubble(_ controls: [CGRect]) throws -> CGRect {
+            let scene = UIHintScene.build(hints: [hint("a", CGRect(x: 500, y: 300, width: 80, height: 24))], sets: [:],
+                                          size: size, controls: controls, images: [], previous: [:], measure: FixedMeasure())
+            return try XCTUnwrap(scene.bubbles.first).frame
+        }
+        let first = try bubble([])
+        XCTAssertFalse(try bubble([first]).intersects(first), "the control's place is left to it")
+        XCTAssertNoThrow(try bubble([CGRect(origin: .zero, size: size)]), "a control is no hard rule")
+    }
+
     func testRingsAloneHaveNoBubblesAndAnAreaHoldingOthersIsDashed() {
         let area = hint("search.spatial", CGRect(x: 100, y: 100, width: 400, height: 300), kind: .area, style: .ring)
         let inside = hint("search.target", CGRect(x: 120, y: 140, width: 200, height: 24), style: .ring)
@@ -214,7 +227,7 @@ final class UIHintSceneTests: XCTestCase {
 
     /// Past twelve, the words go to the hint list, each element badged with
     /// its number — the set's own numbers when it is numbered.
-    func testPastTwelveTheWordsGoToTheListWithBadges() {
+    func testPastTwelveTheWordsGoToTheListWithBadges() throws {
         let hints = (0..<16).map { i in
             hint("h\(i)", CGRect(x: 30 + CGFloat(i % 4) * 280, y: 40 + CGFloat(i / 4) * 180, width: 60, height: 20), number: i + 1)
         }
@@ -223,7 +236,7 @@ final class UIHintSceneTests: XCTestCase {
         XCTAssertEqual(scene.bubbles.count, 12)
         XCTAssertEqual(scene.entries.map(\.number), [13, 14, 15, 16])
         XCTAssertEqual(Set(scene.badges.map(\.id)), Set(scene.entries.map(\.id)))
-        let list = try! XCTUnwrap(scene.listFrame)
+        let list = try XCTUnwrap(scene.listFrame)
         for ring in scene.rings { XCTAssertFalse(ring.frame.intersects(list)) }
         XCTAssertNil(scene.pillFrame)
     }

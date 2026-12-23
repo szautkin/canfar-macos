@@ -23,6 +23,11 @@ final class CAOM2ServiceTests: XCTestCase {
     </caom2:Observation>
     """#
 
+    override func tearDown() {
+        MockURLProtocol.requestHandler = nil
+        super.tearDown()
+    }
+
     private func makeService(handler: @escaping (URLRequest) throws -> (HTTPURLResponse, Data)) -> CAOM2Service {
         MockURLProtocol.requestHandler = handler
         return CAOM2Service(session: MockURLProtocol.mockSession())
@@ -160,5 +165,39 @@ final class CAOM2ServiceTests: XCTestCase {
         _ = try await service.fetch(publisherID: Self.publisherID)
         _ = try await service.fetch(publisherID: Self.publisherID)
         XCTAssertEqual(counter.value, 1, "Second fetch should hit the LRU cache, not the network")
+    }
+
+    /// A service answering every observation, and how often it was asked.
+    private func countedService() -> (CAOM2Service, Locked<Int>) {
+        let counter = Locked(0)
+        let service = makeService { request in
+            counter.increment()
+            return (
+                HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+                Data(Self.validXML.utf8)
+            )
+        }
+        return (service, counter)
+    }
+
+    func testTwoPlanesOfOneObservationAreAskedForOnce() async throws {
+        let (service, counter) = countedService()
+        _ = try await service.fetch(publisherID: Self.publisherID)
+        _ = try await service.fetch(publisherID: "ivo://cadc.nrc.ca/CFHT?22803/22803p")
+        XCTAssertEqual(counter.value, 1)
+    }
+
+    /// Full at 100 observations, the one asked for longest ago goes.
+    func testTheCacheLetsGoOfTheOneAskedForLongestAgo() async throws {
+        let (service, counter) = countedService()
+        func fetch(_ n: Int) async throws { _ = try await service.fetch(publisherID: "ivo://cadc.nrc.ca/CFHT?\(n)/\(n)o") }
+        for n in 0..<100 { try await fetch(n) }
+        try await fetch(0)
+        XCTAssertEqual(counter.value, 100, "all kept")
+        try await fetch(100)
+        try await fetch(0)
+        XCTAssertEqual(counter.value, 101, "asked for a moment ago: kept")
+        try await fetch(1)
+        XCTAssertEqual(counter.value, 102, "asked for longest ago: gone")
     }
 }

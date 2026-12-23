@@ -254,15 +254,22 @@ final class ResearchRecordDetailsTests: XCTestCase {
         private let answers: [String: CAOM2Observation]
         /// Records it answers it has none of: no such observation, an ID it cannot read.
         private let none: Set<String>
-        private(set) var asked: [String] = []
-        private(set) var mostAtOnce = 0
+        private var askedIDs: [String] = []
+        private var peak = 0
         private var atOnce = 0
+        var asked: [String] { lock.withLock { askedIDs } }
+        var mostAtOnce: Int { lock.withLock { peak } }
+        /// An answer waits until this many were asked at once, never past 5 seconds.
+        var together = 1
         init(answers: [String: CAOM2Observation] = [:], kept: [String: CAOM2Observation] = [:], none: Set<String> = []) {
             (self.answers, self.keptAnswers, self.none) = (answers, kept, none)
         }
         func kept(publisherID: String) async -> CAOM2Observation? { lock.withLock { keptAnswers[publisherID] } }
         func answer(publisherID: String, within seconds: TimeInterval) async -> ArchiveAnswer {
-            lock.withLock { asked.append(publisherID); atOnce += 1; mostAtOnce = max(mostAtOnce, atOnce) }
+            lock.withLock { askedIDs.append(publisherID); atOnce += 1; peak = max(peak, atOnce) }
+            let limit = ContinuousClock.now + .seconds(5)
+            while mostAtOnce < together, ContinuousClock.now < limit { try? await Task.sleep(for: .milliseconds(5)) }
+            // A moment in which one more than was waited for would show.
             try? await Task.sleep(for: .milliseconds(20))
             return lock.withLock {
                 atOnce -= 1
@@ -326,6 +333,7 @@ final class ResearchRecordDetailsTests: XCTestCase {
         for n in 1...5 { store.save(described("ivo://cadc.nrc.ca/CFHT?15732\(n)")) }
         let registry = TaskRegistry()
         let archive = FakeArchive()
+        archive.together = ResearchRecordRepair.concurrentRequests
         let repair = ResearchRecordRepair(store: store, tasks: registry, archive: archive)
         await repair.run()
         XCTAssertEqual(archive.asked.count, 5)
@@ -434,9 +442,7 @@ final class ResearchRecordDetailsTests: XCTestCase {
         model.archive = FakeArchive(answers: [uBand: caom])
         let added = store.save(described(uBand))
         model.completeFromArchive(added)
-        for _ in 0..<100 where store.observations.first?.filter != "u.MP9301" {
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        try await eventually("the record is completed") { store.observations.first?.filter == "u.MP9301" }
         XCTAssertEqual(store.observations.first?.filter, "u.MP9301")
         XCTAssertEqual(store.observations.first?.targetName, "M 31 LL")
         XCTAssertEqual(registry.tasks.first?.label, "Archive details of \(uBand)")
@@ -446,10 +452,9 @@ final class ResearchRecordDetailsTests: XCTestCase {
     /// client without the network (plan 19 R1).
     func testTheArchivesAnswerIsKeptInTheDatabase() async throws {
         let body = try megaPipe()
-        final class Count: @unchecked Sendable { var requests = 0 }
-        let count = Count()
+        let requests = Locked(0)
         MockURLProtocol.requestHandler = { request in
-            count.requests += 1
+            requests.increment()
             return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, body)
         }
         defer { MockURLProtocol.requestHandler = nil }
@@ -464,6 +469,6 @@ final class ResearchRecordDetailsTests: XCTestCase {
         let fromDisk = await second.kept(publisherID: uBand)
         XCTAssertEqual(fromDisk?.observationID, "MegaPipe.016.263")
         _ = try await second.fetch(publisherID: uBand)
-        XCTAssertEqual(count.requests, 1, "asked of the archive once")
+        XCTAssertEqual(requests.value, 1, "asked of the archive once")
     }
 }

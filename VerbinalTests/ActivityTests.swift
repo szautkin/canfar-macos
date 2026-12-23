@@ -53,10 +53,15 @@ final class ActivityTests: XCTestCase {
                 throw Refused()
             }
             XCTFail("it throws")
-        } catch {}
+        } catch {
+            XCTAssertTrue(error is Refused, "\(error)")
+        }
         do {
             try await registry.track(.download, "Download M31") { _ in throw CancellationError() }
-        } catch {}
+            XCTFail("the cancel is thrown on")
+        } catch {
+            XCTAssertTrue(error is CancellationError, "\(error)")
+        }
         XCTAssertEqual(registry.tasks.map(\.progress), [.succeeded, .failed, .cancelled])
         XCTAssertEqual(registry.tasks[1].message, "HTTP 400: image not found")
     }
@@ -69,13 +74,23 @@ final class ActivityTests: XCTestCase {
         let registry = TaskRegistry()
         let saves = RepeatedWork(.analysis, tasks: registry, after: .milliseconds(50))
 
+        /// Past the time a save shows after: one of the same length, begun
+        /// later, has shown.
+        func timerHasPassed() async throws {
+            let other = TaskRegistry()
+            let later = RepeatedWork(.analysis, tasks: other, after: .milliseconds(50))
+            _ = later.began("later")
+            try await eventually("a later save to show") { !other.tasks.isEmpty }
+            withExtendedLifetime(later) {}
+        }
+
         let quick = saves.began("Save “P”")
         saves.ended(quick, failed: nil) {}
-        try await Task.sleep(for: .milliseconds(120))
+        try await timerHasPassed()
         XCTAssertEqual(registry.tasks.count, 0, "a quick save is not news")
 
         let slow = saves.began("Save “P” to your storage")
-        try await Task.sleep(for: .milliseconds(120))
+        try await eventually("the slow save to show") { !registry.tasks.isEmpty }
         XCTAssertEqual(registry.tasks.map(\.label), ["Save “P” to your storage"], "a slow save is shown while it runs")
         XCTAssertEqual(registry.tasks.first?.kind, .analysis)
         XCTAssertEqual(registry.runningCount, 1)
@@ -99,7 +114,7 @@ final class ActivityTests: XCTestCase {
         saves.ended(older, failed: "overtaken") {}
         XCTAssertEqual(registry.tasks.count, 0, "an overtaken save says nothing; the failure before is superseded")
         saves.ended(newer, failed: nil) {}
-        try await Task.sleep(for: .milliseconds(120))
+        try await timerHasPassed()
         XCTAssertEqual(registry.tasks.count, 0)
     }
 
@@ -121,10 +136,13 @@ final class ActivityTests: XCTestCase {
 
     // MARK: - The words
 
+    private var lastID = 0
+
     private func task(_ label: String, _ progress: TaskProgress = .running, stage: String = "", message: String? = nil,
                       seconds: TimeInterval = 0) -> TrackedTask {
         let start = Date(timeIntervalSince1970: 1000)
-        return TrackedTask(id: Int.random(in: 1...9999), kind: .storage, label: label, stage: stage, progress: progress,
+        lastID += 1
+        return TrackedTask(id: lastID, kind: .storage, label: label, stage: stage, progress: progress,
                            message: message, started: start,
                            finished: progress == .running ? nil : start.addingTimeInterval(seconds))
     }
@@ -188,13 +206,15 @@ final class ActivityTests: XCTestCase {
 
     func testACountShowsAtMostFourTimesASecondAndItsLastAlways() async throws {
         let registry = TaskRegistry()
+        // The time stands still, so the counts below come within the interval.
+        let now = Date()
+        registry.clock = { now }
         let sync = registry.begin(.storage, "Syncing with your storage")
         sync.count(1, of: 10)
         XCTAssertEqual(registry.tasks[0].done, 1)
         for done in 2...9 { sync.count(done, of: 10) }
         XCTAssertEqual(registry.tasks[0].done, 1, "not redrawn for every item")
-        try await Task.sleep(for: .milliseconds(400))
-        XCTAssertEqual(registry.tasks[0].done, 9, "the last count lands")
+        try await eventually("the last count to land: \(String(describing: registry.tasks[0].done))") { registry.tasks[0].done == 9 }
         sync.count(10, of: 10)
         XCTAssertEqual(registry.tasks[0].done, 10, "the end shows at once")
         XCTAssertEqual(registry.tasks[0].countText, "10 of 10")

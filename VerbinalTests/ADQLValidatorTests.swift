@@ -23,6 +23,32 @@ final class ADQLValidatorTests: XCTestCase {
             keys: [])
     }()
 
+    /// The columns of CADC's two tables the search form reads and filters on,
+    /// written down: a name misspelled in the builder is not one of them. A
+    /// column the form starts to use is added here once CADC is seen to have it.
+    private static let cadcColumns: TapSchema = {
+        func table(_ name: String, _ columns: String) -> TapSchema.Table {
+            .init(name: name, description: "", columns: columns.split(whereSeparator: \.isWhitespace).map {
+                .init(name: String($0), datatype: "char", description: "", unit: "", ucd: "")
+            })
+        }
+        return TapSchema(tables: [
+            table("caom2.Observation", """
+                obsID observationID observationURI collection sequenceNumber target_name target_type target_standard
+                target_keywords target_moving instrument_name instrument_keywords type intent algorithm_name
+                proposal_id proposal_pi proposal_title proposal_keywords proposal_project requirements_flag
+                """),
+            table("caom2.Plane", """
+                obsID publisherID productID position_bounds position_sampleSize position_resolution time_bounds_lower
+                time_bounds_upper time_bounds_width time_bounds_samples time_exposure energy_bandpassName
+                energy_bounds_lower energy_bounds_upper energy_bounds_width energy_sampleSize energy_resolvingPower
+                energy_restwav energy_emBand energy_transition_species energy_transition_transition calibrationLevel
+                dataRelease dataProductType quality_flag provenance_name provenance_version provenance_project
+                provenance_runID provenance_lastExecuted
+                """),
+        ], keys: [])
+    }()
+
     private func problems(_ adql: String, schema: TapSchema? = nil) -> [ADQLProblem] {
         ADQLValidator.problems(in: adql, schema: schema ?? self.schema)
     }
@@ -238,19 +264,7 @@ final class ADQLValidatorTests: XCTestCase {
         state.selectedObsTypes = ["OBJECT"]
         for coordinates in [nil, (ra: "10.68", dec: "41.27")] as [(ra: String, dec: String)?] {
             let adql = ADQLBuilder.buildQuery(formState: state, resolverCoords: coordinates)
-            // A schema with every column the query names, as CADC's has.
-            var columns: [String: Set<String>] = [:]
-            let pattern = try NSRegularExpression(pattern: #"\b(Plane|Observation)\.([A-Za-z_][A-Za-z0-9_]*)"#)
-            for match in pattern.matches(in: adql, range: NSRange(adql.startIndex..., in: adql)) {
-                let table = (adql as NSString).substring(with: match.range(at: 1))
-                columns["caom2.\(table)", default: []].insert((adql as NSString).substring(with: match.range(at: 2)))
-            }
-            let schema = TapSchema(tables: columns.keys.sorted().map { table in
-                .init(name: table, description: "", columns: columns[table, default: []].sorted().map {
-                    .init(name: $0, datatype: "char", description: "", unit: "", ucd: "")
-                })
-            }, keys: [])
-            XCTAssertEqual(problems(adql, schema: schema).map(\.summary), [], adql)
+            XCTAssertEqual(problems(adql, schema: Self.cadcColumns).map(\.summary), [], adql)
         }
     }
 
@@ -320,7 +334,7 @@ final class ADQLValidatorTests: XCTestCase {
     func testTheFormDoesNotSendARadiusCADCRefuses() async {
         MockURLProtocol.requestHandler = { request in
             XCTFail("nothing is sent: \(request)")
-            return (HTTPURLResponse(url: request.url!, statusCode: 500, httpVersion: nil, headerFields: nil)!, Data())
+            throw URLError(.badServerResponse)
         }
         defer { MockURLProtocol.requestHandler = nil }
         let model = SearchFormModel(tapClient: TAPClient(session: MockURLProtocol.mockSession()))
@@ -421,8 +435,9 @@ final class ADQLEditorOnScreenTests: XCTestCase {
             } else {
                 "from_table,target_table,from_column,target_column,description\n"
             }
-            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil,
-                                           headerFields: ["Content-Type": "text/csv"])!
+            guard let url = request.url,
+                  let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil,
+                                                 headerFields: ["Content-Type": "text/csv"]) else { throw URLError(.badURL) }
             return (response, Data(csv.utf8))
         }
         defer { MockURLProtocol.requestHandler = nil }
@@ -430,18 +445,15 @@ final class ADQLEditorOnScreenTests: XCTestCase {
         _ = try await model.tapSchema.schema()
         model.resultsModel.adqlQuery = "SELECT TOP 5 calibrationlev FROM caom2.Plane"
 
-        let window = NSWindow(contentRect: NSRect(x: 120, y: 120, width: 900, height: 600),
-                              styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: ADQLEditorView(searchModel: model).uiWindowPlace(.main))
-        window.makeKeyAndOrderFront(nil)
-        defer { window.close() }
+        let window = ShownWindow.open(ADQLEditorView(searchModel: model).uiWindowPlace(.main),
+                                      size: CGSize(width: 900, height: 600))
+        defer { ShownWindow.close(window) }
         let source = AXElementSource(screenName: { _, _, _ in "search.adql" })
         await source.ready()
-        try await Task.sleep(for: .milliseconds(700))
-        let snapshot = source.snapshot()
-        let ref = try XCTUnwrap(snapshot.windows.first { $0.number == window.windowNumber }, "the window is listed")
-        let names = snapshot.elements(in: ref.index).compactMap(\.name)
-        XCTAssertTrue(names.contains { $0.hasPrefix("caom2.Plane has no column \"calibrationlev\"") }, "\(names)")
+        var names: [String] = []
+        try await eventually("the mistake under the query: \(names)") {
+            names = ShownWindow.names(in: window, by: source) ?? []
+            return names.contains { $0.hasPrefix("caom2.Plane has no column \"calibrationlev\"") }
+        }
     }
 }

@@ -18,9 +18,7 @@ final class AnalysisResultActionsTests: XCTestCase {
 
     func testARunIsKeptInTheOpenProjectsFolderAndOnlyThere() async throws {
         let state = AppState()
-        let name = "Kept_\(UUID().uuidString.prefix(6))"
-        try await state.projectSession.createProject(named: name, in: .mac, adding: true)
-        defer { try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(name)) }
+        let name = try await FixtureProject.open(state, prefix: "Kept", removedAfter: self).name
         let runner = AnalysisRunner(catalog: .standard, engines: [FixtureEngine(kind: .canfar)],
                                     cache: ProjectRunLog(projects: state.projectSession.projects), newRunID: { "20261109-140000-0001" })
         let outcome = try await runner.run(AnalysisRequest(analysis: fit.id, inputs: [.init(identity: "vos:a.fits", name: "a.fits", checksum: "sha256:a")],

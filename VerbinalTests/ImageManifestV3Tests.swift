@@ -24,10 +24,10 @@ final class ImageManifestV3Tests: XCTestCase {
 
     // MARK: - Schema version pin
 
-    /// Parser must accept v3. Pin to catch the "I bumped the
+    /// Parser must accept the newest script's version. Pin to catch the "I bumped the
     /// probe but forgot the parser" failure mode that would
     /// silently reject every fresh probe.
-    func testParserAcceptsV3() {
+    func testParserKeepsPaceWithTheScripts() {
         XCTAssertEqual(ManifestParser.maxSupportedSchemaVersion, 4,
                        "parser must keep pace with probe / inspector schemaVersion bumps")
     }
@@ -149,10 +149,7 @@ final class ImageManifestV3Tests: XCTestCase {
             osRelease: "Alpine Linux v3.18",
             shells: ["sh", "ash"]
         )
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        let data = try encoder.encode(original)
-        let decoded = try ManifestParser.parse(data)
+        let decoded = try ManifestParserTests.encodedAndParsed(original)
         XCTAssertEqual(decoded.schemaVersion, 3)
         XCTAssertEqual(decoded.pythonVersion, "3.12.0")
         XCTAssertEqual(decoded.osRelease, "Alpine Linux v3.18")

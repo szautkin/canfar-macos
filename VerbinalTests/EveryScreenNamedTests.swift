@@ -5,6 +5,8 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import AppKit
+import os
+import VerbinalKit
 import SwiftUI
 import XCTest
 @testable import Verbinal
@@ -49,6 +51,9 @@ final class EveryScreenNamedTests: XCTestCase {
             .environment(state))
         window.orderFrontRegardless()
         defer { window.close() }
+        let opened = { UIPresentations.shared.shown.filter { !shownBefore.contains($0.id) } }
+        // Closed below as a person would; this also closes them when that is not reached.
+        defer { opened().forEach { UIPresentations.shared.close($0) } }
         let source = AXElementSource(screenName: { state.screenName(of: $0, parentScreen: $1, title: $2) })
         await source.ready()
         try await Task.sleep(for: settle)
@@ -66,7 +71,6 @@ final class EveryScreenNamedTests: XCTestCase {
         // Closes the sheets this screen opened, as Esc would: closing the
         // window leaves them listed as shown, and the next test would find
         // "About Verbinal was already open".
-        let opened = { UIPresentations.shared.shown.filter { !shownBefore.contains($0.id) } }
         opened().forEach { UIPresentations.shared.close($0) }
         let closing = Date().addingTimeInterval(2)
         while !opened().isEmpty, Date() < closing { try await Task.sleep(for: .milliseconds(50)) }
@@ -111,6 +115,20 @@ final class EveryScreenNamedTests: XCTestCase {
         Set((snapshot.elements + snapshot.outOfSight).filter(\.stable).map(\.id))
     }
 
+    /// The launch form's images and sizes as this user's cache holds them,
+    /// fresh, so the form reads them from disk.
+    private func seedLaunchChoices(for username: String) throws {
+        let persistence = DiskPersistence<PortalImageCache>(subdirectory: "Verbinal", fileName: "portal_image_cache.json",
+                                                            logger: Logger(subsystem: "tests", category: "launch"))
+        let sizes = ResourceOptions(default: 2, options: [1, 2, 4])
+        XCTAssertNil(persistence.write(PortalImageCache(
+            username: username,
+            images: [RawImage(id: "images.canfar.net/skaha/astroml:latest", types: ["notebook"])],
+            context: SessionContext(cores: sizes, memoryGB: sizes, gpus: nil),
+            repositories: ["images.canfar.net"], fetchedAt: Date())))
+        addTeardownBlock { persistence.delete() }
+    }
+
     private func signedIn() -> AppState {
         let state = AppState()
         state.auth.apply(username: "qa-person", userInfo: nil)
@@ -138,12 +156,12 @@ final class EveryScreenNamedTests: XCTestCase {
             state.searchModel.selectedTab = tab
             problems += try await read(state, place: "search.\(tab.rawValue)", TermsForTests.agreed(removedAfter: self).uiWindowPlace(.main))
         }
-        // The launch form, a sheet of the Portal's own.
+        // The launch form, a sheet of the Portal's own, with its choices seeded:
+        // none are asked of CANFAR.
+        try seedLaunchChoices(for: "qa-person")
         let launching = signedIn()
         launching.currentMode = .portal
         launching.launchFormPresented = true
-        // Its Launch button shows once the form's choices are loaded, from the
-        // cache it shares with the person's app or the network.
         problems += try await read(launching, place: "portal.launchForm", TermsForTests.agreed(removedAfter: self).uiWindowPlace(.main))
         XCTAssertTrue(problems.isEmpty, "\n" + problems.map(\.description).joined(separator: "\n"))
     }
@@ -160,7 +178,7 @@ final class EveryScreenNamedTests: XCTestCase {
 
     func testEveryAppWideSheetHasNamesForEveryControl() async throws {
         var problems: [Problem] = []
-        for sheet in [AppState.ActiveSheet.login, .about, .export, .agentProposals, .features, .welcome, .mcpSetupWizard] {
+        for sheet in AppState.ActiveSheet.allCases {
             let state = AppState()
             state.activeSheet = sheet
             problems += try await read(state, place: "sheet.\(sheet.rawValue)", TermsForTests.agreed(removedAfter: self).uiWindowPlace(.main))

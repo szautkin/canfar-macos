@@ -93,36 +93,7 @@ struct FITSImageView: View {
                 .overlay {
                     ScrollCaptureView(
                         onScroll: { delta, mouseLocation in
-                            let factor = FITSViewerConstants.scrollZoomFactor
-                            let newZoom = max(FITSViewerConstants.zoomMin, min(FITSViewerConstants.zoomMax,
-                                model.viewport.zoom * (delta > 0 ? factor : 1.0 / factor)))
-
-                            // Windows ComputeZoomTranslate pattern:
-                            // 1. Pick anchor: crosshair screen pos if placed, else cursor
-                            // 2. Find what image pixel is at that anchor (old zoom)
-                            // 3. Set new zoom
-                            // 4. Compute exact pan so that image pixel stays at anchor
-
-                            let anchorScreen: CGPoint
-                            if let crosshair = model.crosshairPixel {
-                                anchorScreen = model.imageToScreen(crosshair, imgSize: imgSize, canvasSize: geometry.size)
-                            } else {
-                                anchorScreen = mouseLocation
-                            }
-
-                            // Image pixel under anchor (old zoom still in effect)
-                            let anchorImg = model.crosshairPixel
-                                ?? model.screenToImage(anchorScreen, imgSize: imgSize, canvasSize: geometry.size)
-
-                            // Apply new zoom
-                            model.viewport.zoom = newZoom
-
-                            // The pan that centres anchorImg, moved on to the anchor.
-                            let pan = model.makeTransform(imgSize: imgSize, canvasSize: geometry.size).panToCenter(anchorImg)
-                            model.viewport.panX = pan.panX + anchorScreen.x - geometry.size.width / 2
-                            model.viewport.panY = pan.panY + anchorScreen.y - geometry.size.height / 2
-
-                            model.onZoomChanged?()
+                            model.zoomByScroll(delta: delta, cursor: mouseLocation, imgSize: imgSize, canvasSize: geometry.size)
                         },
                         onPan: { dx, dy in
                             model.viewport.panX += dx

@@ -104,6 +104,32 @@ final class UnitSwitchingParityTests: XCTestCase {
         XCTAssertEqual(Set(ids), ["milliarcseconds", "arcseconds", "arcminutes"])
     }
 
+    func testPixelScaleArcminutesConversion() {
+        // 90″ = 1.5′.
+        XCTAssertEqual(
+            CellFormatterRegistry.format(id: "pixelscale", raw: "0.025", unitID: "arcminutes"),
+            "1.500 \u{2032}"
+        )
+    }
+
+    func testImageQualityFormatsInEachOfItsUnits() {
+        let raw = "0.025"  // degrees
+        for (unit, shown) in [("milliarcseconds", "90000.000 mas"), ("arcseconds", "90.000 \u{2033}"),
+                              ("arcminutes", "1.500 \u{2032}")] {
+            XCTAssertEqual(CellFormatterRegistry.format(id: "positionresolution", raw: raw, unitID: unit), shown, unit)
+        }
+    }
+
+    /// A unit that does sums shows what is no number as it came, not "nan s".
+    func testWhatIsNoNumberIsShownAsItCame() {
+        for (column, unit) in [("inttime", "hours"), ("pixelscale", "arcseconds"), ("positionresolution", "arcminutes"),
+                               ("fieldofview", "sq_arcmin"), ("enddate", "calendar")] {
+            for raw in ["NaN", "inf", "n/a"] {
+                XCTAssertEqual(CellFormatterRegistry.format(id: column, raw: raw, unitID: unit), raw, "\(column) \(unit)")
+            }
+        }
+    }
+
     // MARK: - Field of view (square-degrees base)
 
     func testFieldOfViewDefaultIsSquareDegrees() {
@@ -156,11 +182,10 @@ final class UnitSwitchingParityTests: XCTestCase {
         )
     }
 
-    func testEndDateMJDRejectsNaN() {
-        XCTAssertEqual(
-            CellFormatterRegistry.format(id: "enddate", raw: "NaN", unitID: "mjd"),
-            "NaN"
-        )
+    func testEndDateShowsInBothItsUnits() {
+        XCTAssertEqual(CellFormatterRegistry.format(id: "enddate", raw: "59000.5", unitID: "mjd"), "59000.5")
+        XCTAssertEqual(CellFormatterRegistry.format(id: "enddate", raw: "59000.5", unitID: "calendar"),
+                       "2020-05-31 12:00:00")
     }
 
     // MARK: - Overall parity gate

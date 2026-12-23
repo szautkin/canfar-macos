@@ -179,7 +179,7 @@ final class MarkTests: XCTestCase {
     // MARK: - Tools
 
     private func ctx() -> AIToolContext {
-        AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 9))
+        AIToolContext.test()
     }
 
     private func call<T: AITool>(_ tool: T, _ json: String) async throws -> [String: Any] {

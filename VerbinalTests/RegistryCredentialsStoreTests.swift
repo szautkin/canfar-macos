@@ -15,21 +15,8 @@ import VerbinalKit
 @MainActor
 final class RegistryCredentialsStoreTests: XCTestCase {
 
-    private final class Vault {
-        var kept: [String: String] = [:]
-        var locked = false
-        struct Locked: LocalizedError { var errorDescription: String? { "The Keychain is locked." } }
-
-        var secrets: RegistrySecrets {
-            func open() throws { if locked { throw Locked() } }
-            return RegistrySecrets(read: { try open(); return self.kept[$0] },
-                                   write: { try open(); self.kept[$1] = $0 },
-                                   remove: { try open(); self.kept[$0] = nil })
-        }
-    }
-
     private let suite = "test.registry.\(UUID().uuidString)"
-    private let vault = Vault()
+    private let vault = SecretsVault()
 
     override func tearDown() async throws {
         MockURLProtocol.requestHandler = nil

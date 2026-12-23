@@ -5,6 +5,7 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import XCTest
+import VerbinalKit
 @testable import Verbinal
 
 final class LocalFileNodeTests: XCTestCase {
@@ -49,7 +50,8 @@ final class LocalFileNodeTests: XCTestCase {
 
     func testFormattedSize() {
         let node = LocalFileNode(id: "/a", name: "a", url: URL(fileURLWithPath: "/a"), isDirectory: false, fileSize: 1048576)
-        XCTAssertTrue(node.formattedSize.contains("MB") || node.formattedSize.contains("1"), "Expected MB format, got: \(node.formattedSize)")
+        XCTAssertEqual(node.formattedSize, SharedFormatters.bytes(1_048_576))
+        XCTAssertFalse(node.formattedSize.contains("1048576") || node.formattedSize.contains("1,048"), node.formattedSize)
     }
 
     func testSupportedExtensions() {
@@ -173,6 +175,27 @@ final class FileBrowserModelTests: XCTestCase {
         XCTAssertNil(model.listing.problem)
         XCTAssertEqual(model.loadSkippedCount, 0)
         XCTAssertEqual(model.nodes.count, 2, "both readable files are listed in the raw node set")
+    }
+
+    func testIntoAFolderAndUpAgain() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("fb-in-\(UUID().uuidString)", isDirectory: true)
+        let inner = dir.appendingPathComponent("inner", isDirectory: true)
+        try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try Data("x".utf8).write(to: inner.appendingPathComponent("deep.fits"))
+
+        let model = FileBrowserModel()
+        model.rootURL = dir
+        model.currentURL = dir
+        await model.loadDirectory().value
+        let folder = try XCTUnwrap(model.nodes.first { $0.name == "inner" })
+
+        model.navigateInto(folder)
+        try await eventually("the folder's files") { model.nodes.map(\.name) == ["deep.fits"] }
+        XCTAssertTrue(model.canGoUp)
+        model.goUp()
+        try await eventually("back at the top") { model.nodes.map(\.name) == ["inner"] }
+        XCTAssertFalse(model.canGoUp)
     }
 
     /// Up never passes where the browser starts, however its path is written.

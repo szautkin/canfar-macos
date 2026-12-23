@@ -29,17 +29,21 @@ final class MenuChoiceTests: XCTestCase {
 
         // High on the screen, so each menu drops down whole: an item out of sight is not read.
         let top = (NSScreen.main?.visibleFrame.maxY ?? 900) - 200
-        let window = NSWindow(contentRect: NSRect(x: 120, y: top, width: 900, height: 160), styleMask: [.titled],
+        let window = NSWindow(contentRect: NSRect(x: 120, y: top, width: 900, height: 160), styleMask: [.titled, .resizable],
                               backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         // Spec Viewer's ids, as its screen sets them (plan 69: the chart says its screen's).
-        window.contentView = NSHostingView(rootView: SpecPlotToolbar(model: model).frame(width: 900, height: 160)
+        let host = NSHostingView(rootView: SpecPlotToolbar(model: model).frame(width: 900, height: 160)
             .environment(\.controlIDPrefix, "spec").uiWindowPlace(.main))
+        host.sizingOptions = [.minSize]
+        window.contentView = host
         window.makeKeyAndOrderFront(nil)
-        defer { window.close() }
+        defer { ShownWindow.close(window) }
         let source = AXElementSource(screenName: { _, _, _ in "specViewer" })
         await source.ready()
-        try await Task.sleep(for: .milliseconds(500))
+        _ = try await ShownWindow.settled(window, by: source, "the two menus") { all in
+            ["spec.smooth", "spec.spectralUnit"].allSatisfy { id in all.contains { $0.id == id } }
+        }
 
         let smooth = try await items(of: "spec.smooth", source)
         XCTAssertEqual(smooth.filter { $0.checked == true }.map(\.name), ["Hanning, ¼ ½ ¼"], "\(smooth.map(\.name)) \(lastRead ?? "")")
@@ -55,12 +59,25 @@ final class MenuChoiceTests: XCTestCase {
         let menu = try XCTUnwrap(source.snapshot().elements.first { $0.id == id }, id)
         let opened = await source.open(menu)
         XCTAssertTrue(opened, id)
-        try await Task.sleep(for: .milliseconds(600))
-        let snapshot = source.snapshot()
-        let items = snapshot.elements.filter { $0.kind == .menuItem }
-        lastRead = snapshot.slowRead
-        if let open = snapshot.elements.first(where: { $0.id == id }) { _ = await source.close(open) }
-        try await Task.sleep(for: .milliseconds(300))
+        var items: [UIElement] = []
+        var failure: Error?
+        do {
+            var last: [String] = []
+            try await eventually("\(id)'s items, read the same twice") {
+                let snapshot = source.snapshot()
+                items = snapshot.elements.filter { $0.kind == .menuItem }
+                lastRead = snapshot.slowRead
+                let now = items.map { "\($0.name ?? "") \($0.checked == true)" }
+                defer { last = now }
+                return !now.isEmpty && now == last
+            }
+        } catch {
+            failure = error
+        }
+        // Closed whatever happened: an open menu would hold up what follows.
+        if let open = source.snapshot().elements.first(where: { $0.id == id }) { _ = await source.close(open) }
+        if let failure { throw failure }
+        try await eventually("\(id) to close") { !source.snapshot().elements.contains { $0.kind == .menuItem } }
         return items
     }
 }

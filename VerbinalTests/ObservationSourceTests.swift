@@ -66,7 +66,8 @@ final class ObservationSourceTests: XCTestCase {
         let fits = FITSViewerModel()
         await fits.open(url: image)
         XCTAssertEqual(fits.figureCaption.program, "13691", "HST's PROPOSID")
-        XCTAssertEqual(ObservationSource.of(fits.figureCaption.fileURL, program: fits.figureCaption.program)?.line,
+        XCTAssertEqual(ObservationSource.of(fits.figureCaption.fileURL, program: fits.figureCaption.program,
+                                            origins: FileOrigins(persistence: nil))?.line,
                        "\(String(localized: "This Mac")) · \(image.lastPathComponent) · \(String(localized: "program 13691"))")
 
         let cubeURL = try FITSTestFixtures.writeCube()

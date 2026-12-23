@@ -58,19 +58,21 @@ final class SearchablePickerTests: XCTestCase {
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: Long(choice: choice))
         window.makeKeyAndOrderFront(nil)
-        defer { window.close() }
+        defer { window.contentView = nil; window.close() }
         let presenter = UIHintPresenter(store: UIHintStore(),
                                         source: AXElementSource(screenName: { _, _, _ in "picker" }),
                                         screenSignature: { "picker" })
         await presenter.ready()
-        try await Task.sleep(for: .milliseconds(300))
+        try await eventually("the picker is listed") { presenter.snapshot().elements.contains { $0.name == "Container Image" } }
 
         let picker = try XCTUnwrap(presenter.snapshot().elements.first { $0.name == "Container Image" })
         XCTAssertEqual(picker.kind, .popUp, "a pop-up to the tools")
         XCTAssertTrue(picker.closed)
         let opened = await presenter.setOpen(picker, true)
         XCTAssertTrue(opened.done)
-        try await Task.sleep(for: .milliseconds(300))
+        try await eventually("the panel lists its rows") {
+            presenter.snapshot().elements.contains { $0.name == "image-3:latest" && $0.kind == .item }
+        }
         let now = presenter.snapshot()
         XCTAssertEqual(now.elements.first { $0.name == "Container Image" }?.closed, false, "open")
         XCTAssertNotNil(now.elements.first { $0.name == "Search" && $0.kind == .textField })
@@ -78,10 +80,13 @@ final class SearchablePickerTests: XCTestCase {
         XCTAssertFalse(rows.isEmpty)
         XCTAssertLessThanOrEqual(rows.count, SearchableChoice.visibleRows + 1, "held to its height")
 
-        let pick = try XCTUnwrap(rows.first { $0.name == "image-3:latest" } ?? rows.first)
+        let pick = try XCTUnwrap(rows.first { $0.name == "image-3:latest" })
         let chosen = await presenter.select(pick)
         XCTAssertTrue(chosen.selected)
-        try await Task.sleep(for: .milliseconds(300))
+        try await eventually("the choice is made and the panel gone") {
+            choice.image == pick.name
+                && !presenter.snapshot().elements.contains { $0.name == "Search" && $0.kind == .textField }
+        }
         XCTAssertEqual(choice.image, pick.name)
         XCTAssertNil(presenter.snapshot().elements.first { $0.name == "Search" && $0.kind == .textField },
                      "the panel closes on a choice")

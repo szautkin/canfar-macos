@@ -11,18 +11,16 @@ import XCTest
 @MainActor
 final class LegalAgreementServiceTests: XCTestCase {
 
-    private func makeDefaults() -> UserDefaults {
-        UserDefaults(suiteName: "legal.tests.\(UUID().uuidString)")!
-    }
+    private func makeDefaults() throws -> UserDefaults { try temporaryDefaults("legal.tests") }
 
-    func testFreshInstallNotAccepted() {
-        let svc = LegalAgreementService(defaults: makeDefaults())
+    func testFreshInstallNotAccepted() throws {
+        let svc = LegalAgreementService(defaults: try makeDefaults())
         XCTAssertFalse(svc.hasAcceptedCurrent, "a fresh install must show the gate")
         XCTAssertNil(svc.acceptedAt)
     }
 
-    func testAcceptPersistsCurrentVersionAndTimestamp() {
-        let defaults = makeDefaults()
+    func testAcceptPersistsCurrentVersionAndTimestamp() throws {
+        let defaults = try makeDefaults()
         let svc = LegalAgreementService(defaults: defaults)
         let when = Date(timeIntervalSince1970: 1_700_000_000)
         svc.accept(now: when)
@@ -37,16 +35,16 @@ final class LegalAgreementServiceTests: XCTestCase {
         XCTAssertEqual(reopened.acceptedVersion, LegalText.version)
     }
 
-    func testOlderAcceptedVersionRePrompts() {
-        let defaults = makeDefaults()
+    func testOlderAcceptedVersionRePrompts() throws {
+        let defaults = try makeDefaults()
         // Simulate a user who accepted an earlier Terms version.
         defaults.set(LegalText.version - 1, forKey: "legal.acceptedTermsVersion")
         let svc = LegalAgreementService(defaults: defaults)
         XCTAssertFalse(svc.hasAcceptedCurrent, "an older accepted version must re-prompt")
     }
 
-    func testResetClearsAcceptance() {
-        let defaults = makeDefaults()
+    func testResetClearsAcceptance() throws {
+        let defaults = try makeDefaults()
         let svc = LegalAgreementService(defaults: defaults)
         svc.accept()
         XCTAssertTrue(svc.hasAcceptedCurrent)

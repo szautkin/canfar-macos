@@ -27,10 +27,10 @@ final class ViewerLayoutTests: XCTestCase {
     /// A split view's panes are no taller than the room it has — the
     /// overflow hid there: SwiftUI saw a 51-point view, AppKit a 1,320-point
     /// split view in a 775-point space.
-    private func assertSplitsFit(in host: NSView, _ size: CGSize, file: StaticString = #filePath, line: UInt = #line) {
+    private func assertSplitsFit(in host: NSView, _ size: CGSize, _ what: String = "", file: StaticString = #filePath, line: UInt = #line) {
         for split in splitViews(in: host) {
             XCTAssertLessThanOrEqual(split.frame.height, (split.superview?.bounds.height ?? 0) + 0.5,
-                                     "panes taller than their room in a \(Int(size.height))-point window", file: file, line: line)
+                                     "\(what) panes taller than their room in a \(Int(size.height))-point window", file: file, line: line)
         }
     }
 
@@ -43,9 +43,18 @@ final class ViewerLayoutTests: XCTestCase {
             laidOut(FITSViewerRootView().environment(state), in: size) { host in
                 XCTAssertLessThanOrEqual(host.fittingSize.height, size.height, "taller than a \(Int(size.height))-point window")
                 XCTAssertTrue(splitViews(in: host).isEmpty, "no image controls beside nothing")
-                assertSplitsFit(in: host, size)
             }
         }
+    }
+
+    /// The FITS Viewer in a window of its own, read as an assistant reads it.
+    private func elementsOfTheFITSViewer(_ state: AppState) async throws -> [UIElement] {
+        let window = ShownWindow.open(FITSViewerRootView().environment(state).frame(width: 900, height: 700).uiWindowPlace(.main),
+                                      size: CGSize(width: 900, height: 700))
+        defer { ShownWindow.close(window) }
+        let source = AXElementSource(screenName: { _, _, _ in "fits" })
+        await source.ready()
+        return try await ShownWindow.settled(window, by: source).1
     }
 
     /// With no tab, the FITS Viewer said only "Open a FITS file to view
@@ -65,20 +74,7 @@ final class ViewerLayoutTests: XCTestCase {
         let state = AppState()
         XCTAssertTrue(state.fitsTabHost.tabs.isEmpty, "no tab")
 
-        let window = NSWindow(contentRect: NSRect(x: 140, y: 120, width: 900, height: 700), styleMask: [.titled],
-                              backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: FITSViewerRootView().environment(state)
-            .frame(width: 900, height: 700).uiWindowPlace(.main))
-        window.makeKeyAndOrderFront(nil)
-        defer { window.close() }
-        let source = AXElementSource(screenName: { _, _, _ in "fits" })
-        await source.ready()
-        try await Task.sleep(for: .milliseconds(500))
-
-        let snapshot = source.snapshot()
-        let ref = try XCTUnwrap(snapshot.windows.first { $0.number == window.windowNumber }, "the window is listed")
-        let elements = snapshot.elements(in: ref.index)
+        let elements = try await elementsOfTheFITSViewer(state)
         let said = elements.map { "\($0.kind) \($0.name ?? "—")" }
         XCTAssertTrue(elements.contains { $0.kind == .button && $0.name == file.lastPathComponent }, "the recent file: \(said)")
         XCTAssertTrue(elements.contains { $0.kind == .button && $0.name == "Open FITS File…" }, "\(said)")
@@ -89,20 +85,7 @@ final class ViewerLayoutTests: XCTestCase {
         try await AXReadable.require()
         let state = AppState()
         _ = state.fitsTabHost.addTab()
-        let window = NSWindow(contentRect: NSRect(x: 140, y: 120, width: 900, height: 700), styleMask: [.titled],
-                              backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: FITSViewerRootView().environment(state)
-            .frame(width: 900, height: 700).uiWindowPlace(.main))
-        window.makeKeyAndOrderFront(nil)
-        defer { window.close() }
-        let source = AXElementSource(screenName: { _, _, _ in "fits" })
-        await source.ready()
-        try await Task.sleep(for: .milliseconds(500))
-
-        let snapshot = source.snapshot()
-        let ref = try XCTUnwrap(snapshot.windows.first { $0.number == window.windowNumber }, "the window is listed")
-        let elements = snapshot.elements(in: ref.index)
+        let elements = try await elementsOfTheFITSViewer(state)
         XCTAssertEqual(state.fitsTabHost.tabCount, 1)
         XCTAssertTrue(elements.contains { $0.kind == .button && $0.name == "Close tab" },
                       "\(elements.map { "\($0.kind) \($0.name ?? "—")" })")
@@ -110,10 +93,7 @@ final class ViewerLayoutTests: XCTestCase {
 
     func testWithAFileOpenTheControlsAreBesideItAndFit() {
         let state = AppState()
-        let tab = state.fitsTabHost.addTab()
-        FITSTestFixtures.loadRamp(into: tab, path: "/tmp/layout.fits")
-        tab.renderedImage = CGContext(data: nil, width: 100, height: 100, bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)?.makeImage()
+        openImage(in: state.fitsTabHost.addTab())
         for size in windows {
             laidOut(FITSViewerRootView().environment(state), in: size) { host in
                 let split = splitViews(in: host)
@@ -129,18 +109,22 @@ final class ViewerLayoutTests: XCTestCase {
 
     private func controlsOutsideTheirPanes(_ host: NSView) -> [String] { LaidOut.controlsOutsideTheirPanes(host) }
 
+    /// A spectrum of 2000 points, its wavelengths from `first` nm every `step`, open and plotted.
+    private func openSpectrum(in state: AppState, from first: Double, every step: Double) async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("layout-\(UUID().uuidString).csv")
+        var text = "wavelength [nm],flux (Jy),err\n"
+        for i in 0..<2000 { text += "\(first + Double(i) * step),\(1 + sin(Double(i) / 30)),0.05\n" }
+        try Data(text.utf8).write(to: url)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        await state.specViewer.open(url)
+        try await eventually("the spectrum to be plotted") { state.specViewer.plot != nil }
+    }
+
     /// Spec Viewer with a spectrum open: its list, its plot and what was read
     /// all fit, in a short window too (plan 55 tier 1.2).
     func testSpecViewerWithASpectrumFits() async throws {
         let state = AppState()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("layout-\(UUID().uuidString).csv")
-        var text = "wavelength [nm],flux (Jy),err\n"
-        for i in 0..<2000 { text += "\(400 + Double(i) * 0.1),\(1 + sin(Double(i) / 30)),0.05\n" }
-        try Data(text.utf8).write(to: url)
-        defer { try? FileManager.default.removeItem(at: url) }
-        await state.specViewer.open(url)
-        for _ in 0..<200 where state.specViewer.plot == nil { try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertNotNil(state.specViewer.plot)
+        try await openSpectrum(in: state, from: 400, every: 0.1)
         state.currentMode = .specViewer
         for size in windows {
             laidOut(TermsForTests.agreed(removedAfter: self).environment(state), in: size) { host in
@@ -157,13 +141,7 @@ final class ViewerLayoutTests: XCTestCase {
     /// by accessibility: `SpecTargetSizeTests`.)
     func testTheAnalysesPaneAndTheToolbarKeepToTheirRoomAtEveryWidth() async throws {
         let state = AppState()
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("layout-run-\(UUID().uuidString).csv")
-        var text = "wavelength [nm],flux (Jy),err\n"
-        for i in 0..<2000 { text += "\(600 + Double(i) * 0.05),\(1 + sin(Double(i) / 30)),0.05\n" }
-        try Data(text.utf8).write(to: url)
-        defer { try? FileManager.default.removeItem(at: url) }
-        await state.specViewer.open(url)
-        for _ in 0..<200 where state.specViewer.plot == nil { try await Task.sleep(for: .milliseconds(10)) }
+        try await openSpectrum(in: state, from: 600, every: 0.05)
         state.currentMode = .specViewer
         state.remoteAnalysis.detailPane = .analyses
         state.specViewer.display.band = 640...660
@@ -177,11 +155,41 @@ final class ViewerLayoutTests: XCTestCase {
         }
     }
 
-    private func spin(_ seconds: TimeInterval) { LaidOut.spin(seconds) }
+    /// Runs the run loop until `host`'s views have stood where they are for 0.3 s — a screen
+    /// arriving moves them — and no longer than 5 s.
+    private func settle(_ host: NSView) {
+        var last: [CGRect] = [], still = 0
+        let end = Date().addingTimeInterval(5)
+        while still < 3, Date() < end {
+            LaidOut.spin(0.1)
+            host.layoutSubtreeIfNeeded()
+            let now = LaidOut.views(NSView.self, in: host).map { $0.convert($0.bounds, to: host) }
+            still = now == last ? still + 1 : 0
+            last = now
+        }
+    }
+
+    /// Signed in, a cube with a mark on its tab and an image drawn on the FITS Viewer's.
+    private func withBothViewersInUse() async throws -> AppState {
+        let state = AppState()
+        state.auth.apply(username: "qa-person", userInfo: nil)
+        state.storageSync.signedOut()
+        try await cubeWithAMark(in: state)
+        openImage(in: state.fitsTabHost.addTab())
+        return state
+    }
+
+    private func openImage(in tab: FITSViewerModel) {
+        FITSTestFixtures.loadRamp(into: tab, path: "/tmp/layout.fits")
+        tab.renderedImage = CGContext(data: nil, width: 100, height: 100, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)?.makeImage()
+    }
 
     /// A real cube on its tab, with a mark on it, as a person has one.
     private func cubeWithAMark(in state: AppState) async throws {
-        await state.cubeViewer.open(url: try FITSTestFixtures.writeCube())
+        let url = try FITSTestFixtures.writeCube()
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        await state.cubeViewer.open(url: url)
         let target = try XCTUnwrap(state.cubeViewer.markTarget)
         try state.marks.add(Mark(id: "m1", kind: .circle, anchor: .init(space: .data, x: 1, y: 0.5, z: 2),
                                  extent: .square(1), author: .user, createdAt: Date()), to: target)
@@ -224,14 +232,7 @@ final class ViewerLayoutTests: XCTestCase {
     /// after a trip to another screen and back — the person's steps
     /// (2026-10-16): to Storage and back, and the Cube Viewer's panel spilled.
     func testTheViewersPanelsStayInTheirPanesAfterAScreenAndBack() async throws {
-        let state = AppState()
-        state.auth.apply(username: "qa-person", userInfo: nil)
-        state.storageSync.signedOut()
-        try await cubeWithAMark(in: state)
-        let tab = state.fitsTabHost.addTab()
-        FITSTestFixtures.loadRamp(into: tab, path: "/tmp/round-trip.fits")
-        tab.renderedImage = CGContext(data: nil, width: 100, height: 100, bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)?.makeImage()
+        let state = try await withBothViewersInUse()
         for viewer in [AppMode.cubeViewer, .fitsViewer] {
             for size in [CGSize(width: 1178, height: 685), CGSize(width: 900, height: 600)] {
                 state.currentMode = viewer
@@ -239,10 +240,9 @@ final class ViewerLayoutTests: XCTestCase {
                     XCTAssertFalse(splitViews(in: host).isEmpty, "\(viewer): its panel is there")
                     XCTAssertEqual(controlsOutsideTheirPanes(host), [], "\(viewer) at \(Int(size.width)): on first showing")
                     state.navigateTo(.storage)
-                    spin(0.8)
+                    settle(host)
                     state.navigateTo(viewer)
-                    spin(1.2)
-                    host.layoutSubtreeIfNeeded()
+                    settle(host)
                     XCTAssertEqual(controlsOutsideTheirPanes(host), [], "\(viewer) at \(Int(size.width)): after Storage and back")
                 }
             }
@@ -254,24 +254,16 @@ final class ViewerLayoutTests: XCTestCase {
     /// screen and back — the trip that spilled the Cube Viewer's panel
     /// (2026-10-16) while its first showing fitted.
     func testEveryScreensPanesHoldTheirControlsAfterAnotherScreenAndBack() async throws {
-        let state = AppState()
-        state.auth.apply(username: "qa-person", userInfo: nil)
-        state.storageSync.signedOut()
-        try await cubeWithAMark(in: state)
-        let tab = state.fitsTabHost.addTab()
-        FITSTestFixtures.loadRamp(into: tab, path: "/tmp/every-screen.fits")
-        tab.renderedImage = CGContext(data: nil, width: 100, height: 100, bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)?.makeImage()
+        let state = try await withBothViewersInUse()
         for mode in AppMode.allCases {
             state.currentMode = mode
             let elsewhere: AppMode = mode == .landing ? .storage : .landing
             laidOut(TermsForTests.agreed(removedAfter: self).environment(state), in: CGSize(width: 1178, height: 685)) { host in
                 XCTAssertEqual(controlsOutsideTheirPanes(host), [], "\(mode): on first showing")
                 state.navigateTo(elsewhere)
-                spin(0.8)
+                settle(host)
                 state.navigateTo(mode)
-                spin(1.2)
-                host.layoutSubtreeIfNeeded()
+                settle(host)
                 XCTAssertEqual(controlsOutsideTheirPanes(host), [], "\(mode): after \(elsewhere) and back")
             }
         }
@@ -302,10 +294,7 @@ final class ViewerLayoutTests: XCTestCase {
                 let taken = NSHostingController(rootView: TermsForTests.agreed(removedAfter: self).environment(state)).sizeThatFits(in: size)
                 XCTAssertLessThanOrEqual(taken.height, size.height + 0.5, "\(mode): taller than a \(Int(size.height))-point window")
                 laidOut(TermsForTests.agreed(removedAfter: self).environment(state), in: size) { host in
-                    for split in splitViews(in: host) {
-                        XCTAssertLessThanOrEqual(split.frame.height, (split.superview?.bounds.height ?? 0) + 0.5,
-                                                 "\(mode): panes taller than their room")
-                    }
+                    assertSplitsFit(in: host, size, "\(mode):")
                 }
             }
         }

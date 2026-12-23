@@ -81,11 +81,13 @@ final class NetworkPathMonitor {
     }
 
     private func apply(path: NWPath) {
-        let newConnectivity: Connectivity = path.status == .satisfied ? .satisfied : .unsatisfied
-        let newInterface = Self.classify(path: path)
+        apply(path.status == .satisfied ? .satisfied : .unsatisfied, on: Self.classify(path: path),
+              names: path.availableInterfaces.map(\.name).sorted())
+    }
 
+    /// What a path update says: a change in any of it is counted.
+    func apply(_ newConnectivity: Connectivity, on newInterface: Interface, names newNames: [String]) {
         let connectivityChanged = newConnectivity != connectivity
-        let newNames = path.availableInterfaces.map(\.name).sorted()
         let interfaceChanged = newInterface != interface || newNames != interfaceNames
         interfaceNames = newNames
 

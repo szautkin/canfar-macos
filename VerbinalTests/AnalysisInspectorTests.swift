@@ -116,8 +116,7 @@ final class AnalysisInspectorTests: XCTestCase {
         // Plan 67 D3: a run is kept in a project, and Run waits for one.
         XCTAssertEqual(AnalysisInspector.missing(fit, state.specViewer, state.analyses.inspector, [:], projects: state.projectSession.projects),
                        "Create or open a project to keep this run in.")
-        let project = try await Self.openProject(state)
-        defer { try? FileManager.default.removeItem(at: project) }
+        _ = try await Self.openProject(state, removedAfter: self)
         XCTAssertEqual(AnalysisInspector.missing(fit, state.specViewer, state.analyses.inspector, [:], projects: state.projectSession.projects),
                        "Select the band to work in: drag with Select Band, or ⌘-drag.")
         state.specViewer.display.band = 6550...6650
@@ -157,8 +156,35 @@ final class AnalysisInspectorTests: XCTestCase {
     /// Pressed, Run runs: it showed an earlier result instead, and looked as
     /// if nothing had happened (the person, 2026-11-10). Its request is the
     /// typed core's, never a tool's arguments (plan 59 Q2).
-    func testPressingRunAlwaysRuns() {
-        XCTAssertTrue(AnalysisInspector.runsAgain, "for one spectrum and several alike: one press, one way")
+    func testPressingRunAlwaysRuns() async throws {
+        let state = AppState()
+        let url = try temporaryFolder("run-again").appendingPathComponent("a.csv")
+        try Data("wavelength [Angstrom],flux,err\n6500,1,0.1\n6600,2,0.1\n6700,1,0.1\n".utf8).write(to: url)
+        _ = await state.analysisWorkspace.open(url)
+        _ = try await Self.openProject(state, removedAfter: self)
+        let asked = Locked(0)
+        let engine = FixtureEngine(kind: .canfar, answer: { call in
+            asked.increment()
+            return FixtureEngine.holding(call)
+        })
+        let ids = Locked(0)
+        // Runs are kept, so that one asked for again could be answered from what is kept.
+        let runner = AnalysisRunner(catalog: .standard, engines: [engine],
+                                    cache: ProjectRunLog(projects: state.projectSession.projects),
+                                    newRunID: { "20261110-120000-000\(ids.increment())" })
+        state.analyses = Analyses(runner: runner, canfar: state.analyses.canfar, environment: state.analyses.environment)
+        let model = state.analyses.inspector
+        let normalize = SpectrumAnalyses.normalizeContinuum
+
+        AnalysisInspector.run(normalize, in: state)
+        try await eventually("the first run: \(String(describing: model.running.problem?.message))") { model.shown != nil }
+        let first = model.shown?.id
+        AnalysisInspector.run(normalize, in: state)
+        try await eventually("the second run: \(String(describing: model.running.problem?.message))") {
+            !model.running.isWorking
+        }
+        XCTAssertEqual(asked.value, 2, "the engine is asked at each press")
+        XCTAssertNotEqual(model.shown?.id, first, "and the new run is shown")
     }
 
     func testARunsOutcomeIsTheResultShownAndCancelStopsWaiting() async throws {
@@ -168,7 +194,7 @@ final class AnalysisInspectorTests: XCTestCase {
                                       band: .init(lower: 6550, upper: 6575, unit: "Angstrom"))
         model.start { Analyses.Ran(outcome: try await runner.run(request)) }
         XCTAssertTrue(model.running.isWorking)
-        for _ in 0..<100 where model.shown == nil { try await Task.sleep(for: .milliseconds(10)) }
+        try await eventually("the outcome to be shown") { model.shown != nil }
         XCTAssertEqual(model.shown?.id, "r1")
 
         let slow = FixtureEngine(kind: .canfar, answer: { call in
@@ -191,6 +217,8 @@ final class AnalysisInspectorTests: XCTestCase {
         model.tasks = tasks
         model.chosen = fit.id
         let gate = AsyncStream<Void>.makeStream()
+        // However the test ends, the engine is let go.
+        defer { gate.continuation.finish(); model.cancel() }
         let engine = FixtureEngine(kind: .canfar, answer: { call in
             for step in [AnalysisStep.deploying, .sending, .sending, .starting, .running] { await AnalysisProgress.say(step) }
             for await _ in gate.stream { break }
@@ -201,14 +229,14 @@ final class AnalysisInspectorTests: XCTestCase {
         let request = AnalysisRequest(analysis: fit.id, inputs: [.init(identity: "x", name: "x")],
                                       band: .init(lower: 6550, upper: 6575, unit: "Angstrom"))
         model.start { Analyses.Ran(outcome: try await runner.run(request)) }
-        for _ in 0..<200 where model.step != .running { try await Task.sleep(for: .milliseconds(10)) }
+        try await eventually("the step to be running: \(model.steps)") { model.step == .running }
         XCTAssertEqual(model.steps, [.deploying, .sending, .starting, .running], "once each, in order")
         XCTAssertNotNil(model.runSince)
         let task = try XCTUnwrap(tasks.tasks.last)
         XCTAssertEqual(task.label, "Fit line profile")
         XCTAssertEqual(task.stage, AnalysisInspectorModel.said(.running))
         gate.continuation.yield()
-        for _ in 0..<200 where model.shown == nil { try await Task.sleep(for: .milliseconds(10)) }
+        try await eventually("the run to be shown") { model.shown != nil }
         XCTAssertEqual(model.steps.last, .reading)
         XCTAssertNil(model.step, "done: no step")
         XCTAssertTrue(tasks.tasks.last?.isFinished == true)
@@ -234,7 +262,7 @@ final class AnalysisInspectorTests: XCTestCase {
         let request = AnalysisRequest(analysis: fit.id, inputs: [.init(identity: "x", name: "x")],
                                       band: .init(lower: 6550, upper: 6575, unit: "Angstrom"))
         model.start { Analyses.Ran(outcome: try await runner.run(request)) }
-        for _ in 0..<200 where tasks.tasks.last?.isFinished != true { try await Task.sleep(for: .milliseconds(10)) }
+        try await eventually("the task to end") { tasks.tasks.last?.isFinished == true }
         let task = try XCTUnwrap(tasks.tasks.last)
         XCTAssertEqual(task.progress, .refused)
         XCTAssertEqual(task.message, why)
@@ -247,6 +275,7 @@ final class AnalysisInspectorTests: XCTestCase {
     func testAnAssistantsRunIsShownAndSaidToBeTheirs() async throws {
         let model = AnalysisInspectorModel()
         let gate = AsyncStream<Void>.makeStream()
+        defer { gate.continuation.finish(); model.cancel() }
         let engine = FixtureEngine(kind: .canfar, answer: { call in
             for await _ in gate.stream { break }
             return FixtureEngine.holding(call)
@@ -255,7 +284,7 @@ final class AnalysisInspectorTests: XCTestCase {
         let request = AnalysisRequest(analysis: fit.id, inputs: [.init(identity: "x", name: "x")],
                                       band: .init(lower: 6550, upper: 6575, unit: "Angstrom"))
         let answer = Task { try await model.run(forAssistant: fit.id) { Analyses.Ran(outcome: try await runner.run(request)) } }
-        for _ in 0..<100 where model.assistantRunning == nil { try await Task.sleep(for: .milliseconds(10)) }
+        try await eventually("the assistant's run to be under way") { model.assistantRunning != nil }
         XCTAssertEqual(model.assistantRunning, fit.id)
         // Plan 59 A10 (U11): the person's chosen analysis and form stay theirs.
         XCTAssertNil(model.chosen, "an assistant's run leaves the person's choice alone")
@@ -269,7 +298,7 @@ final class AnalysisInspectorTests: XCTestCase {
         model.start { Analyses.Ran(outcome: try await AnalysisRunner(catalog: .standard, engines: [FixtureEngine(kind: .canfar)],
                                                                      newRunID: { "p1" }).run(request)) }
         XCTAssertNil(model.assistantRunning, "the person's own run is not said to be an assistant's")
-        for _ in 0..<100 where model.shown?.id != "p1" { try await Task.sleep(for: .milliseconds(10)) }
+        try await eventually("the person's run to be shown") { model.shown?.id == "p1" }
         XCTAssertFalse(model.shownByAssistant)
     }
 
@@ -304,11 +333,16 @@ final class AnalysisInspectorTests: XCTestCase {
         let request = AnalysisRequest(analysis: fit.id, inputs: [.init(identity: "x", name: "x")],
                                       band: .init(lower: 6550, upper: 6575, unit: "Angstrom"))
         let answer = Task { try await model.run(forAssistant: fit.id) { Analyses.Ran(outcome: try await runner.run(request)) } }
-        for _ in 0..<100 where model.assistantRunning == nil { try await Task.sleep(for: .milliseconds(10)) }
+        try await eventually("the assistant's run to be under way") { model.assistantRunning != nil }
         model.cancel()
         XCTAssertNil(model.assistantRunning)
         XCTAssertEqual(model.running.problem?.kind, .cancelled)
-        do { _ = try await answer.value; XCTFail("the tool must not be told it ran") } catch {}
+        do {
+            _ = try await answer.value
+            XCTFail("the tool must not be told it ran")
+        } catch {
+            XCTAssertEqual(AnalysisInspectorModel.problem(error).kind, .cancelled, "\(error)")
+        }
     }
 
     /// A redshift says only the digits its σ holds.
@@ -350,8 +384,7 @@ final class AnalysisInspectorTests: XCTestCase {
         _ = await state.analysisWorkspace.open(url)
         state.analysisWorkspace.display.band = 6550...6650
         said.append(await Self.refusal(of: SpectrumAnalyses.normalizeContinuum, state))   // no project: plan 67 D3
-        let project = try await Self.openProject(state)
-        defer { try? FileManager.default.removeItem(at: project) }
+        _ = try await Self.openProject(state, removedAfter: self)
         for descriptor in [fit, SpectrumAnalyses.stackEpochs, SpectrumAnalyses.normalizeContinuum] {
             said.append(await Self.refusal(of: descriptor, state))
         }
@@ -400,9 +433,7 @@ final class AnalysisInspectorTests: XCTestCase {
     /// was not taken off.
     func testMomentsTakeTheRmsOfTheSelectedSpectrumsBaselineRun() async throws {
         let state = AppState()
-        let folder = try await Self.openProject(state)
-        // Closed first: its save, waiting for the edits to settle, would write it back.
-        defer { state.projectSession.closeProject(); try? FileManager.default.removeItem(at: folder) }
+        _ = try await Self.openProject(state, removedAfter: self)
         let bare = try Self.lineFile(errors: false), measured = try Self.lineFile(errors: true)
         defer { [bare, measured].forEach { try? FileManager.default.removeItem(at: $0) } }
         let viewer = state.specViewer
@@ -441,9 +472,7 @@ final class AnalysisInspectorTests: XCTestCase {
     /// channels come from the run that made it; its σ is the product's own.
     func testOnABaselineProductTheChannelsComeFromTheRunThatMadeIt() async throws {
         let state = AppState()
-        let folder = try await Self.openProject(state)
-        // Closed first: its save, waiting for the edits to settle, would write it back.
-        defer { state.projectSession.closeProject(); try? FileManager.default.removeItem(at: folder) }
+        _ = try await Self.openProject(state, removedAfter: self)
         let bare = try Self.lineFile(errors: false)
         defer { try? FileManager.default.removeItem(at: bare) }
         let viewer = state.analysisWorkspace
@@ -498,11 +527,13 @@ final class AnalysisInspectorTests: XCTestCase {
 
     /// A project open on this Mac (plan 67 D3: Run waits for one), uniquely
     /// named — the test host's projects outlive a run — answering its folder,
-    /// for the test to remove.
-    static func openProject(_ state: AppState) async throws -> URL {
+    /// closed and removed after `test`.
+    static func openProject(_ state: AppState, removedAfter test: XCTestCase) async throws -> URL {
         try await state.projectSession.createProject(named: "Inspector-\(UUID().uuidString.prefix(6))", in: .mac, adding: true)
         let entry = try XCTUnwrap(state.projectSession.projects.open?.entry)
-        return URL(fileURLWithPath: state.projectSession.projects.location(of: entry)).deletingLastPathComponent()
+        let folder = URL(fileURLWithPath: state.projectSession.projects.location(of: entry)).deletingLastPathComponent()
+        FixtureProject.remove(folder, of: state, after: test)
+        return folder
     }
 
     /// What the Inspector's Run says when it cannot run `descriptor` now.
@@ -591,7 +622,7 @@ final class AnalysisInspectorTests: XCTestCase {
                 throw AnalysisFailure.cancelled
             }
         }
-        for _ in 0..<100 where model.assistantRunning == nil { try await Task.sleep(for: .milliseconds(10)) }
+        try await eventually("the assistant's run to be under way") { model.assistantRunning != nil }
         answer.cancel()
         for _ in 0..<100 where model.running.isWorking { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertFalse(model.running.isWorking)

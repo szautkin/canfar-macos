@@ -51,6 +51,25 @@ final class ViewportTransformTests: XCTestCase {
         assertClose(img, CGPoint(x: imageSize.width / 2, y: imageSize.height / 2))
     }
 
+    // MARK: - Where a pixel lands (a round trip cannot see a sign both directions share)
+
+    func testAPixelLandsWhereZoomFlipTurnAndPanPutIt() {
+        let right = CGPoint(x: 612, y: 512), down = CGPoint(x: 512, y: 612)  // 100 from the image's centre
+        assertClose(make(zoom: 2).imageToScreen(right), CGPoint(x: 600, y: 300))
+        assertClose(make(zoom: 2, flipX: true).imageToScreen(right), CGPoint(x: 200, y: 300))
+        assertClose(make(zoom: 2, rotation: .pi / 2).imageToScreen(right), CGPoint(x: 400, y: 500))
+        assertClose(make(zoom: 2, rotation: .pi / 2).imageToScreen(down), CGPoint(x: 200, y: 300))
+        // Flipped first, then turned.
+        assertClose(make(zoom: 2, rotation: .pi / 2, flipX: true).imageToScreen(right), CGPoint(x: 400, y: 100))
+        assertClose(make(zoom: 2, panX: 10, panY: -5).imageToScreen(right), CGPoint(x: 610, y: 295))
+    }
+
+    func testPanToCenterOfATurnedAndFlippedImage() {
+        let pan = make(zoom: 2, rotation: .pi / 2, flipX: true).panToCenter(CGPoint(x: 612, y: 512))
+        XCTAssertEqual(pan.panX, 0, accuracy: 1e-9)
+        XCTAssertEqual(pan.panY, 200, accuracy: 1e-9)
+    }
+
     // MARK: - Round-trip
 
     func testRoundTripIsIdentityForArbitraryViewport() {
@@ -109,12 +128,12 @@ final class ViewportTransformTests: XCTestCase {
 
     // MARK: - Fit zoom
 
-    func testFitZoomChoosesMinDimension() {
+    func testFitZoomChoosesMinDimension() throws {
         // 1024 image into 800×600 canvas → bounded by height.
-        let z = try? XCTUnwrap(
+        let z = try XCTUnwrap(
             ViewportTransform.fitZoom(imageSize: imageSize, canvasSize: canvasSize)
         )
-        XCTAssertEqual(z ?? 0, 600.0 / 1024.0, accuracy: 1e-9)
+        XCTAssertEqual(z, 600.0 / 1024.0, accuracy: 1e-9)
     }
 
     func testFitZoomReturnsNilForZeroDimension() {
@@ -123,5 +142,7 @@ final class ViewportTransformTests: XCTestCase {
             imageSize: CGSize(width: 0, height: 100),
             canvasSize: canvasSize
         ))
+        XCTAssertNil(ViewportTransform.fitZoom(imageSize: imageSize, canvasSize: .zero))
+        XCTAssertNil(ViewportTransform.fitZoom(imageSize: imageSize, canvasSize: CGSize(width: 800, height: 0)))
     }
 }

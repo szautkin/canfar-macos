@@ -35,9 +35,17 @@ final class ActivityListOnScreenTests: XCTestCase {
             window.isReleasedWhenClosed = false
             window.contentView = host
             window.makeKeyAndOrderFront(nil)
-            defer { window.close() }
-            try await Task.sleep(for: .milliseconds(400))
-            return host.fittingSize.height
+            defer { ShownWindow.close(window) }
+            // The height once it has stayed the same for a few looks.
+            var height: CGFloat = 0, same = 0
+            try await eventually("the list's height to settle: \(height)") {
+                host.layoutSubtreeIfNeeded()
+                let now = host.fittingSize.height
+                same = now == height && now > 0 ? same + 1 : 0
+                height = now
+                return same >= 4
+            }
+            return height
         }
         let one = try await height(tasks: 1)
         let three = try await height(tasks: 3)
@@ -54,23 +62,24 @@ final class ActivityListOnScreenTests: XCTestCase {
         failed.offerRetry(byAssistant: true) { _ in }
         failed.fail("Could not connect to the server. Verbinal tries again in 2 min.")
 
-        let window = NSWindow(contentRect: NSRect(x: 120, y: 200, width: 700, height: 500), styleMask: [.titled],
-                              backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: VStack { Spacer(); ActivityBar(registry: registry) }
-            .frame(width: 700, height: 500).uiWindowPlace(.main))
-        window.makeKeyAndOrderFront(nil)
-        defer { window.close() }
+        let window = ShownWindow.open(VStack { Spacer(); ActivityBar(registry: registry) }
+            .frame(width: 700, height: 500).uiWindowPlace(.main), size: CGSize(width: 700, height: 500))
+        defer { ShownWindow.close(window) }
         let source = AXElementSource(screenName: { _, _, _ in "landing" })
         await source.ready()
-        try await Task.sleep(for: .milliseconds(500))
-        let bar = try XCTUnwrap(source.snapshot().elements.first { $0.id == "activity.bar" }, "the bar")
+        var found: UIElement?
+        try await eventually("the bar to be read") {
+            found = source.snapshot().elements.first { $0.id == "activity.bar" }
+            return found != nil
+        }
+        let bar = try XCTUnwrap(found, "the bar")
         let opened = await source.open(bar)
         XCTAssertTrue(opened, "the list opens from the bar")
-        try await Task.sleep(for: .milliseconds(800))
 
-        let names = source.snapshot().elements.compactMap(\.name)
-        XCTAssertTrue(names.contains("Retry"), "its Retry: \(names)")
-        XCTAssertTrue(names.contains { $0.contains("tries again in 2 min") }, "and why it failed: \(names)")
+        var names: [String] = []
+        try await eventually("its Retry, and why it failed: \(names)") {
+            names = source.snapshot().elements.compactMap(\.name)
+            return names.contains("Retry") && names.contains { $0.contains("tries again in 2 min") }
+        }
     }
 }

@@ -94,8 +94,9 @@ final class AppSourcesTests: XCTestCase {
         var told: [AppHappening.WindowState] = []
         let watch = WindowWatch(read: { state }) { told.append($0) }
         watch.start(center: center, workspace: workspace)
+        /// Until that many are told, then a moment for one too many.
         func settle(_ count: Int) async throws {
-            for _ in 0..<100 where told.count < count { try await Task.sleep(for: .milliseconds(10)) }
+            try await eventually("\(count) moves told: \(told)") { told.count >= count }
             try await Task.sleep(for: .milliseconds(30))
         }
         center.post(name: NSApplication.didBecomeActiveNotification, object: nil)
@@ -119,7 +120,7 @@ final class AppSourcesTests: XCTestCase {
         watch.stop()
         state = .minimized
         center.post(name: NSWindow.didMiniaturizeNotification, object: nil)
-        try await settle(5)
+        try await settle(4)
         XCTAssertEqual(told.count, 4, "a stopped watch tells nothing")
     }
 

@@ -32,11 +32,15 @@ final class CubeFigureMetadataTests: XCTestCase {
         XCTAssertEqual(meta.lonLabel, "RA")
         XCTAssertEqual(meta.latLabel, "DEC")
         XCTAssertEqual(meta.channelLabel, "CH 3/5")      // default channel = nz/2 = 2
-        XCTAssertNotNil(meta.raRange)
-        XCTAssertNotNil(meta.decRange)
+        // CRVAL 150°, +2°, 0.001° pixels: the middle row and column, edge to edge.
+        XCTAssertEqual(meta.raRange, "10h00m00.24s … 09h59m59.52s")
+        XCTAssertEqual(meta.decRange, "+01°59'58.2\" … +02°00'05.4\"")
         // Spectral axis is FREQ 1.000…1.004 GHz over 5 channels.
         XCTAssertEqual(meta.spectralRange, "1.00000 GHz … 1.00400 GHz")
-        XCTAssertFalse(meta.valueLo.isEmpty)
-        XCTAssertFalse(meta.valueHi.isEmpty)
+        // The colour bar's ends are the window: the data's least and greatest at full range.
+        model.autoWindowFullRange()
+        let full = model.figureMetadata()
+        XCTAssertEqual(full.valueLo, "0")
+        XCTAssertEqual(full.valueHi, "423")
     }
 }

@@ -47,28 +47,45 @@ final class UIHintPresenterTests: XCTestCase {
 
     override func tearDown() async throws {
         presenter?.store.clearAll()
-        window?.close()
+        window.map(ShownWindow.close)
         window = nil
         presenter = nil
     }
 
     private func start() async throws -> UIHintPresenter {
+        let place = place
+        return try await start(Sample(), frame: NSRect(x: 200, y: 200, width: 700, height: 500),
+                               source: AXElementSource(screenName: { kind, _, _ in kind == .main ? place.screen : "other" }),
+                               signature: { place.screen },
+                               until: ["Run Search", "Reset", "Public only", "Item 3", "Item 25"])
+    }
+
+    /// `view` in a window of its own, under a presenter that has read what is `until` there;
+    /// both are taken down with the test.
+    private func start(_ view: some View, frame: NSRect, styleMask: NSWindow.StyleMask = [.titled, .resizable],
+                       toolbar: Bool = false, source: AXElementSource, signature: @escaping @MainActor () -> String,
+                       until names: [String]) async throws -> UIHintPresenter {
         try await AXReadable.require()
-        let window = NSWindow(contentRect: NSRect(x: 200, y: 200, width: 700, height: 500),
-                              styleMask: [.titled], backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: NSRect(origin: frame.origin, size: LaidOut.held(frame.size)),
+                              styleMask: styleMask, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: Sample())
+        if toolbar {
+            window.toolbar = NSToolbar(identifier: "qa")
+            window.toolbarStyle = .preference
+        }
+        let host = NSHostingView(rootView: view)
+        host.sizingOptions = [.minSize]
+        window.contentView = host
         window.makeKeyAndOrderFront(nil)
         self.window = window
-        let place = place
-        let presenter = UIHintPresenter(
-            store: UIHintStore(),
-            source: AXElementSource(screenName: { kind, _, _ in kind == .main ? place.screen : "other" }),
-            screenSignature: { place.screen })
+        let presenter = UIHintPresenter(store: UIHintStore(), source: source, screenSignature: signature)
         self.presenter = presenter
         await presenter.ready()
-        try await Task.sleep(for: .milliseconds(300))
-        _ = presenter.snapshot()
+        try await eventually("\(names) to be read in the window") {
+            let snapshot = presenter.snapshot()
+            let read = Set((snapshot.elements + snapshot.outOfSight).compactMap(\.name))
+            return read.isSuperset(of: names)
+        }
         return presenter
     }
 
@@ -76,7 +93,13 @@ final class UIHintPresenterTests: XCTestCase {
         try XCTUnwrap(presenter.lastSnapshot.elements.first { $0.name == name && $0.screen == place.screen }, name)
     }
 
-    private func settle() async throws { try await Task.sleep(for: .milliseconds(150)) }
+    /// Until the overlay draws `bubbles` bubbles over the window.
+    private func drawn(_ presenter: UIHintPresenter, bubbles: Int = 0) async throws {
+        try await eventually("the hints to be drawn") {
+            guard let window, panel != nil else { return false }
+            return presenter.scene(on: window.windowNumber)?.bubbles.count == bubbles
+        }
+    }
 
     private var panel: NSWindow? {
         window?.childWindows?.first { $0.identifier?.rawValue == PointableID.Window.hints.identifier }
@@ -88,7 +111,7 @@ final class UIHintPresenterTests: XCTestCase {
             UIHintPresenter.Request(element: try element(presenter, $0), title: nil, text: "This is \($0).", style: .bubble)
         }
         presenter.show(requests, numbered: true, dim: false, seconds: nil, replace: true)
-        try await settle()
+        try await drawn(presenter, bubbles: 3)
         let panel = try XCTUnwrap(panel, "an overlay over the window")
         XCTAssertEqual(panel.frame, window?.frame)
         XCTAssertTrue(panel.ignoresMouseEvents, "clicks go through to the app")
@@ -100,8 +123,7 @@ final class UIHintPresenterTests: XCTestCase {
             for ring in scene.rings { XCTAssertFalse(ring.frame.intersects(a.frame)) }
         }
         presenter.store.clearAll()
-        try await settle()
-        XCTAssertNil(self.panel, "gone with its hints")
+        try await eventually("the overlay to go with its hints") { self.panel == nil }
     }
 
     /// A hint follows its element as the person scrolls; scrolled out of
@@ -111,18 +133,17 @@ final class UIHintPresenterTests: XCTestCase {
         let item = try element(presenter, "Item 3")
         presenter.show([.init(element: item, title: nil, text: nil, style: .ring)],
                        numbered: false, dim: false, seconds: nil, replace: true)
-        try await settle()
+        try await drawn(presenter)
         let before = try XCTUnwrap(presenter.store.hints.first).frame
         let scrollView = try XCTUnwrap(Self.scrollViews(in: try XCTUnwrap(window?.contentView)).first)
         scrollView.contentView.scroll(to: NSPoint(x: 0, y: 40))
         scrollView.reflectScrolledClipView(scrollView.contentView)
-        try await Task.sleep(for: .milliseconds(300))
-        let after = try XCTUnwrap(presenter.store.hints.first, "still in sight").frame
-        XCTAssertEqual(after.minY, before.minY - 40, accuracy: 1)
+        try await eventually("the hint to follow its element, still in sight") {
+            presenter.store.hints.first.map { abs($0.frame.minY - (before.minY - 40)) <= 1 } ?? false
+        }
         scrollView.contentView.scroll(to: NSPoint(x: 0, y: 600))
         scrollView.reflectScrolledClipView(scrollView.contentView)
-        try await Task.sleep(for: .milliseconds(300))
-        XCTAssertTrue(presenter.store.isEmpty, "scrolled out of sight")
+        try await eventually("the hint to go, scrolled out of sight") { presenter.store.isEmpty }
     }
 
     /// A control scrolled out of sight is kept apart, and brought into view
@@ -134,7 +155,6 @@ final class UIHintPresenterTests: XCTestCase {
         let found = await presenter.bringIntoView([away])
         let now = try XCTUnwrap(found[away.id], "found again")
         XCTAssertTrue(now.inSight)
-        XCTAssertTrue(now.inSight)
         XCTAssertEqual(now.name, "Item 25")
         presenter.show([.init(element: now, title: nil, text: "Here it is.", style: .bubble)],
                        numbered: false, dim: false, seconds: nil, replace: true)
@@ -144,22 +164,13 @@ final class UIHintPresenterTests: XCTestCase {
     /// A form under a toolbar — as Settings is — scrolls beneath it: its
     /// scroll view is taller than its scroll area, and still found.
     func testAFormUnderAToolbarIsScrolledToo() async throws {
-        try await AXReadable.require()
-        let window = NSWindow(contentRect: NSRect(x: 220, y: 220, width: 600, height: 360),
-                              styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.toolbar = NSToolbar(identifier: "qa")
-        window.toolbarStyle = .preference
-        window.contentView = NSHostingView(rootView: Form {
+        let form = Form {
             ForEach(0..<30) { i in Toggle("Setting \(i)", isOn: .constant(i.isMultiple(of: 2))) }
-        }.formStyle(.grouped).uiWindowPlace(.main))
-        window.orderFrontRegardless()
-        defer { window.close() }
-        let presenter = UIHintPresenter(store: UIHintStore(),
+        }.formStyle(.grouped).uiWindowPlace(.main)
+        let presenter = try await start(form, frame: NSRect(x: 220, y: 220, width: 600, height: 360),
+                                        styleMask: [.titled, .resizable, .fullSizeContentView], toolbar: true,
                                         source: AXElementSource(screenName: { _, _, _ in "form" }),
-                                        screenSignature: { "form" })
-        await presenter.ready()
-        try await Task.sleep(for: .milliseconds(300))
+                                        signature: { "form" }, until: ["Setting 27"])
         let snapshot = presenter.snapshot()
         let away = try XCTUnwrap(snapshot.outOfSight.first { $0.name == "Setting 27" }, "kept, out of sight")
         let found = await presenter.bringIntoView([away])
@@ -177,7 +188,6 @@ final class UIHintPresenterTests: XCTestCase {
     /// select_ui selects as a click does: a list's row by its selected state,
     /// an item by its own action — and never presses a button.
     func testSelectingARowAnItemAndNeverAButton() async throws {
-        try await AXReadable.require()
         let chosen = Chosen()
         struct Lists: View {
             @Bindable var chosen: Chosen
@@ -194,17 +204,10 @@ final class UIHintPresenterTests: XCTestCase {
                 .padding().frame(width: 600, height: 400).uiWindowPlace(.main)
             }
         }
-        let window = NSWindow(contentRect: NSRect(x: 240, y: 240, width: 600, height: 400),
-                              styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: Lists(chosen: chosen))
-        window.orderFrontRegardless()
-        defer { window.close() }
-        let presenter = UIHintPresenter(store: UIHintStore(),
+        let presenter = try await start(Lists(chosen: chosen), frame: NSRect(x: 240, y: 240, width: 600, height: 400),
                                         source: AXElementSource(screenName: { _, _, _ in "lists" }),
-                                        screenSignature: { "lists" })
-        await presenter.ready()
-        try await Task.sleep(for: .milliseconds(300))
+                                        signature: { "lists" }, until: ["Entry 3", "Entry 17", "selectable item", "whole item",
+                                                               "card only", "Delete everything"])
         func element(_ name: String) throws -> UIElement {
             let snapshot = presenter.snapshot()
             return try XCTUnwrap((snapshot.elements + snapshot.outOfSight).first { $0.name == name }, name)
@@ -253,7 +256,6 @@ final class UIHintPresenterTests: XCTestCase {
     /// select_ui selects a tab drawn as buttons and a segment, as a click
     /// does — view state — and still never presses a button (plan 30 T5).
     func testSelectingATabAndASegmentAndNeverAButton() async throws {
-        try await AXReadable.require()
         let shown = Shown()
         struct Tabs: View {
             @Bindable var shown: Shown
@@ -275,17 +277,9 @@ final class UIHintPresenterTests: XCTestCase {
                 .padding().frame(width: 500, height: 300, alignment: .topLeading).uiWindowPlace(.main)
             }
         }
-        let window = NSWindow(contentRect: NSRect(x: 240, y: 240, width: 500, height: 300),
-                              styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: Tabs(shown: shown))
-        window.orderFrontRegardless()
-        defer { window.close() }
-        let presenter = UIHintPresenter(store: UIHintStore(),
+        let presenter = try await start(Tabs(shown: shown), frame: NSRect(x: 240, y: 240, width: 500, height: 300),
                                         source: AXElementSource(screenName: { _, _, _ in "tabs" }),
-                                        screenSignature: { "tabs" })
-        await presenter.ready()
-        try await Task.sleep(for: .milliseconds(300))
+                                        signature: { "tabs" }, until: ["History", "Fixed", "Launch"])
         func element(_ name: String) throws -> UIElement {
             try XCTUnwrap(presenter.snapshot().elements.first { $0.name == name }, name)
         }
@@ -313,7 +307,6 @@ final class UIHintPresenterTests: XCTestCase {
     /// appears — and closes again; a menu opens without the call waiting on
     /// the person, and closes (plan 27 C).
     func testASectionAndAMenuOpenAndClose() async throws {
-        try await AXReadable.require()
         struct Closed: View {
             @State private var open = false
             @State private var mode = 1
@@ -325,17 +318,9 @@ final class UIHintPresenterTests: XCTestCase {
                 .padding().frame(width: 500, height: 300).uiWindowPlace(.main)
             }
         }
-        let window = NSWindow(contentRect: NSRect(x: 260, y: 260, width: 500, height: 300),
-                              styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: Closed())
-        window.orderFrontRegardless()
-        defer { window.close() }
-        let presenter = UIHintPresenter(store: UIHintStore(),
+        let presenter = try await start(Closed(), frame: NSRect(x: 260, y: 260, width: 500, height: 300),
                                         source: AXElementSource(screenName: { _, _, _ in "closed" }),
-                                        screenSignature: { "closed" })
-        await presenter.ready()
-        try await Task.sleep(for: .milliseconds(300))
+                                        signature: { "closed" }, until: ["Advanced"])
         let section = try XCTUnwrap(presenter.snapshot().elements.first { $0.name == "Advanced" })
         XCTAssertTrue(section.closed)
         let opened = await presenter.setOpen(section, true)
@@ -347,10 +332,11 @@ final class UIHintPresenterTests: XCTestCase {
         XCTAssertTrue(shut.done)
         XCTAssertFalse(presenter.lastSnapshot.elements.contains { $0.name == "Hidden inside" })
 
+        try await eventually("the menu's button to be read") { presenter.snapshot().elements.contains { $0.kind == .popUp } }
         let menu = try XCTUnwrap(presenter.snapshot().elements.first { $0.kind == .popUp })
         let shown = await presenter.setOpen(menu, true)
         XCTAssertTrue(shown.done, "opened without waiting on the person")
-        let open = try XCTUnwrap(presenter.lastSnapshot.elements.first { $0.handle == presenter.lastSnapshot.elements.first { $0.kind == .popUp }?.handle })
+        let open = try XCTUnwrap(presenter.lastSnapshot.elements.first { $0.kind == .popUp })
         XCTAssertTrue(presenter.lastSnapshot.elements.contains { $0.kind == .menuItem } || !open.closed, "its choices are on screen")
         let dismissed = await presenter.setOpen(open, false)
         XCTAssertTrue(dismissed.done)
@@ -360,11 +346,10 @@ final class UIHintPresenterTests: XCTestCase {
         let presenter = try await start()
         presenter.show([.init(element: try element(presenter, "Reset"), title: nil, text: "Clears the form.", style: .bubble)],
                        numbered: false, dim: false, seconds: nil, replace: true)
-        try await settle()
+        try await drawn(presenter, bubbles: 1)
         XCTAssertFalse(presenter.store.isEmpty)
         place.screen = "elsewhere"
-        try await settle()
-        XCTAssertTrue(presenter.store.isEmpty)
+        try await eventually("the hints to go with their screen") { presenter.store.isEmpty }
     }
 
     /// Hints are not marks: taking hints down leaves the marks kept with a

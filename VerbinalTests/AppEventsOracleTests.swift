@@ -584,7 +584,8 @@ final class AppEventsOracleTests: XCTestCase {
 
         func perform(_ step: Step, _ context: OracleContext) async {
             // Steps apart by more than a timestamp's millisecond, so a time from another step shows.
-            try? await Task.sleep(for: .milliseconds(3))
+            // E5 reads no time.
+            if checking == .e2 { try? await Task.sleep(for: .milliseconds(3)) }
             stepFrom = Date()
             let first = expected.count
             defer { for index in first..<expected.count { expected[index].to = Date() } }
@@ -795,18 +796,21 @@ final class AppEventsOracleTests: XCTestCase {
             var owed = first
             let result: ToolResult
             if let during = read.during, case .page(let tokens, let next, let gap, _) = first, tokens.isEmpty {
-                arguments["wait_seconds"] = 0.3
+                // Longer than a step takes on a slow Mac; one with nothing for this read is ended below.
+                arguments["wait_seconds"] = 30
                 let body = try JSONSerialization.data(withJSONObject: arguments)
                 let waiting = Task { await ListEventsTool().invoke(arguments: body, context: toolContext) }
                 for _ in 0..<2000 where await stream.waitingReaders == 0 { try await Task.sleep(for: .milliseconds(1)) }
                 await perform(during, context)
-                result = await waiting.value
                 // Owed: what came, read from where the first look stopped, any gap told.
                 if case .page(let then, let cursor, let more, let hasMore) = AppEventsOracleTests.owed(
                     read, events: expected, capacity: history.capacity, after: next, valid: true) {
                     owed = .page(tokens: then, cursor: cursor, truncated: gap || more, hasMore: hasMore)
                     if !then.isEmpty { context.reach("a wait woken") }
+                    // Nothing to wake it: a cancel ends the wait as its time running out does.
+                    if then.isEmpty { waiting.cancel() }
                 }
+                result = await waiting.value
             } else {
                 result = await ListEventsTool().invoke(arguments: try JSONSerialization.data(withJSONObject: arguments),
                                                        context: toolContext)
@@ -819,6 +823,8 @@ final class AppEventsOracleTests: XCTestCase {
                 return
             case (.refused(let why), _):
                 try Oracle.require(checking != .e2, "A read with \(why) is refused, saying why", observed: "\(result)")
+                // Answered all the same: what it tells is still held to E5.
+                if case .data(let bytes) = result { try checkWords(JSONDecoder().decode(Page.self, from: bytes)) }
                 return
             case (.page, .data(let bytes)):
                 let page = try JSONDecoder().decode(Page.self, from: bytes)
@@ -828,6 +834,12 @@ final class AppEventsOracleTests: XCTestCase {
                 try Oracle.require(false, "A read the events take is answered", observed: "\(result)")
             }
         }
+
+        private let iso: ISO8601DateFormatter = {
+            let formatter = ISO8601DateFormatter()
+            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            return formatter
+        }()
 
         func checkMatching(_ page: Page, _ owed: Owed, _ read: Read, _ context: OracleContext) throws {
             guard case .page(let tokens, let next, let truncated, let hasMore) = owed else { return }
@@ -845,8 +857,6 @@ final class AppEventsOracleTests: XCTestCase {
                 let wrong = optional.filter { item.data[$0] != wanted.key[$0] }
                 try Oracle.require(wrong.isEmpty, "Event \(token) (\(wanted.name)) names what it links to, and nothing else",
                                    observed: "\(wrong.sorted()) differ: \(item.data)")
-                let iso = ISO8601DateFormatter()
-                iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
                 let at = iso.date(from: item.timestamp)
                 // Told to the millisecond: within its step, give or take one. Steps are 3 ms apart.
                 try Oracle.require(at.map { $0 >= wanted.from.addingTimeInterval(-0.001) && $0 <= wanted.to.addingTimeInterval(0.001) }
@@ -884,33 +894,7 @@ final class AppEventsOracleTests: XCTestCase {
 
         /// E5: each payload holds its type's declared fields, of their kinds and words, and no CANARY.
         func checkWords(_ page: Page) throws {
-            for item in page.events {
-                guard let type = AppEventCatalogue.catalogue.types.first(where: { $0.name == item.name }) else {
-                    try Oracle.require(false, "Every event told is one of the catalogue's", observed: item.name)
-                    return
-                }
-                let text = String(decoding: try JSONEncoder().encode(item.data), as: UTF8.self)
-                try Oracle.require(!text.localizedCaseInsensitiveContains("canary"),
-                                   "\(item.name)'s data holds no word a person or a service wrote", observed: text)
-                let declared = Set(type.fields.map(\.name))
-                try Oracle.require(Set(item.data.keys).isSubset(of: declared), "\(item.name) holds only its declared fields",
-                                   observed: "\(Set(item.data.keys).subtracting(declared).sorted())")
-                for field in type.fields {
-                    guard let value = item.data[field.name] else {
-                        try Oracle.require(!field.required, "\(item.name) always has \(field.name)", observed: text)
-                        continue
-                    }
-                    let fits: Bool = switch (field.kind, value) {
-                    case (.id, .string(let id)): !id.isEmpty && !id.contains(" ")
-                    case (.word(let words), .string(let word)): words.contains(word)
-                    case (.integer, .int): true
-                    case (.number, .int), (.number, .double): true
-                    case (.boolean, .bool): true
-                    default: false
-                    }
-                    try Oracle.require(fits, "\(item.name)'s \(field.name) is \(field.kind)", observed: "\(value)")
-                }
-            }
+            for item in page.events { try EventPayloadCheck.require(item.name, item.data) }
         }
     }
 }

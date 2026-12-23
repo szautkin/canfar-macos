@@ -27,8 +27,9 @@ final class CauseWiringTests: XCTestCase {
         var changes = 0
         for tool in tools {
             XCTAssertNil(properties(tool.definition.inputSchema)["why"], "\(tool.name) declares its own why")
-            guard let wire = published.first(where: { $0.name == tool.name }),
-                  let verbClass = await router.verbClass(of: tool.name) else { continue }
+            let wire = try XCTUnwrap(published.first { $0.name == tool.name }, "\(tool.name) is not published")
+            let known = await router.verbClass(of: tool.name)
+            let verbClass = try XCTUnwrap(known, "\(tool.name) has no verb class")
             if verbClass.proposesChange { changes += 1 }
             XCTAssertEqual(properties(wire.inputSchema)["why"] != nil, verbClass.proposesChange, tool.name)
         }

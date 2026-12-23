@@ -17,27 +17,26 @@ import XCTest
 final class AgentBannerOnScreenTests: XCTestCase {
     func testTheBannerIsReadAsATextAndADismissButton() async throws {
         try await AXReadable.require()
-        let live = AgentLiveActivity(enabledOverride: true)
+        // Longer than any read takes: it must not leave while it is looked for.
+        let live = AgentLiveActivity(enabledOverride: true, lingerSeconds: 600)
+        defer { live.dismiss() }
         live.record(originLabel: "t", toolName: "get_saved_query")
         XCTAssertNotNil(live.banner)
 
-        let window = NSWindow(contentRect: NSRect(x: 140, y: 220, width: 700, height: 300), styleMask: [.titled],
-                              backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: AgentActivitySnackbar(live: live)
-            .frame(width: 700, height: 300).uiWindowPlace(.main))
-        window.makeKeyAndOrderFront(nil)
-        defer { window.close() }
+        let window = ShownWindow.open(AgentActivitySnackbar(live: live).frame(width: 700, height: 300).uiWindowPlace(.main),
+                                      size: CGSize(width: 700, height: 300))
+        defer { ShownWindow.close(window) }
         let source = AXElementSource(screenName: { _, _, _ in "landing" })
         await source.ready()
-        try await Task.sleep(for: .milliseconds(500))
-
-        let snapshot = source.snapshot()
-        let ref = try XCTUnwrap(snapshot.windows.first { $0.number == window.windowNumber }, "the window is listed")
-        let elements = snapshot.elements(in: ref.index)
-        let said = elements.map { "\($0.kind) \($0.name ?? "—")" }
-        XCTAssertTrue(elements.contains { $0.kind == .text && $0.name == "AI agent used get_saved_query" }, "\(said)")
-        XCTAssertTrue(elements.contains { $0.kind == .button && $0.name == "Dismiss agent activity" }, "\(said)")
+        var elements: [UIElement] = []
+        var said: [String] { elements.map { "\($0.kind) \($0.name ?? "—")" } }
+        try await eventually("the banner's words and its button: \(said)") {
+            let snapshot = source.snapshot()
+            guard let ref = snapshot.windows.first(where: { $0.number == window.windowNumber }) else { return false }
+            elements = snapshot.elements(in: ref.index)
+            return elements.contains { $0.kind == .text && $0.name == "AI agent used get_saved_query" }
+                && elements.contains { $0.kind == .button && $0.name == "Dismiss agent activity" }
+        }
         XCTAssertFalse(elements.contains { $0.kind == .button && ($0.name ?? "").hasPrefix("AI agent used") }, "\(said)")
     }
 }

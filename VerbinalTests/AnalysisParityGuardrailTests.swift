@@ -21,12 +21,7 @@ final class AnalysisParityGuardrailTests: XCTestCase {
                                         budget: ProposalBudget(limit: 99))
     private var folder: URL!
 
-    override func setUpWithError() throws {
-        folder = FileManager.default.temporaryDirectory.appendingPathComponent("parity-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    }
-
-    override func tearDownWithError() throws { try? FileManager.default.removeItem(at: folder) }
+    override func setUpWithError() throws { folder = try temporaryFolder("parity") }
 
     /// Spectra with errors (a, b, c), one without (bare), and one normalized without (norm), 6550–6580 Å,
     /// none saying air or vacuum.
@@ -47,12 +42,7 @@ final class AnalysisParityGuardrailTests: XCTestCase {
     }
 
     private func call(_ state: AppState, _ name: String, _ args: [String: JSONValue]) async throws -> (ok: Bool, body: [String: Any], text: String) {
-        let tool = try XCTUnwrap(state.makeAgentTools().first { $0.definition.name == name }, name)
-        let result = await tool.invoke(arguments: try JSONEncoder().encode(args), context: context)
-        if case .data(let data) = result {
-            return (true, (try JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:], String(decoding: data, as: UTF8.self))
-        }
-        return (false, [:], "\(result)")
+        await RoutedCall.object(state, name, String(decoding: try JSONEncoder().encode(args), as: UTF8.self))
     }
 
     // MARK: - Choices (M1)
@@ -70,6 +60,7 @@ final class AnalysisParityGuardrailTests: XCTestCase {
                 let shown = AnalysisParameterField.text(parameter.defaultValue)
                 if case .numbers = parameter.kind { XCTAssertEqual(AnalysisParameterField.numbers(shown) ?? .array([]), parameter.defaultValue) }
                 if case .number = parameter.kind { XCTAssertEqual(AnalysisParameterField.number(shown), parameter.defaultValue) }
+                if case .ranges = parameter.kind { XCTAssertEqual(AnalysisParameterField.ranges(shown) ?? .array([]), parameter.defaultValue) }
             }
         }
     }
@@ -211,7 +202,7 @@ final class AnalysisParityGuardrailTests: XCTestCase {
         let back = try await call(state, SetSpectrumFactsTool.name, ["medium": .string("file")])
         XCTAssertTrue(back.ok, back.text)
         XCTAssertNil(state.specViewer.sources[0].facts.medium)
-        XCTAssertEqual(state.specViewer.sources[0].shownFacts.first?.origin, .taken)
+        XCTAssertEqual(state.specViewer.sources[0].shownFacts.first { $0.name == .medium }?.origin, .taken)
     }
 
     /// The person, 2026-11-12: what an assistant says is the assistant's —
@@ -304,6 +295,7 @@ final class AnalysisParityGuardrailTests: XCTestCase {
         XCTAssertFalse(noBand.text.contains("set_spec_view"), noBand.text)
         let oneSource = try await call(state, SetAnalysisFormTool.name, ["analysis": .string(baseline.id),
                                                                               "sources": .array([.string("a.csv")])])
+        XCTAssertFalse(oneSource.ok, "an analysis of one spectrum takes no `sources`")
         XCTAssertTrue(oneSource.text.contains("set_analysis_view source selects it"), oneSource.text)
     }
 
@@ -334,8 +326,7 @@ final class AnalysisParityGuardrailTests: XCTestCase {
     /// Change and Run Again: a run of the open project back in the form, its values and band as it ran.
     func testARunIsPutBackInTheFormAsChangeAndRunAgainDoes() async throws {
         let state = try await opened(["a"])
-        let folder = try await AnalysisInspectorTests.openProject(state)
-        defer { state.projectSession.closeProject(); try? FileManager.default.removeItem(at: folder) }
+        _ = try await AnalysisInspectorTests.openProject(state, removedAfter: self)
         let source = try XCTUnwrap(state.analysisWorkspace.selected)
         let baseline = SpectrumAnalyses.baseline
         let made = try AnalysisRunner(catalog: .standard, engines: [], newRunID: { "20261114-200000-0abc" })

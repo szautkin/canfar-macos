@@ -11,8 +11,12 @@ import VerbinalKit
 @MainActor
 final class AgentActivityStoreTests: XCTestCase {
 
-    private func makeStore(fileName: String? = nil) -> AgentActivityStore {
-        AgentActivityStore(fileName: fileName ?? "test_agent_activity_\(UUID().uuidString).json")
+    private var files: Set<String> = []
+
+    private func makeStore(fileName: String? = nil, cap: Int = 200) -> AgentActivityStore {
+        let name = fileName ?? "test_agent_activity_\(UUID().uuidString).json"
+        files.insert(name)
+        return AgentActivityStore(fileName: name, cap: cap)
     }
 
     private func makeEntry(
@@ -32,15 +36,12 @@ final class AgentActivityStoreTests: XCTestCase {
         )
     }
 
-    override func tearDown() {
-        let appSupport = Optional(AppSupport.directory)
-        if let dir = appSupport?.appendingPathComponent("Verbinal") {
-            let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
-            for file in files where file.lastPathComponent.hasPrefix("test_agent_activity_") {
-                try? FileManager.default.removeItem(at: file)
-            }
+    override func tearDown() async throws {
+        let folder = AppSupport.directory.appendingPathComponent("Verbinal")
+        for name in files {
+            let file = folder.appendingPathComponent(name)
+            if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
         }
-        super.tearDown()
     }
 
     // MARK: - append()
@@ -60,7 +61,8 @@ final class AgentActivityStoreTests: XCTestCase {
     }
 
     func testAppendTrimsTailToCap() {
-        let store = makeStore()
+        XCTAssertEqual(makeStore().cap, 200, "what the app keeps")
+        let store = makeStore(cap: 5)
         let cap = store.cap
 
         // Append cap + 5 entries; track the most-recent one.
@@ -77,7 +79,7 @@ final class AgentActivityStoreTests: XCTestCase {
     }
 
     func testAppendAtExactCapDoesNotTrim() {
-        let store = makeStore()
+        let store = makeStore(cap: 5)
         let cap = store.cap
 
         for i in 0..<cap {

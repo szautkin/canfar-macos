@@ -45,8 +45,13 @@ final class SearchPointTargetsTests: XCTestCase {
         state.searchModel.resultsModel.loadResults(headers: ["Collection", "Target Name", "Proposal ID", "P.I. Name"],
                                                    rows: [["HST", "M31", "", ""], ["CFHT", "M31", "11095", "Abraham"]],
                                                    query: "SELECT 1", maxRec: 10)
+        // Every column shown, whatever was last hidden on this Mac; not saved.
+        for column in state.searchModel.resultsModel.columns.list {
+            state.searchModel.resultsModel.columns.setVisibility(id: column.id, visible: true)
+        }
         state.searchModel.selectedTab = .results
-        let shown = try await HostedContentView.elements(state, until: { $0.contains { $0.name == "Abraham" } }, in: self)
+        // The names asked for below are the English ones.
+        let shown = try await HostedContentView.elements(state, locale: Locale(identifier: "en_CA"), until: { $0.contains { $0.name == "Abraham" } }, in: self)
         let said = shown.map { "\($0.kind) \($0.name ?? "—")" }
         XCTAssertTrue(shown.contains { $0.kind == .button && $0.name == "Abraham" }, "a cell with a value: its value. \(said)")
         XCTAssertTrue(shown.contains { $0.kind == .button && $0.name == "Proposal ID: no value" }, "\(said)")

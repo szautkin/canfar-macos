@@ -10,6 +10,11 @@ import VerbinalKit
 
 final class NetworkClientTests: XCTestCase {
 
+    override func tearDown() {
+        MockURLProtocol.requestHandler = nil
+        super.tearDown()
+    }
+
     private func makeClient() -> NetworkClient {
         NetworkClient(session: MockURLProtocol.mockSession())
     }
@@ -203,7 +208,9 @@ final class NetworkClientTests: XCTestCase {
             "Bearer tok-C",
         ]
 
+        let requests = Locked(0)
         MockURLProtocol.requestHandler = { request in
+            requests.withValue { $0 += 1 }
             let header = request.value(forHTTPHeaderField: "Authorization")
             XCTAssertTrue(
                 allowed.contains(header),
@@ -212,14 +219,17 @@ final class NetworkClientTests: XCTestCase {
             return self.okResponse(url: host)
         }
 
-        await withThrowingTaskGroup(of: Void.self) { group in
-            for token in ["tok-A", "tok-B", "tok-C"] {
-                group.addTask { await client.setToken(token) }
-                group.addTask { _ = try await client.get(host) }
+        let rounds = 20
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for _ in 0..<rounds {
+                for token in ["tok-A", "tok-B", "tok-C"] {
+                    group.addTask { await client.setToken(token) }
+                    group.addTask { _ = try await client.get(host) }
+                }
             }
-            // Drain — ignore per-task throws; we only assert consistency.
-            while let _ = try? await group.next() {}
+            try await group.waitForAll()
         }
+        XCTAssertEqual(requests.value, rounds * 3, "every request was sent")
 
         // A final serialized write must be the value observed afterward.
         await client.setToken("tok-final")
@@ -446,10 +456,8 @@ final class NetworkClientTests: XCTestCase {
     // MARK: - putFile (Storage upload path)
 
     private func makeTempFile(contents: Data, name: String = "upload-test.bin") throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
-        if FileManager.default.fileExists(atPath: url.path) {
-            try FileManager.default.removeItem(at: url)
-        }
+        // Each file its own: two runs never share one.
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString)-\(name)")
         try contents.write(to: url)
         return url
     }
@@ -512,12 +520,14 @@ final class NetworkClientTests: XCTestCase {
         let seen = samples.value
 
         // MockURLProtocol finishes instantly, so Progress may only fire
-        // once — but every sample must be well-formed and non-decreasing.
+        // once — but it fires, and every sample is well-formed and non-decreasing.
+        XCTAssertFalse(seen.isEmpty, "progress is reported")
+        XCTAssertEqual(seen.last?.0, Int64(payload.count), "it ends at the whole file")
         for (sent, total) in seen {
             XCTAssertGreaterThanOrEqual(sent, 0)
             XCTAssertGreaterThanOrEqual(total, sent)
         }
-        for i in 1..<seen.count {
+        for i in seen.indices.dropFirst() {
             XCTAssertGreaterThanOrEqual(seen[i].0, seen[i - 1].0,
                                         "bytesSent must be monotonic")
         }
@@ -565,8 +575,10 @@ final class NetworkClientTests: XCTestCase {
         // Hold the request open until the test has cancelled.
         let release = DispatchSemaphore(value: 0)
         defer { release.signal() }
+        let started = Locked(false)
         MockURLProtocol.requestHandler = { request in
-            _ = release.wait(timeout: .now() + 3)
+            started.withValue { $0 = true }
+            _ = release.wait(timeout: .now() + 10)
             return self.okResponse(url: request.url?.absoluteString ?? "https://example.com/f")
         }
 
@@ -579,8 +591,8 @@ final class NetworkClientTests: XCTestCase {
             )
         }
 
-        // Let the task start the upload before cancelling.
-        try await Task.sleep(for: .milliseconds(50))
+        // Cancel only once the upload is in flight.
+        try await eventually("the upload to start") { started.value }
         upload.cancel()
         release.signal()
 
@@ -634,8 +646,10 @@ final class NetworkClientTests: XCTestCase {
 
         let release = DispatchSemaphore(value: 0)
         defer { release.signal() }
+        let started = Locked(false)
         MockURLProtocol.requestHandler = { request in
-            _ = release.wait(timeout: .now() + 3)
+            started.withValue { $0 = true }
+            _ = release.wait(timeout: .now() + 10)
             return (
                 HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!,
                 Data(repeating: 0x66, count: 1_024)
@@ -650,7 +664,7 @@ final class NetworkClientTests: XCTestCase {
             )
         }
 
-        try await Task.sleep(for: .milliseconds(50))
+        try await eventually("the download to start") { started.value }
         download.cancel()
         release.signal()
 

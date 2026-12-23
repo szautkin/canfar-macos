@@ -8,12 +8,10 @@ import XCTest
 @testable import Verbinal
 @testable import VerbinalKit
 
-/// Locks in that `ResolvedFITS` satisfies plain (auto-synthesized)
-/// `Sendable` after dropping the `@unchecked` escape hatch (ticket 061).
-/// The conformance test forces the compiler to verify the contract —
-/// if a future field stops being `Sendable`, this file fails to build.
-/// The round-trip test confirms a resolved FITS still flows through the
-/// real FITS-read tool path unchanged with the conformance change in place.
+/// `ResolvedFITS` is `Sendable`: if a future field stops being so, this file
+/// fails to build. The compiler check holds the conformance, whether checked
+/// or `@unchecked`. The round-trip tests take a resolved FITS through the
+/// FITS-header tool.
 final class ResolvedFITSSendableTests: XCTestCase {
 
     // MARK: - Fixtures
@@ -42,11 +40,9 @@ final class ResolvedFITSSendableTests: XCTestCase {
 
     // MARK: - Conformance (compile-time)
 
-    /// References `ResolvedFITS` in Sendable-requiring contexts. Passing it
-    /// into a `@Sendable` closure and storing it in a Sendable collection
-    /// only compiles if plain `Sendable` conformance is sufficient — which
-    /// is exactly what dropping `@unchecked Sendable` asserts.
-    func testResolvedFITSIsSendableWithoutUncheckedEscapeHatch() async {
+    /// `ResolvedFITS` where a `Sendable` value is asked: a `@Sendable`
+    /// closure (the tool's `resolve` is one), a task, a generic bound.
+    func testResolvedFITSCrossesSendableBoundaries() async {
         let resolved = makeResolved(observationID: "obs-sendable")
 
         // 1. Capture in a @Sendable closure (the real tool's `resolve`

@@ -27,41 +27,34 @@ final class FITSRenderDebounceTests: XCTestCase {
         XCTAssertEqual(renderCount, 1, "one debounced call fires exactly one render")
     }
 
+    /// The superseded debounce is the shorter one, so it would fire first if it
+    /// were not cancelled: by the time the newest has fired, it would have.
     func testSupersedingCallCancelsEarlierDebounce() async {
         let model = FITSViewerModel()
-        model.renderDebounceMs = 50  // long enough that the first call is still pending
-        var renderedDelay: Int?
-        model.renderImageOverride = { [weak model] in
-            renderedDelay = model?.renderDebounceMs
-        }
+        var renderCount = 0
+        model.renderImageOverride = { renderCount += 1 }
 
-        // First (slow) debounce, then immediately supersede with a fast one.
-        model.renderImageDebounced()
         model.renderDebounceMs = 5
         model.renderImageDebounced()
-
-        // Await only the surviving (latest) debounce task.
+        model.renderDebounceMs = 50
+        model.renderImageDebounced()
         await model.awaitDebounceForTesting()
 
-        // The cancelled 50ms task must not have fired; only the 5ms one did.
-        XCTAssertEqual(renderedDelay, 5,
+        XCTAssertEqual(renderCount, 1,
                        "the superseded debounce must not produce a render after cancellation")
     }
 
     func testSupersedingCallProducesOnlyOneRender() async {
         let model = FITSViewerModel()
-        model.renderDebounceMs = 50
         var renderCount = 0
         model.renderImageOverride = { renderCount += 1 }
 
-        model.renderImageDebounced()  // pending — should be cancelled
-        model.renderDebounceMs = 5
-        model.renderImageDebounced()  // supersedes the first
+        // A slider drag: each tick supersedes the one before.
+        for delay in [5, 5, 5, 50] {
+            model.renderDebounceMs = delay
+            model.renderImageDebounced()
+        }
         await model.awaitDebounceForTesting()
-
-        // Give the (cancelled) longer task more than its full interval to prove
-        // it stays cancelled and never fires a second, stale render.
-        try? await Task.sleep(for: .milliseconds(80))
 
         XCTAssertEqual(renderCount, 1,
                        "a superseding debounce yields exactly one render, not two")
@@ -69,13 +62,8 @@ final class FITSRenderDebounceTests: XCTestCase {
 
     // MARK: - Busy while it draws (the person's ask, 2026-10-13)
 
-    /// Waits until the image is drawn, or fails after `seconds`.
-    private func drawn(_ model: FITSViewerModel, within seconds: Double = 5) async throws {
-        let deadline = Date().addingTimeInterval(seconds)
-        while model.isRendering {
-            guard Date() < deadline else { return XCTFail("still rendering") }
-            try await Task.sleep(for: .milliseconds(5))
-        }
+    private func drawn(_ model: FITSViewerModel) async throws {
+        try await eventually("the image is drawn") { !model.isRendering }
     }
 
     func testARenderIsBusyFromTheClickUntilTheNewestIsDrawn() async throws {
@@ -93,8 +81,14 @@ final class FITSRenderDebounceTests: XCTestCase {
         alone.renderParams = model.renderParams
         alone.renderImage()
         try await drawn(alone)
-        XCTAssertEqual(model.renderedImage?.dataProvider?.data, alone.renderedImage?.dataProvider?.data,
+        let newest = try XCTUnwrap(model.renderedImage?.dataProvider?.data) as Data
+        XCTAssertEqual(newest, try XCTUnwrap(alone.renderedImage?.dataProvider?.data) as Data,
                        "the newest colour map is what is drawn")
+
+        alone.renderParams.colormap = .heat
+        alone.renderImage()
+        try await drawn(alone)
+        XCTAssertNotEqual(newest, try XCTUnwrap(alone.renderedImage?.dataProvider?.data) as Data, "not the superseded one")
     }
 
     func testASliderIsBusyDuringItsWaitToo() async throws {

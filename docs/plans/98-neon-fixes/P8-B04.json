@@ -1,0 +1,379 @@
+{
+ "batch": "P8-B04",
+ "findings": [
+  {
+   "id": "NR-P8-001",
+   "severity": "S1",
+   "category": "ARCH",
+   "file": "VerbinalTests/AuthLifecycleControllerTests.swift",
+   "title": "Auth lifecycle tests mutate and wipe the live host macOS Keychain",
+   "status": "already-ok",
+   "note": "The test host sets the Keychain service to com.codebg.Verbinal.unit-tests (AppState.init), so the person's credentials are not touched; tests run one at a time."
+  },
+  {
+   "id": "NR-P8-002",
+   "severity": "S1",
+   "category": "ARCH",
+   "file": "VerbinalTests/CatalogueMirrorToolsTests.swift",
+   "title": "Test writes to live production agent_activity.json and leaks UserDefaults plist suite",
+   "status": "fixed",
+   "note": "The activity file and the defaults are the test's own and removed.",
+   "tests": [
+    "CatalogueMirrorToolsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-006",
+   "severity": "S1",
+   "category": "CONC",
+   "file": "VerbinalTests/CanfarEngineTests.swift",
+   "title": "Live data race on unsynchronized FakeArc and SiteFolder arrays in @unchecked Sendable doubles",
+   "status": "fixed",
+   "note": "FakeArc and SiteFolder are locked (Guarded); the poll is waitUntil.",
+   "tests": [
+    "CanfarEngineTests"
+   ]
+  },
+  {
+   "id": "NR-P8-012",
+   "severity": "S2",
+   "category": "ARCH",
+   "file": "VerbinalTests/AssistantMadeTests.swift",
+   "title": "Orphaned DiskPersistence directory leaked in Application Support on every run",
+   "status": "fixed",
+   "note": "The test removes its folder.",
+   "tests": [
+    "AssistantMadeTests"
+   ]
+  },
+  {
+   "id": "NR-P8-013",
+   "severity": "S2",
+   "category": "ARCH",
+   "file": "VerbinalTests/CANFARWritesTests.swift",
+   "title": "Uncleaned AgentActivityStore JSON file leaked to Application Support and empty catch block",
+   "status": "fixed",
+   "note": "The activity file is removed; the first delete must fail as \"delete failed\".",
+   "tests": [
+    "CANFARWritesTests"
+   ]
+  },
+  {
+   "id": "NR-P8-020",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "VerbinalTests/ArchitectureBoundaryTests.swift",
+   "title": "Naive // comment stripping truncates code after URL string literals and swallows read errors",
+   "status": "fixed",
+   "note": "Comments are stripped by a pattern that keeps strings, block comments too; an unreadable file throws; each viewer folder must yield files. A new test pins the stripping.",
+   "tests": [
+    "ArchitectureBoundaryTests"
+   ]
+  },
+  {
+   "id": "NR-P8-021",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "VerbinalTests/AuthLifecycleControllerTests.swift",
+   "title": "AuthLifecycleControllerTests.tearDown omits resetting global MockURLProtocol.requestHandler",
+   "status": "fixed",
+   "note": "tearDown clears the mock handler.",
+   "tests": [
+    "AuthLifecycleControllerTests"
+   ]
+  },
+  {
+   "id": "NR-P8-022",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "VerbinalTests/AuthServiceTests.swift",
+   "title": "AuthServiceTests never clears global MockURLProtocol.requestHandler",
+   "status": "fixed",
+   "note": "tearDown clears the mock handler.",
+   "tests": [
+    "AuthServiceTests"
+   ]
+  },
+  {
+   "id": "NR-P8-023",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "VerbinalTests/CAOM2ServiceTests.swift",
+   "title": "CAOM2ServiceTests leaks global MockURLProtocol.requestHandler across tests",
+   "status": "fixed",
+   "note": "tearDown clears the mock handler.",
+   "tests": [
+    "CAOM2ServiceTests"
+   ]
+  },
+  {
+   "id": "NR-P8-068",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/AuthLifecycleControllerTests.swift",
+   "title": "Fixed 200-300ms Task.sleep waits around handleTokenExpired() cause flakiness and false positives",
+   "status": "fixed",
+   "note": "handleTokenExpired returns the renewal task (discardable) and the tests await it; the coalescing test holds CADC's answer until all three calls are made and counts one check.",
+   "tests": [
+    "AuthLifecycleControllerTests",
+    "SignInDecisionTests"
+   ]
+  },
+  {
+   "id": "NR-P8-069",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/AuthLifecycleControllerTests.swift",
+   "title": "Unsynchronized captured var sawRequest mutated from URLSession queue",
+   "status": "fixed",
+   "note": "Locked.",
+   "tests": [
+    "AuthLifecycleControllerTests"
+   ]
+  },
+  {
+   "id": "NR-P8-070",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/AuthServiceTests.swift",
+   "title": "Unsynchronized capturedTimeout mutated from URLSession background queue",
+   "status": "fixed",
+   "note": "Locked.",
+   "tests": [
+    "AuthServiceTests"
+   ]
+  },
+  {
+   "id": "NR-P8-071",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/BatchJobsAtScaleTests.swift",
+   "title": "Three UI/AX tests rely on fixed 400ms Task.sleep waits for SwiftUI and AX layout",
+   "status": "fixed",
+   "note": "The three window tests wait for what they read instead of 400 ms.",
+   "tests": [
+    "BatchJobsAtScaleTests"
+   ]
+  },
+  {
+   "id": "NR-P8-072",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/CANFARWritesTests.swift",
+   "title": "Racy 50ms Task.sleep, swallowed try? error, and unsynchronized @unchecked Sendable helpers",
+   "status": "fixed",
+   "note": "The sleep is gone (apply awaits registration), the first apply must throw \"timed out\", the doubles are locked.",
+   "tests": [
+    "CANFARWritesTests"
+   ]
+  },
+  {
+   "id": "NR-P8-147",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/AppWindowsTests.swift",
+   "title": "Tautological main.isVisible assertion in testLeavingSettingsBringsTheMainWindowForward",
+   "status": "fixed",
+   "note": "The main window starts ordered out; the test requires it asked to open and showing, so a leaveSettings without showMain fails. The shared window registry is left: it holds windows weakly and drops closed ones.",
+   "tests": [
+    "AppWindowsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-148",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/BlinkAlignerTests.swift",
+   "title": "testAlignedTransform_SameWCS_CentersReferencePoint asserts only XCTAssertNotNil",
+   "status": "fixed",
+   "note": "Scale, rotation and the reference's place at the canvas centre are asserted.",
+   "tests": [
+    "BlinkAlignerTests"
+   ]
+  },
+  {
+   "id": "NR-P8-149",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/BlinkAlignerTests.swift",
+   "title": "Zoom scale asserted with ±1.5 tolerance (37.5% error) and missing opposite-parity / non-zero translate tests",
+   "status": "fixed",
+   "note": "Zoom is 4 within 1e-6; off-centre, scaled and turned translate cases and an opposite-parity test (scaleX -1) added.",
+   "tests": [
+    "BlinkAlignerTests"
+   ]
+  },
+  {
+   "id": "NR-P8-150",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/BuilderTests.swift",
+   "title": "Full-day MJD tolerances and column-name-only ADQL assertions miss value and unit-conversion bugs",
+   "status": "fixed",
+   "note": "MJD within 1e-6 and whole predicates asserted. The finding's 86400 for time span is wrong: the width column is in days, so 24h is asserted as 1.0.",
+   "tests": [
+    "DateParserTests",
+    "TemporalBuilderTests",
+    "SpectralBuilderTests",
+    "MiscBuilderTests",
+    "SpatialBuilderAdditionalTests"
+   ]
+  },
+  {
+   "id": "NR-P8-151",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/CatalogueMirrorToolsTests.swift",
+   "title": "testCheckNowHasItsTool tests filtering implemented inside its own mock closure",
+   "status": "fixed",
+   "note": "The tool test asserts only what the tool does; a new test holds VizierClient.check to the mirrors switched on.",
+   "tests": [
+    "CatalogueMirrorToolsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-230",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "VerbinalTests/BookmarkStoreTests.swift",
+   "title": "Mutates ChangeLog.shared, duplicates tearDown cleanup with dead Optional(), and weak testDelete check",
+   "status": "fixed",
+   "note": "Stores take their own ChangeLog, testDelete checks which remains, dead cleanup removed. The files stay under the test run's AppSupport, removed in tearDown.",
+   "tests": [
+    "BookmarkStoreTests"
+   ]
+  },
+  {
+   "id": "NR-P8-305",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "VerbinalTests/BatchJobsAtScaleTests.swift",
+   "title": "Duplicated NSWindow SwiftUI hosting boilerplate and hardcoded English localized assertion",
+   "status": "fixed",
+   "note": "They use ShownWindow; the 12 done / 3 failed line is built from StatusCount.text.",
+   "tests": [
+    "BatchJobsAtScaleTests"
+   ]
+  },
+  {
+   "id": "NR-P8-339",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "VerbinalTests/AppSourcesTests.swift",
+   "title": "settle(5) unconditionally sleeps >1s on every passing run, and sync timing relies on Task.sleep",
+   "status": "partial",
+   "note": "The settle loop is the shared waitUntil and after stop() it waits only the 30 ms (it ran out 100 loops for a fifth move that never comes). The sync duration keeps its real 50 ms sleep: a lower bound a slow Mac cannot break, and no clock is injected for it.",
+   "tests": [
+    "AppSourcesTests"
+   ]
+  },
+  {
+   "id": "NR-P8-380",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/ApplierTimeoutTests.swift",
+   "title": "Timeout watchdog test never verifies prompt return or child task cancellation",
+   "status": "fixed",
+   "note": "The work sleeps 30 s and records its cancellation, which is required: a watchdog that waited instead of cancelling fails. No wall-clock bound.",
+   "tests": [
+    "ApplierTimeoutTests"
+   ]
+  },
+  {
+   "id": "NR-P8-381",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/AuthLifecycleControllerTests.swift",
+   "title": "Weak error assertions and busy-poll try? swallowing in RenewalTests",
+   "status": "fixed",
+   "note": "Failures must be there and be unauthorized; the busy poll is an AsyncStream and the request's error is no longer swallowed.",
+   "tests": [
+    "RenewalTests"
+   ]
+  },
+  {
+   "id": "NR-P8-382",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/BatchJobsSummaryTests.swift",
+   "title": "Hardcoded English strings asserted against localized statusSummary",
+   "status": "fixed",
+   "note": "Expected summaries are built from StatusCount.text.",
+   "tests": [
+    "BatchJobsSummaryTests"
+   ]
+  },
+  {
+   "id": "NR-P8-383",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/BlinkAlignerTests.swift",
+   "title": "Misleading NilWhenReferenceNotInImageB test name and force-unwraps of result!",
+   "status": "fixed",
+   "note": "Renamed; finite values required; XCTUnwrap for force unwraps.",
+   "tests": [
+    "BlinkAlignerTests"
+   ]
+  },
+  {
+   "id": "NR-P8-384",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/CanfarEngineTests.swift",
+   "title": "Swallowed try? errors in failure tests and silent returns in FakeArc.respond",
+   "status": "fixed",
+   "note": "The two swallowed runs must fail with their codes; FakeArc fails the test on what it cannot read.",
+   "tests": [
+    "CanfarEngineTests"
+   ]
+  },
+  {
+   "id": "NR-P8-385",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/CatalogueMirrorToolsTests.swift",
+   "title": "Empty catch blocks accept arbitrary errors in testAnUnknownMirrorIsRefused",
+   "status": "fixed",
+   "note": "Each refusal's words are asserted.",
+   "tests": [
+    "CatalogueMirrorToolsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-549",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "VerbinalTests/ArchitectureBoundaryTests.swift",
+   "title": "Duplicate directory enumeration and disk read in testTheChartNamesNoTileAndNoAnalysis",
+   "status": "fixed",
+   "note": "The folder is read once.",
+   "tests": [
+    "ArchitectureBoundaryTests"
+   ]
+  },
+  {
+   "id": "NR-P8-554",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "VerbinalTests/BooleanValueTests.swift",
+   "title": "Duplicate \"null\" literal in testUnknownLiteralsReturnNil",
+   "status": "fixed",
+   "note": "The duplicate is \"none\".",
+   "tests": [
+    "BooleanValueTests"
+   ]
+  },
+  {
+   "id": "NR-P8-571",
+   "severity": "S4",
+   "category": "TEST",
+   "file": "VerbinalTests/CAOM2ServiceTests.swift",
+   "title": "LRU cache test only checks single-key hit without testing normalization or eviction",
+   "status": "fixed",
+   "note": "Tests for two planes of one observation and for least-recently-used eviction at 100.",
+   "tests": [
+    "CAOM2ServiceTests"
+   ]
+  }
+ ]
+}

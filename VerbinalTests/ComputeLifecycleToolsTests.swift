@@ -16,6 +16,11 @@ import VerbinalKit
 /// and reuse-decision literals are single-sourced in `RunCodeContract`.
 final class ComputeLifecycleToolsTests: XCTestCase {
 
+    override func tearDown() {
+        MockURLProtocol.requestHandler = nil
+        super.tearDown()
+    }
+
     private func ctx() -> AIToolContext {
         AIToolContext(origin: .external(clientID: "test"),
                       proposals: InMemoryProposalStore(),
@@ -141,7 +146,7 @@ final class ComputeLifecycleToolsTests: XCTestCase {
     @MainActor
     func testStopNoOpsWhenNoMatchingSession() async throws {
         let service = makeService()
-        let activity = AgentActivityStore(fileName: "test_stop_noop_\(UUID().uuidString).json")
+        let activity = AgentActivityStore(fileName: temporaryStoreName("stop-noop"))
         let deleteHit = Locked(false)
         // getSessions returns only a NON-matching session → no delete.
         MockURLProtocol.requestHandler = { request in
@@ -156,53 +161,98 @@ final class ComputeLifecycleToolsTests: XCTestCase {
         XCTAssertFalse(deleteHit.value, "no matching compute instance → must not call deleteSession")
     }
 
-    @MainActor
-    func testStopDeletesWhenRunningInstanceExists() async throws {
-        let service = makeService()
-        let activity = AgentActivityStore(fileName: "test_stop_del_\(UUID().uuidString).json")
+    /// Skaha with one compute session, listed until it is deleted; the id deleted.
+    private func oneSession(id: String, status: String, deleteAnswers: Int = 200) -> Locked<String?> {
         let deletedID = Locked<String?>(nil)
+        let listed = "[\(sessionJSON(id: id, type: RunCodeContract.sessionType, name: RunCodeContract.sessionName, status: status))]"
         MockURLProtocol.requestHandler = { request in
-            let method = request.httpMethod ?? "GET"
-            if method == "DELETE" {
+            var code = 200
+            var body = ""
+            if request.httpMethod == "DELETE" {
                 // Last path component is the session id Skaha deletes.
                 deletedID.set(request.url?.lastPathComponent)
-                let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
-                return (resp, Data())
+                code = deleteAnswers
+            } else {
+                // Deleted, CANFAR lists it no more — the delete is checked (plan 23 aside).
+                body = deletedID.value == nil || deleteAnswers != 200 ? listed : "[]"
             }
-            // Deleted, CANFAR lists it no more — the delete is checked (plan 23 aside).
-            let body = deletedID.value == nil
-                ? "[\(self.sessionJSON(id: "vc-1", type: RunCodeContract.sessionType, name: RunCodeContract.sessionName, status: "running"))]"
-                : "[]"
-            let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            let resp = HTTPURLResponse(url: request.url!, statusCode: code, httpVersion: nil, headerFields: nil)!
             return (resp, Data(body.utf8))
         }
-        let applier = StopComputeApplier(stop: stopper(service), activity: activity)
+        return deletedID
+    }
+
+    @MainActor
+    func testStopDeletesWhenRunningInstanceExists() async throws {
+        let activity = AgentActivityStore(fileName: temporaryStoreName("stop-del"))
+        let deletedID = oneSession(id: "vc-1", status: "running")
+        let applier = StopComputeApplier(stop: stopper(makeService()), activity: activity)
         try await applier.apply(makeProposal(kind: "stop_compute"))
         XCTAssertEqual(deletedID.value, "vc-1", "a running verbinal-compute instance must be deleted by id")
+        XCTAssertEqual(activity.entries.count, 1)
     }
 
     @MainActor
     func testStopDeletesWhenPendingInstanceExists() async throws {
         // `pending` (still provisioning) counts as a matching instance.
-        let service = makeService()
-        let activity = AgentActivityStore(fileName: "test_stop_pend_\(UUID().uuidString).json")
-        let deletedID = Locked<String?>(nil)
-        MockURLProtocol.requestHandler = { request in
-            if (request.httpMethod ?? "GET") == "DELETE" {
-                deletedID.set(request.url?.lastPathComponent)
-                let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
-                return (resp, Data())
-            }
-            // Deleted, CANFAR lists it no more — the delete is checked (plan 23 aside).
-            let body = deletedID.value == nil
-                ? "[\(self.sessionJSON(id: "vc-2", type: RunCodeContract.sessionType, name: RunCodeContract.sessionName, status: "pending"))]"
-                : "[]"
-            let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
-            return (resp, Data(body.utf8))
-        }
-        let applier = StopComputeApplier(stop: stopper(service), activity: activity)
+        let activity = AgentActivityStore(fileName: temporaryStoreName("stop-pend"))
+        let deletedID = oneSession(id: "vc-2", status: "pending")
+        let applier = StopComputeApplier(stop: stopper(makeService()), activity: activity)
         try await applier.apply(makeProposal(kind: "stop_compute"))
         XCTAssertEqual(deletedID.value, "vc-2")
+    }
+
+    /// A delete Skaha refuses is a failed stop, and nothing says it was applied.
+    @MainActor
+    func testAStopThatSkahaRefusesFails() async {
+        let activity = AgentActivityStore(fileName: temporaryStoreName("stop-refused"))
+        let deletedID = oneSession(id: "vc-4", status: "running", deleteAnswers: 500)
+        let applier = StopComputeApplier(stop: stopper(makeService()), activity: activity)
+        do {
+            try await applier.apply(makeProposal(kind: "stop_compute"))
+            XCTFail("the delete was answered 500")
+        } catch {}
+        XCTAssertEqual(deletedID.value, "vc-4", "the delete was asked")
+        XCTAssertTrue(activity.entries.isEmpty)
+    }
+
+    // MARK: - start_compute applier
+
+    private func startProposal() throws -> PendingProposal {
+        PendingProposal(
+            toolName: "start_compute", kind: "start_compute", summary: "test",
+            payload: try JSONEncoder().encode(StartComputeTool.Payload(cores: 4, ram: 16, image: "images.canfar.net/p/c:1")),
+            origin: .external(clientID: "test"))
+    }
+
+    @MainActor
+    func testStartLaunchesWhatWasProposedAndSaysIt() async throws {
+        let activity = AgentActivityStore(fileName: temporaryStoreName("start"))
+        let asked = Locked<RemoteComputeService.Configuration?>(nil)
+        let applier = StartComputeApplier(ensure: { launch in
+            asked.set(launch)
+            return .launched(cores: launch.cores, ram: launch.ram)
+        }, activity: activity)
+        let result = try await applier.applyReturningResult(try startProposal())
+        XCTAssertEqual(asked.value?.image, "images.canfar.net/p/c:1")
+        XCTAssertEqual(asked.value?.cores, 4)
+        XCTAssertEqual(asked.value?.ram, 16)
+        let sentence = ComputeStart.launched(cores: 4, ram: 16).sentence
+        XCTAssertEqual(try JSONDecoder().decode(AutoAppliedAck.Extra.self, from: result).note, sentence)
+        XCTAssertEqual(activity.entries.count, 1)
+    }
+
+    @MainActor
+    func testAStartThatFailsIsSaidAsOne() async throws {
+        let activity = AgentActivityStore(fileName: temporaryStoreName("start-failed"))
+        let applier = StartComputeApplier(ensure: { _ in throw NetworkError.httpError(500, "boom") }, activity: activity)
+        do {
+            try await applier.apply(try startProposal())
+            XCTFail("the launch failed")
+        } catch ProposalApplyError.backendError(let why) {
+            XCTAssertTrue(why.hasPrefix("start_compute: "), why)
+        }
+        XCTAssertTrue(activity.entries.isEmpty)
     }
 
     /// Planned when only an ended session was there, so applied without the
@@ -210,7 +260,7 @@ final class ComputeLifecycleToolsTests: XCTestCase {
     @MainActor
     func testAnEndedOnlyStopLeavesALiveSessionAlone() async throws {
         let service = makeService()
-        let activity = AgentActivityStore(fileName: "test_stop_ended_\(UUID().uuidString).json")
+        let activity = AgentActivityStore(fileName: temporaryStoreName("stop-ended"))
         let deleteHit = Locked(false)
         MockURLProtocol.requestHandler = { request in
             if request.httpMethod == "DELETE" { deleteHit.set(true) }

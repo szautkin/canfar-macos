@@ -27,6 +27,10 @@ struct GetReadySheet: View {
     static let imageListHeight: CGFloat = 176
     /// A row's height in the list, its name and its line, with the gap after.
     static let imageRowHeight: CGFloat = 44
+    /// The list's height for `rows` images: their room, up to `imageListHeight`.
+    static func imageListHeight(rows: Int) -> CGFloat {
+        min(CGFloat(rows) * imageRowHeight + 16, imageListHeight)
+    }
 
     var body: some View {
         let config = appState.remoteCompute.current
@@ -128,7 +132,7 @@ struct GetReadySheet: View {
                     .padding(8)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(height: min(CGFloat(others.count) * Self.imageRowHeight + 16, Self.imageListHeight))
+                .frame(height: Self.imageListHeight(rows: others.count))
                 .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 6))
                 .accessibilityLabel(Text("Suggested images"))
             }

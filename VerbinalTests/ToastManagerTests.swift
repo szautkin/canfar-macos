@@ -38,6 +38,38 @@ final class ToastManagerTests: XCTestCase {
         XCTAssertEqual(toast.message, "Second")
     }
 
+    func testAPlainToastAfterAnErrorIsNoError() {
+        let toast = ToastManager()
+        defer { toast.dismiss() }
+        toast.show("Failed", isError: true)
+        toast.show("Saved")
+        XCTAssertFalse(toast.isError)
+    }
+
+    func testAToastGoesAfterItsDuration() async throws {
+        let toast = ToastManager()
+        toast.show("Hello", duration: 0.05)
+        try await gone(toast)
+    }
+
+    func testAReplacedToastsTimerDoesNotTakeTheNextOne() async throws {
+        let toast = ToastManager(), later = ToastManager()
+        defer { toast.dismiss() }
+        toast.show("First", duration: 0.05)
+        toast.show("Second", duration: 60)
+        // A toast that lasts longer has gone: the first's time has passed.
+        later.show("Sentinel", duration: 0.3)
+        try await gone(later)
+        XCTAssertEqual(toast.message, "Second")
+    }
+
+    private func gone(_ toast: ToastManager) async throws {
+        for _ in 0..<500 where toast.message != nil {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertNil(toast.message, "still showing after its time")
+    }
+
     func testAToastDoesNotKeepItsManagerAlive() {
         weak var gone: ToastManager?
         do {

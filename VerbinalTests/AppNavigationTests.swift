@@ -60,12 +60,17 @@ final class AppNavigationTests: XCTestCase {
     /// The tab for `url` on `host`, once its open has run (plan 56: the
     /// app opens files itself; no screen takes a hand-off).
     private func tab<Host: ViewerTabHosting>(for url: URL, on host: Host) async -> Host.Document? {
-        for _ in 0..<300 {
-            if let tab = host.tabs.first(where: { $0.fileURL?.standardizedFileURL == url.standardizedFileURL }),
-               !tab.document.state.isOpening { return tab }
-            try? await Task.sleep(for: .milliseconds(10))
+        var found: Host.Document?
+        do {
+            try await eventually("the tab for \(url.lastPathComponent) to open") {
+                let tab = host.tabs.first { $0.fileURL?.standardizedFileURL == url.standardizedFileURL }
+                if let tab, !tab.document.state.isOpening { found = tab }
+                return found != nil
+            }
+        } catch {
+            XCTFail("\(error)")
         }
-        return nil
+        return found
     }
 
     func testOpenInTheFITSViewerOpensItOnTheAppsHost() async throws {
@@ -142,10 +147,11 @@ final class AppNavigationTests: XCTestCase {
     }
 
     func testAllAppModesExist() {
-        // Six modes in the slim Verbinal SKU. The .notebook mode exists only in
-        // Verbinal Pi (which also ships the bundled Python kernel).
-        let modes: [AppMode] = [.landing, .search, .portal, .research, .storage, .fitsViewer]
-        XCTAssertEqual(modes.count, 6)
+        // Every screen there is: one added or gone is said here, and in the auth rule below.
+        XCTAssertEqual(AppMode.allCases.map(\.rawValue), [
+            "landing", "search", "portal", "research", "storage", "fitsViewer", "cubeViewer", "specViewer",
+            "remoteAnalysis", "aiGuide", "workflows", "remoteCompute",
+        ])
     }
 
     // MARK: - Auth-gated mode leave (Portal / Storage)
@@ -191,7 +197,7 @@ final class AppNavigationTests: XCTestCase {
         XCTAssertTrue(state.isAuthenticated)
 
         state.handleTokenExpired()
-        try await Task.sleep(for: .milliseconds(250))
+        try await eventually("the sign-in sheet to be asked for") { !state.isAuthenticated && state.showLoginSheet }
 
         XCTAssertFalse(state.isAuthenticated)
         XCTAssertEqual(state.currentMode, .landing)
@@ -241,11 +247,11 @@ final class AppNavigationTests: XCTestCase {
 
     // MARK: - Auth-gated mode policy
 
-    func testRequiresAuthenticationOnlyPortalAndStorage() {
-        XCTAssertTrue(AppMode.portal.requiresAuthentication)
-        XCTAssertTrue(AppMode.storage.requiresAuthentication)
-        for mode: AppMode in [.landing, .search, .research, .fitsViewer, .cubeViewer, .aiGuide, .workflows] {
-            XCTAssertFalse(mode.requiresAuthentication, "\(mode) must be open without login")
+    /// What runs on the person's account needs a sign-in; all else is open.
+    func testRequiresAuthenticationOnlyWhatUsesTheAccount() {
+        let locked: Set<AppMode> = [.portal, .storage, .remoteCompute, .remoteAnalysis]
+        for mode in AppMode.allCases {
+            XCTAssertEqual(mode.requiresAuthentication, locked.contains(mode), "\(mode)")
         }
     }
 

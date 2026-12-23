@@ -54,9 +54,14 @@ final class ToolMapTests: XCTestCase {
 
     func testSearchNeedsMostWordsAndRanksNameHitsFirst() {
         XCTAssertTrue(ToolMap.search("cube banana", area: nil, in: tools).isEmpty, "both of two words must appear")
-        let cube = ToolMap.search("cube", area: nil, in: tools).map(\.name)
-        XCTAssertEqual(Set(cube), ["probe_cube_spectrum", "get_cube_view"])
+        // First by name, and only its description says "cube": the name hits still lead.
+        let more = tools + [tool("capture_view", "A picture of the window, a cube's too.")]
+        let cube = ToolMap.search("cube", area: nil, in: more).map(\.name)
+        XCTAssertEqual(cube, ["get_cube_view", "probe_cube_spectrum", "capture_view"])
         XCTAssertEqual(ToolMap.search("cube", area: "fits", in: tools), [])
+        XCTAssertEqual(ToolMap.search("cube spectrum banana", area: nil, in: tools).map(\.name),
+                       ["probe_cube_spectrum"], "two of three words are enough, one is not")
+        XCTAssertEqual(ToolMap.queryWords("the spectrum of a cube"), ["spectrum", "cube"])
     }
 
     func testSummaryIsTheFirstSentence() {

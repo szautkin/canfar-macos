@@ -15,6 +15,21 @@ import XCTest
 @MainActor
 final class PresentationsTests: XCTestCase {
 
+    /// Shown before a test: the app's own, left as they are.
+    private var shownBefore: Set<UUID> = []
+
+    override func setUp() async throws {
+        shownBefore = Set(UIPresentations.shared.shown.map(\.id))
+    }
+
+    /// What a test left shown does not stand in front of the next one.
+    override func tearDown() async throws {
+        for left in UIPresentations.shared.shown where !shownBefore.contains(left.id) {
+            UIPresentations.shared.close(left)
+            UIPresentations.shared.end(left.id)
+        }
+    }
+
     /// The guardrail: a presentation without its `.uiPresented` could not be
     /// closed by an assistant — "anything in the app", the person said.
     func testEveryPresentationIsRegistered() throws {
@@ -123,7 +138,7 @@ final class PresentationsTests: XCTestCase {
         return try files.map { ($0, try String(contentsOf: $0, encoding: .utf8)) }
     }
 
-    func testAShownOneIsClosedByItsNameOrAsTheFrontOne() {
+    func testAShownOneIsClosedByItsNameOrAsTheFrontOne() throws {
         let presentations = UIPresentations()
         var open = (first: true, second: true)
         let first = presentations.begin("Batch Jobs", .sheet) { open.first = false }
@@ -131,7 +146,7 @@ final class PresentationsTests: XCTestCase {
         XCTAssertEqual(presentations.shown(named: "front")?.name, "Stop and Delete the Job?")
         XCTAssertEqual(presentations.shown(named: "batch jobs")?.kind, .sheet, "any case")
         XCTAssertEqual(presentations.shown(named: "Stop and")?.kind, .confirmation, "what it begins with")
-        XCTAssertTrue(presentations.close(presentations.shown(named: "Batch Jobs")!))
+        XCTAssertTrue(presentations.close(try XCTUnwrap(presentations.shown(named: "Batch Jobs"))))
         XCTAssertFalse(open.first)
         XCTAssertTrue(open.second, "only that one")
         presentations.end(first)
@@ -157,15 +172,14 @@ final class PresentationsTests: XCTestCase {
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: Host(flag: flag))
         window.makeKeyAndOrderFront(nil)
-        defer { window.close() }
-        try await Task.sleep(for: .milliseconds(200))
+        defer { window.contentView = nil; window.close() }
         XCTAssertNil(UIPresentations.shared.shown(named: "Test Sheet"))
         flag.on = true
-        try await Task.sleep(for: .milliseconds(400))
+        try await eventually("the sheet is known") { UIPresentations.shared.shown(named: "Test Sheet") != nil }
         let shown = try XCTUnwrap(UIPresentations.shared.shown(named: "Test Sheet"))
         UIPresentations.shared.close(shown)
         XCTAssertFalse(flag.on, "closed as the person's Esc would")
-        try await Task.sleep(for: .milliseconds(400))
+        try await eventually("the sheet is gone") { UIPresentations.shared.shown(named: "Test Sheet") == nil }
         XCTAssertNil(UIPresentations.shared.shown(named: "Test Sheet"))
     }
 
@@ -180,7 +194,10 @@ final class PresentationsTests: XCTestCase {
         try await AXReadable.require()
         let seen = Seen()
         let closing = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(800))
+            // Within the rescue timer's 8 s.
+            try? await eventually("the panel is known", within: .seconds(6)) {
+                UIPresentations.shared.shown(named: "Test Save") != nil
+            }
             let shown = UIPresentations.shared.shown(named: "Test Save")
             seen.shown = shown.map { "\($0.name) \($0.kind.rawValue)" }
             if let shown { UIPresentations.shared.close(shown) }
@@ -218,9 +235,11 @@ final class PresentationsTests: XCTestCase {
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: Openers())
         window.orderFrontRegardless()
-        defer { window.close() }
+        defer { window.contentView = nil; window.close() }
         await state.uiHintPresenter.ready()
-        try await Task.sleep(for: .milliseconds(400))
+        try await eventually("the opener is on screen") {
+            state.uiHintPresenter.snapshot().elements.contains { $0.presents == "Test Notes" }
+        }
         let opener = try XCTUnwrap(state.uiHintPresenter.snapshot().elements.first { $0.presents == "Test Notes" })
         XCTAssertTrue(opener.closed)
 
@@ -232,7 +251,7 @@ final class PresentationsTests: XCTestCase {
         XCTAssertEqual(again.message, "Test Notes was already open")
         let closed = await state.setUIOpen(.init(target: "Test Notes"), open: false)
         XCTAssertTrue(closed.done)
-        try await Task.sleep(for: .milliseconds(500))
+        try await eventually("the notes sheet is gone") { UIPresentations.shared.shown(named: "Test Notes") == nil }
         XCTAssertNil(UIPresentations.shared.shown(named: "Test Notes"))
     }
 
@@ -277,6 +296,13 @@ final class PresentationsTests: XCTestCase {
         XCTAssertTrue(opened.done)
         XCTAssertEqual(state.activeSheet, .about)
         XCTAssertTrue(UIPresentations.shared.openable.map(\.name).contains("Batch Jobs"))
+
+        // No view shows this state's sheet: known as the view would say it.
+        let shown = UIPresentations.shared.begin("About Verbinal", .sheet) { state.activeSheet = nil }
+        defer { UIPresentations.shared.end(shown) }
+        let closed = await state.setUIOpen(.init(target: "About Verbinal"), open: false)
+        XCTAssertTrue(closed.done)
+        XCTAssertNil(state.activeSheet, "closed by its name")
     }
 
     /// Plan 36 2.13 (QA P4-3): open_ui("Launch Session") answered done with

@@ -18,12 +18,7 @@ final class AnalysisToolsTests: XCTestCase {
     private let fit = SpectrumAnalyses.fitLineProfile
     private var folder: URL!
 
-    override func setUpWithError() throws {
-        folder = FileManager.default.temporaryDirectory.appendingPathComponent("analysis-tools-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    }
-
-    override func tearDownWithError() throws { try? FileManager.default.removeItem(at: folder) }
+    override func setUpWithError() throws { folder = try temporaryFolder("analysis-tools") }
 
     private func spectrumFile() throws -> URL {
         let url = folder.appendingPathComponent("halpha.csv")
@@ -79,8 +74,7 @@ final class AnalysisToolsTests: XCTestCase {
         }
 
         // Signed out: the analysis cannot run, and nothing is queued — in a project (plan 67 D3: none, and that is said first).
-        let project = try await AnalysisInspectorTests.openProject(state)
-        defer { try? FileManager.default.removeItem(at: project) }
+        _ = try await AnalysisInspectorTests.openProject(state, removedAfter: self)
         do {
             _ = try await state.prepareAnalysis(fit, ["band": .array([.int(6575), .int(6550)]), "components": .int(2)])
             XCTFail("signed out")
@@ -162,8 +156,9 @@ final class AnalysisToolsTests: XCTestCase {
         let name = "Halpha-\(UUID().uuidString.prefix(6))"
         try await state.projectSession.createProject(named: name, in: .mac, adding: true)
         let entry = try XCTUnwrap(state.projectSession.projects.open?.entry)
+        FixtureProject.remove(URL(fileURLWithPath: state.projectSession.projects.location(of: entry)).deletingLastPathComponent(),
+                              of: state, after: self)
         state.projectSession.closeProject()
-        defer { try? FileManager.default.removeItem(atPath: (state.projectSession.projects.location(of: entry) as NSString).deletingLastPathComponent) }
         let reopened = await viewer.open(url)   // closing the project closed its spectra
         _ = try XCTUnwrap(reopened)
         do {
@@ -192,14 +187,14 @@ final class AnalysisToolsTests: XCTestCase {
         XCTAssertEqual(refused.availability, "refused", "not ready beside what it refuses")
         let fine = try await state.checkAnalysis(["analysis": .string(fit.id), "band": .array([.int(6550), .int(6575)])])
         XCTAssertEqual(fine.problems, [])
-        XCTAssertNotEqual(fine.availability, "refused", "ready, or blocked by the compute image (signed out here)")
+        XCTAssertEqual(fine.availability, "blocked", "nothing refused; signed out here")
         XCTAssertNil(fine.note)
         let turned = try await state.checkAnalysis(["analysis": .string(fit.id), "band": .array([.int(6575), .int(6550)])])
         XCTAssertEqual(turned.band?.lower, 6550)
         XCTAssertEqual(turned.note, "band was given high to low, [6575, 6550]: taken low first, as `call` has it.")
     }
 
-    func testTheRequestCarriesTheFilesChecksumTheBandInTheUnitShownAndTheParameters() async throws {
+    func testAFilesChecksumIsItsSHA256() async throws {
         let url = try spectrumFile()
         let checksum = await AppState.checksum(of: url)
         XCTAssertEqual(checksum?.hasPrefix("sha256:"), true)
@@ -210,24 +205,45 @@ final class AnalysisToolsTests: XCTestCase {
         XCTAssertNil(none)
     }
 
-    func testListAnalysesSaysEachOneAndWhyItCannotRun() async {
+    func testTheRequestCarriesTheFilesChecksumTheBandInTheUnitShownAndTheParameters() async throws {
+        let state = AppState()
+        let url = try spectrumFile()
+        _ = await state.analysisWorkspace.open(url)
+        _ = try await AnalysisInspectorTests.openProject(state, removedAfter: self)
+        // Signed out here: an engine that is ready, so a request is made.
+        state.analyses = Analyses(runner: AnalysisRunner(catalog: .standard, engines: [FixtureEngine(kind: .canfar)]),
+                                  canfar: state.analyses.canfar, environment: state.analyses.environment)
+        state.analysisWorkspace.display.band = 6550...6575
+        state.analyses.inspector.set(.int(2), for: try XCTUnwrap(fit.parameter("components")), in: fit.id)
+
+        let request = try await AnalysisInspector.request(fit, state)
+        let checksum = await AppState.checksum(of: url)
+        XCTAssertEqual(request.analysis, fit.id)
+        XCTAssertEqual(request.inputs.map(\.name), ["halpha.csv"])
+        XCTAssertEqual(request.inputs.first?.checksum, try XCTUnwrap(checksum))
+        let band = try XCTUnwrap(request.band)
+        XCTAssertEqual(band.lower, 6550, accuracy: 1e-6)
+        XCTAssertEqual(band.upper, 6575, accuracy: 1e-6)
+        XCTAssertEqual(band.unit, "Angstrom")
+        XCTAssertEqual(request.parameters["components"], .int(2))
+    }
+
+    func testListAnalysesSaysEachOneAndWhyItCannotRun() async throws {
         let state = AppState()
         let listing = await state.analysisListing()
         XCTAssertEqual(listing.analyses.map(\.id), AnalysisCatalog.standard.all.map(\.id))
-        let entry = try? XCTUnwrap(listing.analyses.first { $0.id == fit.id })
-        XCTAssertEqual(entry?.engine, "canfar")
-        XCTAssertEqual(entry?.needs, ["numpy", "scipy", "astropy"])
-        XCTAssertEqual(entry?.band, "required")
-        XCTAssertEqual(entry?.availability, "blocked")
-        XCTAssertEqual(entry?.blockedBy, "signedOut")
+        let entry = try XCTUnwrap(listing.analyses.first { $0.id == fit.id })
+        XCTAssertEqual(entry.engine, "canfar")
+        XCTAssertEqual(entry.needs, ["numpy", "scipy", "astropy"])
+        XCTAssertEqual(entry.band, "required")
+        XCTAssertEqual(entry.availability, "blocked")
+        XCTAssertEqual(entry.blockedBy, "signedOut")
         XCTAssertTrue(listing.runsKept.hasPrefix("No project is open"))
     }
 
     func testTheProjectsRunsAreListedAndOneIsReadWhole() async throws {
         let state = AppState()
-        let name = "Runs_\(UUID().uuidString.prefix(6))"
-        try await state.projectSession.createProject(named: name, in: .mac, adding: true)
-        defer { try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(name)) }
+        let name = try await FixtureProject.open(state, prefix: "Runs", removedAfter: self).name
         let runner = AnalysisRunner(catalog: .standard, engines: [FixtureEngine(kind: .canfar)],
                                     cache: ProjectRunLog(projects: state.projectSession.projects), newRunID: { "20261109-120000-0001" })
         let source = AnalysisInput(identity: "vos:a.fits", name: "a.fits", checksum: "sha256:a")

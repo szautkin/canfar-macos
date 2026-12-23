@@ -5,6 +5,7 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import XCTest
+import VerbinalKit
 @testable import Verbinal
 
 /// Persistence + relaunch-flag behavior of the endpoint-overrides store.
@@ -12,18 +13,11 @@ import XCTest
 @MainActor
 final class EndpointSettingsServiceTests: XCTestCase {
 
-    private static let suiteName = "test-endpoints-settings"
     private var defaults: UserDefaults!
 
-    override func setUp() {
-        super.setUp()
-        defaults = UserDefaults(suiteName: Self.suiteName)
-        defaults.removePersistentDomain(forName: Self.suiteName)
-    }
-
-    override func tearDown() {
-        defaults.removePersistentDomain(forName: Self.suiteName)
-        super.tearDown()
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        defaults = try temporaryDefaults("test-endpoints-settings")
     }
 
     func testOverridesRoundTripThroughPersistence() {
@@ -45,11 +39,16 @@ final class EndpointSettingsServiceTests: XCTestCase {
         service.setOverride("https://my.host/skaha", for: .skahaBaseURL)
         XCTAssertEqual(told, 1)
 
-        let reloaded = EndpointSettingsService(userDefaults: defaults)
-        var reloadTold = 0
-        reloaded.onChange = { reloadTold += 1 }
+        // No one can be listening yet while a service loads; what a load must
+        // not do is record a change.
+        let changes = ChangeLog()
+        let recorded = Locked(0)
+        changes.observe { _ in recorded.withValue { $0 += 1 } }
+        let reloaded = EndpointSettingsService(userDefaults: defaults, changes: changes)
         XCTAssertEqual(reloaded.overrides[.skahaBaseURL], "https://my.host/skaha")
-        XCTAssertEqual(reloadTold, 0, "Loading persisted overrides is not a change")
+        XCTAssertEqual(recorded.value, 0, "Loading persisted overrides is not a change")
+        reloaded.clearOverride(for: .skahaBaseURL)
+        XCTAssertEqual(recorded.value, 1, "the log hears a real change")
     }
 
     func testANoOpWriteTellsNothing() {

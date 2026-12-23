@@ -1,0 +1,369 @@
+{
+ "batch": "P8-B02",
+ "findings": [
+  {
+   "id": "NR-P8-019",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "VerbinalTests/AgentConnectionRosterEventsTests.swift",
+   "title": "Unclosed socket FDs and untracked background tasks leaked in AgentConnectionRosterEventsTests",
+   "status": "fixed",
+   "note": "Both ends of the socket are closed and both tasks cancelled in tearDown.",
+   "tests": [
+    "AgentConnectionRosterEventsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-058",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/ADQLValidatorTests.swift",
+   "title": "Hardcoded 700ms Task.sleep and duplicated AX window harness in ADQLEditorOnScreenTests",
+   "status": "fixed",
+   "note": "The sleep is a bounded wait for the listed mistake; the window setup is the shared Helpers/ShownWindow.",
+   "tests": [
+    "ADQLEditorOnScreenTests"
+   ]
+  },
+  {
+   "id": "NR-P8-059",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/AXElementSourceTests.swift",
+   "title": "Fixed wall-clock sleeps and host-speed-dependent slowRead assertion in AXElementSourceTests",
+   "status": "fixed",
+   "note": "Window and sheet sleeps are bounded waits; the in-time read gets 120 s and asserts it did not stop at its limit (a read over 2 s still says how long, which the old XCTAssertNil would have failed on).",
+   "tests": [
+    "AXElementSourceTests"
+   ]
+  },
+  {
+   "id": "NR-P8-060",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/ActivityListOnScreenTests.swift",
+   "title": "2.5 seconds of hardcoded Task.sleep waits in ActivityListOnScreenTests",
+   "status": "fixed",
+   "note": "Sleeps replaced by bounded waits: a height unchanged over several looks, the bar listed, Retry listed.",
+   "tests": [
+    "ActivityListOnScreenTests"
+   ]
+  },
+  {
+   "id": "NR-P8-061",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/ActivityOnScreenTests.swift",
+   "title": "Two hardcoded 1500ms sleeps and unfinished TaskHandle in ActivityOnScreenTests",
+   "status": "fixed",
+   "note": "The list is waited for by its words; sync is ended in a defer.",
+   "tests": [
+    "ActivityOnScreenTests"
+   ]
+  },
+  {
+   "id": "NR-P8-062",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/ActivityRequestsTests.swift",
+   "title": "Two-sided timing race (50ms startup vs exact '0 s' assertion) in ActivityRequestsTests",
+   "status": "fixed",
+   "note": "Waits for ledger.waiting() instead of 50 ms; the request waits until cancelled; the waited seconds are bounded by the time passed rather than fixed at 0.",
+   "tests": [
+    "ActivityRequestsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-063",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/ActivityTests.swift",
+   "title": "Real-clock debounce and throttle sleeps create CI flakiness in ActivityTests",
+   "status": "fixed",
+   "note": "Slow save and last count are bounded waits; \"nothing shows\" waits for a later timer of the same length; the count interval uses a new TaskRegistry.clock the test stops.",
+   "tests": [
+    "ActivityTests"
+   ]
+  },
+  {
+   "id": "NR-P8-064",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/AgentBannerOnScreenTests.swift",
+   "title": "AgentBannerOnScreenTests races AgentLiveActivity's hardcoded 3-second auto-hide timer",
+   "status": "fixed",
+   "note": "AgentLiveActivity takes lingerSeconds (default 3); the test uses 600 and waits for the banner.",
+   "tests": [
+    "AgentBannerOnScreenTests"
+   ]
+  },
+  {
+   "id": "NR-P8-132",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "VerbinalTests/AgentToolCatalogParityTests.swift",
+   "title": "Seven repeated full AppState() initializations with global side effects in AgentToolCatalogParityTests",
+   "status": "fixed",
+   "note": "The tool list is built once for the file.",
+   "tests": [
+    "AgentToolCatalogParityTests",
+    "BackgroundApplyPolicyTests"
+   ]
+  },
+  {
+   "id": "NR-P8-135",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "VerbinalTests/AIComputeSettingsServiceTests.swift",
+   "title": "AIComputeSettingsServiceTests hits real macOS Keychain and ChangeLog.shared while leaving secret paths untested",
+   "status": "fixed",
+   "note": "Secrets are an in-memory SecretsVault and each service gets its own ChangeLog (the lead had already made both injectable); reset is checked to remove the saved secret. setSecret/clearSecret/login are covered by RegistryCredentialsStoreTests.",
+   "tests": [
+    "AIComputeSettingsServiceTests"
+   ]
+  },
+  {
+   "id": "NR-P8-141",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/ADQLBuilderTests.swift",
+   "title": "Tautological substring assertions in ADQLBuilderTests pass even if filters are broken",
+   "status": "fixed",
+   "note": "Assertions now compare the exact WHERE clauses (incl. both coordinates and the radius); a dropped public-only clause, ignored collections or AND-joining now fails.",
+   "tests": [
+    "ADQLBuilderTests"
+   ]
+  },
+  {
+   "id": "NR-P8-142",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/AIComputeSettingsServiceTests.swift",
+   "title": "AIComputeSettingsServiceTests leaks persistent UserDefaults domains on every run",
+   "status": "fixed",
+   "note": "Each defaults suite is removed in a teardown block.",
+   "tests": [
+    "AIComputeSettingsServiceTests"
+   ]
+  },
+  {
+   "id": "NR-P8-227",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "VerbinalTests/AgentEventsGuardrailTests.swift",
+   "title": "Fragile indentation-based Swift source scraping in AgentEventsGuardrailTests",
+   "status": "fixed",
+   "note": "Source anchors are XCTUnwrapped and several cases on one line are all read (a second name on a line could be missed by the hub check).",
+   "tests": [
+    "AgentEventsGuardrailTests"
+   ]
+  },
+  {
+   "id": "NR-P8-228",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "VerbinalTests/AnalysisCodeTests.swift",
+   "title": "Heavy AppState() coupling and duplicated project/runner fixture in AnalysisCodeTests",
+   "status": "partial",
+   "note": "Project creation and the fixture run are now one helper (Helpers/FixtureProject). The tool test keeps a real AppState: analysisCodeAnswer is its method, and a test run has its own Keychain service and folders.",
+   "tests": [
+    "AnalysisCodeTests"
+   ]
+  },
+  {
+   "id": "NR-P8-236",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "VerbinalTests/AXElementSourceTests.swift",
+   "title": "Modal sheets begun before defer registration can leak on throw in AXElementSourceTests",
+   "status": "fixed",
+   "note": "A defer is registered straight after each beginSheet.",
+   "tests": [
+    "AXElementSourceTests"
+   ]
+  },
+  {
+   "id": "NR-P8-237",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "VerbinalTests/ActivityRequestsTests.swift",
+   "title": "Missing defer for background Task and TaskHandle cleanup in ActivityRequestsTests",
+   "status": "fixed",
+   "note": "cancel and succeed are in a defer.",
+   "tests": [
+    "ActivityRequestsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-238",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "VerbinalTests/AgentConnectionRosterEventsTests.swift",
+   "title": "socketpair failure falls through with FD 0 in AgentConnectionRosterEventsTests",
+   "status": "fixed",
+   "note": "A failed socketpair throws before any transport is made.",
+   "tests": [
+    "AgentConnectionRosterEventsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-239",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "VerbinalTests/AnalysisExportTests.swift",
+   "title": "Project folder leaks when runner.run fails before defer is registered in AnalysisExportTests",
+   "status": "fixed",
+   "note": "Removal is registered before the project is created.",
+   "tests": [
+    "AnalysisExportTests",
+    "AnalysisCodeTests"
+   ]
+  },
+  {
+   "id": "NR-P8-260",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "VerbinalTests/ADQLValidatorTests.swift",
+   "title": "Global mutable MockURLProtocol.requestHandler and force-unwraps in ADQLValidatorTests",
+   "status": "fixed",
+   "note": "No force unwraps left in the two handlers (they throw). The handler stays the shared MockURLProtocol static: the scheme is not parallelizable and each test clears it with defer.",
+   "tests": [
+    "ADQLEditorOnScreenTests",
+    "ADQLValidatorTests"
+   ]
+  },
+  {
+   "id": "NR-P8-261",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "VerbinalTests/AgentConnectionRosterEventsTests.swift",
+   "title": "Frames.next busy-polls every 5ms and never consumes matched frames",
+   "status": "partial",
+   "note": "A matched frame is now taken, so it cannot be returned twice. The 5 ms bounded poll stays: it cannot hang and costs nothing measurable.",
+   "tests": [
+    "AgentConnectionRosterEventsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-337",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "VerbinalTests/AgentActivityStoreTests.swift",
+   "title": "Cap-trimming tests trigger 405 synchronous atomic disk writes and O(N²) JSON serialization",
+   "status": "fixed",
+   "note": "AgentActivityStore takes its cap (default 200, asserted); trim tests use 5.",
+   "tests": [
+    "AgentActivityStoreTests"
+   ]
+  },
+  {
+   "id": "NR-P8-367",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/ADQLBuilderTests.swift",
+   "title": "Missing error-path tests in UnitConversionTests and unrelated test classes bundled together",
+   "status": "fixed",
+   "note": "Added refusal tests for the three unit normalizers, doubled-quote and CRLF CSV cases; CSVParserTests and UnitConversionTests moved to their own files.",
+   "tests": [
+    "CSVParserTests",
+    "UnitConversionTests"
+   ]
+  },
+  {
+   "id": "NR-P8-368",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/ADQLValidatorTests.swift",
+   "title": "Self-derived schema in testTheSearchFormsQueryPassesTheCheck masks invalid column names",
+   "status": "fixed",
+   "note": "The form query is checked against a written-down list of the two tables' columns, so a misspelled column in the builder now fails. The list is from the query the app sends today, not fetched from CADC.",
+   "tests": [
+    "ADQLValidatorTests"
+   ]
+  },
+  {
+   "id": "NR-P8-369",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/AIGuideServiceTests.swift",
+   "title": "testTheGuideToolsTakeAName never passes a guide name to UpdateGuideToolTool",
+   "status": "fixed",
+   "note": "update.plan is now asked by name as well as id, and with an unknown name.",
+   "tests": [
+    "AIGuideServiceTests"
+   ]
+  },
+  {
+   "id": "NR-P8-370",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/ActivityTests.swift",
+   "title": "Missing XCTFail and empty catch blocks swallow contract regressions in testTrackingSaysHowTheWorkEnded",
+   "status": "fixed",
+   "note": "Both catches check the error type, and a swallowed cancel now fails.",
+   "tests": [
+    "ActivityTests"
+   ]
+  },
+  {
+   "id": "NR-P8-371",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/AgentEventsGuardrailTests.swift",
+   "title": "Hardcoded ComputeState list defeats exhaustiveness guardrail in AgentEventsGuardrailTests",
+   "status": "fixed",
+   "note": "ComputeState already is CaseIterable; the hand list is replaced by allCases.",
+   "tests": [
+    "AgentEventsGuardrailTests"
+   ]
+  },
+  {
+   "id": "NR-P8-372",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/AgentToolCatalogParityTests.swift",
+   "title": "Hardcoded 21-verb allowlist misses most tool prefixes in description-reference guardrail",
+   "status": "fixed",
+   "note": "The first words are taken from the registered names, and regex errors throw.",
+   "tests": [
+    "AgentToolCatalogParityTests"
+   ]
+  },
+  {
+   "id": "NR-P8-553",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "VerbinalTests/AgentActivityStoreTests.swift",
+   "title": "Redundant Optional(AppSupport.directory) wrap and broad try? cleanup in AgentActivityStoreTests",
+   "status": "fixed",
+   "note": "tearDown removes exactly the files the test made, and fails if it cannot.",
+   "tests": [
+    "AgentActivityStoreTests"
+   ]
+  },
+  {
+   "id": "NR-P8-567",
+   "severity": "S4",
+   "category": "TEST",
+   "file": "VerbinalTests/ActivityTests.swift",
+   "title": "Non-deterministic random task IDs in ActivityTests helper",
+   "status": "fixed",
+   "note": "Task ids are counted up.",
+   "tests": [
+    "ActivityTests"
+   ]
+  },
+  {
+   "id": "NR-P8-568",
+   "severity": "S4",
+   "category": "TEST",
+   "file": "VerbinalTests/AnalysisExportTests.swift",
+   "title": "Dictionary(uniquingKeysWith:) silently hides duplicate legend keys in AnalysisExportTests",
+   "status": "fixed",
+   "note": "A repeated legend row now fails.",
+   "tests": [
+    "AnalysisExportTests"
+   ]
+  }
+ ]
+}

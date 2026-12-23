@@ -122,10 +122,14 @@ final class EndpointResolutionTests: XCTestCase {
     /// asked again every 6 hours, as the manual says.
     func testTheRegistryFooterSaysHowOftenItIsAskedAgain() throws {
         XCTAssertEqual(EndpointRegistryService.freshFor, 6 * 3600)
-        XCTAssertTrue(EndpointsSettingsTab.registryFooter.contains("re-checked every 6 hours"), EndpointsSettingsTab.registryFooter)
+        // In the language the tests run in: the catalogue's line with the 6 in it.
+        let key = "Service locations are pulled from the registry's resource-caps document, cached locally, and re-checked every %lld hours. Overrides always win over resolved values."
+        let line = Bundle.main.localizedString(forKey: key, value: key, table: "Localizable")
+        XCTAssertEqual(EndpointsSettingsTab.registryFooter, String(format: line, 6))
+        XCTAssertTrue(EndpointsSettingsTab.registryFooter.contains("6"), EndpointsSettingsTab.registryFooter)
         let path = try XCTUnwrap(Bundle.main.path(forResource: "fr", ofType: "lproj"))
         let french = try XCTUnwrap(Bundle(path: path)).localizedString(
-            forKey: "Service locations are pulled from the registry's resource-caps document, cached locally, and re-checked every %lld hours. Overrides always win over resolved values.",
+            forKey: key,
             value: "\u{27C2}", table: "Localizable")
         XCTAssertTrue(french.contains("toutes les %lld heures"), french)
     }

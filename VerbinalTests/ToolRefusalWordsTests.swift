@@ -110,9 +110,12 @@ final class ToolRefusalWordsTests: XCTestCase {
     /// archive had been given 120 — and is shown from when it was made.
     func testACallCarriedOnIsShownFromWhenItWasMade() async throws {
         let called = Date(timeIntervalSinceNow: -45)
+        // The app's own bar: only a line this call adds is looked at.
+        let before = Set(TaskRegistry.shared.tasks.map(\.id))
         let end = await AgentsService.carryOn("search_observations", "t", called)
-        let task = try XCTUnwrap(TaskRegistry.shared.tasks.last { $0.label.contains("search_observations") })
-        XCTAssertEqual(task.started.timeIntervalSince1970, called.timeIntervalSince1970, accuracy: 0.001)
+        let shown = TaskRegistry.shared.tasks.last { !before.contains($0.id) && $0.label.contains("search_observations") }
         await end("the archive did not answer")
+        let task = try XCTUnwrap(shown)
+        XCTAssertEqual(task.started.timeIntervalSince1970, called.timeIntervalSince1970, accuracy: 0.001)
     }
 }

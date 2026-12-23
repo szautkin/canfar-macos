@@ -7,26 +7,24 @@
 import Foundation
 @testable import Verbinal
 
-/// In-memory column-unit store for tests. Not thread-safe;
-/// ``SearchResultColumns`` callers operate on `@MainActor`.
+/// In-memory column-unit store for tests.
 final class InMemoryColumnUnitStore: ColumnUnitStore, @unchecked Sendable {
-    private var storage: [String: String] = [:]
+    @Guarded private var storage: [String: String] = [:]
 
     init() {}
 
     func selectedUnit(forColumnID columnID: String) -> String? { storage[columnID] }
-    func setSelectedUnit(_ unitID: String, forColumnID columnID: String) { storage[columnID] = unitID }
+    func setSelectedUnit(_ unitID: String, forColumnID columnID: String) { $storage.withValue { $0[columnID] = unitID } }
     func clearAll() { storage.removeAll() }
 }
 
-/// In-memory column-visibility store for tests. Not thread-safe;
-/// ``SearchResultColumns`` callers operate on `@MainActor`.
+/// In-memory column-visibility store for tests.
 final class InMemoryColumnVisibilityStore: ColumnVisibilityStore, @unchecked Sendable {
-    private var storage: [String: Bool] = [:]
+    @Guarded private var storage: [String: Bool] = [:]
 
     init() {}
 
     func visibility(forID id: String) -> Bool? { storage[id] }
-    func setVisible(_ visible: Bool, forID id: String) { storage[id] = visible }
+    func setVisible(_ visible: Bool, forID id: String) { $storage.withValue { $0[id] = visible } }
     func clearAll() { storage.removeAll() }
 }

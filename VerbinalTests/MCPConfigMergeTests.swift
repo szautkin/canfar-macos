@@ -8,6 +8,21 @@
 import XCTest
 @testable import Verbinal
 
+extension XCTestCase {
+    /// Claude Desktop settings granted a folder of the test's own, holding `config`.
+    @MainActor
+    func grantedClaudeSettings(_ config: String) throws -> (service: MCPIntegrationSettingsService, folder: URL) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("mcp-config-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        try Data(config.utf8).write(to: folder.appendingPathComponent("claude_desktop_config.json"))
+        let bookmark = try folder.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
+        let defaults = try temporaryDefaults("test.mcpmerge")
+        defaults.set(bookmark, forKey: "com.codebg.Verbinal.mcpIntegration.claudeConfigFolderBookmark")
+        return (MCPIntegrationSettingsService(defaults: defaults), folder)
+    }
+}
+
 /// Covers the pure JSON-merge that updates Claude Desktop's config. The merge
 /// must set only our `verbinal-canfar` entry and leave every sibling server
 /// and unknown top-level key untouched.
@@ -18,23 +33,10 @@ final class MCPConfigMergeTests: XCTestCase {
         ((root["mcpServers"] as? [String: Any])?[key] as? [String: Any])?["command"] as? String
     }
 
-    /// A service granted a folder of its own, holding `config`.
-    @MainActor
-    private func granted(_ config: String) throws -> (service: MCPIntegrationSettingsService, folder: URL) {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("mcp-config-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
-        try Data(config.utf8).write(to: folder.appendingPathComponent("claude_desktop_config.json"))
-        let bookmark = try folder.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "test.mcpmerge.\(UUID().uuidString)"))
-        defaults.set(bookmark, forKey: "com.codebg.Verbinal.mcpIntegration.claudeConfigFolderBookmark")
-        return (MCPIntegrationSettingsService(defaults: defaults), folder)
-    }
-
     @MainActor
     func testWithNoBackupTheConfigIsNotTouched() throws {
         let config = #"{"mcpServers":{"other":{"command":"/x"}}}"#
-        let (service, folder) = try granted(config)
+        let (service, folder) = try grantedClaudeSettings(config)
         // A folder where the backup goes: it cannot be written.
         try FileManager.default.createDirectory(at: folder.appendingPathComponent("claude_desktop_config.json.bak/held"),
                                                 withIntermediateDirectories: true)
@@ -47,7 +49,7 @@ final class MCPConfigMergeTests: XCTestCase {
 
     @MainActor
     func testTheWrittenConfigHasPlainPathsABackupAndNoLeftovers() throws {
-        let (service, folder) = try granted(#"{"mcpServers":{"other":{"command":"/x"}}}"#)
+        let (service, folder) = try grantedClaudeSettings(#"{"mcpServers":{"other":{"command":"/x"}}}"#)
 
         try service.mergeVerbinalEntry()
 
@@ -59,9 +61,9 @@ final class MCPConfigMergeTests: XCTestCase {
 
     @MainActor
     func testTheProbeSaysTheArgumentsAndTellsBadJSONFromNoAccess() throws {
-        let (bare, _) = try granted(#"{"mcpServers":{"verbinal-canfar":{"command":"/x"}}}"#)
+        let (bare, _) = try grantedClaudeSettings(#"{"mcpServers":{"verbinal-canfar":{"command":"/x"}}}"#)
         XCTAssertEqual(bare.probeConfig(), .entry(command: "/x", args: nil))
-        let (broken, _) = try granted("{ not json")
+        let (broken, _) = try grantedClaudeSettings("{ not json")
         XCTAssertEqual(broken.probeConfig(), .notJSON)
     }
 

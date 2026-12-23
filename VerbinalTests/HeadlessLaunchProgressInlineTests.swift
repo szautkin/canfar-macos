@@ -27,6 +27,11 @@ import VerbinalKit
 @MainActor
 final class HeadlessLaunchProgressInlineTests: XCTestCase {
 
+    override func tearDown() {
+        MockURLProtocol.requestHandler = nil
+        super.tearDown()
+    }
+
     private func makeModel() -> HeadlessLaunchModel {
         let service = HeadlessService(network: NetworkClient(session: MockURLProtocol.mockSession()))
         return HeadlessLaunchModel(headlessService: service, recentLaunchStore: RecentLaunchStore())

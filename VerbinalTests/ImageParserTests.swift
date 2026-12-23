@@ -51,8 +51,9 @@ final class ImageParserTests: XCTestCase {
         XCTAssertEqual(grouped["notebook"]?["skaha"]?.map(\.label), ["notebook:3.0"])
     }
 
-    // Mirrors PortalSettingsTab.availableProjects: a present type returns its
+    // PortalSettingsTab's project picker: a present type returns its
     // sorted project keys, an absent type yields an empty list.
+    @MainActor
     func testGroupByTypeAndProjectYieldsSortedProjectKeysForPresentType() {
         let rawImages = [
             RawImage(id: "images.canfar.net/skaha/desktop:1.0", types: ["desktop"]),
@@ -62,10 +63,11 @@ final class ImageParserTests: XCTestCase {
 
         let grouped = ImageParser.groupByTypeAndProject(rawImages)
 
-        let projects = grouped["desktop"].map { Array($0.keys).sorted() } ?? []
+        let projects = PortalSettingsTab.projects(of: "desktop", in: grouped)
         XCTAssertEqual(projects, ["astro", "cadc", "skaha"])
     }
 
+    @MainActor
     func testGroupByTypeAndProjectYieldsEmptyProjectsForAbsentType() {
         let rawImages = [
             RawImage(id: "images.canfar.net/skaha/desktop:1.0", types: ["desktop"])
@@ -73,7 +75,7 @@ final class ImageParserTests: XCTestCase {
 
         let grouped = ImageParser.groupByTypeAndProject(rawImages)
 
-        let projects = grouped["notebook"].map { Array($0.keys).sorted() } ?? []
+        let projects = PortalSettingsTab.projects(of: "notebook", in: grouped)
         XCTAssertEqual(projects, [])
     }
 }

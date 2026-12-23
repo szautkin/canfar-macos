@@ -22,13 +22,7 @@ final class SavedQueryStoreTests: XCTestCase {
     }
 
     override func tearDown() {
-        let appSupport = Optional(AppSupport.directory)
-        if let dir = appSupport?.appendingPathComponent("Verbinal") {
-            let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
-            for file in files where file.lastPathComponent.hasPrefix("test_saved_queries_") {
-                try? FileManager.default.removeItem(at: file)
-            }
-        }
+        removeStoreFiles(beginning: "test_saved_queries_")
         super.tearDown()
     }
 
@@ -105,11 +99,6 @@ final class SavedQueryStoreTests: XCTestCase {
         XCTAssertEqual(store2.queries.count, 1)
         XCTAssertEqual(store2.queries[0].name, "Persisted")
         XCTAssertEqual(store2.queries[0].adql, "SELECT 1")
-
-        let appSupport = Optional(AppSupport.directory)
-        if let dir = appSupport?.appendingPathComponent("Verbinal") {
-            try? FileManager.default.removeItem(at: dir.appendingPathComponent(fileName))
-        }
     }
 
     func testClear() {

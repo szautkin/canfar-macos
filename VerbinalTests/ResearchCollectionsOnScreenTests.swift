@@ -36,7 +36,7 @@ final class ResearchCollectionsOnScreenTests: XCTestCase {
     func testAFoldedCollectionOpensByItsNameAndFoldsAgain() async throws {
         try await AXReadable.require()
         UserDefaults.standard.set("HST", forKey: foldedKey)
-        let store = ObservationStore(fileName: "test-collections-\(UUID().uuidString).json", spotlight: nil)
+        let store = ObservationStore(fileName: temporaryStoreName("collections"), spotlight: nil)
         _ = store.keep(record("2001", target: "M31", collection: "HST"))
         _ = store.keep(record("2002", target: "M33", collection: "HST"))
         _ = store.keep(record("3001", target: "Vega", collection: "CFHT"))
@@ -51,9 +51,11 @@ final class ResearchCollectionsOnScreenTests: XCTestCase {
         window.contentView = NSHostingView(rootView: DownloadedFilesView(model: model)
             .environment(state).uiWindowPlace(.main))
         window.orderFrontRegardless()
-        defer { window.close() }
+        defer { window.contentView = nil; window.close() }
         await state.uiHintPresenter.ready()
-        try await Task.sleep(for: .milliseconds(500))
+        try await eventually("the collections are on screen") {
+            state.uiHintPresenter.snapshot().elements.contains { $0.name?.hasPrefix("HST") == true && $0.kind == .disclosure }
+        }
 
         // Listed as a section that opens, not as a value.
         let listed = state.uiHintPresenter.snapshot().elements
@@ -69,7 +71,9 @@ final class ResearchCollectionsOnScreenTests: XCTestCase {
 
         let closed = await state.setUIOpen(.init(target: "HST"), open: false)
         XCTAssertTrue(closed.done, "\(closed)")
-        try await Task.sleep(for: .milliseconds(300))
+        try await eventually("HST folds again") {
+            !state.uiHintPresenter.snapshot().elements.contains { $0.name?.contains("M31") == true }
+        }
         XCTAssertFalse(state.uiHintPresenter.snapshot().elements.contains { $0.name?.contains("M31") == true },
                        "folded again")
     }

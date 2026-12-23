@@ -39,46 +39,32 @@ final class FITSLinkedStoreTests: XCTestCase {
         )
     }
 
-    /// Create a FITSViewerModel backed by a fake HDU with the given WCS and dimensions.
-    private func makeModel(
-        pixelScale: Double = 1.0,
-        northAngleDeg: Double = 0,
-        width: Int = 1024,
-        height: Int = 1024
-    ) -> FITSViewerModel {
+    /// One buffer every tab shares (copy-on-write): no test reads a value.
+    private static let ones = [Float](repeating: 1.0, count: 1024 * 1024)
+
+    /// A new tab of `host` showing a 1024×1024 image with the given WCS.
+    private func addTab(to host: FITSTabHostModel, pixelScale: Double = 1.0, northAngleDeg: Double = 0) -> FITSViewerModel {
         let wcs = makeWCS(pixelScale: pixelScale, northAngleDeg: northAngleDeg)
         var header = FITSHeader()
         header.add(FITSCard(keyword: "BITPIX", value: "-32", comment: ""))
         header.add(FITSCard(keyword: "NAXIS", value: "2", comment: ""))
-        header.add(FITSCard(keyword: "NAXIS1", value: "\(width)", comment: ""))
-        header.add(FITSCard(keyword: "NAXIS2", value: "\(height)", comment: ""))
+        header.add(FITSCard(keyword: "NAXIS1", value: "1024", comment: ""))
+        header.add(FITSCard(keyword: "NAXIS2", value: "1024", comment: ""))
         let hdu = FITSHDUnit(id: 0, header: header, dataOffset: 0, dataLength: 0, wcs: wcs)
-        let file = FITSFile(url: URL(fileURLWithPath: "/tmp/test.fits"), hdus: [hdu])
 
-        let model = FITSViewerModel()
-        model.file = file
-        model.selectedHDUIndex = 0
-        model.pixels = [Float](repeating: 1.0, count: width * height)
-        return model
+        let tab = host.addTab()
+        tab.file = FITSFile(url: URL(fileURLWithPath: "/tmp/test.fits"), hdus: [hdu])
+        tab.selectedHDUIndex = 0
+        tab.pixels = Self.ones
+        return tab
     }
 
     // MARK: - Store Write Tests
 
-    func testCrosshairWritesToStoreOnly() {
+    func testCrosshairWritesToStoreOnly() throws {
         let host = FITSTabHostModel()
-        let tabA = host.addTab()
-        let tabB = host.addTab()
-
-        // Give both tabs WCS
-        let modelA = makeModel()
-        tabA.file = modelA.file
-        tabA.selectedHDUIndex = 0
-        tabA.pixels = modelA.pixels
-
-        let modelB = makeModel()
-        tabB.file = modelB.file
-        tabB.selectedHDUIndex = 0
-        tabB.pixels = modelB.pixels
+        let tabA = addTab(to: host)
+        let tabB = addTab(to: host)
 
         host.linkedState.linkCrosshair = true
         host.activeTabIndex = 0
@@ -88,29 +74,21 @@ final class FITSLinkedStoreTests: XCTestCase {
 
         // Verify store has the coordinates
         XCTAssertNotNil(host.linkedState.sharedCrosshair)
-        XCTAssertEqual(host.linkedState.sharedCrosshair!.ra, 180.5, accuracy: 1e-10)
-        XCTAssertEqual(host.linkedState.sharedCrosshair!.dec, 45.2, accuracy: 1e-10)
+        XCTAssertEqual(try XCTUnwrap(host.linkedState.sharedCrosshair).ra, 180.5, accuracy: 1e-10)
+        XCTAssertEqual(try XCTUnwrap(host.linkedState.sharedCrosshair).dec, 45.2, accuracy: 1e-10)
 
         // Tab B should NOT have been updated yet (not activated)
         XCTAssertNil(tabB.crosshairPixel, "Hidden tab should not be updated on store write")
         XCTAssertEqual(tabB.crosshairRA, "", "Hidden tab crosshair RA should be empty")
     }
 
-    func testZoomWritesToStoreOnly() {
+    func testZoomWritesToStoreOnly() throws {
         let host = FITSTabHostModel()
-        let tabA = host.addTab()
-        let tabB = host.addTab()
+        let tabA = addTab(to: host, pixelScale: 1.0)
+        let tabB = addTab(to: host, pixelScale: 0.5)
 
-        let modelA = makeModel(pixelScale: 1.0)
-        tabA.file = modelA.file
-        tabA.selectedHDUIndex = 0
-        tabA.pixels = modelA.pixels
         tabA.viewport.zoom = 2.0
 
-        let modelB = makeModel(pixelScale: 0.5)
-        tabB.file = modelB.file
-        tabB.selectedHDUIndex = 0
-        tabB.pixels = modelB.pixels
         tabB.viewport.zoom = 1.0
 
         host.linkedState.linkZoom = true
@@ -121,7 +99,7 @@ final class FITSLinkedStoreTests: XCTestCase {
 
         // Store should have angular zoom = pixelScale / zoom = 1.0 / 2.0 = 0.5
         XCTAssertNotNil(host.linkedState.sharedAngularZoom)
-        XCTAssertEqual(host.linkedState.sharedAngularZoom!, 0.5, accuracy: 1e-10)
+        XCTAssertEqual(try XCTUnwrap(host.linkedState.sharedAngularZoom), 0.5, accuracy: 1e-10)
 
         // Tab B should NOT have been updated
         XCTAssertEqual(tabB.viewport.zoom, 1.0, "Hidden tab zoom should not change on store write")
@@ -131,18 +109,8 @@ final class FITSLinkedStoreTests: XCTestCase {
 
     func testCrosshairAppliedOnTabSwitch() {
         let host = FITSTabHostModel()
-        let tabA = host.addTab()
-        let tabB = host.addTab()
-
-        let modelA = makeModel()
-        tabA.file = modelA.file
-        tabA.selectedHDUIndex = 0
-        tabA.pixels = modelA.pixels
-
-        let modelB = makeModel()
-        tabB.file = modelB.file
-        tabB.selectedHDUIndex = 0
-        tabB.pixels = modelB.pixels
+        _ = addTab(to: host)
+        let tabB = addTab(to: host)
 
         host.linkedState.linkCrosshair = true
         host.activeTabIndex = 0
@@ -163,18 +131,8 @@ final class FITSLinkedStoreTests: XCTestCase {
 
     func testZoomAppliedOnTabSwitch() {
         let host = FITSTabHostModel()
-        let tabA = host.addTab()
-        let tabB = host.addTab()
-
-        let modelA = makeModel(pixelScale: 1.0)
-        tabA.file = modelA.file
-        tabA.selectedHDUIndex = 0
-        tabA.pixels = modelA.pixels
-
-        let modelB = makeModel(pixelScale: 2.0)
-        tabB.file = modelB.file
-        tabB.selectedHDUIndex = 0
-        tabB.pixels = modelB.pixels
+        _ = addTab(to: host, pixelScale: 1.0)
+        let tabB = addTab(to: host, pixelScale: 2.0)
 
         host.linkedState.linkZoom = true
         host.activeTabIndex = 0
@@ -190,22 +148,13 @@ final class FITSLinkedStoreTests: XCTestCase {
                        "Tab B zoom should match angular extent from store")
     }
 
-    func testOrientationMatchedOnTabSwitch() {
+    func testOrientationMatchedOnTabSwitch() throws {
         let host = FITSTabHostModel()
-        let tabA = host.addTab()
-        let tabB = host.addTab()
+        let tabA = addTab(to: host, pixelScale: 1.0, northAngleDeg: 0)
+        let tabB = addTab(to: host, pixelScale: 1.0, northAngleDeg: 30)
 
         // Tab A has no rotation, Tab B has 30° north angle
-        let modelA = makeModel(pixelScale: 1.0, northAngleDeg: 0)
-        tabA.file = modelA.file
-        tabA.selectedHDUIndex = 0
-        tabA.pixels = modelA.pixels
         tabA.viewport.rotation = 0 // North-up for 0° north angle
-
-        let modelB = makeModel(pixelScale: 1.0, northAngleDeg: 30)
-        tabB.file = modelB.file
-        tabB.selectedHDUIndex = 0
-        tabB.pixels = modelB.pixels
 
         host.linkedState.linkZoom = true
         host.activeTabIndex = 0
@@ -213,7 +162,7 @@ final class FITSLinkedStoreTests: XCTestCase {
         // Write store: zero user rotation relative to North
         host.writeToStore(zoomFrom: tabA)
         XCTAssertNotNil(host.linkedState.sharedUserRotation)
-        XCTAssertEqual(host.linkedState.sharedUserRotation!, 0, accuracy: 1e-10,
+        XCTAssertEqual(try XCTUnwrap(host.linkedState.sharedUserRotation), 0, accuracy: 1e-10,
                        "User rotation should be 0 (North-up with 0° north angle)")
 
         // Switch to tab B
@@ -227,20 +176,10 @@ final class FITSLinkedStoreTests: XCTestCase {
 
     // MARK: - Feedback Prevention Tests
 
-    func testNoFeedbackLoopOnActivation() {
+    func testNoFeedbackLoopOnActivation() throws {
         let host = FITSTabHostModel()
-        let tabA = host.addTab()
-        let tabB = host.addTab()
-
-        let modelA = makeModel()
-        tabA.file = modelA.file
-        tabA.selectedHDUIndex = 0
-        tabA.pixels = modelA.pixels
-
-        let modelB = makeModel()
-        tabB.file = modelB.file
-        tabB.selectedHDUIndex = 0
-        tabB.pixels = modelB.pixels
+        _ = addTab(to: host)
+        _ = addTab(to: host)
 
         host.linkedState.linkCrosshair = true
 
@@ -253,35 +192,25 @@ final class FITSLinkedStoreTests: XCTestCase {
         host.activeTabIndex = 1
 
         // Store should still have original values (not overwritten by the apply)
-        XCTAssertEqual(host.linkedState.sharedCrosshair!.ra, originalRA, accuracy: 1e-10,
+        XCTAssertEqual(try XCTUnwrap(host.linkedState.sharedCrosshair).ra, originalRA, accuracy: 1e-10,
                        "Store should not be overwritten during activation apply")
-        XCTAssertEqual(host.linkedState.sharedCrosshair!.dec, originalDec, accuracy: 1e-10,
+        XCTAssertEqual(try XCTUnwrap(host.linkedState.sharedCrosshair).dec, originalDec, accuracy: 1e-10,
                        "Store should not be overwritten during activation apply")
     }
 
-    func testWriteBlockedDuringApply() {
+    /// A crosshair the person places goes to the store, over what it held.
+    func testAPlacedCrosshairIsWrittenToTheStore() throws {
         let host = FITSTabHostModel()
-        let tabA = host.addTab()
-
-        let modelA = makeModel()
-        tabA.file = modelA.file
-        tabA.selectedHDUIndex = 0
-        tabA.pixels = modelA.pixels
-
+        let tabA = addTab(to: host)
         host.linkedState.linkCrosshair = true
         host.linkedState.sharedCrosshair = WorldPosition(ra: 180.0, dec: 45.0)
 
-        // Simulate: writeToStore is called while isApplyingSharedState is true
-        // We can test this indirectly — place crosshair during activation
-        // The callback onCrosshairPlaced fires placeCrosshair → writeToStore
-        // But writeToStore should be blocked by isApplyingSharedState
+        // 100 pixels of 1″ right of the reference pixel.
+        tabA.placeCrosshair(at: CGPoint(x: 612, y: 511))
 
-        // Place a crosshair on tab A to wire up the callback path
-        tabA.placeCrosshair(at: CGPoint(x: 512, y: 511))
-
-        // After placement, store should have the RA/Dec from placeCrosshair
-        // (this is a valid write since we're not in applySharedState mode)
-        XCTAssertNotNil(host.linkedState.sharedCrosshair)
+        let stored = try XCTUnwrap(host.linkedState.sharedCrosshair)
+        XCTAssertEqual(abs(stored.ra - 180), 100.0 / 3600 / cos(45 * Double.pi / 180), accuracy: 1e-3)
+        XCTAssertEqual(stored.dec, 45, accuracy: 1e-3)
     }
 
     /// Explicit assertion of the documented linked-state contract:
@@ -299,20 +228,10 @@ final class FITSLinkedStoreTests: XCTestCase {
     /// store write of its own. The observable contract is therefore: the apply
     /// leaves the store unchanged, and writes are accepted again afterward
     /// (guard cleared).
-    func testApplyGuardDropsStoreWritesAndIsBalanced() {
+    func testApplyGuardDropsStoreWritesAndIsBalanced() throws {
         let host = FITSTabHostModel()
-        let tabA = host.addTab()
-        let tabB = host.addTab()
-
-        let modelA = makeModel()
-        tabA.file = modelA.file
-        tabA.selectedHDUIndex = 0
-        tabA.pixels = modelA.pixels
-
-        let modelB = makeModel()
-        tabB.file = modelB.file
-        tabB.selectedHDUIndex = 0
-        tabB.pixels = modelB.pixels
+        _ = addTab(to: host)
+        let tabB = addTab(to: host)
 
         host.linkedState.linkCrosshair = true
         host.activeTabIndex = 0
@@ -329,9 +248,9 @@ final class FITSLinkedStoreTests: XCTestCase {
 
         let afterApply = host.linkedState.sharedCrosshair
         XCTAssertNotNil(afterApply)
-        XCTAssertEqual(afterApply!.ra, originalRA, accuracy: 1e-10,
+        XCTAssertEqual(try XCTUnwrap(afterApply).ra, originalRA, accuracy: 1e-10,
                        "Apply must not write back to the store (store unchanged)")
-        XCTAssertEqual(afterApply!.dec, originalDec, accuracy: 1e-10,
+        XCTAssertEqual(try XCTUnwrap(afterApply).dec, originalDec, accuracy: 1e-10,
                        "Apply must not write back to the store (store unchanged)")
 
         // The guard is cleared after the apply (balanced via defer): a normal
@@ -343,9 +262,9 @@ final class FITSLinkedStoreTests: XCTestCase {
 
         let afterPostWrite = host.linkedState.sharedCrosshair
         XCTAssertNotNil(afterPostWrite)
-        XCTAssertEqual(afterPostWrite!.ra, sentinelRA, accuracy: 1e-10,
+        XCTAssertEqual(try XCTUnwrap(afterPostWrite).ra, sentinelRA, accuracy: 1e-10,
                        "Guard must be cleared after apply so later writes succeed")
-        XCTAssertEqual(afterPostWrite!.dec, sentinelDec, accuracy: 1e-10,
+        XCTAssertEqual(try XCTUnwrap(afterPostWrite).dec, sentinelDec, accuracy: 1e-10,
                        "Guard must be cleared after apply so later writes succeed")
     }
 
@@ -354,41 +273,34 @@ final class FITSLinkedStoreTests: XCTestCase {
     /// `didSet`). The explicit apply must leave the store untouched, and a write
     /// issued after the apply returns must land — proving the guard is set
     /// during the apply and cleared (balanced) once it returns.
-    func testExplicitApplyLeavesStoreIntactAndClearsGuard() {
+    func testExplicitApplyLeavesStoreIntactAndClearsGuard() throws {
         let host = FITSTabHostModel()
-        let tabA = host.addTab()
-        let tabB = host.addTab()
-
-        let modelA = makeModel()
-        tabA.file = modelA.file
-        tabA.selectedHDUIndex = 0
-        tabA.pixels = modelA.pixels
-
-        let modelB = makeModel()
-        tabB.file = modelB.file
-        tabB.selectedHDUIndex = 0
-        tabB.pixels = modelB.pixels
+        let tabA = addTab(to: host)
+        let tabB = addTab(to: host)
 
         host.linkedState.linkCrosshair = true
 
-        let originalRA = 200.0
-        let originalDec = -10.0
+        // On both images: centred on 180°, +45°, an arcsecond a pixel.
+        let originalRA = 180.02
+        let originalDec = 45.01
         host.linkedState.sharedCrosshair = WorldPosition(ra: originalRA, dec: originalDec)
 
         // Calling applySharedStateToActiveTab directly (internal entry point)
         // exercises the same guard-set/guard-clear path used by activeTabIndex.
         host.activeTabIndex = 0
         host.applySharedStateToActiveTab()
+        XCTAssertNotNil(tabA.crosshairPixel, "applied to the tab shown")
+        XCTAssertNil(tabB.crosshairPixel, "and to no other")
 
         // Store untouched by the explicit apply.
-        XCTAssertEqual(host.linkedState.sharedCrosshair!.ra, originalRA, accuracy: 1e-10)
-        XCTAssertEqual(host.linkedState.sharedCrosshair!.dec, originalDec, accuracy: 1e-10)
+        XCTAssertEqual(try XCTUnwrap(host.linkedState.sharedCrosshair).ra, originalRA, accuracy: 1e-10)
+        XCTAssertEqual(try XCTUnwrap(host.linkedState.sharedCrosshair).dec, originalDec, accuracy: 1e-10)
 
         // After the apply returns the guard is down: a write lands normally.
         host.writeToStore(crosshairFrom: tabA, ra: 1.0, dec: 2.0)
-        XCTAssertEqual(host.linkedState.sharedCrosshair!.ra, 1.0, accuracy: 1e-10,
+        XCTAssertEqual(try XCTUnwrap(host.linkedState.sharedCrosshair).ra, 1.0, accuracy: 1e-10,
                        "Write after apply must land (guard cleared)")
-        XCTAssertEqual(host.linkedState.sharedCrosshair!.dec, 2.0, accuracy: 1e-10,
+        XCTAssertEqual(try XCTUnwrap(host.linkedState.sharedCrosshair).dec, 2.0, accuracy: 1e-10,
                        "Write after apply must land (guard cleared)")
     }
 
@@ -406,12 +318,7 @@ final class FITSLinkedStoreTests: XCTestCase {
 
     func testZoomNotStoredWhenLinkDisabled() {
         let host = FITSTabHostModel()
-        let tabA = host.addTab()
-
-        let modelA = makeModel()
-        tabA.file = modelA.file
-        tabA.selectedHDUIndex = 0
-        tabA.pixels = modelA.pixels
+        let tabA = addTab(to: host)
 
         host.linkedState.linkZoom = false
 
@@ -422,12 +329,8 @@ final class FITSLinkedStoreTests: XCTestCase {
     func testActivationSkipsWhenLinkDisabled() {
         let host = FITSTabHostModel()
         _ = host.addTab()
-        let tabB = host.addTab()
+        let tabB = addTab(to: host)
 
-        let modelB = makeModel()
-        tabB.file = modelB.file
-        tabB.selectedHDUIndex = 0
-        tabB.pixels = modelB.pixels
         tabB.viewport.zoom = 3.0
 
         // Linking is off
@@ -447,30 +350,22 @@ final class FITSLinkedStoreTests: XCTestCase {
 
     // MARK: - Angular Zoom Conversion Tests
 
-    func testAngularZoomFormulaCorrect() {
+    func testAngularZoomFormulaCorrect() throws {
         let host = FITSTabHostModel()
-        let tabA = host.addTab()
-        let tabB = host.addTab()
+        let tabA = addTab(to: host, pixelScale: 1.0)
+        let tabB = addTab(to: host, pixelScale: 0.5)
 
         // Tab A: 1 arcsec/pixel at zoom 4x
-        let modelA = makeModel(pixelScale: 1.0)
-        tabA.file = modelA.file
-        tabA.selectedHDUIndex = 0
-        tabA.pixels = modelA.pixels
         tabA.viewport.zoom = 4.0
 
         // Tab B: 0.5 arcsec/pixel
-        let modelB = makeModel(pixelScale: 0.5)
-        tabB.file = modelB.file
-        tabB.selectedHDUIndex = 0
-        tabB.pixels = modelB.pixels
 
         host.linkedState.linkZoom = true
         host.activeTabIndex = 0
 
         // Write from A: angularZoom = 1.0 / 4.0 = 0.25 arcsec/screen-pixel
         host.writeToStore(zoomFrom: tabA)
-        XCTAssertEqual(host.linkedState.sharedAngularZoom!, 0.25, accuracy: 1e-10)
+        XCTAssertEqual(try XCTUnwrap(host.linkedState.sharedAngularZoom), 0.25, accuracy: 1e-10)
 
         // Switch to B: zoom = 0.5 / 0.25 = 2.0
         host.activeTabIndex = 1
@@ -478,64 +373,49 @@ final class FITSLinkedStoreTests: XCTestCase {
                        "Tab B with 0.5 arcsec/px should zoom 2x to match 0.25 arcsec/screen-pixel")
     }
 
-    func testNoTabWithoutWCS() {
+    func testNoTabWithoutWCS() throws {
         let host = FITSTabHostModel()
-        let tabA = host.addTab()
-        _ = host.addTab() // Tab B has no file/WCS
-
-        let modelA = makeModel()
-        tabA.file = modelA.file
-        tabA.selectedHDUIndex = 0
-        tabA.pixels = modelA.pixels
+        _ = addTab(to: host)
+        let tabB = host.addTab() // no file, no WCS
 
         host.linkedState.linkCrosshair = true
         host.linkedState.linkZoom = true
         host.linkedState.sharedCrosshair = WorldPosition(ra: 180.0, dec: 45.0)
         host.linkedState.sharedAngularZoom = 1.0
 
-        // Switch to tab B (no WCS) → should not crash
+        // Switch to tab B (no WCS): nothing is applied to it, and the store stays.
         host.activeTabIndex = 1
-        // No assertion needed — just verify no crash
+        XCTAssertNil(tabB.crosshairPixel)
+        XCTAssertEqual(tabB.viewport.zoom, 1.0)
+        XCTAssertEqual(try XCTUnwrap(host.linkedState.sharedCrosshair).ra, 180.0)
+        XCTAssertEqual(host.linkedState.sharedAngularZoom, 1.0)
     }
 
     // MARK: - Blink Store Interaction Tests
 
-    func testBlinkTabSwitchAppliesSharedState() {
+    /// A blink lays B over A without going to B's tab, so B is handed nothing.
+    func testBlinkStaysOnTabAAndHandsTabBNothing() {
         let host = FITSTabHostModel()
-        let tabA = host.addTab()
-        let tabB = host.addTab()
-
-        let modelA = makeModel()
-        tabA.file = modelA.file
-        tabA.selectedHDUIndex = 0
-        tabA.pixels = modelA.pixels
-
-        let modelB = makeModel()
-        tabB.file = modelB.file
-        tabB.selectedHDUIndex = 0
-        tabB.pixels = modelB.pixels
-
+        _ = addTab(to: host)
+        let tabB = addTab(to: host)
+        host.activeTabIndex = 0
         host.linkedState.linkCrosshair = true
         host.linkedState.sharedCrosshair = WorldPosition(ra: 180.0, dec: 45.0)
 
-        // Manually switch like blink does
-        host.activeTabIndex = 0
-        host.activeTabIndex = 1
+        host.startBlink(tabA: 0, tabB: 1)
+        defer { host.stopBlink() }
 
-        // Tab B should have crosshair from store
-        XCTAssertNotNil(tabB.crosshairPixel, "Blink tab switch should apply shared crosshair")
+        XCTAssertTrue(host.isBlinking)
+        XCTAssertEqual(host.activeTabIndex, 0)
+        XCTAssertNil(tabB.crosshairPixel)
     }
 
     // MARK: - Same Tab Reactivation
 
     func testSameTabReactivationIsNoOp() {
         let host = FITSTabHostModel()
-        let tabA = host.addTab()
+        let tabA = addTab(to: host)
 
-        let modelA = makeModel()
-        tabA.file = modelA.file
-        tabA.selectedHDUIndex = 0
-        tabA.pixels = modelA.pixels
         tabA.viewport.zoom = 5.0
 
         host.linkedState.linkZoom = true

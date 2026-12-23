@@ -45,8 +45,12 @@ final class DownloadsFolderTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let incoming = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".csv")
+        defer { try? FileManager.default.removeItem(at: incoming) }
         try Data("new".utf8).write(to: incoming)
-        XCTAssertEqual(try DownloadsFolder.move(incoming, named: "results.csv", into: folder).lastPathComponent, "results.csv")
+        let landed = try DownloadsFolder.move(incoming, named: "results.csv", into: folder)
+        XCTAssertEqual(landed.lastPathComponent, "results.csv")
+        XCTAssertEqual(try String(contentsOf: landed, encoding: .utf8), "new")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: incoming.path), "moved, not copied")
     }
 
     /// A file already there is the person's: kept, and the new one takes a
@@ -57,6 +61,7 @@ final class DownloadsFolderTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: folder) }
         try Data("theirs".utf8).write(to: folder.appendingPathComponent("results.csv"))
         let incoming = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".csv")
+        defer { try? FileManager.default.removeItem(at: incoming) }
         try Data("new".utf8).write(to: incoming)
 
         let landed = try DownloadsFolder.move(incoming, named: "results.csv", into: folder)

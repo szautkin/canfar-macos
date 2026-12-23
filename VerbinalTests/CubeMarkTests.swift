@@ -17,6 +17,8 @@ final class CubeMarkTests: XCTestCase {
 
     override func tearDown() {
         if let cubeURL { try? FileManager.default.removeItem(at: cubeURL) }
+        cubeURL = nil
+        super.tearDown()
     }
 
     /// A 4×3×5 cube on a 400×300 canvas: 100 pt per voxel, on channel 2.
@@ -163,7 +165,7 @@ final class CubeMarkTests: XCTestCase {
         do {
             _ = try await ExportCubeFigureTool().plan(.init(scale: nil, format: "tiff", marks: nil), context: ctx)
             XCTFail("tiff is not a format")
-        } catch {}
+        } catch ToolFailureReason.invalidArgument {}
         XCTAssertEqual(try JSONDecoder().decode(CubeFigureRequest.self, from: Data(#"{"scale":3}"#.utf8)),
                        CubeFigureRequest(scale: 3), "a proposal from before formats")
     }
@@ -197,9 +199,10 @@ final class CubeMarkTests: XCTestCase {
         let refusedChannel = await refusal(state.makeAnnotateCubeTool(), #"{"x":2,"y":1,"channel":9,"radius":1}"#)
         XCTAssertTrue(refusedChannel?.contains("0–4") ?? false, refusedChannel ?? "")
         let refusedSky = await refusal(state.makeUpdateAnnotationTool(), #"{"id":"m1","viewer":"cube","raDeg":150,"decDeg":2}"#)
-        XCTAssertNotNil(refusedSky)
+        XCTAssertTrue(refusedSky?.contains("a cube mark is on a voxel") ?? false, refusedSky ?? "")
         let refusedHDU = await refusal(state.makeListCubeAnnotationsTool(), #"{"target":"\#(cubeURL.path)","hdu":1}"#)
-        XCTAssertNotNil(refusedHDU, "the schema has no hdu, and the resolver says why")
+        XCTAssertTrue(refusedHDU?.contains("hdu and allHdus are for FITS marks") ?? false,
+                      "the schema has no hdu, and the resolver says why: \(refusedHDU ?? "")")
 
         _ = try await call(state.makeUpdateAnnotationTool(), #"{"id":"m1","viewer":"cube","channel":4}"#)
         let listed = try await call(state.makeListCubeAnnotationsTool(), "{}")

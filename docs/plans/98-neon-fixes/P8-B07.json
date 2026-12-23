@@ -1,0 +1,304 @@
+{
+ "batch": "P8-B07",
+ "findings": [
+  {
+   "id": "NR-P8-026",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "VerbinalTests/FileIdentitySyncTests.swift",
+   "title": "Uncleaned persistent BookmarkStore JSON file and swallowed setup errors in FileIdentitySyncTests",
+   "status": "fixed",
+   "note": "Stores and fixtures are removed; setup and writes throw.",
+   "tests": [
+    "FileIdentitySyncTests"
+   ]
+  },
+  {
+   "id": "NR-P8-027",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "VerbinalTests/FindabilityOracleTests.swift",
+   "title": "Eager ScreenState fixture creation leaks disk files and UserDefaults domains when a loop iteration throws",
+   "status": "fixed",
+   "note": "All states cleaned by one defer; recents already made are removed if a later one throws.",
+   "tests": [
+    "FindabilityOracleTests"
+   ]
+  },
+  {
+   "id": "NR-P8-028",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "VerbinalTests/GateOracleTests.swift",
+   "title": "GateOracleTests leaks ~340+ persistent JSON files into Application Support on every test run",
+   "status": "fixed",
+   "note": "Query, journal, activity and research files are removed; own ChangeLogs.",
+   "tests": [
+    "GateOracleTests"
+   ]
+  },
+  {
+   "id": "NR-P8-077",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/FileIdentitySyncTests.swift",
+   "title": "Tests mutate global FileOrigins.shared and ChangeLog.shared singletons without cleanup",
+   "status": "partial",
+   "note": "Stores get their own ChangeLog. FileOrigins.shared is in memory in a test host and keys are unique temp paths, so nothing is left to clear; no injection seam added.",
+   "tests": [
+    "FileIdentitySyncTests"
+   ]
+  },
+  {
+   "id": "NR-P8-078",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/GateOracleTests.swift",
+   "title": "Task.sleep polling loops with silent timeouts, sleep-based race testing, and global MockURLProtocol mutation",
+   "status": "partial",
+   "note": "Waits on AgentsService.registering and a bounded eventually; the world is retained. The 2 ms applier delay and serial mock handler stay: XCTest runs these serially.",
+   "tests": [
+    "GateOracleTests"
+   ]
+  },
+  {
+   "id": "NR-P8-160",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/FITSViewportTests.swift",
+   "title": "Scroll-zoom tests replicate FITSImageView pan math inline instead of testing production code",
+   "status": "fixed",
+   "note": "The scroll-zoom step is now FITSViewerModel.zoomByScroll, called by the view; the three tests call it.",
+   "tests": [
+    "FITSViewportTests"
+   ]
+  },
+  {
+   "id": "NR-P8-161",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/FITSViewportTests.swift",
+   "title": "Tautological assertion in testScrollZoomKeepsCursorFixed ignores pan calculation",
+   "status": "fixed",
+   "note": "Asserts the image point captured before the step stays under the cursor.",
+   "tests": [
+    "FITSViewportTests"
+   ]
+  },
+  {
+   "id": "NR-P8-162",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/GetDataLinksTimeoutTests.swift",
+   "title": "Watchdog tests invoke standalone timeout primitives without exercising GetDataLinksTool or makeGetDataLinksTool",
+   "status": "fixed",
+   "note": "toolTimeoutSeconds is settable (default 30) and a hanging fetch is tested through invoke. The DataLink leg deadline is already tested in SearchHelpersTests.",
+   "tests": [
+    "GetDataLinksTimeoutTests"
+   ]
+  },
+  {
+   "id": "NR-P8-246",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "VerbinalTests/FigureStyleTests.swift",
+   "title": "Leaked UserDefaults persistent domain in FigureStyleTests",
+   "status": "fixed",
+   "note": "Defaults suites removed at teardown.",
+   "tests": [
+    "FigureStyleTests"
+   ]
+  },
+  {
+   "id": "NR-P8-247",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "VerbinalTests/FileHelperTests.swift",
+   "title": "Temp file cleanup in FileHelperTests skips defer and leaves src uncleaned on failure",
+   "status": "fixed",
+   "note": "defer cleanup and source gone; the failure path already had a test.",
+   "tests": [
+    "FileHelperTests"
+   ]
+  },
+  {
+   "id": "NR-P8-248",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "VerbinalTests/GateOracleTests.swift",
+   "title": "GateWorld .approveAll swallows apply errors, mutates model unconditionally, and relies on positional zip",
+   "status": "fixed",
+   "note": "Proposal kind must match the model change, and only a removal of something already gone may fail to apply.",
+   "tests": [
+    "GateOracleTests"
+   ]
+  },
+  {
+   "id": "NR-P8-342",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "VerbinalTests/FindabilityOracleTests.swift",
+   "title": "Repeated disk reads, regex recompilation, and unpruned BFS permutations in FindabilityOracleTests",
+   "status": "partial",
+   "note": "Parity table read and regex compiled once. The walker is the oracle's law and is not pruned.",
+   "tests": [
+    "FindabilityOracleTests"
+   ]
+  },
+  {
+   "id": "NR-P8-352",
+   "severity": "S3",
+   "category": "REDUND",
+   "file": "VerbinalTests/FindImagesWithPackagesShapingTests.swift",
+   "title": "Unused partial parameter in makeTool leaves partialMatches shaping untested",
+   "status": "fixed",
+   "note": "partialMatches tested: type filter, cap of five, none when matched or nothing asked.",
+   "tests": [
+    "FindImagesWithPackagesShapingTests"
+   ]
+  },
+  {
+   "id": "NR-P8-408",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/FITSTabHostModelTests.swift",
+   "title": "syncUsesImpreciseWCS tests omit the valid-WCS negative case",
+   "status": "fixed",
+   "note": "Both tabs with WCS: no warning; a third without: warning.",
+   "tests": [
+    "FITSTabHostModelTests"
+   ]
+  },
+  {
+   "id": "NR-P8-409",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/FITSTests.swift",
+   "title": "Weak assertions in FITSRenderEngineTests, Sexagesimal format tests, and testAutoCutWithNaN",
+   "status": "fixed",
+   "note": "Log differs from linear, heat has colour, exact sexagesimal strings, tight auto-cut bounds.",
+   "tests": [
+    "FITSTests"
+   ]
+  },
+  {
+   "id": "NR-P8-410",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/FITSTests.swift",
+   "title": "Force-unwrapping worldToPixel results crashes the test runner on regression",
+   "status": "fixed",
+   "note": "XCTUnwrap; dec bound once.",
+   "tests": [
+    "FITSTests"
+   ]
+  },
+  {
+   "id": "NR-P8-411",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/FITSViewerParityToolsTests.swift",
+   "title": "Missing happy-path coverage for SetBlinkTool/StopBlinkTool and unchecked decDeg in SearchAtCrosshairTool test",
+   "status": "fixed",
+   "note": "set_blink and stop_blink success paths; decDeg asserted.",
+   "tests": [
+    "FITSViewerParityToolsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-412",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/FITSWCSProjectionTests.swift",
+   "title": "WCS projection tests check only round-trips and origin without analytical reference values",
+   "status": "fixed",
+   "note": "Analytic radius at 30 degrees for TAN, SIN, STG, ZEA on both axes.",
+   "tests": [
+    "FITSWCSProjectionTests"
+   ]
+  },
+  {
+   "id": "NR-P8-413",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/FilterExpressionTests.swift",
+   "title": "testComparisonMatches omits false assertions for four of five comparison operators",
+   "status": "fixed",
+   "note": "False cases for every operator and half-written inputs.",
+   "tests": [
+    "FilterExpressionTests"
+   ]
+  },
+  {
+   "id": "NR-P8-414",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/FindabilityOracleTests.swift",
+   "title": "FindabilityOracleTests instantiates bare AppState() reading live user stores despite isolation comment",
+   "status": "partial",
+   "note": "Removed the print. A bare AppState in a test host uses the run's own Application Support, so the person's stores are not read; no factory added.",
+   "tests": [
+    "FindabilityOracleTests"
+   ]
+  },
+  {
+   "id": "NR-P8-522",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "VerbinalTests/FlowLayoutOracleTests.swift",
+   "title": "Inverted epsilon tolerance in FlowLayoutOracleTests line-break invariant creates false-rejection band",
+   "status": "by-design",
+   "note": "The +e makes the requirement stricter than the code and the law passes; dropping it would loosen an oracle."
+  },
+  {
+   "id": "NR-P8-530",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "VerbinalTests/FITSTests.swift",
+   "title": "Duplicated FITSWCSTransform construction across FITSWCSTransformTests",
+   "status": "fixed",
+   "note": "makeWCS takes parameters and is used in all five places.",
+   "tests": [
+    "FITSTests"
+   ]
+  },
+  {
+   "id": "NR-P8-531",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "VerbinalTests/FITSViewSnapshotTests.swift",
+   "title": "Duplicated CGContext pixel-sampling helper and partial affine check in FITSViewSnapshotTests",
+   "status": "fixed",
+   "note": "One pixel reader; the shrunk map asserts all six terms with nonzero b and d.",
+   "tests": [
+    "FITSViewSnapshotTests"
+   ]
+  },
+  {
+   "id": "NR-P8-532",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "VerbinalTests/FITSViewerParityToolsTests.swift",
+   "title": "Duplicated AIToolContext test helper across tool test suites",
+   "status": "fixed",
+   "note": "Uses the existing AIToolContext.test() in the three suites.",
+   "tests": [
+    "FITSViewerParityToolsTests",
+    "FindImagesWithPackagesShapingTests",
+    "GetDataLinksTimeoutTests"
+   ]
+  },
+  {
+   "id": "NR-P8-580",
+   "severity": "S4",
+   "category": "TEST",
+   "file": "VerbinalTests/FileBrowserModelTests.swift",
+   "title": "Overly permissive formattedSize assertion and duplicate directory-load test in FileBrowserModelTests",
+   "status": "partial",
+   "note": "Size compared with the app formatter and into/up covered. The two clean-load tests are kept (no test deleted).",
+   "tests": [
+    "FileBrowserModelTests"
+   ]
+  }
+ ]
+}

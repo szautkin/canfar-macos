@@ -224,6 +224,8 @@ final class AssistantMadeTests: XCTestCase {
         let folder = "VerbinalTests-\(UUID().uuidString)"
         let persistence = DiskPersistence<[AssistantMadeStore.Entry]>(subdirectory: folder, fileName: "made.json",
                                                                       logger: Logger(subsystem: "tests", category: "made"))
+        let made = try XCTUnwrap(persistence.fileURL).deletingLastPathComponent()
+        addTeardownBlock { try FileManager.default.removeItem(at: made) }
         let store = AssistantMadeStore(persistence: persistence)
         store.applied(proposal("save_query", ["id": "Q1"]), result: nil, username: "qa")
         XCTAssertTrue(store.contains("savedQuery:Q1"))

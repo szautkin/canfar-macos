@@ -14,7 +14,7 @@ import VerbinalKit
 final class QA79FindingsTests: XCTestCase {
 
     private func context() -> AIToolContext {
-        AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(), budget: ProposalBudget())
+        .test(budget: ProposalBudget())
     }
 
     private func refusal(_ body: () async throws -> Void) async -> String? {
@@ -77,7 +77,7 @@ final class QA79FindingsTests: XCTestCase {
     }
 
     /// 79-T-2: a file the app cannot read was refused at apply, naming "tmp".
-    func testAnUploadOfAFileTheAppCannotReadIsRefusedWhenPlanned() throws {
+    func testAnUploadOfAFileTheAppCannotReadIsRefusedWhenPlanned() async throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("qa79-\(UUID().uuidString).txt")
         try Data("x".utf8).write(to: file)
         defer { try? FileManager.default.removeItem(at: file) }
@@ -85,6 +85,10 @@ final class QA79FindingsTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: file.path)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path) }
         XCTAssertFalse(UploadFileToVOSpaceTool.canRead(file))
+        let words = await refusal {
+            _ = try await UploadFileToVOSpaceTool().plan(.init(localPath: file.path, remotePath: "qa79.txt"), context: context())
+        }
+        XCTAssertEqual(words, ToolFailureReason.notReadable(UploadFileToVOSpaceTool.outsideSandbox(file.path)).message)
         XCTAssertTrue(UploadFileToVOSpaceTool.outsideSandbox("~/projects/x.txt").contains("Copy the file into Downloads"))
     }
 

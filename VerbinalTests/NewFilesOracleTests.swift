@@ -160,13 +160,17 @@ final class NewFileWorld {
                     try Data("the person's own".utf8).write(to: place.appendingPathComponent("README.md"))
                 }
             }
-            let before = snapshot()
+            let before = try snapshot()
             let answered = try await write(writer)
-            let name = String(answered.path.dropFirst(folder.path.count + 1))
+            // Both sides resolved: /var is a link to /private/var.
+            let base = folder.resolvingSymlinksInPath().path + "/"
+            let place = answered.resolvingSymlinksInPath().path
+            XCTAssertTrue(place.hasPrefix(base), "\(place) is not in \(base)")
+            let name = String(place.dropFirst(base.count))
             for taken in theirs + [last].compactMap({ $0 }) where name == taken || Self.stem(name).hasPrefix(Self.stem(taken) + "-") {
                 context.reach("a name the person has")
             }
-            try Self.compare(before: before, after: snapshot(), answered: name)
+            try Self.compare(before: before, after: try snapshot(), answered: name)
             last = name
         }
     }
@@ -214,8 +218,11 @@ final class NewFileWorld {
     /// Waits for a new second (a new minute's first seconds, for a name by
     /// the minute) when this one is half gone.
     private static func earlyInTheSecond(minute: Bool) async throws {
-        let now = Date().timeIntervalSince1970
-        if minute, now.truncatingRemainder(dividingBy: 60) > 58 { try await Task.sleep(for: .seconds(2.2)) }
+        var now = Date().timeIntervalSince1970
+        if minute, now.truncatingRemainder(dividingBy: 60) > 58 {
+            try await Task.sleep(for: .seconds(2.2))
+            now = Date().timeIntervalSince1970
+        }
         let fraction = now - now.rounded(.down)
         if fraction > 0.5 { try await Task.sleep(for: .seconds(1.02 - fraction)) }
     }
@@ -231,11 +238,11 @@ final class NewFileWorld {
     }
 
     /// Every file in the folder, by its path in it.
-    private func snapshot() -> [String: Data] {
+    private func snapshot() throws -> [String: Data] {
         let base = folder.resolvingSymlinksInPath().path
         var out: [String: Data] = [:]
         for file in Self.files(under: folder) {
-            out[String(file.resolvingSymlinksInPath().path.dropFirst(base.count + 1))] = try? Data(contentsOf: file)
+            out[String(file.resolvingSymlinksInPath().path.dropFirst(base.count + 1))] = try Data(contentsOf: file)
         }
         return out
     }

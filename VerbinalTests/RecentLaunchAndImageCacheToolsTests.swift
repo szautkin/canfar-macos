@@ -14,9 +14,7 @@ import VerbinalKit
 @MainActor
 final class RecentLaunchAndImageCacheToolsTests: XCTestCase {
 
-    private var context: AIToolContext {
-        AIToolContext(origin: .external(clientID: "test"), proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 9))
-    }
+    private var context: AIToolContext { .test() }
 
     private func proposal(_ tool: String, _ plan: ProposalPlan) -> PendingProposal {
         PendingProposal(toolName: tool, kind: plan.kind, summary: plan.summary, payload: plan.payload,
@@ -24,7 +22,7 @@ final class RecentLaunchAndImageCacheToolsTests: XCTestCase {
     }
 
     private func store() -> RecentLaunchStore {
-        let store = RecentLaunchStore(fileName: "test-recent-launches-\(UUID().uuidString).json")
+        let store = RecentLaunchStore(fileName: temporaryStoreName("recent-launches"))
         store.save(RecentLaunch(name: "qa80-nb", type: "notebook"))
         store.save(RecentLaunch(name: "qa80-desk", type: "desktop"))
         return store
@@ -39,7 +37,7 @@ final class RecentLaunchAndImageCacheToolsTests: XCTestCase {
 
         let plan = try await tool.plan(.init(id: gone.id.uuidString.lowercased()), context: context)
         XCTAssertEqual(plan.summary, "Remove the launch “qa80-nb” from Recent Launches on this Mac")
-        let activity = AgentActivityStore(fileName: "test-activity-launch-\(UUID().uuidString).json")
+        let activity = AgentActivityStore(fileName: temporaryStoreName("activity-launch"))
         try await RemoveRecentLaunchApplier(store: store, activity: activity).apply(proposal("remove_recent_launch", plan))
         XCTAssertEqual(store.launches.map(\.id), [kept.id], "only that row goes")
 
@@ -71,31 +69,49 @@ final class RecentLaunchAndImageCacheToolsTests: XCTestCase {
     func testClearEmptiesRecentLaunches() async throws {
         let store = store()
         let plan = try await ClearRecentLaunchesTool().plan(EmptyArgs(), context: context)
-        try await ClearRecentLaunchesApplier(store: store, activity: AgentActivityStore(fileName: "test-activity-clear-\(UUID().uuidString).json"))
+        try await ClearRecentLaunchesApplier(store: store, activity: AgentActivityStore(fileName: temporaryStoreName("activity-clear")))
             .apply(proposal("clear_recent_launches", plan))
         XCTAssertTrue(store.launches.isEmpty)
     }
 
     func testClearCacheClearsTheImageList() async throws {
-        final class Count: @unchecked Sendable { var cleared = 0 }
-        let count = Count()
+        let cleared = Locked(0)
         let plan = try await ClearImageCacheTool().plan(EmptyArgs(), context: context)
-        try await ClearImageCacheApplier(clear: { count.cleared += 1 },
-                                         activity: AgentActivityStore(fileName: "test-activity-cache-\(UUID().uuidString).json"))
+        try await ClearImageCacheApplier(clear: { cleared.increment() },
+                                         activity: AgentActivityStore(fileName: temporaryStoreName("activity-cache")))
             .apply(proposal("clear_image_cache", plan))
-        XCTAssertEqual(count.cleared, 1)
+        XCTAssertEqual(cleared.value, 1)
     }
 
     func testClearingManifestsSignedOutSaysSignIn() async throws {
         let plan = try await ClearImageManifestsTool().plan(EmptyArgs(), context: context)
         do {
             try await ClearImageManifestsApplier(resolveCoordinator: { nil },
-                                                 activity: AgentActivityStore(fileName: "test-activity-manifests-\(UUID().uuidString).json"))
+                                                 activity: AgentActivityStore(fileName: temporaryStoreName("activity-manifests")))
                 .apply(proposal("clear_image_manifests", plan))
             XCTFail("signed out")
         } catch {
             XCTAssertTrue(errorWords(error).hasPrefix("Sign in to CADC first"), errorWords(error))
         }
+    }
+
+    func testClearingManifestsSignedInClearsThemAndSaysSo() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("qa80-manifests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let kept = JSONManifestStore(directory: folder)
+        try await kept.setManifest(ImageManifest(schemaVersion: 4, imageID: "h/p/a:1", contentHash: "h", capturedAt: Date(),
+                                                 osFamily: "ubuntu", osVersion: "22.04", kernel: "Linux"))
+        let coordinator = ImageDiscoveryCoordinator(
+            store: kept, headless: ImageDiscoveryCoordinatorTests.MockHeadless(),
+            vospace: ImageDiscoveryCoordinatorTests.MockVOSpace(), username: "u",
+            tasks: TaskRegistry(), changes: ChangeLog())
+        let activity = AgentActivityStore(fileName: temporaryStoreName("activity-signed-in"))
+        let plan = try await ClearImageManifestsTool().plan(EmptyArgs(), context: context)
+        try await ClearImageManifestsApplier(resolveCoordinator: { coordinator }, activity: activity)
+            .apply(proposal("clear_image_manifests", plan))
+        let left = await kept.count()
+        XCTAssertEqual(left, 0)
+        XCTAssertEqual(activity.entries.map(\.kind), ["clear_image_manifests"])
     }
 
     /// One row is a saved thing on this Mac; a whole list or cache, everything at once.

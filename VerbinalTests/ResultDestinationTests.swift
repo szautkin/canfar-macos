@@ -17,11 +17,15 @@ final class ResultDestinationTests: XCTestCase {
     private final class Sent: @unchecked Sendable {
         private let lock = NSLock()
         private var list: [(String, String)] = []
-        var failing = false
+        private var fail = false
+        var failing: Bool {
+            get { lock.withLock { fail } }
+            set { lock.withLock { fail = newValue } }
+        }
         @discardableResult
         func add(_ file: URL, _ folder: String) throws -> String {
             try lock.withLock {
-                if failing { throw URLError(.notConnectedToInternet) }
+                if fail { throw URLError(.notConnectedToInternet) }
                 list.append((file.lastPathComponent, folder))
             }
             return "\(folder)/\(file.lastPathComponent)"
@@ -32,6 +36,7 @@ final class ResultDestinationTests: XCTestCase {
     private func result(_ name: String) -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("result-\(UUID().uuidString)-\(name)")
         FileManager.default.createFile(atPath: url.path, contents: Data("x".utf8))
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
         return url
     }
 

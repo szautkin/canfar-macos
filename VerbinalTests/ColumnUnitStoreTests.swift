@@ -36,13 +36,8 @@ final class ColumnUnitStoreTests: XCTestCase {
 
     // MARK: - UserDefaults adapter (isolated suite)
 
-    private func makeIsolatedUserDefaults() -> UserDefaults {
-        let name = "ColumnUnitStoreTests.\(UUID().uuidString)"
-        return UserDefaults(suiteName: name)!
-    }
-
-    func testUserDefaultsRoundTrip() {
-        let defaults = makeIsolatedUserDefaults()
+    func testUserDefaultsRoundTrip() throws {
+        let defaults = try temporaryDefaults("ColumnUnitStoreTests")
         let store = UserDefaultsColumnUnitStore(defaults: defaults)
 
         XCTAssertNil(store.selectedUnit(forColumnID: "inttime"))
@@ -50,8 +45,8 @@ final class ColumnUnitStoreTests: XCTestCase {
         XCTAssertEqual(store.selectedUnit(forColumnID: "inttime"), "hours")
     }
 
-    func testUserDefaultsClearAllScopedToPrefix() {
-        let defaults = makeIsolatedUserDefaults()
+    func testUserDefaultsClearAllScopedToPrefix() throws {
+        let defaults = try temporaryDefaults("ColumnUnitStoreTests")
         defaults.set("unrelated", forKey: "some.other.key")
         let store = UserDefaultsColumnUnitStore(defaults: defaults)
 
@@ -80,7 +75,7 @@ final class ColumnUnitStoreTests: XCTestCase {
         store.setSelectedUnit("degrees", forColumnID: "ra(j20000)")
         store.setSelectedUnit("kev",     forColumnID: "minwavelength")  // not in schema
 
-        let model = SearchResultsModel(unitStore: store)
+        let model = SearchResultsModel(unitStore: store, visibilityStore: InMemoryColumnVisibilityStore())
         let headers = ["\"RA (J2000.0)\""]
         let rows = [["229.638423456"]]
         model.loadResults(headers: headers, rows: rows, query: "Q", maxRec: 10)
@@ -88,13 +83,13 @@ final class ColumnUnitStoreTests: XCTestCase {
         XCTAssertEqual(model.selectedUnit(for: "ra(j20000)"), "degrees")
         // The minwavelength pre-selection must not leak into a result set
         // that doesn't include that column.
-        XCTAssertNil(model.selectedUnit(for: "minwavelength").flatMap { $0 == "kev" ? "kev" : nil })
+        XCTAssertEqual(model.selectedUnit(for: "minwavelength"), "m", "the column's default")
     }
 
     @MainActor
     func testSetUnitPersistsThroughStore() {
         let store = InMemoryColumnUnitStore()
-        let model = SearchResultsModel(unitStore: store)
+        let model = SearchResultsModel(unitStore: store, visibilityStore: InMemoryColumnVisibilityStore())
         let headers = ["\"RA (J2000.0)\""]
         let rows = [["229.638423456"]]
         model.loadResults(headers: headers, rows: rows, query: "Q", maxRec: 10)

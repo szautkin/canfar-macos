@@ -69,14 +69,19 @@ final class DataTrainModelTests: XCTestCase {
         app.searchModel.dataTrainModel.allRows = rows
         let set = try XCTUnwrap(app.makeAgentTools().first { $0.definition.name == "set_search_form" })
         let context = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 9))
-        _ = await set.invoke(arguments: Data(#"{"collections":["JWST"],"instruments":["NIRCAM"]}"#.utf8), context: context)
-        _ = await set.invoke(arguments: Data(#"{"bands":["Infrared"]}"#.utf8), context: context)
+        func call(_ json: String) async {
+            if case .failed(let why) = await set.invoke(arguments: Data(json.utf8), context: context) {
+                XCTFail("\(json): \(why)")
+            }
+        }
+        await call(#"{"collections":["JWST"],"instruments":["NIRCAM"]}"#)
+        await call(#"{"bands":["Infrared"]}"#)
         let state = app.searchModel.formState
         XCTAssertEqual(state.selectedCollections, ["JWST"])
         XCTAssertEqual(state.selectedInstruments, ["NIRCAM"])
-        _ = await set.invoke(arguments: Data(#"{"bands":["Optical"]}"#.utf8), context: context)
+        await call(#"{"bands":["Optical"]}"#)
         XCTAssertEqual(state.selectedCollections, [], "JWST has no optical rows here")
-        _ = await set.invoke(arguments: Data(#"{"bands":["Optical"],"collections":["JWST"]}"#.utf8), context: context)
+        await call(#"{"bands":["Optical"],"collections":["JWST"]}"#)
         XCTAssertEqual(state.selectedCollections, ["JWST"], "what a call gives is set")
     }
 
@@ -160,15 +165,16 @@ final class FITSViewerModelTests: XCTestCase {
         let probe = try XCTUnwrap(model.probePixel(x: 0, y: 0))
         let expected = wcs.pixelToWorld(x: 0, y: 0)
         let displayFlipped = wcs.pixelToWorld(x: 0, y: 99)
-        XCTAssertEqual(probe.ra!, expected.ra, accuracy: 1e-12)
-        XCTAssertEqual(probe.dec!, expected.dec, accuracy: 1e-12)
-        XCTAssertGreaterThan(abs(probe.ra! - displayFlipped.ra), 1e-8,
+        let ra = try XCTUnwrap(probe.ra), dec = try XCTUnwrap(probe.dec)
+        XCTAssertEqual(ra, expected.ra, accuracy: 1e-12)
+        XCTAssertEqual(dec, expected.dec, accuracy: 1e-12)
+        XCTAssertGreaterThan(abs(ra - displayFlipped.ra), 1e-8,
                              "probe must not apply the canvas Y-flip")
         XCTAssertEqual(probe.value, 0, "value is the FITS-order buffer at (0,0)")
 
         let centre = try XCTUnwrap(model.probePixel(x: 50, y: 50))
-        XCTAssertEqual(centre.ra!, 80.0, accuracy: 1e-10)
-        XCTAssertEqual(centre.dec!, -69.0, accuracy: 1e-10)
+        XCTAssertEqual(try XCTUnwrap(centre.ra), 80.0, accuracy: 1e-10)
+        XCTAssertEqual(try XCTUnwrap(centre.dec), -69.0, accuracy: 1e-10)
     }
 
     func testArrayPixelFlipsTheDisplayRow() {
@@ -199,28 +205,29 @@ final class FITSViewerModelTests: XCTestCase {
                        "canvas and probe_fits_pixel agree on the same pixel")
     }
 
-    func testRenderImageWithPixels() {
+    func testRenderImageDrawsTheLastStoredRowOnTop() async throws {
         let model = FITSViewerModel()
-        var header = FITSHeader()
-        header.add(FITSCard(keyword: "BITPIX", value: "-32", comment: ""))
-        header.add(FITSCard(keyword: "NAXIS", value: "2", comment: ""))
-        header.add(FITSCard(keyword: "NAXIS1", value: "4", comment: ""))
-        header.add(FITSCard(keyword: "NAXIS2", value: "4", comment: ""))
-
-        let hdu = FITSHDUnit(id: 0, header: header, dataOffset: 0, dataLength: 64, wcs: nil)
-        model.file = FITSFile(url: URL(fileURLWithPath: "/tmp/test.fits"), hdus: [hdu])
-        model.selectedHDUIndex = 0
-        model.pixels = (0..<16).map { Float($0) }
+        FITSTestFixtures.loadRamp(into: model)
         model.renderParams.minCut = 0
-        model.renderParams.maxCut = 15
+        model.renderParams.maxCut = FITSTestFixtures.rampValue(x: 99, y: 99)
 
-        // Test the render engine directly since renderImage() is now async
-        let image = FITSRenderEngine.render(
-            pixels: model.pixels, width: 4, height: 4, params: model.renderParams
-        )
-        XCTAssertNotNil(image)
-        XCTAssertEqual(image?.width, 4)
-        XCTAssertEqual(image?.height, 4)
+        model.renderImage()
+        try await eventually("the image to be drawn") { model.renderedImage != nil }
+
+        let image = try XCTUnwrap(model.renderedImage)
+        XCTAssertEqual(image.width, 100)
+        XCTAssertEqual(image.height, 100)
+        var grey = [UInt8](repeating: 0, count: 100 * 100)
+        let drawn = grey.withUnsafeMutableBytes { bytes -> Bool in
+            guard let context = CGContext(data: bytes.baseAddress, width: 100, height: 100, bitsPerComponent: 8,
+                                          bytesPerRow: 100, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)
+            else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: 100, height: 100))
+            return true
+        }
+        XCTAssertTrue(drawn)
+        // The ramp rises with the stored row, and the last stored row is drawn first.
+        XCTAssertGreaterThan(Int(grey[50]), Int(grey[99 * 100 + 50]) + 100, "top \(grey[50]), bottom \(grey[99 * 100 + 50])")
     }
 }
 
@@ -228,42 +235,62 @@ final class FITSViewerModelTests: XCTestCase {
 
 final class FITSWCSTransformAdditionalTests: XCTestCase {
 
-    func testFromHeaderWithCDMatrix() {
+    private func cards(_ pairs: [(String, String)]) -> FITSHeader {
         var header = FITSHeader()
-        header.add(FITSCard(keyword: "CRPIX1", value: "512", comment: ""))
-        header.add(FITSCard(keyword: "CRPIX2", value: "512", comment: ""))
-        header.add(FITSCard(keyword: "CRVAL1", value: "180.0", comment: ""))
-        header.add(FITSCard(keyword: "CRVAL2", value: "45.0", comment: ""))
-        header.add(FITSCard(keyword: "CD1_1", value: "0.000277778", comment: "")) // ~1 arcsec
-        header.add(FITSCard(keyword: "CD1_2", value: "0.0", comment: ""))
-        header.add(FITSCard(keyword: "CD2_1", value: "0.0", comment: ""))
-        header.add(FITSCard(keyword: "CD2_2", value: "0.000277778", comment: ""))
-
-        let wcs = FITSWCSTransform.fromHeader(header)
-        XCTAssertNotNil(wcs)
-        XCTAssertTrue(wcs!.isValid)
-        XCTAssertEqual(wcs!.pixelScaleArcsec, 1.0, accuracy: 0.01)
+        for (keyword, value) in pairs { header.add(FITSCard(keyword: keyword, value: value, comment: "")) }
+        return header
     }
 
-    func testFromHeaderWithCDELT() {
-        var header = FITSHeader()
-        header.add(FITSCard(keyword: "CRPIX1", value: "256", comment: ""))
-        header.add(FITSCard(keyword: "CRPIX2", value: "256", comment: ""))
-        header.add(FITSCard(keyword: "CRVAL1", value: "90.0", comment: ""))
-        header.add(FITSCard(keyword: "CRVAL2", value: "30.0", comment: ""))
-        header.add(FITSCard(keyword: "CDELT1", value: "-0.000277778", comment: ""))
-        header.add(FITSCard(keyword: "CDELT2", value: "0.000277778", comment: ""))
-        header.add(FITSCard(keyword: "CROTA2", value: "0.0", comment: ""))
+    func testFromHeaderWithCDMatrix() throws {
+        let header = cards([
+            ("CRPIX1", "512"),
+            ("CRPIX2", "512"),
+            ("CRVAL1", "180.0"),
+            ("CRVAL2", "45.0"),
+            ("CD1_1", "0.000277778"), // ~1 arcsec
+            ("CD1_2", "0.0"),
+            ("CD2_1", "0.0"),
+            ("CD2_2", "0.000277778"),
+        ])
 
-        let wcs = FITSWCSTransform.fromHeader(header)
-        XCTAssertNotNil(wcs)
-        XCTAssertTrue(wcs!.isValid)
+        let wcs = try XCTUnwrap(FITSWCSTransform.fromHeader(header))
+        XCTAssertTrue(wcs.isValid)
+        XCTAssertEqual(wcs.pixelScaleArcsec, 1.0, accuracy: 0.01)
+    }
+
+    func testFromHeaderWithCDELT() throws {
+        let header = cards([
+            ("CRPIX1", "256"),
+            ("CRPIX2", "256"),
+            ("CRVAL1", "90.0"),
+            ("CRVAL2", "30.0"),
+            ("CDELT1", "-0.000277778"),
+            ("CDELT2", "0.000277778"),
+            ("CROTA2", "0.0"),
+            ("CTYPE1", "'RA---TAN'"),
+            ("CTYPE2", "'DEC--TAN'"),
+        ])
+
+        let wcs = try XCTUnwrap(FITSWCSTransform.fromHeader(header))
+        XCTAssertTrue(wcs.isValid)
+        XCTAssertEqual(wcs.pixelScaleArcsec, 1.0, accuracy: 0.01)
+        // The reference pixel (256 counted from one), then 100 pixels along each axis: RA falls with x.
+        let reference = wcs.pixelToWorld(x: 255, y: 255)
+        XCTAssertEqual(reference.ra, 90.0, accuracy: 1e-9)
+        XCTAssertEqual(reference.dec, 30.0, accuracy: 1e-9)
+        let east = wcs.pixelToWorld(x: 355, y: 255)
+        XCTAssertEqual(east.ra, 90.0 - 0.0277778 / cos(30.0 * .pi / 180), accuracy: 1e-5)
+        XCTAssertEqual(east.dec, 30.0, accuracy: 1e-5)
+        let north = wcs.pixelToWorld(x: 255, y: 355)
+        XCTAssertEqual(north.ra, 90.0, accuracy: 1e-9)
+        XCTAssertEqual(north.dec, 30.0277778, accuracy: 1e-6)
     }
 
     func testFromHeaderNoWCS() {
-        var header = FITSHeader()
-        header.add(FITSCard(keyword: "BITPIX", value: "16", comment: ""))
-        header.add(FITSCard(keyword: "NAXIS", value: "2", comment: ""))
+        let header = cards([
+            ("BITPIX", "16"),
+            ("NAXIS", "2"),
+        ])
 
         let wcs = FITSWCSTransform.fromHeader(header)
         XCTAssertNil(wcs)
@@ -288,20 +315,21 @@ final class FITSWCSTransformAdditionalTests: XCTestCase {
     func testFromHeaderPCMatrixAppliesRotation() throws {
         // JWST i2d shape: PC + CDELT, no CD. A ~10° rotation must survive;
         // the old CDELT+CROTA2 fallback silently zeroed it.
-        var header = FITSHeader()
-        header.add(FITSCard(keyword: "CRPIX1", value: "1024", comment: ""))
-        header.add(FITSCard(keyword: "CRPIX2", value: "1024", comment: ""))
-        header.add(FITSCard(keyword: "CRVAL1", value: "80.0", comment: ""))
-        header.add(FITSCard(keyword: "CRVAL2", value: "-69.0", comment: ""))
-        header.add(FITSCard(keyword: "CDELT1", value: "-8.6e-6", comment: ""))
-        header.add(FITSCard(keyword: "CDELT2", value: "8.6e-6", comment: ""))
         let angle = 10.0 * .pi / 180.0
-        header.add(FITSCard(keyword: "PC1_1", value: "\(cos(angle))", comment: ""))
-        header.add(FITSCard(keyword: "PC1_2", value: "\(-sin(angle))", comment: ""))
-        header.add(FITSCard(keyword: "PC2_1", value: "\(sin(angle))", comment: ""))
-        header.add(FITSCard(keyword: "PC2_2", value: "\(cos(angle))", comment: ""))
-        header.add(FITSCard(keyword: "CTYPE1", value: "'RA---TAN'", comment: ""))
-        header.add(FITSCard(keyword: "CTYPE2", value: "'DEC--TAN'", comment: ""))
+        let header = cards([
+            ("CRPIX1", "1024"),
+            ("CRPIX2", "1024"),
+            ("CRVAL1", "80.0"),
+            ("CRVAL2", "-69.0"),
+            ("CDELT1", "-8.6e-6"),
+            ("CDELT2", "8.6e-6"),
+            ("PC1_1", "\(cos(angle))"),
+            ("PC1_2", "\(-sin(angle))"),
+            ("PC2_1", "\(sin(angle))"),
+            ("PC2_2", "\(cos(angle))"),
+            ("CTYPE1", "'RA---TAN'"),
+            ("CTYPE2", "'DEC--TAN'"),
+        ])
 
         let wcs = try XCTUnwrap(FITSWCSTransform.fromHeader(header))
         XCTAssertTrue(wcs.isValid)
@@ -309,18 +337,19 @@ final class FITSWCSTransformAdditionalTests: XCTestCase {
 
         // Equivalent CD header must agree at the far corner — that's where a
         // missing rotation is 40–90″ on a JWST frame.
-        var cdHeader = FITSHeader()
-        cdHeader.add(FITSCard(keyword: "CRPIX1", value: "1024", comment: ""))
-        cdHeader.add(FITSCard(keyword: "CRPIX2", value: "1024", comment: ""))
-        cdHeader.add(FITSCard(keyword: "CRVAL1", value: "80.0", comment: ""))
-        cdHeader.add(FITSCard(keyword: "CRVAL2", value: "-69.0", comment: ""))
         let cdelt1 = -8.6e-6, cdelt2 = 8.6e-6
-        cdHeader.add(FITSCard(keyword: "CD1_1", value: "\(cdelt1 * cos(angle))", comment: ""))
-        cdHeader.add(FITSCard(keyword: "CD1_2", value: "\(cdelt1 * -sin(angle))", comment: ""))
-        cdHeader.add(FITSCard(keyword: "CD2_1", value: "\(cdelt2 * sin(angle))", comment: ""))
-        cdHeader.add(FITSCard(keyword: "CD2_2", value: "\(cdelt2 * cos(angle))", comment: ""))
-        cdHeader.add(FITSCard(keyword: "CTYPE1", value: "'RA---TAN'", comment: ""))
-        cdHeader.add(FITSCard(keyword: "CTYPE2", value: "'DEC--TAN'", comment: ""))
+        let cdHeader = cards([
+            ("CRPIX1", "1024"),
+            ("CRPIX2", "1024"),
+            ("CRVAL1", "80.0"),
+            ("CRVAL2", "-69.0"),
+            ("CD1_1", "\(cdelt1 * cos(angle))"),
+            ("CD1_2", "\(cdelt1 * -sin(angle))"),
+            ("CD2_1", "\(cdelt2 * sin(angle))"),
+            ("CD2_2", "\(cdelt2 * cos(angle))"),
+            ("CTYPE1", "'RA---TAN'"),
+            ("CTYPE2", "'DEC--TAN'"),
+        ])
         let fromCD = try XCTUnwrap(FITSWCSTransform.fromHeader(cdHeader))
         let pcSky = wcs.pixelToWorld(x: 0, y: 0)
         let cdSky = fromCD.pixelToWorld(x: 0, y: 0)
@@ -328,15 +357,16 @@ final class FITSWCSTransformAdditionalTests: XCTestCase {
         XCTAssertEqual(pcSky.dec, cdSky.dec, accuracy: 1e-10)
 
         // Without PC the same CDELT would report northAngle ≈ 0.
-        var noPC = FITSHeader()
-        noPC.add(FITSCard(keyword: "CRPIX1", value: "1024", comment: ""))
-        noPC.add(FITSCard(keyword: "CRPIX2", value: "1024", comment: ""))
-        noPC.add(FITSCard(keyword: "CRVAL1", value: "80.0", comment: ""))
-        noPC.add(FITSCard(keyword: "CRVAL2", value: "-69.0", comment: ""))
-        noPC.add(FITSCard(keyword: "CDELT1", value: "-8.6e-6", comment: ""))
-        noPC.add(FITSCard(keyword: "CDELT2", value: "8.6e-6", comment: ""))
-        noPC.add(FITSCard(keyword: "CTYPE1", value: "'RA---TAN'", comment: ""))
-        noPC.add(FITSCard(keyword: "CTYPE2", value: "'DEC--TAN'", comment: ""))
+        let noPC = cards([
+            ("CRPIX1", "1024"),
+            ("CRPIX2", "1024"),
+            ("CRVAL1", "80.0"),
+            ("CRVAL2", "-69.0"),
+            ("CDELT1", "-8.6e-6"),
+            ("CDELT2", "8.6e-6"),
+            ("CTYPE1", "'RA---TAN'"),
+            ("CTYPE2", "'DEC--TAN'"),
+        ])
         let unrotated = try XCTUnwrap(FITSWCSTransform.fromHeader(noPC))
         let unrotSky = unrotated.pixelToWorld(x: 0, y: 0)
         let dRaArcsec = abs(pcSky.ra - unrotSky.ra) * 3600 * cos(-69.0 * .pi / 180)
@@ -346,23 +376,24 @@ final class FITSWCSTransformAdditionalTests: XCTestCase {
     }
 
     func testFromHeaderCDWinsOverPC() throws {
-        var header = FITSHeader()
-        header.add(FITSCard(keyword: "CRPIX1", value: "1", comment: ""))
-        header.add(FITSCard(keyword: "CRPIX2", value: "1", comment: ""))
-        header.add(FITSCard(keyword: "CRVAL1", value: "0", comment: ""))
-        header.add(FITSCard(keyword: "CRVAL2", value: "0", comment: ""))
-        header.add(FITSCard(keyword: "CD1_1", value: "-0.001", comment: ""))
-        header.add(FITSCard(keyword: "CD1_2", value: "0", comment: ""))
-        header.add(FITSCard(keyword: "CD2_1", value: "0", comment: ""))
-        header.add(FITSCard(keyword: "CD2_2", value: "0.001", comment: ""))
-        header.add(FITSCard(keyword: "CDELT1", value: "-1", comment: ""))
-        header.add(FITSCard(keyword: "CDELT2", value: "1", comment: ""))
-        header.add(FITSCard(keyword: "PC1_1", value: "0", comment: ""))
-        header.add(FITSCard(keyword: "PC1_2", value: "-1", comment: ""))
-        header.add(FITSCard(keyword: "PC2_1", value: "1", comment: ""))
-        header.add(FITSCard(keyword: "PC2_2", value: "0", comment: ""))
-        header.add(FITSCard(keyword: "CTYPE1", value: "'RA---TAN'", comment: ""))
-        header.add(FITSCard(keyword: "CTYPE2", value: "'DEC--TAN'", comment: ""))
+        let header = cards([
+            ("CRPIX1", "1"),
+            ("CRPIX2", "1"),
+            ("CRVAL1", "0"),
+            ("CRVAL2", "0"),
+            ("CD1_1", "-0.001"),
+            ("CD1_2", "0"),
+            ("CD2_1", "0"),
+            ("CD2_2", "0.001"),
+            ("CDELT1", "-1"),
+            ("CDELT2", "1"),
+            ("PC1_1", "0"),
+            ("PC1_2", "-1"),
+            ("PC2_1", "1"),
+            ("PC2_2", "0"),
+            ("CTYPE1", "'RA---TAN'"),
+            ("CTYPE2", "'DEC--TAN'"),
+        ])
         let wcs = try XCTUnwrap(FITSWCSTransform.fromHeader(header))
         XCTAssertEqual(wcs.northAngle, 0, accuracy: 0.01, "CD must win when both CD and PC are present")
         XCTAssertEqual(wcs.pixelScaleArcsec, 3.6, accuracy: 0.01)
@@ -371,16 +402,17 @@ final class FITSWCSTransformAdditionalTests: XCTestCase {
     func testNinetyDegreeRotationIsValid() throws {
         // CROTA2=90 zeros the CD diagonal; the old isValid AND-of-diagonals
         // rejected this as degenerate.
-        var header = FITSHeader()
-        header.add(FITSCard(keyword: "CRPIX1", value: "50", comment: ""))
-        header.add(FITSCard(keyword: "CRPIX2", value: "50", comment: ""))
-        header.add(FITSCard(keyword: "CRVAL1", value: "10", comment: ""))
-        header.add(FITSCard(keyword: "CRVAL2", value: "20", comment: ""))
-        header.add(FITSCard(keyword: "CDELT1", value: "-0.001", comment: ""))
-        header.add(FITSCard(keyword: "CDELT2", value: "0.001", comment: ""))
-        header.add(FITSCard(keyword: "CROTA2", value: "90", comment: ""))
-        header.add(FITSCard(keyword: "CTYPE1", value: "'RA---TAN'", comment: ""))
-        header.add(FITSCard(keyword: "CTYPE2", value: "'DEC--TAN'", comment: ""))
+        let header = cards([
+            ("CRPIX1", "50"),
+            ("CRPIX2", "50"),
+            ("CRVAL1", "10"),
+            ("CRVAL2", "20"),
+            ("CDELT1", "-0.001"),
+            ("CDELT2", "0.001"),
+            ("CROTA2", "90"),
+            ("CTYPE1", "'RA---TAN'"),
+            ("CTYPE2", "'DEC--TAN'"),
+        ])
         let wcs = try XCTUnwrap(FITSWCSTransform.fromHeader(header))
         XCTAssertTrue(wcs.isValid)
         XCTAssertEqual(abs(wcs.northAngle), 90.0, accuracy: 0.1)
@@ -412,13 +444,5 @@ final class SearchFormModelBasicTests: XCTestCase {
         XCTAssertNil(model.searchError)
         XCTAssertEqual(model.selectedTab, .search)
         XCTAssertEqual(model.resultsModel.totalRows, 0)
-    }
-
-    func testTabSwitching() {
-        let model = SearchFormModel()
-        model.selectedTab = .results
-        XCTAssertEqual(model.selectedTab, .results)
-        model.selectedTab = .adql
-        XCTAssertEqual(model.selectedTab, .adql)
     }
 }

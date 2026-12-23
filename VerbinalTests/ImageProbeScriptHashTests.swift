@@ -27,18 +27,17 @@ final class ImageProbeScriptHashTests: XCTestCase {
                       "\(label) scriptHash must be lowercase hex, got \(hash)")
     }
 
+    /// From the body alone, so the same at every launch: a per-process salt
+    /// would upload the script again each time.
     func testProbeScriptHashIsStableHex() {
-        let h1 = ProbeScript.scriptHash
-        let h2 = ProbeScript.scriptHash
-        XCTAssertEqual(h1, h2, "scriptHash must be deterministic")
-        assertScriptHash(h1, "ProbeScript")
+        XCTAssertEqual(ProbeScript.scriptHash, String(ImageProbeScriptHash.sha256Hex(of: ProbeScript.body).prefix(12)))
+        assertScriptHash(ProbeScript.scriptHash, "ProbeScript")
     }
 
     func testInspectorScriptHashIsStableHex() {
-        let h1 = InspectorScript.scriptHash
-        let h2 = InspectorScript.scriptHash
-        XCTAssertEqual(h1, h2, "scriptHash must be deterministic")
-        assertScriptHash(h1, "InspectorScript")
+        XCTAssertEqual(InspectorScript.scriptHash,
+                       String(ImageProbeScriptHash.sha256Hex(of: InspectorScript.body).prefix(12)))
+        assertScriptHash(InspectorScript.scriptHash, "InspectorScript")
     }
 
     func testProbeAndInspectorHashesDiffer() {

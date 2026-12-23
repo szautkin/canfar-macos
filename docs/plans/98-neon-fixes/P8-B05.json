@@ -1,0 +1,424 @@
+{
+ "batch": "P8-B05",
+ "findings": [
+  {
+   "id": "NR-P8-024",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "VerbinalTests/CodeQualityGuardrailTests.swift",
+   "title": "Symbol guardrail marks systemImage properties as systemOnly: false, missing invalid SF Symbols",
+   "status": "fixed",
+   "note": "A property named systemImage/systemName/systemSymbol is now systemOnly, and each returned name is reported at its own line.",
+   "tests": [
+    "CodeQualityGuardrailTests"
+   ]
+  },
+  {
+   "id": "NR-P8-025",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "VerbinalTests/CoordinatorInFlightCountTests.swift",
+   "title": "Wrong VOSpace fixture key causes discover() to always throw 404, silently swallowed by try?",
+   "status": "fixed",
+   "note": "The list was seeded at a path the coordinator never reads; it now uses the real path, the discovery must succeed, a job must be launched and the stream must say [0,1,0].",
+   "tests": [
+    "CoordinatorInFlightCountTests"
+   ]
+  },
+  {
+   "id": "NR-P8-073",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/ClientExporterTests.swift",
+   "title": "ClientExporterTests mutates shared UserDefaults column visibility without tearDown cleanup",
+   "status": "already-ok",
+   "note": "fixtureModel() injects InMemoryColumnVisibilityStore, so nothing is written to UserDefaults.standard and there is no setUp to mirror."
+  },
+  {
+   "id": "NR-P8-074",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "VerbinalTests/ComputeLifecycleToolsTests.swift",
+   "title": "Global MockURLProtocol.requestHandler is never cleared on tearDown",
+   "status": "fixed",
+   "note": "tearDown clears MockURLProtocol.requestHandler.",
+   "tests": [
+    "ComputeLifecycleToolsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-152",
+   "severity": "S2",
+   "category": "TEST",
+   "file": "VerbinalTests/CoordinatorVOSpaceRecoveryTests.swift",
+   "title": "testDefaultForegroundTimeoutIs600s has zero assertions and overrides the default timeout to 5.0s",
+   "status": "fixed",
+   "note": "Builds the coordinator with default arguments and asserts probeJobTimeout == 600.",
+   "tests": [
+    "CoordinatorVOSpaceRecoveryTests"
+   ]
+  },
+  {
+   "id": "NR-P8-240",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "VerbinalTests/ChangeRecordingTests.swift",
+   "title": "Uncleaned disk store files and leaked ObservationStore static database cache entries",
+   "status": "fixed",
+   "note": "Store files are named through temporaryStoreName, which removes them when the test ends.",
+   "tests": [
+    "ChangeRecordingTests"
+   ]
+  },
+  {
+   "id": "NR-P8-241",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "VerbinalTests/CodeQualityGuardrailTests.swift",
+   "title": "Selectable-Text accessibility guardrail misses labels placed before or across multi-line modifiers",
+   "status": "fixed",
+   "note": "The whole modifier chain is read, before, after and on the line, with multi-line brackets; a calibration test covers each case.",
+   "tests": [
+    "CodeQualityGuardrailTests"
+   ]
+  },
+  {
+   "id": "NR-P8-242",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "VerbinalTests/CodeQualityGuardrailTests.swift",
+   "title": "testEachStoreIsMadeOnce regex only catches zero-argument Store() calls",
+   "status": "fixed",
+   "note": "Stores made with arguments are counted too. RegistryCredentialsStore is made once for each of two features over different keys, listed in madePerFeature (shrink-checked).",
+   "tests": [
+    "CodeQualityGuardrailTests"
+   ]
+  },
+  {
+   "id": "NR-P8-243",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "VerbinalTests/ColumnUnitStoreTests.swift",
+   "title": "Duplicated makeIsolatedUserDefaults helper leaks persistent UserDefaults plist domains on disk",
+   "status": "fixed",
+   "note": "Both suites use temporaryDefaults, which removes the domain at teardown.",
+   "tests": [
+    "ColumnUnitStoreTests",
+    "ColumnVisibilityStoreTests"
+   ]
+  },
+  {
+   "id": "NR-P8-244",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "VerbinalTests/ComputeLifecycleToolsTests.swift",
+   "title": "Three AgentActivityStore JSON files created in StopComputeApplier tests are never cleaned up",
+   "status": "fixed",
+   "note": "Activity store files are removed at teardown.",
+   "tests": [
+    "ComputeLifecycleToolsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-245",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "VerbinalTests/CubeMarkTests.swift",
+   "title": "Overridden setUp/tearDown methods omit super calls across cube and cutout tests",
+   "status": "fixed",
+   "note": "super.tearDown called and cubeURL nilled; CutoutToolTests no longer overrides setUp/tearDown.",
+   "tests": [
+    "CubeMarkTests",
+    "CubeViewPictureTests",
+    "CutoutToolTests"
+   ]
+  },
+  {
+   "id": "NR-P8-265",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "VerbinalTests/ChangeRecordingTests.swift",
+   "title": "Polling Task.sleep loop used to wait for fire-and-forget applier registration",
+   "status": "fixed",
+   "note": "The poll is gone: the test awaits agentsService.registering, the task register(appliers:) chains; no source change.",
+   "tests": [
+    "ChangeRecordingTests"
+   ]
+  },
+  {
+   "id": "NR-P8-266",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "VerbinalTests/CoordinatorInFlightCountTests.swift",
+   "title": "Timing-dependent stream polling, non-throwing poll() helper, and unguarded consumer Task cleanup",
+   "status": "fixed",
+   "note": "Waits use eventually (throws, ContinuousClock) and consumers are cancelled by defer. No latch: the stream buffers every value, so the 0,1,0 order does not depend on timing.",
+   "tests": [
+    "CoordinatorInFlightCountTests"
+   ]
+  },
+  {
+   "id": "NR-P8-267",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "VerbinalTests/CopyTextTests.swift",
+   "title": "CopyTextTests reads shared UserDefaults column visibility without isolating or clearing state",
+   "status": "already-ok",
+   "note": "CopyTextTests.model() injects InMemoryColumnVisibilityStore; no global state is read."
+  },
+  {
+   "id": "NR-P8-268",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "VerbinalTests/CubeViewPictureTests.swift",
+   "title": "openCube() polls for sliceImage completion with Task.sleep loop",
+   "status": "fixed",
+   "note": "The poll was never needed: open() awaits the slice render. It is asserted directly.",
+   "tests": [
+    "CubeViewPictureTests"
+   ]
+  },
+  {
+   "id": "NR-P8-340",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "VerbinalTests/CodeQualityGuardrailTests.swift",
+   "title": "Guardrail file scanner swallows read errors with try? and repeats full-repo I/O & regex compilation",
+   "status": "fixed",
+   "note": "Sources are read once per folder and an unreadable file or empty folder fails; flag patterns are compiled once.",
+   "tests": [
+    "CodeQualityGuardrailTests"
+   ]
+  },
+  {
+   "id": "NR-P8-386",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/CauseWiringTests.swift",
+   "title": "Silent continue skips tools missing from PublishedManifest or router.verbClass",
+   "status": "fixed",
+   "note": "A tool missing from the published list or without a verb class was skipped; both are now XCTUnwrapped.",
+   "tests": [
+    "CauseWiringTests"
+   ]
+  },
+  {
+   "id": "NR-P8-387",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/CellFormattersTests.swift",
+   "title": "Suffix-only assertions in wavelength and field-of-view formatter tests ignore numeric output",
+   "status": "fixed",
+   "note": "Exact strings \"5e-07 m\" and \"0.167 sq deg\" asserted, stale comment replaced; a wrong value or format is now caught.",
+   "tests": [
+    "CellFormattersTests"
+   ]
+  },
+  {
+   "id": "NR-P8-388",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/ChangeRecordingTests.swift",
+   "title": "testAFailedDeleteSaysWhy swallows thrown error with try? without asserting failure throws",
+   "status": "fixed",
+   "note": "The delete must now throw, not only be recorded.",
+   "tests": [
+    "ChangeRecordingTests"
+   ]
+  },
+  {
+   "id": "NR-P8-389",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/ClientExporterTests.swift",
+   "title": "Force unwraps in throwing CSV test and unconstrained XCTAssertThrowsError",
+   "status": "fixed",
+   "note": "Force unwraps became XCTUnwrap; the throw test requires ExportError.noVisibleColumns.",
+   "tests": [
+    "ClientExporterTests"
+   ]
+  },
+  {
+   "id": "NR-P8-390",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/ComputeEnvironmentTests.swift",
+   "title": "Missing post-condition assertion after environment.end(image) and tautological chip state comparison",
+   "status": "fixed",
+   "note": "Asserts .verified(report) after end(), and on the chip line, instead of comparing two reads.",
+   "tests": [
+    "ComputeEnvironmentTests"
+   ]
+  },
+  {
+   "id": "NR-P8-391",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/ComputeLifecycleToolsTests.swift",
+   "title": "Missing StartComputeApplier and error-path tests, plus duplicated StopComputeApplier mock boilerplate",
+   "status": "fixed",
+   "note": "Added StartComputeApplier success and failure tests and a refused-DELETE stop test; the two stop tests share one handler.",
+   "tests": [
+    "ComputeLifecycleToolsTests"
+   ]
+  },
+  {
+   "id": "NR-P8-392",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/CoordinatorInFlightCountTests.swift",
+   "title": "testStreamCleansUpOnTermination does not actually verify continuation removal",
+   "status": "fixed",
+   "note": "Asserts inFlightBroadcast.listenerCount goes 1 → 0 on cancel.",
+   "tests": [
+    "CoordinatorInFlightCountTests"
+   ]
+  },
+  {
+   "id": "NR-P8-393",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/CoordinatorVOSpaceRecoveryTests.swift",
+   "title": "Negative VOSpace recovery tests never verify local cache preservation",
+   "status": "fixed",
+   "note": "The three refusals seed a failure first and assert it is still there.",
+   "tests": [
+    "CoordinatorVOSpaceRecoveryTests"
+   ]
+  },
+  {
+   "id": "NR-P8-394",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/CopyTextTests.swift",
+   "title": "Weak XCTAssertNotNil assertions on coordinate parsing would miss decimal-comma misparses",
+   "status": "fixed",
+   "note": "Parsed ra/dec are asserted; clipboard refusals must be .invalidArgument, with the record-ID pair added.",
+   "tests": [
+    "CopyTextTests"
+   ]
+  },
+  {
+   "id": "NR-P8-395",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/CubeMarkTests.swift",
+   "title": "Empty catch {} and redundant XCTAssertNotNil refusal checks in CubeMarkTests",
+   "status": "fixed",
+   "note": "The tiff refusal must be .invalidArgument and both refusals are checked for their reason.",
+   "tests": [
+    "CubeMarkTests"
+   ]
+  },
+  {
+   "id": "NR-P8-396",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/CubeViewPictureTests.swift",
+   "title": "Fragile enum stringification for tool error assertion and incomplete first-look bound checks",
+   "status": "fixed",
+   "note": "The refusal must be .invalidArgument; both ends of the first look are asserted.",
+   "tests": [
+    "CubeViewPictureTests"
+   ]
+  },
+  {
+   "id": "NR-P8-397",
+   "severity": "S3",
+   "category": "TEST",
+   "file": "VerbinalTests/CutoutToolTests.swift",
+   "title": "Unconstrained XCTAssertThrowsError assertions in CutoutToolTests argument validation",
+   "status": "fixed",
+   "note": "Each refusal must be .invalidArgument with its own words.",
+   "tests": [
+    "CutoutToolTests"
+   ]
+  },
+  {
+   "id": "NR-P8-521",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "VerbinalTests/ComputeImageHistoryTests.swift",
+   "title": "Teardown deletes JSON file but leaks unique VerbinalTests-<UUID> subdirectory",
+   "status": "fixed",
+   "note": "The unique subdirectory is removed, not only the file.",
+   "tests": [
+    "ComputeImageHistoryTests"
+   ]
+  },
+  {
+   "id": "NR-P8-526",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "VerbinalTests/CodeEditorOnScreenTests.swift",
+   "title": "Duplicated NSWindow host boilerplate in CodeEditorOnScreenTests",
+   "status": "fixed",
+   "note": "One show(_:width:height:) helper (resizable, content dropped on close); the spell checker wait is now bounded.",
+   "tests": [
+    "CodeEditorOnScreenTests"
+   ]
+  },
+  {
+   "id": "NR-P8-527",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "VerbinalTests/ColumnUnitStoreTests.swift",
+   "title": "Obfuscated flatMap assertion in ColumnUnitStoreTests fails to verify exact default unit",
+   "status": "fixed",
+   "note": "Asserts the default unit \"m\"; the integration tests also inject the in-memory visibility store.",
+   "tests": [
+    "ColumnUnitStoreTests"
+   ]
+  },
+  {
+   "id": "NR-P8-528",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "VerbinalTests/CoordinatorVOSpaceRecoveryTests.swift",
+   "title": "Duplicated coordinator harness and manifest fixtures led to fixture drift between suites",
+   "status": "fixed",
+   "note": "Manifest path and JSON builders moved to Helpers/ImageDiscoveryFixtures.",
+   "tests": [
+    "CoordinatorVOSpaceRecoveryTests",
+    "CoordinatorInFlightCountTests"
+   ]
+  },
+  {
+   "id": "NR-P8-529",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "VerbinalTests/CutoutEditorTests.swift",
+   "title": "Duplicated SodaCutoutSource fixture helper across CutoutEditorTests and CutoutToolTests",
+   "status": "fixed",
+   "note": "One SodaCutoutSource.megaPipe fixture in Helpers/CutoutFixtures.",
+   "tests": [
+    "CutoutEditorTests",
+    "CutoutToolTests"
+   ]
+  },
+  {
+   "id": "NR-P8-572",
+   "severity": "S4",
+   "category": "TEST",
+   "file": "VerbinalTests/CodeQualityGuardrailTests.swift",
+   "title": "Off-by-one line counting and private CoreGlyphs.bundle path dependency in guardrail tests",
+   "status": "partial",
+   "note": "A last line without a newline is now counted. CoreGlyphs stays a failure rather than an XCTSkip: a skip would silently drop the release check.",
+   "tests": [
+    "CodeQualityGuardrailTests"
+   ]
+  },
+  {
+   "id": "NR-P8-573",
+   "severity": "S4",
+   "category": "TEST",
+   "file": "VerbinalTests/CubeFigureMetadataTests.swift",
+   "title": "Weak non-nil and non-empty assertions on deterministic synthetic cube metadata",
+   "status": "fixed",
+   "note": "RA and Dec ranges (worked out from the fixture WCS) and the full-range colour bar ends are asserted.",
+   "tests": [
+    "CubeFigureMetadataTests"
+   ]
+  }
+ ]
+}

@@ -10,18 +10,52 @@ import XCTest
 @MainActor
 final class SearchFormQuickSearchTests: XCTestCase {
 
-    /// Verifies quickSearch maps columnID → the right form field. We don't
-    /// exercise `executeSearch()` here (that would hit the network); the
-    /// map-and-assign path is pure and sufficient as a unit under test.
-    private func makeForm() -> SearchFormState {
-        SearchFormState()
+    override func tearDown() {
+        MockURLProtocol.requestHandler = nil
+        super.tearDown()
     }
 
-    func testPINameQuickSearchAssignsField() {
-        let state = makeForm()
-        // Simulate the quickSearch field-assign path directly.
-        state.piName = "Jane Doe"
-        XCTAssertEqual(state.piName, "Jane Doe")
+    /// A model that answers every request itself.
+    private func makeModel() -> SearchFormModel {
+        MockURLProtocol.requestHandler = { request in
+            (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+             Data("observationID\nobs-1\n".utf8))
+        }
+        return SearchFormModel(
+            tapClient: TAPClient(session: MockURLProtocol.mockSession()),
+            recentSearchStore: RecentSearchStore(fileName: temporaryStoreName("quick-recent")),
+            savedQueryStore: SavedQueryStore(fileName: temporaryStoreName("quick-saved")))
+    }
+
+    func testPINameQuickSearchAssignsField() async {
+        let model = makeModel()
+        let outcome = await model.quickSearch(columnID: "piname", rawValue: "  Jane Doe ")
+        XCTAssertEqual(model.formState.piName, "Jane Doe")
+        XCTAssertEqual(outcome, .completed(rows: 1))
+        XCTAssertTrue(model.resultsModel.adqlQuery.contains("jane doe") || model.resultsModel.adqlQuery.contains("Jane Doe"),
+                      model.resultsModel.adqlQuery)
+    }
+
+    func testQuickSearchFillsTheFieldOfEachColumn() async {
+        let model = makeModel()
+        await model.quickSearch(columnID: "proposalid", rawValue: "11095")
+        XCTAssertEqual(model.formState.proposalID, "11095")
+        model.formState.resolver = .none
+        await model.quickSearch(columnID: "targetname", rawValue: "M51")
+        XCTAssertEqual(model.formState.target, "M51")
+        XCTAssertEqual(model.formState.resolver, .all, "a name needs a resolver")
+        await model.quickSearch(columnID: "instrument", rawValue: "ACS/WFC")
+        XCTAssertEqual(model.formState.selectedInstruments, ["ACS/WFC"])
+    }
+
+    func testAnEmptyValueOrAnUnknownColumnSearchesNothing() async {
+        let model = makeModel()
+        for (column, value) in [("piname", "   "), ("piname", ""), ("callev", "2")] {
+            let outcome = await model.quickSearch(columnID: column, rawValue: value)
+            XCTAssertNil(outcome, "\(column) \(value)")
+        }
+        XCTAssertFalse(model.formState.hasValues)
+        XCTAssertEqual(model.resultsModel.adqlQuery, "")
     }
 
     func testQuickSearchableIdsIncludeExpected() {
@@ -33,17 +67,15 @@ final class SearchFormQuickSearchTests: XCTestCase {
         XCTAssertEqual(SearchFormModel.quickSearchableColumnIDs, expected)
     }
 
-    func testClearDataTrainCascadeForCollection() {
-        let state = makeForm()
-        state.selectedCollections = ["A"]
-        state.selectedInstruments = ["I"]
-        state.selectedFilters = ["F"]
-        // Clicking a collection link overwrites that field and clears
-        // downstream data-train selections — simulates what quickSearch does.
-        state.selectedCollections = ["JWST"]
-        state.clearDataTrainCascade(after: 1)
-        XCTAssertEqual(state.selectedCollections, ["JWST"])
-        XCTAssertTrue(state.selectedInstruments.isEmpty)
-        XCTAssertTrue(state.selectedFilters.isEmpty)
+    func testClearDataTrainCascadeForCollection() async {
+        let model = makeModel()
+        model.formState.selectedCollections = ["A"]
+        model.formState.selectedInstruments = ["I"]
+        model.formState.selectedFilters = ["F"]
+        // A collection link overwrites that field and clears the choices under it.
+        await model.quickSearch(columnID: "collection", rawValue: "JWST")
+        XCTAssertEqual(model.formState.selectedCollections, ["JWST"])
+        XCTAssertTrue(model.formState.selectedInstruments.isEmpty)
+        XCTAssertTrue(model.formState.selectedFilters.isEmpty)
     }
 }

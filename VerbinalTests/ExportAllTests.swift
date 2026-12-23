@@ -4,6 +4,7 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
+import os
 import XCTest
 import VerbinalKit
 @testable import Verbinal
@@ -19,14 +20,17 @@ final class ExportAllTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
 
-    override func tearDownWithError() throws { try? FileManager.default.removeItem(at: folder) }
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: folder)
+        try super.tearDownWithError()
+    }
 
     /// Every collection of the person's work the sync knows is in Export All, but the results (files,
     /// in Downloads and in their storage already): a collection added later fails here until it is.
-    func testEveryCollectionOfYourWorkIsInExportAll() {
+    func testEveryCollectionOfYourWorkIsInExportAll() throws {
         for id in StorageKindCatalog.work where id != "results" {
-            let module = try? XCTUnwrap(ExportAll.module(of: id), "\(id) is not in Export All")
-            XCTAssertTrue(module.map(ExportAll.ids.contains) ?? false, "\(id)")
+            let module = try XCTUnwrap(ExportAll.module(of: id), "\(id) is not in Export All")
+            XCTAssertTrue(ExportAll.ids.contains(module), "\(id)")
         }
         XCTAssertNil(ExportAll.module(of: "results"))
         let covered = Set(StorageKindCatalog.work.compactMap(ExportAll.module(of:)))
@@ -83,7 +87,18 @@ final class ExportAllTests: XCTestCase {
     /// this Mac last read it, said so.
     func testProjectsOnThisMacGoWholeAndThoseInStorageAsLastRead() async throws {
         let mac = folder.appendingPathComponent("mac")
-        let store = SpecProjectStore(mac: MacProjectPlace(root: mac), persistence: nil)
+        // What this Mac keeps of a project in storage, as it was last read.
+        let cache = DiskPersistence<SpecProjectStore.DeviceState>(
+            subdirectory: "test-export-\(UUID().uuidString)", fileName: "spec_projects.json",
+            logger: Logger(subsystem: "tests", category: "export"))
+        let cacheFolder = try XCTUnwrap(cache.fileURL).deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: cacheFolder) }
+        let away = SpecProject(title: "M57 kinematics", created: Date(timeIntervalSince1970: 1_800_000_000))
+        let awayData = try SpecProjectFile(project: away, rev: 3, device: nil).data()
+        var kept = SpecProjectStore.DeviceState()
+        kept.cached[SpecProjectPlace.storage.rawValue + "/M57"] = .init(data: awayData)
+        XCTAssertTrue(cache.write(kept))
+        let store = SpecProjectStore(mac: MacProjectPlace(root: mac), persistence: cache)
         let project = SpecProject(title: "NGC 7027 ionisation", created: Date(timeIntervalSince1970: 1_800_000_000))
         try await store.macPlace.write(try SpecProjectFile(project: project, rev: 1, device: nil).data(), "NGC_7027")
         try await store.macPlace.writeFile(Data("{}".utf8), "runs/r1/run.json", of: "NGC_7027")
@@ -91,7 +106,7 @@ final class ExportAllTests: XCTestCase {
 
         let exporter = SpecProjectsExporter(store: store)
         let label = await exporter.countLabel()
-        XCTAssertEqual(label, "1 project")
+        XCTAssertEqual(label, "2 projects")
         let written = await ExportService().exportAll(to: folder.appendingPathComponent("out"), modules: [exporter])
         let bundle = try XCTUnwrap(written)
         let copied = bundle.appendingPathComponent("projects/mac/NGC_7027")
@@ -100,8 +115,11 @@ final class ExportAllTests: XCTestCase {
         }
         let list = try String(contentsOf: bundle.appendingPathComponent("projects/projects.md"), encoding: .utf8)
         XCTAssertTrue(list.contains("**NGC 7027 ionisation** — 0 sources, 0 runs; on this Mac"), list)
+        XCTAssertTrue(list.contains("**M57 kinematics** — 0 sources, 0 runs; in your CANFAR storage"), list)
+        XCTAssertEqual(try Data(contentsOf: bundle.appendingPathComponent("projects/storage/M57/project.json")), awayData)
         let readme = try String(contentsOf: bundle.appendingPathComponent("README.md"), encoding: .utf8)
-        XCTAssertTrue(readme.contains("1 projects"), readme)
+        XCTAssertTrue(readme.contains("2 projects"), readme)
+        XCTAssertTrue(readme.contains("as this Mac last read it"), readme)
     }
 
     // MARK: - For an assistant

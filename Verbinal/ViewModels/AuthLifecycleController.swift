@@ -218,9 +218,11 @@ final class AuthLifecycleController {
     /// Called when any service detects a 401 mid-session. Keeps
     /// `isAuthenticated` true until the renewal confirms the end, so
     /// Portal/Storage chrome does not flash the login wall mid-flight.
-    func handleTokenExpired() {
-        guard isAuthenticated else { return }
-        Task { await renew() }
+    /// The renewal it started, for a test to wait for; nil when signed out.
+    @discardableResult
+    func handleTokenExpired() -> Task<Renewal, Never>? {
+        guard isAuthenticated else { return nil }
+        return Task { await renew() }
     }
 
     /// The app came back to the front: a sign-in CADC has not confirmed for

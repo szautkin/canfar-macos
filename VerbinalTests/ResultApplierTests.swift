@@ -17,7 +17,7 @@ final class ResultApplierTests: XCTestCase {
     func testTheAnswerNamesTheFileWritten() async throws {
         let applier = ResultApplier<Request>(
             kind: "export_fits_figure", run: { request in "/Users/u/Downloads/figure-\(request.scale)x.png" },
-            activity: await AgentActivityStore(fileName: "test-activity-\(UUID().uuidString).json"))
+            activity: await AgentActivityStore(fileName: temporaryStoreName("activity")))
         let proposal = PendingProposal(toolName: "export_fits_figure", kind: "export_fits_figure", summary: "Export",
                                        payload: try JSONEncoder().encode(Request(scale: 2)), origin: .external(clientID: "t"))
         let extra = try JSONDecoder().decode(AutoAppliedAck.Extra.self, from: try await applier.applyReturningResult(proposal))
@@ -28,7 +28,7 @@ final class ResultApplierTests: XCTestCase {
         struct Broken: LocalizedError { var errorDescription: String? { "No FITS tab is open" } }
         let applier = ResultApplier<Request>(
             kind: "export_fits_figure", run: { _ in throw Broken() },
-            activity: await AgentActivityStore(fileName: "test-activity-\(UUID().uuidString).json"))
+            activity: await AgentActivityStore(fileName: temporaryStoreName("activity")))
         let proposal = PendingProposal(toolName: "export_fits_figure", kind: "export_fits_figure", summary: "Export",
                                        payload: try JSONEncoder().encode(Request(scale: 1)), origin: .external(clientID: "t"))
         do {

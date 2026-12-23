@@ -18,10 +18,10 @@ final class FileIdentitySyncTests: XCTestCase {
 
     private var directory: URL!
 
-    override func setUp() {
-        super.setUp()
+    override func setUpWithError() throws {
+        try super.setUpWithError()
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("identity-\(UUID().uuidString)", isDirectory: true)
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
     override func tearDown() {
@@ -29,11 +29,11 @@ final class FileIdentitySyncTests: XCTestCase {
         super.tearDown()
     }
 
-    private func file(_ name: String, in sub: String) -> URL {
+    private func file(_ name: String, in sub: String) throws -> URL {
         let folder = directory.appendingPathComponent(sub, isDirectory: true)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appendingPathComponent(name)
-        FileManager.default.createFile(atPath: url.path, contents: Data("SIMPLE".utf8))
+        try Data("SIMPLE".utf8).write(to: url)
         return url
     }
 
@@ -42,7 +42,7 @@ final class FileIdentitySyncTests: XCTestCase {
     }
 
     func testMarksOnAStorageFileReachAnotherDeviceThatOpensIt() async throws {
-        let here = file("m31.fits", in: "a"), there = file("m31.fits", in: "b")
+        let here = try file("m31.fits", in: "a"), there = try file("m31.fits", in: "b")
         FileOrigins.shared.noteFromStorage(here, path: "data/m31.fits")
         FileOrigins.shared.noteFromStorage(there, path: "data/m31.fits")
         let mine = MarkStore(persistence: nil), theirs = MarkStore(persistence: nil)
@@ -61,12 +61,12 @@ final class FileIdentitySyncTests: XCTestCase {
 
     func testMarksOfAFileOfThisMacAloneStay() throws {
         let store = MarkStore(persistence: nil)
-        try store.add(mark("m1"), to: MarkStore.Target(file: file("local.fits", in: "c"), hdu: 0))
+        try store.add(mark("m1"), to: MarkStore.Target(file: try file("local.fits", in: "c"), hdu: 0))
         XCTAssertTrue(store.portableSets.isEmpty)
     }
 
     func testMarksKeptUnderAPathBeforeAreFoundAndMoveOnTheirFirstChange() throws {
-        let url = file("ngc300.fits", in: "d")
+        let url = try file("ngc300.fits", in: "d")
         let store = MarkStore(persistence: nil)
         try store.add(mark("m1"), to: MarkStore.Target(file: url, hdu: 0))
         XCTAssertEqual(store.marksByKey.keys.first, FileIdentity.key(url) + "#0", "a file of this Mac: its path")
@@ -80,19 +80,22 @@ final class FileIdentitySyncTests: XCTestCase {
         XCTAssertEqual(store.marks(on: target).map(\.id), ["m1", "m2"])
     }
 
-    func testAResearchFileIsKnownByItsRecord() {
-        let url = file("1525350p.fits.fz", in: "e")
-        let store = ObservationStore(fileName: "test-identity-\(UUID().uuidString).json", spotlight: nil)
+    func testAResearchFileIsKnownByItsRecord() throws {
+        let url = try file("1525350p.fits.fz", in: "e")
+        let store = ObservationStore(fileName: temporaryStoreName("test-identity"), spotlight: nil, changes: ChangeLog())
         let record = store.save(DownloadedObservation(publisherID: "ivo://cadc.nrc.ca/CFHT?1525350/1525350p", collection: "CFHT",
                                                       observationID: "1525350", targetName: "M31", instrument: "", filter: "",
                                                       ra: "", dec: "", startDate: "", calLevel: "", localPath: url.path))
         XCTAssertEqual(store.portableIdentity(of: url), "caom:\(record.recordKey)/1525350p.fits.fz")
-        XCTAssertNil(store.portableIdentity(of: file("other.fits", in: "e")))
+        XCTAssertNil(store.portableIdentity(of: try file("other.fits", in: "e")))
     }
 
-    func testBookmarksFollowTheirFileAndThoseOfThisMacStay() {
-        let store = BookmarkStore(fileName: "test-identity-bookmarks-\(UUID().uuidString).json")
-        let fromStorage = file("m51.fits", in: "f"), local = file("mine.fits", in: "f")
+    func testBookmarksFollowTheirFileAndThoseOfThisMacStay() throws {
+        let name = "test-identity-bookmarks-\(UUID().uuidString).json"
+        let written = AppSupport.directory.appendingPathComponent("Verbinal/Bookmarks/" + name)
+        defer { try? FileManager.default.removeItem(at: written) }
+        let store = BookmarkStore(fileName: name, changes: ChangeLog())
+        let fromStorage = try file("m51.fits", in: "f"), local = try file("mine.fits", in: "f")
         FileOrigins.shared.noteFromStorage(fromStorage, path: "data/m51.fits")
         store.save(CoordinateBookmark(label: "core", ra: 202.47, dec: 47.19, sourceFilePath: FileOrigins.shared.identity(of: fromStorage)))
         store.save(CoordinateBookmark(label: "here only", ra: 1, dec: 2, sourceFilePath: FileOrigins.shared.identity(of: local)))

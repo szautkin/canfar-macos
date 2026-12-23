@@ -97,8 +97,7 @@ final class CadencedPollerTests: XCTestCase {
         watch.probe = probe
         let loop = try XCTUnwrap(probe).startPollLoop()
         defer { loop.cancel() }
-        try await Task.sleep(for: .milliseconds(50))
-        XCTAssertGreaterThan(watch.probe?.pollCountdown ?? 0, 0, "the countdown is running")
+        try await eventually("the countdown is running") { (watch.probe?.pollCountdown ?? 0) > 0 }
         probe = nil
         XCTAssertNil(watch.probe, "released mid-wait, not held until the next poll")
     }
@@ -116,7 +115,7 @@ final class CadencedPollerTests: XCTestCase {
         let assistant = WorkContext(initiator: .assistant, cause: Cause(why: "list_sessions", session: UUID(), call: UUID()))
         let loop = assistant.begin { quick.startPollLoop() }
         defer { loop.cancel() }
-        for _ in 0..<40 where quick.polledAs == nil { try await Task.sleep(for: .milliseconds(100)) }
+        try await eventually("it polled") { quick.polledAs != nil }
         let polled = try XCTUnwrap(quick.polledAs, "it polled")
         XCTAssertEqual(polled.initiator, .app)
         XCTAssertNil(polled.cause.session, "no session's own")
@@ -127,8 +126,10 @@ final class CadencedPollerTests: XCTestCase {
     /// The batch jobs' monitor, started at sign-in, reads as the app's from its first read.
     func testTheJobsMonitorReadsAsTheApps() async throws {
         let ledger = RequestLedger()
-        let started = LockedRecords()
-        let listening = ledger.observe { if case .started(let record) = $0 { started.add(record) } }
+        let started = Locked<[RequestLedger.Record]>([])
+        let listening = ledger.observe { event in
+            if case .started(let record) = event { started.withValue { $0.append(record) } }
+        }
         defer { ledger.stopObserving(listening) }
         MockURLProtocol.requestHandler = { request in
             (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data("[]".utf8))
@@ -138,18 +139,11 @@ final class CadencedPollerTests: XCTestCase {
             network: NetworkClient(session: MockURLProtocol.mockSession(), ledger: ledger)))
         WorkContext(initiator: .person, cause: Cause(why: "signed in")).begin { monitor.startMonitoring() }
         defer { monitor.stopMonitoring() }
-        for _ in 0..<40 where started.all.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
-        let first = try XCTUnwrap(started.all.first, "it read the jobs")
+        try await eventually("it read the jobs") { !started.value.isEmpty }
+        let first = try XCTUnwrap(started.value.first, "it read the jobs")
         XCTAssertEqual(first.startedBy, .app)
         XCTAssertEqual(first.cause.why, PollCadence.rule)
     }
-}
-
-final class LockedRecords: @unchecked Sendable {
-    private let lock = NSLock()
-    private var records: [RequestLedger.Record] = []
-    func add(_ record: RequestLedger.Record) { lock.withLock { records.append(record) } }
-    var all: [RequestLedger.Record] { lock.withLock { records } }
 }
 
 final class StatusTransitionsTests: XCTestCase {

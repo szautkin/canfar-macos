@@ -1273,9 +1273,15 @@ actor OracleStorage {
         var sizes: [String: (before: Int64, after: Int64)] = [:]
         for (path, made) in revisions { by143[path, default: []].formUnion(made.keys) }
         for (path, file) in files where path != StorageManifest.path {
-            guard case .object(var object)? = try? JSONDecoder().decode(JSONValue.self, from: file.data) else { continue }
+            guard case .object(var object)? = try? JSONDecoder().decode(JSONValue.self, from: file.data) else {
+                XCTFail("The world: \(path) is not an item's file, to be made 1.4.3's")
+                continue
+            }
             object["writes"] = nil
-            guard let data = try? SyncCoding.encoder(pretty: true).encode(JSONValue.object(object)) else { continue }
+            guard let data = try? SyncCoding.encoder(pretty: true).encode(JSONValue.object(object)) else {
+                XCTFail("The world: \(path) could not be written as 1.4.3's")
+                continue
+            }
             files[path]?.data = data
             sizes[path] = (Int64(file.data.count), Int64(data.count))
         }
@@ -1469,6 +1475,8 @@ actor CallGate {
 
     func enter(_ mac: Int) async {
         guard racing.contains(mac), turn != mac else { return }
+        // A second wait would take the first one's place, and the first would never go on.
+        guard waiting[mac] == nil else { return XCTFail("The world: two storage calls of Mac \(mac) at once; the gate holds one") }
         await withCheckedContinuation { waiting[mac] = $0 }
     }
 
@@ -1538,12 +1546,18 @@ enum SyncCollectionWorld: String, CaseIterable, Sendable {
     func stored(_ data: Data) -> SyncEnd.Stored {
         switch self {
         case .research:
-            guard let item = try? ResearchItem.decode(data) else { return .absent }
-            return item.removedAt != nil ? .removed : FieldValue.fields(of: item).map(SyncEnd.Stored.item) ?? .absent
+            guard let item = try? ResearchItem.decode(data) else { return unreadable(data) }
+            return item.removedAt != nil ? .removed : FieldValue.fields(of: item).map(SyncEnd.Stored.item) ?? unreadable(data)
         case .records:
-            guard let item = try? SyncRecord<OracleRecord>.decode(data) else { return .absent }
-            return item.removedAt != nil ? .removed : FieldValue.fields(of: item.record).map(SyncEnd.Stored.item) ?? .absent
+            guard let item = try? SyncRecord<OracleRecord>.decode(data) else { return unreadable(data) }
+            return item.removedAt != nil ? .removed : FieldValue.fields(of: item.record).map(SyncEnd.Stored.item) ?? unreadable(data)
         }
+    }
+
+    /// A file the sync left that cannot be read is not "no item", which would satisfy a removal.
+    private func unreadable(_ data: Data) -> SyncEnd.Stored {
+        XCTFail("The world: storage holds a file that cannot be read: \(String(decoding: data.prefix(300), as: UTF8.self))")
+        return .absent
     }
 }
 
@@ -1822,11 +1836,18 @@ final class SyncWorld {
         var state = StorageSyncState.load(from: file)
         for (id, var kind) in state.kinds {
             for (key, value) in kind.memory {
-                guard var base = try? JSONDecoder().decode(SyncBase.self, from: Data(value.utf8)) else { continue }
+                guard var base = try? JSONDecoder().decode(SyncBase.self, from: Data(value.utf8)) else {
+                    XCTFail("The world: \(key) is not a base, to be made 1.4.3's")
+                    continue
+                }
                 base.writes = nil
                 base.earlier = nil
                 base.parent?.writes = nil
-                if let data = try? JSONEncoder().encode(base) { kind.memory[key] = String(decoding: data, as: UTF8.self) }
+                guard let data = try? JSONEncoder().encode(base) else {
+                    XCTFail("The world: \(key) could not be written as 1.4.3's")
+                    continue
+                }
+                kind.memory[key] = String(decoding: data, as: UTF8.self)
             }
             // Its stamps to the second, as 1.4.3 kept them (plan 95 D9).
             for (name, stamp) in kind.items {
@@ -1839,7 +1860,10 @@ final class SyncWorld {
     }
 
     private func item(ofFile name: String) -> Int? {
-        (0..<history.items).first { path($0).hasSuffix("/" + name) }
+        let item = (0..<history.items).first { path($0).hasSuffix("/" + name) }
+        // Skipped, its conflict would be judged by no law.
+        if item == nil { XCTFail("The world: a conflict on \(name), which is no item of this history") }
+        return item
     }
 
     // MARK: Steps
@@ -2137,7 +2161,10 @@ final class SyncOracleTests: XCTestCase {
     }
 
     private func played(_ history: SyncHistory, _ context: OracleContext) async throws -> SyncRun {
-        try await SyncWorld(history, context: context, directory: directory.appendingPathComponent(UUID().uuidString)).play()
+        let own = directory.appendingPathComponent(UUID().uuidString)
+        // A law plays hundreds of histories, and shrinking thousands: each one's states go with it.
+        defer { try? FileManager.default.removeItem(at: own) }
+        return try await SyncWorld(history, context: context, directory: own).play()
     }
 
     private func law(_ law: OracleLaw, cases: [OracleCase<SyncHistory>] = SyncCases.all,

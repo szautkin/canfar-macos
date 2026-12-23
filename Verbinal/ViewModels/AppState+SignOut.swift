@@ -40,7 +40,7 @@ extension AppState {
     /// owns coalescing + silent reauth; session resources are torn down only
     /// when expiry is confirmed (`onSessionExpired`).
     func handleTokenExpired() {
-        auth.handleTokenExpired()
+        _ = auth.handleTokenExpired()
     }
 
     /// Stop headless monitoring and drop user-scoped discovery models.

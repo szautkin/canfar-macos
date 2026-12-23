@@ -35,11 +35,7 @@ final class ReadVOSpaceFileTests: XCTestCase {
     }
 
     private func ctx() -> AIToolContext {
-        AIToolContext(
-            origin: .external(clientID: "test"),
-            proposals: InMemoryProposalStore(),
-            budget: ProposalBudget(limit: 99)
-        )
+        .test(budget: ProposalBudget(limit: 99))
     }
 
     private func args(
@@ -78,61 +74,47 @@ final class ReadVOSpaceFileTests: XCTestCase {
     /// (1048576) must pass; one over must throw `invalidArgument`
     /// with guidance.
     func testHardCapBoundary() async throws {
-        let tool = makeTool(data: Data(repeating: 0, count: 100))
-        _ = try await tool.handle(args(maxBytes: 1024 * 1024), context: ctx())
+        let asked = Locked(0)
+        let tool = makeTool { _, _, max in
+            asked.set(max)
+            return ReadVOSpaceFetchResult(data: Data(repeating: 0, count: 100), totalBytes: 100)
+        }
+        let out = try await tool.handle(args(maxBytes: 1024 * 1024), context: ctx())
+        XCTAssertEqual(asked.value, 1024 * 1024, "the whole cap is asked for, not clamped")
+        XCTAssertEqual(out.returnedBytes, 100)
+    }
+
+    /// The refusal's words, when `refused` is refused as an invalid argument.
+    private func invalidArgument(_ refused: ReadVOSpaceFileTool.Args, file: StaticString = #filePath,
+                                 line: UInt = #line) async -> String {
+        do {
+            _ = try await makeTool(data: Data()).handle(refused, context: ctx())
+            XCTFail("expected invalidArgument", file: file, line: line)
+        } catch let reason as ToolFailureReason {
+            if case .invalidArgument(let message) = reason { return message }
+            XCTFail("wrong typed case: \(reason)", file: file, line: line)
+        } catch {
+            XCTFail("expected ToolFailureReason; got \(error)", file: file, line: line)
+        }
+        return ""
     }
 
     func testOneByteOverHardCapRejected() async {
-        let tool = makeTool(data: Data())
-        do {
-            _ = try await tool.handle(args(maxBytes: 1024 * 1024 + 1), context: ctx())
-            XCTFail("expected invalidArgument")
-        } catch let f as ToolFailureReason {
-            switch f {
-            case .invalidArgument(let msg):
-                XCTAssertTrue(msg.contains("1 MB"),
-                              "must name the cap; got: \(msg)")
-                XCTAssertTrue(msg.contains("download_from_vospace") || msg.contains("offset"),
-                              "must point at the workaround; got: \(msg)")
-            default:
-                XCTFail("wrong typed case: \(f)")
-            }
-        } catch {
-            XCTFail("expected ToolFailureReason; got \(error)")
-        }
+        let message = await invalidArgument(args(maxBytes: 1024 * 1024 + 1))
+        XCTAssertTrue(message.contains("1 MB"), "must name the cap; got: \(message)")
+        XCTAssertTrue(message.contains("download_from_vospace") || message.contains("offset"),
+                      "must point at the workaround; got: \(message)")
     }
 
     /// Negative offset is nonsensical and must be rejected upfront
     /// rather than handed to the service (which would build a
     /// malformed `Range:` header).
     func testNegativeOffsetRejected() async {
-        let tool = makeTool(data: Data())
-        do {
-            _ = try await tool.handle(args(offset: -1), context: ctx())
-            XCTFail("expected invalidArgument")
-        } catch let f as ToolFailureReason {
-            guard case .invalidArgument = f else {
-                XCTFail("wrong typed case: \(f)")
-                return
-            }
-        } catch {
-            XCTFail("expected ToolFailureReason; got \(error)")
-        }
+        _ = await invalidArgument(args(offset: -1))
     }
 
     func testZeroMaxBytesRejected() async {
-        let tool = makeTool(data: Data())
-        do {
-            _ = try await tool.handle(args(maxBytes: 0), context: ctx())
-            XCTFail("expected invalidArgument")
-        } catch let f as ToolFailureReason {
-            guard case .invalidArgument = f else {
-                XCTFail("wrong typed case: \(f)")
-                return
-            }
-        } catch {
-            XCTFail("expected ToolFailureReason; got \(error)")
-        }
+        _ = await invalidArgument(args(maxBytes: 0))
     }
 
     // MARK: - Defaults

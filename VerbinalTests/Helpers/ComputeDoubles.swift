@@ -9,75 +9,73 @@ import Foundation
 
 /// The platform's sessions, in memory: launches add one, deletes remove it.
 final class FakeComputeSessions: ComputeSessions, @unchecked Sendable {
+    @Guarded private var list: [Session] = []
+    @Guarded private(set) var launched: [SessionLaunchParams] = []
+    @Guarded private(set) var deleted: [String] = []
     private let lock = NSLock()
-    private var list: [Session]
-    private(set) var launched: [SessionLaunchParams] = []
-    private(set) var deleted: [String] = []
 
     init(_ sessions: [Session] = []) { list = sessions }
 
-    func getSessions() async throws -> [Session] { lock.withLock { list } }
+    func getSessions() async throws -> [Session] { list }
 
     /// The platform's events, by session id.
-    var events: [String: String] = [:]
-    func getSessionEvents(id: String) async throws -> String { lock.withLock { events[id] ?? "" } }
+    @Guarded var events: [String: String] = [:]
+    func getSessionEvents(id: String) async throws -> String { events[id] ?? "" }
 
     func launchSession(_ params: SessionLaunchParams) async throws -> String? {
+        // One step: two launches at once get two ids.
         lock.withLock {
-            launched.append(params)
-            list.append(.compute(id: "launched-\(launched.count)", status: "Pending"))
+            let count = $launched.withValue { $0.append(params); return $0.count }
+            $list.withValue { $0.append(.compute(id: "launched-\(count)", status: "Pending")) }
+            return "launched-\(count)"
         }
-        return "launched-\(launched.count)"
     }
 
     func deleteSession(id: String) async throws {
-        lock.withLock {
-            deleted.append(id)
-            list.removeAll { $0.id == id }
-        }
+        $deleted.withValue { $0.append(id) }
+        $list.withValue { $0.removeAll { $0.id == id } }
     }
 }
 
 /// The person's home on /arc, in memory: uploads and folders are recorded,
 /// and `files` answers reads.
 final class FakeComputeFiles: ComputeFiles, @unchecked Sendable {
-    private let lock = NSLock()
-    private var stored: [String: Data] = [:]
-    private(set) var uploads: [String: Data] = [:]
-    private(set) var folders: [String] = []
-    var failUploads = false
+    @Guarded private var stored: [String: Data] = [:]
+    @Guarded private(set) var uploads: [String: Data] = [:]
+    @Guarded private(set) var folders: [String] = []
+    @Guarded var failUploads = false
 
-    func put(_ path: String, _ text: String) { lock.withLock { stored[path] = Data(text.utf8) } }
+    func put(_ path: String, _ text: String) { $stored.withValue { $0[path] = Data(text.utf8) } }
 
     func uploadFile(username: String, remotePath: String, fileURL: URL) async throws {
         if failUploads { throw URLError(.notConnectedToInternet) }
         let data = try Data(contentsOf: fileURL)
-        lock.withLock { uploads[remotePath] = data }
+        $uploads.withValue { $0[remotePath] = data }
     }
 
     /// Each folder of `path` not made before, parents first.
     func ensureFolder(username: String, path: String) async throws {
-        ensured += 1
+        $ensured.withValue { $0 += 1 }
         var here = ""
         for folder in path.split(separator: "/") {
             here = here.isEmpty ? String(folder) : "\(here)/\(folder)"
-            lock.withLock { if !folders.contains(here) { folders.append(here) } }
+            $folders.withValue { if !$0.contains(here) { $0.append(here) } }
         }
     }
-    private(set) var ensured = 0
+    @Guarded private(set) var ensured = 0
 
-    var failReads = false
+    @Guarded var failReads = false
     /// Something that happens while a file is being read.
-    var onRead: (@Sendable () async -> Void)?
+    @Guarded var onRead: (@Sendable () async -> Void)?
     func readFile(username: String, path: String, maxBytes: Int) async throws -> Data? {
         await onRead?()
         if failReads { throw URLError(.userAuthenticationRequired) }
-        return lock.withLock { stored[path] }
+        return stored[path].map { Data($0.prefix(maxBytes)) }
     }
 
-    private(set) var removedFolders: [String] = []
+    @Guarded private(set) var removedFolders: [String] = []
     func removeFolder(username: String, path: String) async throws {
-        lock.withLock { removedFolders.append(path) }
+        $removedFolders.withValue { $0.append(path) }
     }
 }
 

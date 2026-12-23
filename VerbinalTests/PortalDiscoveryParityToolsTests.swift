@@ -13,11 +13,7 @@ import VerbinalKit
 /// failures). Stub closures — no network.
 final class PortalDiscoveryParityToolsTests: XCTestCase {
 
-    private func ctx() -> AIToolContext {
-        AIToolContext(origin: .external(clientID: "test"),
-                      proposals: InMemoryProposalStore(),
-                      budget: ProposalBudget(limit: 9))
-    }
+    private func ctx() -> AIToolContext { .test() }
 
     private func argsData(_ dict: [String: Any]) -> Data {
         try! JSONSerialization.data(withJSONObject: dict)
@@ -25,8 +21,8 @@ final class PortalDiscoveryParityToolsTests: XCTestCase {
 
     private func decodeJSON(_ result: ToolResult) throws -> [String: Any] {
         guard case .data(let data) = result else {
-            XCTFail("expected .data, got \(result)")
-            return [:]
+            struct NotData: Error { let result: ToolResult }
+            throw NotData(result: result)
         }
         return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
@@ -41,8 +37,7 @@ final class PortalDiscoveryParityToolsTests: XCTestCase {
     /// Plan 17 A5 (QA N10): `p7g9540f` said Pending after its container had
     /// started — CANFAR's status, which get_session now explains.
     func testAPendingSessionWhoseContainerStartedSaysSo() async throws {
-        final class Asked: @unchecked Sendable { var ids: [String] = [] }
-        let asked = Asked()
+        let asked = Locked<[String]>([])
         let events = """
         TYPE     REASON     MESSAGE
         Normal   Scheduled  Successfully assigned skaha-workload/p7g9540f to node-3
@@ -50,13 +45,13 @@ final class PortalDiscoveryParityToolsTests: XCTestCase {
         Normal   Started    Started container notebook
         """
         let sessions = [session("p7g9540f", "Pending"), session("r1", "Running")]
-        let tool = GetSessionTool(fetchAll: { sessions }, events: { id in asked.ids.append(id); return events })
+        let tool = GetSessionTool(fetchAll: { sessions }, events: { id in asked.withValue { $0.append(id) }; return events })
         let pending = try await tool.handle(.init(id: "p7g9540f"), context: ctx())
         XCTAssertEqual(pending.status, "Pending", "the platform's word, unchanged")
         XCTAssertTrue(pending.note?.contains("container has started") == true, pending.note ?? "")
         let running = try await tool.handle(.init(id: "r1"), context: ctx())
         XCTAssertNil(running.note)
-        XCTAssertEqual(asked.ids, ["p7g9540f"], "events are read only for a Pending session")
+        XCTAssertEqual(asked.value, ["p7g9540f"], "events are read only for a Pending session")
 
         XCTAssertFalse(KubernetesEvents.containerStarted("Normal  Scheduled  Successfully assigned x\nNormal  Pulling  image"))
         XCTAssertFalse(KubernetesEvents.containerStarted("<none>"))
@@ -115,7 +110,8 @@ final class PortalDiscoveryParityToolsTests: XCTestCase {
     func testOpenSessionMapsRejectionAndURL() async throws {
         let notRunning = OpenSessionTool(open: { _ in .rejected("Session 'x' is Pending, not Running") })
         let failed = await notRunning.invoke(arguments: argsData(["id": "x"]), context: ctx())
-        guard case .failed = failed else { return XCTFail("expected .failed, got \(failed)") }
+        guard case .failed(let reason) = failed else { return XCTFail("expected .failed, got \(failed)") }
+        XCTAssertTrue(reason.message.contains("Session 'x' is Pending, not Running"), reason.message)
 
         let ok = OpenSessionTool(open: { id in
             XCTAssertEqual(id, "s2")
@@ -164,6 +160,22 @@ final class PortalDiscoveryParityToolsTests: XCTestCase {
         guard case .failed(let reason) = result, case .unknownTarget = reason else {
             return XCTFail("expected unknownTarget, got \(result)")
         }
+    }
+
+    func testGetImageManifestSumsUpTheKeptList() async throws {
+        let manifest = ImageManifest(
+            schemaVersion: ProbeScript.schemaVersion, imageID: "images.canfar.net/skaha/astroml:1", contentHash: "h",
+            capturedAt: Date(timeIntervalSince1970: 0), osFamily: "ubuntu", osVersion: "22.04", kernel: "Linux",
+            pythonPackages: [.init(name: "numpy", version: "2", source: "pip", env: "")])
+        let tool = GetImageManifestTool(lookup: { id in
+            id == manifest.imageID ? GetImageManifestTool.output(for: manifest) : nil
+        })
+        let json = try decodeJSON(await tool.invoke(arguments: argsData(["image": manifest.imageID]), context: ctx()))
+        XCTAssertEqual(json["imageID"] as? String, manifest.imageID)
+        XCTAssertEqual(json["osVersion"] as? String, "22.04")
+        XCTAssertEqual(json["pythonCount"] as? Int, 1)
+        XCTAssertEqual(json["dpkgCount"] as? Int, 0)
+        XCTAssertNil(json["outdated"], "this probe's own")
     }
 
     // MARK: - clear_probe_failures

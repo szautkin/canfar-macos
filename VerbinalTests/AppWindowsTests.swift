@@ -70,8 +70,13 @@ final class AppWindowsTests: XCTestCase {
         let settings = window(.settings, in: places, x: 420)
         defer { main.close(); settings.close() }
         XCTAssertTrue(settings.isVisible)
+        // Out of sight, and no main window showing: it must be asked to open.
+        main.orderOut(nil)
+        var opened = 0
+        windows.openMain = { opened += 1; main.orderFrontRegardless() }
         windows.leaveSettings()
         XCTAssertFalse(settings.isVisible, "Settings closes")
+        XCTAssertEqual(opened, 1, "the main window is brought back")
         XCTAssertTrue(main.isVisible, "the main window shows the sheet")
     }
     /// open_settings with the main window closed was heard by nothing.

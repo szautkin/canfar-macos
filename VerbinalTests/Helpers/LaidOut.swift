@@ -63,6 +63,11 @@ enum LaidOut {
         (view as? NSSplitView).map { [$0] } ?? view.subviews.flatMap(splitViews)
     }
 
+    /// Every view of `type` in `view`, itself included.
+    static func views<T: NSView>(_ type: T.Type, in view: NSView) -> [T] {
+        ((view as? T).map { [$0] } ?? []) + view.subviews.flatMap { views(type, in: $0) }
+    }
+
     /// The controls that reach past `host`'s edges — the segmented pickers,
     /// sliders, steppers and buttons AppKit draws: content that will not shrink
     /// to its pane is centred and cut at both edges. What a scroll view holds
