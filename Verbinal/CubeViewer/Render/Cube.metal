@@ -55,7 +55,9 @@ static inline float applyStretch(float x, int mode) {
 }
 
 static inline float2 hitBox(float3 orig, float3 dir) {
-    float3 invDir = 1.0 / dir;
+    // A ray along an axis has zero components; fast math leaves 1/0 undefined.
+    float3 safeDir = select(dir, copysign(float3(1.0e-7), dir), abs(dir) < 1.0e-7);
+    float3 invDir = 1.0 / safeDir;
     float3 t0 = (float3(-0.5) - orig) * invDir;
     float3 t1 = (float3(0.5) - orig) * invDir;
     float3 tmin = min(t0, t1);
@@ -96,7 +98,7 @@ fragment float4 fragment_cube(VertexOut in [[stage_in]],
 
     for (int i = 0; i < 2048; i++) {
         if (t > bounds.y || alpha > 0.98) break;
-        if (float(i) >= u.steps * 1.7320508) break;
+        if (float(i) >= u.steps + 1.0) break;
         float3 p = ro + rd * t + 0.5;
         float r = dataTex.sample(samp, p).r;
         if (r > 0.0) {

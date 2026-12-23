@@ -80,10 +80,8 @@ final class CodeQualityGuardrailTests: XCTestCase {
         "Verbinal/ImageDiscovery/Services/ImageDiscoveryCoordinator.swift": 1194,
         "Verbinal/ViewModels/AppState.swift": 737,
         "Verbinal/Search/MCP/SearchControlTools.swift": 704,
-        "Verbinal/Services/AgentsService.swift": 660,
         "Verbinal/Views/ContentView.swift": 662,
         "Verbinal/ImageDiscovery/ViewModels/ImageDiscoveryModel.swift": 661,
-        "Verbinal/FITSViewer/MCP/AppState+FITSTools.swift": 622,
     ]
 
     func testFilesKeepToTheirBudget() {

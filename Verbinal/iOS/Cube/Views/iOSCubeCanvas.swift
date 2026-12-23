@@ -196,7 +196,7 @@ struct iOSCubeVolumeView: UIViewRepresentable {
         }
     }
 
-    final class Coordinator: NSObject {
+    @MainActor final class Coordinator: NSObject {
         var renderer: CubeVolumeRenderer?
         weak var model: CubeViewerModel?
         var volumeSignature = ""

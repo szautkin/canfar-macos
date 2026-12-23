@@ -41,24 +41,46 @@ final class HeadlessLaunches {
     }
 
     /// Launches it, or — when `checkFirst`, tried again after it failed —
-    /// finds the jobs of its name the platform already lists and launches
-    /// nothing: a launch that timed out may have been made (plan 30 W4).
+    /// finds the jobs of its replicas the platform already lists and launches
+    /// only the others: a launch that timed out may have been made (plan 30 W4).
     func launch(_ params: HeadlessLaunchParams, checkFirst: Bool) async throws -> Launched {
         let task = tasks.begin(.launch, String(localized: "Launch batch job \(params.name)"))
         do {
+            let count = max(1, params.replicas)
+            var made: [Int: String] = [:]
             if checkFirst {
-                let made = try await service.getHeadlessJobs().filter { $0.name == params.name }.map(\.id)
-                if !made.isEmpty {
-                    task.succeed(String(localized: "Already made: \(made.joined(separator: ", "))"))
-                    return Launched(ids: made, alreadyMade: true)
+                let listed = try await service.getHeadlessJobs().filter { Self.counts($0, since: ApplyAttempt.proposed) }
+                for replica in 0..<count {
+                    let name = HeadlessService.replicaName(params.name, replica, of: count)
+                    made[replica] = listed.first { $0.name == name }?.id
+                }
+                if made.count == count {
+                    let ids = (0..<count).compactMap { made[$0] }
+                    task.succeed(String(localized: "Already made: \(ids.joined(separator: ", "))"))
+                    return Launched(ids: ids, alreadyMade: true)
                 }
             }
-            let ids = try await task.within { try await service.launchHeadlessJob(params) }
+            var rest = params
+            rest.alreadyLaunched = Set(made.keys)
+            let launched = try await task.within { [rest] in try await service.launchHeadlessJob(rest) }
+            var next = launched.makeIterator()
+            let ids = made.isEmpty ? launched : (0..<count).compactMap { made[$0] ?? next.next() }
             task.succeed(ids.count == 1 ? String(localized: "Job \(ids[0])") : String(localized: "\(ids.count) jobs"))
             return Launched(ids: ids, alreadyMade: false)
         } catch {
             task.fail(error.localizedDescription)
             throw error
         }
+    }
+
+    /// Whether a listed job may be one an earlier attempt made: not one being
+    /// deleted, and an ended one only when it started after the change was
+    /// proposed — the platform lists older runs of the name too.
+    private static func counts(_ job: HeadlessJob, since proposed: Date?) -> Bool {
+        if job.status.lowercased() == "terminating" { return false }
+        guard job.isTerminal || SessionLife.hasEnded(job.status) else { return true }
+        guard let proposed, let started = SessionLife.expiry(job.startedTime) else { return false }
+        // A minute for the two clocks.
+        return started >= proposed.addingTimeInterval(-60)
     }
 }

@@ -26,7 +26,8 @@ struct CubeViewerRootView: View {
             Group {
                 switch model.document.state {
                 case .opening(let stage, let progress): loadingView(stage: stage, progress: progress)
-                case .open: CubeViewerView(model: model)
+                // A view per tab: nothing of one cube's view is left to the next.
+                case .open: CubeViewerView(model: model).id(model.id)
                 case .empty, .failed: emptyState
                 }
             }
@@ -36,7 +37,7 @@ struct CubeViewerRootView: View {
         .overlay(alignment: .bottom) { toastView }
         .dropDestination(for: URL.self) { urls, _ in
             guard let url = urls.first else { return false }
-            Task { await model.open(url: url) }
+            Task { await tabHost.openFile(url: url) }
             return true
         }
         .uiPresented("Cube Viewer Guide", .sheet, isPresented: Bindable(model).showGuide)
@@ -45,7 +46,8 @@ struct CubeViewerRootView: View {
         }
         .task(id: model.toast) {
             guard model.toast != nil else { return }
-            try? await Task.sleep(for: .seconds(6))
+            // Cancelled: a newer toast, or another tab's, is on screen now.
+            do { try await Task.sleep(for: .seconds(6)) } catch { return }
             withAnimation { model.toast = nil }
         }
     }
@@ -53,7 +55,7 @@ struct CubeViewerRootView: View {
     private var cubeTabs: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 2) {
-                ForEach(Array(tabHost.tabs.enumerated()), id: \.offset) { index, tab in
+                ForEach(Array(tabHost.tabs.enumerated()), id: \.element.id) { index, tab in
                     HStack(spacing: 3) {
                         Button(tab.fileName.isEmpty ? String(localized: "Untitled") : tab.fileName) {
                             tabHost.activeTabIndex = index
@@ -109,7 +111,7 @@ struct CubeViewerRootView: View {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 Text(problem.message).font(.callout).lineLimit(2)
                 Spacer()
-                Button("Dismiss") { model.document.send(.close) }
+                Button("Dismiss") { model.close() }
                     .buttonStyle(.borderless)
             }
             .padding(12)

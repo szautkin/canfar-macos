@@ -56,12 +56,21 @@ extension AppState {
     nonisolated static func recordFileURL(_ record: DownloadedObservation, file name: String?) throws -> URL {
         guard let name else {
             try requireMainFile(record)
-            return try resolveAccessibleFileURL(for: record).url
+            return try mainFileURL(of: record)
         }
         guard let file = record.openableFiles.first(where: { $0.name == name }), let url = record.readableURL(of: file) else {
             throw ToolFailureReason.unknownTarget(noSuchFile(name, in: record))
         }
         return url
+    }
+
+    /// Where the record's main file is: through its bookmark first, else at its
+    /// path. No access is left open — whoever reads it opens its own. A missing
+    /// sandbox path alone is not "file gone" (2026-08-28 re-test).
+    nonisolated private static func mainFileURL(of obs: DownloadedObservation) throws -> URL {
+        let bookmarked = obs.withReadableFile { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
+        if let url = bookmarked.flatMap({ $0 }) ?? obs.resolvedReadableURL { return url }
+        throw ToolFailureReason.observationNotFound(id: obs.id.uuidString, localPath: obs.localPath)
     }
 
     /// The FITS file at `url`, parsed, as the record's.

@@ -82,6 +82,8 @@ extension AppState {
             pendingModeAfterLogin = nil
         }
 
+        // What an assistant read signed out is not what it would read now.
+        agentsService.forgetLateAnswers()
         // Code runs still out when watching stopped — a sign-out, a quit — are looked at again (plan 30 K).
         Task { await remoteCompute.resumeWatching() }
         #if os(macOS)

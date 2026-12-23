@@ -59,7 +59,7 @@ final class AgentConnectionRosterEventsTests: XCTestCase {
             router: AIToolRouter(tools: [], auditSink: CapturingAuditSink()),
             identity: .init(name: "Verbinal", version: "1.4.4"),
             services: .init(proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 8),
-                            eventStream: AgentEventStream(capacity: 8), eventCatalogue: AppEventCatalogue.catalogue, gate: gate))
+                            events: .init(stream: AgentEventStream(capacity: 8), catalogue: AppEventCatalogue.catalogue), gate: gate))
         roster.attach(bridge, to: token)
         Task { await bridge.serve(on: app) }
         let frames = Frames(client)

@@ -112,4 +112,66 @@ final class CANFARWritesTests: XCTestCase {
                                          cores: 1, ram: 1, gpus: nil, replicas: 1), checkFirst: true)
         XCTAssertEqual(launched, .init(ids: ["j1"], alreadyMade: true))
     }
+
+    /// A batch of replicas is listed as name-1, name-2: a retry finds them,
+    /// and launches only those the failed attempt did not.
+    func testABatchRetryLaunchesOnlyTheMissingReplicas() async throws {
+        final class Jobs: HeadlessLaunching, @unchecked Sendable {
+            var listed: [HeadlessJob]
+            var skipped: [Set<Int>] = []
+            init(_ listed: [HeadlessJob]) { self.listed = listed }
+            func launchHeadlessJob(_ params: HeadlessLaunchParams) async throws -> [String] {
+                skipped.append(params.alreadyLaunched)
+                return (0..<params.replicas).filter { !params.alreadyLaunched.contains($0) }.map { "new\($0)" }
+            }
+            func getHeadlessJobs() async throws -> [HeadlessJob] { listed }
+        }
+        let params = HeadlessLaunchParams(name: "qa", image: "x", replicas: 3)
+        let all = Jobs([job("j1", "qa-1", "Running"), job("j2", "qa-2", "Pending"), job("j3", "qa-3", "Running")])
+        let found = try await HeadlessLaunches(service: all, tasks: TaskRegistry()).launch(params, checkFirst: true)
+        XCTAssertEqual(found, .init(ids: ["j1", "j2", "j3"], alreadyMade: true))
+        XCTAssertTrue(all.skipped.isEmpty)
+
+        let some = Jobs([job("j2", "qa-2", "Running")])
+        let rest = try await HeadlessLaunches(service: some, tasks: TaskRegistry()).launch(params, checkFirst: true)
+        XCTAssertEqual(rest, .init(ids: ["new0", "j2", "new2"], alreadyMade: false))
+        XCTAssertEqual(some.skipped, [[1]])
+    }
+
+    /// The platform lists ended and deleted jobs of a name too: one counts as
+    /// the failed attempt's only when it started after the change was proposed.
+    func testABatchRetryDoesNotTakeAnOlderRunForItsOwn() async throws {
+        struct Jobs: HeadlessLaunching {
+            let listed: [HeadlessJob]
+            func launchHeadlessJob(_ params: HeadlessLaunchParams) async throws -> [String] { ["new"] }
+            func getHeadlessJobs() async throws -> [HeadlessJob] { listed }
+        }
+        let params = HeadlessLaunchParams(name: "qa", image: "x")
+        let proposed = try XCTUnwrap(SessionLife.expiry("2026-12-20T12:00:00Z"))
+        func ids(_ listed: [HeadlessJob]) async throws -> [String] {
+            try await ApplyAttempt.$proposed.withValue(proposed) {
+                try await HeadlessLaunches(service: Jobs(listed: listed), tasks: TaskRegistry()).launch(params, checkFirst: true).ids
+            }
+        }
+        let older = try await ids([job("old", "qa", "Succeeded", started: "2026-12-19T12:00:00Z"),
+                                   job("gone", "qa", "Terminating"), job("unknown", "qa", "Failed")])
+        XCTAssertEqual(older, ["new"])
+        let own = try await ids([job("done", "qa", "Succeeded", started: "2026-12-20T12:00:05Z")])
+        XCTAssertEqual(own, ["done"])
+    }
+
+    func testASessionRetryTakesNoOtherTypeAndNoEndedSession() async throws {
+        let sessions = FakeSessions(listed: [ListedSession(id: "job1", type: "headless", status: "Running", name: "qa-full-nb"),
+                                             ListedSession(id: "dead", type: "notebook", status: "Failed", name: "qa-full-nb")])
+        let launched = try await SessionLaunches(service: sessions, listing: sessions, tasks: TaskRegistry())
+            .launch(params, checkFirst: true)
+        XCTAssertEqual(launched, .init(id: "new1", alreadyMade: false))
+    }
+
+    private func job(_ id: String, _ name: String, _ status: String, started: String? = nil) -> HeadlessJob {
+        HeadlessJob(from: SkahaHeadlessResponse(id: id, userid: "u", image: "x", type: "headless", status: status,
+                                                name: name, startTime: started, expiryTime: nil, connectURL: nil,
+                                                requestedRAM: nil, requestedCPUCores: nil, requestedGPUCores: nil,
+                                                ramInUse: nil, cpuCoresInUse: nil, isFixedResources: nil))
+    }
 }

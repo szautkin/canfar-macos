@@ -92,14 +92,12 @@ final class PlatformServiceTests: XCTestCase {
 
     func testGetStatsThrowsForEmptyArray() async {
         let service = makeService()
-        // The array decode succeeds but `array.first` is nil, so control
-        // falls through to the strict single-object decode, which throws
-        // because `[]` is not a SkahaStatsResponse object.
+        // The array decodes but holds nothing to return.
         respond("[]")
 
         do {
             _ = try await service.getStats()
-            XCTFail("Expected the strict-decode fallback to throw on an empty array")
+            XCTFail("Expected an empty array to throw")
         } catch is DecodingError {
             // Expected.
         } catch {

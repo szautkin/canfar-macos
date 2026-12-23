@@ -68,6 +68,8 @@ struct GetCubeViewTool: JSONReadTool {
         let camera: Camera?
         /// Nothing open: the tools that open a cube (plan 74 A-B4).
         var next: String?
+        /// The shown channel could not be read: the slice on screen is the last one that could.
+        var sliceProblem: String?
 
         static let nothingOpen = "Nothing is open in Cube Viewer: open_cube opens a downloaded observation as a cube, open_local_file a file on this Mac, open_vospace_file with viewer \"cube\" one in storage"
 
@@ -81,7 +83,7 @@ struct GetCubeViewTool: JSONReadTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "get_cube_view",
-        description: "Read the 3D Cube Viewer's full state: whether a cube is open, its file name and dimensions (nx, ny spatial pixels; nz channels), the current 0-based channel, view mode (slice|volume), colormap, stretch, transfer window (windowLo/windowHi, normalized: 0 and 1 are the cube's p0.1 and p99.9, and Full Range goes past them, to its min and max), volume density, max-intensity projection, auto-orbit, channel playback + FPS, background theme, spectral-axis scale, render quality, opacity transfer-function points, and the orbit camera pose (azimuthDeg/elevationDeg/distance). All cube-dependent fields are null when no cube is open. `state` is the document — `empty`, `opening`, `failed` (with `problem`) or `open`. Deprecated, to be deleted: `isOpen` — read `state`.",
+        description: "Read the 3D Cube Viewer's full state: whether a cube is open, its file name and dimensions (nx, ny spatial pixels; nz channels), the current 0-based channel, view mode (slice|volume), colormap, stretch, transfer window (windowLo/windowHi, normalized: 0 and 1 are the cube's p0.1 and p99.9, and Full Range goes past them, to its min and max), volume density, max-intensity projection, auto-orbit, channel playback + FPS, background theme, spectral-axis scale, render quality, opacity transfer-function points, and the orbit camera pose (azimuthDeg/elevationDeg/distance). All cube-dependent fields are null when no cube is open. `state` is the document — `empty`, `opening`, `failed` (with `problem`) or `open`. `sliceProblem`, when present, says why the current channel's slice could not be read; the picture is still the last one that could. Deprecated, to be deleted: `isOpen` — read `state`.",
         schema: #"""
         {
           "type": "object",
@@ -104,7 +106,7 @@ struct GetCubeViewTool: JSONReadTool {
 /// proposal — the user sees the change immediately and can undo by
 /// re-adjusting the controls. Every argument is optional; only the
 /// fields present are applied.
-struct SetCubeViewTool: AITool {
+struct SetCubeViewTool: JSONViewStateTool {
     /// A volume opacity curve, as both this tool and `set_cube_transfer`
     /// take it (plan 30 S4).
     static let opacityCurveSchema = #"""
@@ -122,9 +124,6 @@ struct SetCubeViewTool: AITool {
         }
         """#
 
-    static let verbClass: VerbClass = .viewState
-    static let agentSafe: Bool = true
-
     struct Args: Decodable, Sendable {
         /// "slice" or "volume".
         let viewMode: String?
@@ -132,7 +131,7 @@ struct SetCubeViewTool: AITool {
         let channel: Int?
         let colormap: String?
         let stretch: String?
-        /// Normalized 0–1 over the cube's data range.
+        /// Normalized: 0 and 1 are the cube's p0.1 and p99.9 (Full Range goes past them).
         let windowLo: Double?
         let windowHi: Double?
         /// Volume-render density multiplier (≥ 0).
@@ -188,7 +187,6 @@ struct SetCubeViewTool: AITool {
 
     struct Output: Encodable, Sendable {
         let applied: Bool
-        let message: String?
     }
 
     let definition = AIToolDefinition.withStaticSchema(
@@ -272,7 +270,7 @@ struct SetCubeViewTool: AITool {
             "autoWindow": {
               "type": "string",
               "enum": ["auto", "percentile", "full"],
-              "description": "Auto-set the transfer window: \"percentile\" = robust p0.1-p99.9 (the panel's Auto button), \"full\" = data min-max (Full Range)."
+              "description": "Auto-set the transfer window: \"auto\" = the load-time first look (the panel's Auto button), \"percentile\" = robust p0.1-p99.9, \"full\" = data min-max (Full Range)."
             },
             "reveal": {
               "type": "boolean",
@@ -284,28 +282,13 @@ struct SetCubeViewTool: AITool {
         """#
     )
 
-    /// Applies the requested changes on the main actor. Returns nil on
-    /// success, or a human-readable error message (no cube open, value
-    /// out of range, …) that surfaces as `invalidArgument`.
-    let apply: @Sendable (Args) async -> String?
+    /// Applies the requested changes on the main actor; throws what refuses
+    /// them (no cube open, value out of range, …).
+    let apply: @Sendable (Args) async throws -> Void
 
-    func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
-        let args: Args
-        do {
-            args = try JSONDecoder().decode(Args.self, from: arguments)
-        } catch {
-            return .failed(.invalidArgument(ArgumentProblem.said(error)))
-        }
-        if let message = await apply(args) {
-            return .failed(.invalidArgument(message))
-        }
-        do {
-            let body = Output(applied: true, message: nil)
-            let bytes = try JSONEncoder().encode(body)
-            return .data(bytes)
-        } catch {
-            return .failed(.backendError(errorWords(error)))
-        }
+    func handle(_ args: Args, context: AIToolContext) async throws -> Output {
+        try await apply(args)
+        return Output(applied: true)
     }
 }
 
@@ -315,9 +298,7 @@ struct SetCubeViewTool: AITool {
 /// compose (absolute applies first, then the relative deltas). Agent
 /// moves are eased over ~0.6 s so the user can follow the rotation —
 /// a hard cut would defeat the point of showing them the cube.
-struct SetCubeCameraTool: AITool {
-    static let verbClass: VerbClass = .viewState
-    static let agentSafe: Bool = true
+struct SetCubeCameraTool: JSONViewStateTool {
 
     struct Args: Decodable, Sendable {
         /// Absolute azimuth in degrees (rotation around the spectral axis).
@@ -405,24 +386,12 @@ struct SetCubeCameraTool: AITool {
         """#
     )
 
-    let apply: @Sendable (Args) async -> Outcome
+    let apply: @Sendable (Args) async throws -> Outcome
 
-    func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
-        let args: Args
-        do {
-            args = try JSONDecoder().decode(Args.self, from: arguments)
-        } catch {
-            return .failed(.invalidArgument(ArgumentProblem.said(error)))
-        }
-        switch await apply(args) {
-        case .rejected(let message):
-            return .failed(.invalidArgument(message))
-        case .applied(let pose):
-            do {
-                return .data(try JSONEncoder().encode(Output(applied: true, camera: pose)))
-            } catch {
-                return .failed(.backendError(errorWords(error)))
-            }
+    func handle(_ args: Args, context: AIToolContext) async throws -> Output {
+        switch try await apply(args) {
+        case .rejected(let message): throw ToolFailureReason.invalidArgument(message)
+        case .applied(let pose): return Output(applied: true, camera: pose)
         }
     }
 }

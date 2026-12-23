@@ -11,11 +11,11 @@ import VerbinalKit
 /// p99.9, the range the volume is normalised over.
 extension CubeViewerModel {
     /// Raw-value span for mapping the normalized [0,1] window onto data values;
-    /// 1 when stats are absent or the data is flat.
+    /// 1 when stats are absent, the data is flat, or the span is past Float's range.
     var statsRange: Float {
         guard let stats else { return 1 }
         let range = stats.hi - stats.lo
-        return range == 0 ? 1 : range
+        return range.isFinite && range > 0 ? range : 1
     }
 
     /// Current window expressed in raw data values (for the readout).
@@ -34,11 +34,19 @@ extension CubeViewerModel {
 
     /// The data's min…max as the normalized window, whose 0 and 1 are the
     /// p0.1 and p99.9: below 0 and above 1 where the data runs past them
-    /// (QA 76-C-1). Nil-stats cubes keep 0…1.
+    /// (QA 76-C-1). Nil-stats and constant cubes keep 0…1: a window from a
+    /// value to itself shows nothing.
     var fullRangeWindow: (lo: Float, hi: Float) {
-        guard let stats else { return (0, 1) }
+        guard let stats, stats.min < stats.max else { return (0, 1) }
         let r = statsRange
         return ((stats.min - stats.lo) / r, (stats.max - stats.lo) / r)
+    }
+
+    /// The widest window the controls and tools take: 0 and 1, and on to the
+    /// data's min and max where they run past.
+    var windowBounds: ClosedRange<Float> {
+        let full = fullRangeWindow
+        return min(0, full.lo)...max(1, full.hi)
     }
 
     /// Window the first look (``LinearCut``): black a little below the

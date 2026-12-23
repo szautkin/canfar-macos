@@ -30,8 +30,9 @@ struct CubeViewPicture: View {
             guard model.nx > 0, model.ny > 0 else { return nil }
             content = model.sliceImage
             let side = CGFloat(maxSide), aspect = CGFloat(model.ny) / CGFloat(model.nx)
-            size = aspect <= 1 ? CGSize(width: side, height: (side * aspect).rounded())
-                               : CGSize(width: (side / aspect).rounded(), height: side)
+            // A very long, thin cube still has a pixel across.
+            size = aspect <= 1 ? CGSize(width: side, height: max(1, (side * aspect).rounded()))
+                               : CGSize(width: max(1, (side / aspect).rounded()), height: side)
         case .volume:
             size = CGSize(width: maxSide, height: maxSide * 3 / 4)
             content = model.volumeSnapshot?(Int(size.width), Int(size.height), model.background.rgba)

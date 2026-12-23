@@ -1,0 +1,332 @@
+{
+ "batch": "P5-B01",
+ "findings": [
+  {
+   "id": "NR-P5-001",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/CubeViewer/Models/CubeSpectrumSlice.swift",
+   "title": "Fatal Int overflow crashes in CubeSpectrumSlice.bin and CubeSpectrumSlice.make from MCP arguments",
+   "status": "fixed",
+   "note": "bin(toAtMost:) holds its inputs to the spectrum and the bin loop computes its end without overflow.",
+   "tests": [
+    "CubeToolsTests.testAnyChannelRangeOrBinIsAnsweredWithoutOverflow"
+   ]
+  },
+  {
+   "id": "NR-P5-010",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/CubeViewer/MCP/AppState+CubeTools.swift",
+   "title": "Double-to-Float overflow/underflow in set_cube_view and set_cube_camera corrupts camera/shader and breaks JSON encoding",
+   "status": "fixed",
+   "note": "A density past Float's range and camera values that end up infinite or NaN are refused before anything changes.",
+   "tests": [
+    "CubeToolsTests.testNumbersPastFloatsRangeAreRefusedBeforeTheyReachTheViewer"
+   ]
+  },
+  {
+   "id": "NR-P5-011",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/CubeViewer/MCP/AppState+CubeTools.swift",
+   "title": "Non-atomic partial state mutations when set_cube_view validation fails mid-call",
+   "status": "fixed",
+   "note": "set_cube_view parses and checks every argument (CubeViewChange) before changing the model.",
+   "tests": [
+    "CubeToolsTests.testARefusedSetCubeViewChangesNothing"
+   ]
+  },
+  {
+   "id": "NR-P5-012",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/CubeViewer/Render/Cube.metal",
+   "title": "Unprotected 1.0 / dir division by zero in Cube.metal hitBox under Metal fast-math",
+   "status": "fixed",
+   "note": "hitBox clamps zero direction components away from zero. No automated test (shader); look unchanged otherwise."
+  },
+  {
+   "id": "NR-P5-013",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/CubeViewer/Render/CubeVolumeRenderer.swift",
+   "title": "Invalid premultiplied alpha blend factor on overlayPipeline corrupts transparent figure exports",
+   "status": "fixed",
+   "note": "Overlay sourceAlphaBlendFactor is .one.",
+   "tests": [
+    "CubeToolsTests.testTheWireframeKeepsItsOpacityOnATransparentBackground"
+   ]
+  },
+  {
+   "id": "NR-P5-014",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/CubeViewer/Render/CubeVolumeRenderer.swift",
+   "title": "Missing volume contract guards in setVolume and Int(NaN)/negative-truncation bugs in pick/rayBox",
+   "status": "already-ok",
+   "note": "The only VolumeData is built by CubeModel.ingest with positive dimensions and data.count == nx*ny*nz; pick only samples between the ray's box entry and exit (truncating -1e-6 to 0 is the right voxel) and its camera is now always finite (NR-P5-010)."
+  },
+  {
+   "id": "NR-P5-015",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/CubeViewer/Services/CubeMarks.swift",
+   "title": "boxScale aspect mismatch between CubeMarks/CubeAxisCaptions (unbinned) and CubeVolumeRenderer (binned) misaligns 3D marks",
+   "status": "fixed",
+   "note": "Marks and captions use the renderer's binned box and the voxel span the bins cover.",
+   "tests": [
+    "CubeToolsTests.testTheCameraUsesTheDrawnVolumesBox"
+   ]
+  },
+  {
+   "id": "NR-P5-016",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/CubeViewer/ViewModels/CubeTabHostModel.swift",
+   "title": "closeTab(at:) jumps to the wrong tab when closing a tab before activeTabIndex",
+   "status": "fixed",
+   "note": "Closing a tab before the active one keeps the same cube on screen. FITSTabHostModel.closeTab looks to have the same defect (not in this batch).",
+   "tests": [
+    "CubeToolsTests.testClosingATabKeepsTheOneOnScreenAndStopsTheClosedOne"
+   ]
+  },
+  {
+   "id": "NR-P5-017",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/CubeViewer/ViewModels/CubeViewerModel+Window.swift",
+   "title": "fullRangeWindow produces degenerate lo == hi (0, 0) on constant cubes and statsRange ignores non-finite/negative ranges",
+   "status": "fixed",
+   "note": "fullRangeWindow keeps 0…1 for a constant cube; statsRange requires a finite positive span.",
+   "tests": [
+    "CubeToolsTests.testAConstantCubeKeepsAWindowWithAWidth"
+   ]
+  },
+  {
+   "id": "NR-P5-094",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/CubeViewer/MCP/AppState+CubeTools.swift",
+   "title": "TOCTOU race on shared model.probeSpectrum and side-effecting probe before argument validation",
+   "status": "fixed",
+   "note": "Range and bin are checked before the probe; probe(x:y:) returns its own spectrum, so a later probe cannot replace the answer.",
+   "tests": [
+    "CubeToolsTests.testAnyChannelRangeOrBinIsAnsweredWithoutOverflow"
+   ]
+  },
+  {
+   "id": "NR-P5-095",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/CubeViewer/Render/CubeVolumeRenderer.swift",
+   "title": "snapshot() stalls the main thread with waitUntilCompleted() and uses .shared renderTarget unsupported on discrete GPUs",
+   "status": "partial",
+   "note": "A discrete GPU now renders into a .managed texture and synchronizes it. .bgra8Unorm already matches both views' colorPixelFormat and there is no early return between saving and restoring viewportAspect. The snapshot stays synchronous: export and get_cube_image need the picture back at once."
+  },
+  {
+   "id": "NR-P5-096",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/CubeViewer/ViewModels/CubeTabHostModel.swift",
+   "title": "closeTab(at:) removes tabs without stopping active playback/auto-orbit/animation tasks",
+   "status": "fixed",
+   "note": "closeTab stops playback and auto-orbit of the closed cube.",
+   "tests": [
+    "CubeToolsTests.testClosingATabKeepsTheOneOnScreenAndStopsTheClosedOne"
+   ]
+  },
+  {
+   "id": "NR-P5-117",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/CubeViewer/MCP/AppState+CubeTools.swift",
+   "title": "Inconsistent open-state checks: get_cube_view uses isLoaded while 7 other cube tools bypass DocumentMachine via hasData",
+   "status": "fixed",
+   "note": "Every cube tool gates on isLoaded and answers notOpen.",
+   "tests": [
+    "CubeToolsTests.testACubeThatFailedToOpenIsNotOpen"
+   ]
+  },
+  {
+   "id": "NR-P5-124",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/CubeViewer/MCP/CubeViewerControlTools.swift",
+   "title": "Contradictory autoWindow schema description omits \"auto\" and mislabels \"percentile\" as Auto button",
+   "status": "fixed",
+   "note": "autoWindow schema text names auto, percentile and full correctly; the windowLo doc comment too."
+  },
+  {
+   "id": "NR-P5-125",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/CubeViewer/MCP/CubeViewerParityTools.swift",
+   "title": "Swallowed DecodingError/EncodingError via try? in parity tool invoke() methods",
+   "status": "fixed",
+   "note": "The three parity tools decode and encode through JSONViewStateTool, so the real error is said."
+  },
+  {
+   "id": "NR-P5-126",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/CubeViewer/MCP/ExportCubeFigureTool.swift",
+   "title": "ExportCubeFigureTool truncates fractional scale with Int(scale) in user-facing approval summary",
+   "status": "fixed",
+   "note": "The summary says 2.5× (%g); doc comment says PNG or PDF."
+  },
+  {
+   "id": "NR-P5-127",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/CubeViewer/Render/Cube.metal",
+   "title": "Trilinear filtering across the 0.0 NaN sentinel creates false halo artifacts around blanked regions",
+   "status": "needs-lead",
+   "note": "Real but dim-ward only: linear filtering blends the 0 sentinel into neighbours of blanks, lowering values (never above real data; MIP unaffected). Proper fix: an rg16Float texture of (value*validity, validity) sampled and divided in Cube.metal (CubeModel ingest, HalfFloat, renderer upload and pick), doubling volume memory and changing how edges look: owner's call."
+  },
+  {
+   "id": "NR-P5-128",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/CubeViewer/Render/CubeCamera.swift",
+   "title": "Unchecked division by zero in CubeCamera.boxPoint and pole/zero-distance NaN singularity in makeLookAt",
+   "status": "already-ok",
+   "note": "boxPoint is only reached with nx,ny,nz>0 (CubeMarks volumeGeometry guards them); elevation is always clamped to ±80° and distance to 0.5…8 (CubeViewerModel.clamped on every path), so lookAt is never singular."
+  },
+  {
+   "id": "NR-P5-129",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/CubeViewer/Services/CubeMarks.swift",
+   "title": "Unchecked Int(anchor.z.rounded()) NaN crash and low-precision 1-voxel rotation tangent in CubeMarks",
+   "status": "already-ok",
+   "note": "A mark's z comes from an Int channel checked to 0..<nz (AppState+MarkTools.swift:113) or the channel shown; JSON cannot hold NaN. A 1-voxel tangent on a 2048 cube is still ~1e-4 accurate in Float."
+  },
+  {
+   "id": "NR-P5-191",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/CubeViewer/Render/CubeVolumeRenderer.swift",
+   "title": "CubeVolumeRenderer relies on comment-only main-thread discipline instead of @MainActor isolation",
+   "status": "fixed",
+   "note": "CubeVolumeRenderer is @MainActor; the iOS Coordinator that drives it is too."
+  },
+  {
+   "id": "NR-P5-198",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/CubeViewer/MCP/AppState+CubeTools.swift",
+   "title": "Hardcoded default opacity curve in makeSetCubeTransferTool duplicates CubeViewerModel default",
+   "status": "fixed",
+   "note": "CubeViewerModel.defaultTransferFunction is the one default."
+  },
+  {
+   "id": "NR-P5-199",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/CubeViewer/MCP/CubeViewerControlTools.swift",
+   "title": "Duplicated invoke() boilerplate in view-state tools flattens notOpen/backendError into invalidArgument",
+   "status": "fixed",
+   "note": "New JSONViewStateTool (a JSONReadTool classed .viewState); the five tools use it, so notOpen/backendError keep their type."
+  },
+  {
+   "id": "NR-P5-210",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/CubeViewer/Render/Cube.metal",
+   "title": "Linear opacity approximation causes step-count-dependent brightness shifts and redundant loop bound in Cube.metal",
+   "status": "partial",
+   "note": "The redundant loop bound is now steps+1. Opacity stays linear: Beer-Lambert would change how every existing volume looks."
+  },
+  {
+   "id": "NR-P5-211",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/CubeViewer/Render/CubeCamera.swift",
+   "title": "CubeCamera.screen(ofBoxPoint:in:) recomputes view-projection matrices on every single point projection",
+   "status": "fixed",
+   "note": "CubeCamera.projection(in:) computes the matrices once; marks and captions use it."
+  },
+  {
+   "id": "NR-P5-212",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/CubeViewer/Render/CubeVolumeRenderer.swift",
+   "title": "Per-update MTLTexture allocations in setTransferFunction/setColormap and per-frame vertex allocations in drawOverlay",
+   "status": "partial",
+   "note": "Force unwraps gone (arrays passed directly). Textures are still made anew on change: replace() on one the GPU may still be sampling is a race; transfer points are validated finite; the two small vertex arrays per drawn frame are negligible, and frames are now drawn on demand."
+  },
+  {
+   "id": "NR-P5-226",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "Verbinal/CubeViewer/MCP/AppState+CubeTools.swift",
+   "title": "FITS Viewer recent-files tool definition and wiring live inside CubeViewer/MCP module",
+   "status": "fixed",
+   "note": "ListRecentFilesTool moved to MCP/Tools; the FITS factory and its wiring to FITSViewer/MCP/AppState+FITSRecentTool.swift."
+  },
+  {
+   "id": "NR-P5-227",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "Verbinal/CubeViewer/Render/CubeCamera.swift",
+   "title": "Top-level internal makePerspective/makeLookAt functions pollute module namespace",
+   "status": "fixed",
+   "note": "makePerspective/makeLookAt are private statics of CubeCamera."
+  },
+  {
+   "id": "NR-P5-228",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "Verbinal/CubeViewer/Services/CubeMarks.swift",
+   "title": "CubeMarkCommands.export(_:) is a silent no-op outside macOS",
+   "status": "already-ok",
+   "note": "iOS has no cube marks menu or Marks panel, so .export cannot be sent there."
+  },
+  {
+   "id": "NR-P5-229",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "Verbinal/CubeViewer/ViewModels/CubeTabHostModel.swift",
+   "title": "CubeTabHostModel.tabs is publicly mutable despite activeTab assuming tabs is non-empty",
+   "status": "already-ok",
+   "note": "No app code empties tabs (closeTab keeps one); tests assign tabs directly, so private(set) would break them for no reachable fault."
+  },
+  {
+   "id": "NR-P5-239",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "Verbinal/CubeViewer/MCP/AppState+CubeTools.swift",
+   "title": "Duplicated spectrum-slicing and spectral-axis output assembly between channel profile and probe tools",
+   "status": "fixed",
+   "note": "One spectrumPart helper for the probe and the channel profile."
+  },
+  {
+   "id": "NR-P5-240",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "Verbinal/CubeViewer/Render/CubeVolumeRenderer.swift",
+   "title": "Duplicated volume draw-pass encoding between draw(in:) and snapshot()",
+   "status": "fixed",
+   "note": "encodeVolume is shared by draw(in:) and snapshot()."
+  },
+  {
+   "id": "NR-P5-245",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "Verbinal/CubeViewer/Models/CubeSpectrumSlice.swift",
+   "title": "Per-bin double heap allocations in CubeSpectrumSlice.make",
+   "status": "fixed",
+   "note": "One pass per bin, no temporary arrays, capacity reserved."
+  },
+  {
+   "id": "NR-P5-248",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/CubeViewer/MCP/CubeViewerControlTools.swift",
+   "title": "Unused always-nil message field on SetCubeViewTool.Output",
+   "status": "fixed",
+   "note": "Unused message field removed (it was never encoded)."
+  }
+ ]
+}

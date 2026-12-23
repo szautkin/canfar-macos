@@ -11,6 +11,12 @@ import VerbinalKit
 /// kind is set, and what the person's setting in Settings ▸ AI Agent decides
 /// by. A test holds every proposing tool to having one.
 enum ChangeCatalog {
+    /// Tools that end work on CANFAR: an ended session needs no permission.
+    private static let endedSessionTools: Set<String> = ["delete_session", "stop_compute"]
+    /// Tools that write to the place each call names, and that delete from it.
+    private static let writesToAPlace: Set<String> = ["create_project", "export_analysis_run", "export_analysis_table"]
+    private static let deletesFromAPlace: Set<String> = ["delete_analysis_run", "delete_project"]
+
     static let kindByTool: [String: ChangeKind] = {
         var table: [String: ChangeKind] = [:]
         func put(_ kind: ChangeKind, _ tools: [String]) { for tool in tools { table[tool] = kind } }
@@ -44,7 +50,7 @@ enum ChangeCatalog {
                                 "remove_project_from_mac"])
         put(.removeFromStorage, ["delete_vospace_node", "remove_research_file_from_storage", "delete_analysis_run",
                                  "remove_analysis_package", "delete_project"])
-        put(.stopWork, ["delete_session", "stop_compute"])
+        put(.stopWork, Array(endedSessionTools))
         put(.everythingAtOnce, ["clear_recent_searches", "clear_research_archive", "clear_user_site",
                                 "delete_sessions_bulk", "delete_session_logs", "clear_recent_launches",
                                 "clear_image_cache", "clear_image_manifests"])
@@ -56,8 +62,8 @@ enum ChangeCatalog {
 
     /// Tools whose kind is what each call does, not one of the tool's: a
     /// choice on a sync conflict (plan 45), Move To's moves (plan 46).
-    static let kindByCall: Set<String> = ["resolve_sync_conflict", "move_research_files", "create_project",
-                                          "export_analysis_run", "export_analysis_table", "delete_analysis_run", "delete_project"]
+    static let kindByCall: Set<String> = writesToAPlace.union(deletesFromAPlace)
+        .union(["resolve_sync_conflict", "move_research_files"])
 
     /// Tools whose removal, of only what an assistant made, is "Remove what an
     /// assistant made" (plan 30 A6): the ones `AssistantMade.removed(by:)` reads.
@@ -93,7 +99,7 @@ enum ChangeCatalog {
                 + Self.verdict(.removeFromStorage, permissions: permissions) + "), or \"\(ChangeKind.removeAssistantMade.title)\" when an assistant made that file ("
                 + Self.verdict(.removeAssistantMade, permissions: permissions) + ")."
         }
-        if ["delete_session", "stop_compute"].contains(tool) {
+        if endedSessionTools.contains(tool) {
             sentence += " A session that has already ended applies at once whatever the setting: it stops no work."
         }
         return sentence
@@ -115,11 +121,11 @@ enum ChangeCatalog {
             return moveKind(of: proposal.payload) ?? .everythingAtOnce
         }
         // A project made, a run's result exported (plan 55 2.9.3b): by where it is written.
-        if ["create_project", "export_analysis_run", "export_analysis_table"].contains(proposal.toolName) {
+        if writesToAPlace.contains(proposal.toolName) {
             return placeKind(of: proposal.payload) ?? .everythingAtOnce
         }
         // A run deleted (2.9.3c), a project deleted (plan 67): a removal from where it is.
-        if ["delete_analysis_run", "delete_project"].contains(proposal.toolName) {
+        if deletesFromAPlace.contains(proposal.toolName) {
             switch placeKind(of: proposal.payload) {
             case .addToStorage?: return .removeFromStorage
             case .filesOnMac?: return .removeFilesOnMac
@@ -129,13 +135,18 @@ enum ChangeCatalog {
         return kind(ofTool: proposal.toolName) ?? .everythingAtOnce
     }
 
+    /// What a payload says of what its call does; nil when it does not say.
+    private static func fields<Fields: Decodable>(_ type: Fields.Type, of payload: Data) -> Fields? {
+        try? JSONDecoder().decode(type, from: payload)
+    }
+
     /// Research's Move To (plan 46): by the copy it removes, or where it copies.
     private static func moveKind(of payload: Data) -> ChangeKind? {
         struct Move: Decodable {
             let to: String
             let removes: String?
         }
-        guard let move = try? JSONDecoder().decode(Move.self, from: payload) else { return nil }
+        guard let move = fields(Move.self, of: payload) else { return nil }
         switch (move.removes, move.to) {
         case ("storage"?, _): return .removeFromStorage
         case ("mac"?, _): return .removeFilesOnMac
@@ -148,7 +159,7 @@ enum ChangeCatalog {
     /// A Remote Analysis project (plan 55 tier 1.3): by where it is written.
     private static func placeKind(of payload: Data) -> ChangeKind? {
         struct Made: Decodable { let place: String }
-        switch (try? JSONDecoder().decode(Made.self, from: payload))?.place {
+        switch fields(Made.self, of: payload)?.place {
         case "storage"?: return .addToStorage
         case "mac"?: return .filesOnMac
         default: return nil
@@ -162,7 +173,7 @@ enum ChangeCatalog {
             let collection: String
             let removes: Bool
         }
-        guard let choice = try? JSONDecoder().decode(Choice.self, from: payload) else { return nil }
+        guard let choice = fields(Choice.self, of: payload) else { return nil }
         if choice.collection == "guides" { return .standingInstruction }
         return choice.removes ? .removeNotesAndSaved : .notesAndSaved
     }
@@ -177,8 +188,8 @@ enum ChangeCatalog {
     /// stopping work (the person, 2026-11-21). Nil for any other change.
     static func endedSessionDecision(_ proposal: PendingProposal) -> AutoApplyDecision? {
         struct Ended: Decodable { let ended: Bool? }
-        guard ["delete_session", "stop_compute"].contains(proposal.toolName),
-              (try? JSONDecoder().decode(Ended.self, from: proposal.payload))?.ended == true else { return nil }
+        guard endedSessionTools.contains(proposal.toolName),
+              fields(Ended.self, of: proposal.payload)?.ended == true else { return nil }
         return AutoApplyDecision(appliesAtOnce: true,
                                  rule: "applies at once: the session had already ended, so removing it stops no work and needs no permission")
     }

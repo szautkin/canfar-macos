@@ -13,44 +13,24 @@ import VerbinalKit
 
 // MARK: - Windows cube parity tools
 
-/// A viewer's recently opened files, newest first — what its empty screen offers.
-struct ListRecentFilesTool: JSONReadTool {
-    typealias Args = EmptyArgs
-    struct Entry: Encodable, Sendable { let name: String; let path: String }
-    let definition: AIToolDefinition
-    let snapshot: @Sendable () async -> [Entry]
-    func handle(_ args: EmptyArgs, context: AIToolContext) async throws -> [Entry] { await snapshot() }
-
+extension ListRecentFilesTool {
     static func cubes(_ snapshot: @escaping @Sendable () async -> [Entry]) -> ListRecentFilesTool {
         ListRecentFilesTool(definition: definition("list_recent_cubes", "List recently opened Cube Viewer files, newest first — open one with open_cube."),
                             snapshot: snapshot)
     }
-
-    static func fits(_ snapshot: @escaping @Sendable () async -> [Entry]) -> ListRecentFilesTool {
-        ListRecentFilesTool(definition: definition("list_recent_fits", "List recently opened FITS Viewer files, newest first — what its empty screen offers; open one with open_fits_file."),
-                            snapshot: snapshot)
-    }
-
-    private static func definition(_ name: String, _ description: String) -> AIToolDefinition {
-        AIToolDefinition.withStaticSchema(name: name, description: description,
-                                          schema: #"{"type":"object","properties":{},"additionalProperties":false}"#)
-    }
 }
 
-struct ShowCubeSpectrumTool: AITool {
-    static let verbClass: VerbClass = .viewState
-    static let agentSafe: Bool = true
+struct ShowCubeSpectrumTool: JSONViewStateTool {
     struct Args: Decodable, Sendable { let visible: Bool }
     struct Output: Encodable, Sendable { let visible: Bool }
     let definition = AIToolDefinition.withStaticSchema(
         name: "show_cube_spectrum",
         description: "Show or hide the Cube Viewer spectrum panel. Live-applied.",
         schema: #"{"type":"object","required":["visible"],"properties":{"visible":{"type":"boolean"}},"additionalProperties":false}"#)
-    let apply: @Sendable (Bool) async -> String?
-    func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
-        guard let args = try? JSONDecoder().decode(Args.self, from: arguments) else { return .failed(.invalidArgument("visible must be a boolean")) }
-        if let error = await apply(args.visible) { return .failed(.invalidArgument(error)) }
-        return (try? .data(JSONEncoder().encode(Output(visible: args.visible)))) ?? .failed(.backendError("encoding failed"))
+    let apply: @Sendable (Bool) async throws -> Void
+    func handle(_ args: Args, context: AIToolContext) async throws -> Output {
+        try await apply(args.visible)
+        return Output(visible: args.visible)
     }
 }
 
@@ -86,38 +66,30 @@ struct GetCubeChannelProfileTool: JSONReadTool {
     func handle(_ args: Args, context: AIToolContext) async throws -> Output { try await profile(args) }
 }
 
-struct SetCubeTransferTool: AITool {
-    static let verbClass: VerbClass = .viewState
-    static let agentSafe: Bool = true
+struct SetCubeTransferTool: JSONViewStateTool {
     struct Args: Decodable, Sendable { let opacityCurve: [[Double]]?; let reset: Bool? }
     struct Output: Encodable, Sendable { let applied: Bool }
     let definition = AIToolDefinition.withStaticSchema(
         name: "set_cube_transfer",
         description: "Set the Cube Viewer volume opacity curve, or reset it to the default curve. Live-applied. The curve is the one `set_cube_view` takes.",
         schema: #"{"type":"object","properties":{"opacityCurve":\#(SetCubeViewTool.opacityCurveSchema),"reset":{"type":"boolean"}},"additionalProperties":false}"#)
-    let apply: @Sendable (Args) async -> String?
-    func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
-        guard let args = try? JSONDecoder().decode(Args.self, from: arguments) else {
-            return .failed(.invalidArgument("opacityCurve is [[value, alpha], …], values 0-1 — e.g. [[0,0],[0.3,0.2],[0.7,0.6],[1,1]] — or reset: true"))
-        }
-        if let error = await apply(args) { return .failed(.invalidArgument(error)) }
-        return (try? .data(JSONEncoder().encode(Output(applied: true)))) ?? .failed(.backendError("encoding failed"))
+    let apply: @Sendable (Args) async throws -> Void
+    func handle(_ args: Args, context: AIToolContext) async throws -> Output {
+        try await apply(args)
+        return Output(applied: true)
     }
 }
 
-struct SwitchCubeTabTool: AITool {
-    static let verbClass: VerbClass = .viewState
-    static let agentSafe: Bool = true
+struct SwitchCubeTabTool: JSONViewStateTool {
     struct Args: Decodable, Sendable { let index: Int }
     struct Output: Encodable, Sendable { let applied: Bool; let index: Int }
     let definition = AIToolDefinition.withStaticSchema(
         name: "switch_cube_tab",
         description: "Activate an open Cube Viewer tab by its 0-based index from list_open_tabs. Live-applied.",
         schema: #"{"type":"object","required":["index"],"properties":{"index":{"type":"integer","minimum":0}},"additionalProperties":false}"#)
-    let apply: @Sendable (Int) async -> String?
-    func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
-        guard let args = try? JSONDecoder().decode(Args.self, from: arguments) else { return .failed(.invalidArgument("index must be an integer")) }
-        if let error = await apply(args.index) { return .failed(.invalidArgument(error)) }
-        return (try? .data(JSONEncoder().encode(Output(applied: true, index: args.index)))) ?? .failed(.backendError("encoding failed"))
+    let apply: @Sendable (Int) async throws -> Void
+    func handle(_ args: Args, context: AIToolContext) async throws -> Output {
+        try await apply(args.index)
+        return Output(applied: true, index: args.index)
     }
 }

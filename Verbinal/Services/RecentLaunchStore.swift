@@ -46,8 +46,7 @@ final class RecentLaunchStore {
     }
 
     func remove(_ launch: RecentLaunch) {
-        launches.removeAll { $0.id == launch.id }
-        persistence.write(launches)
+        remove(id: launch.id)
     }
 
     // MARK: - From another device (plan 36 3.6)
@@ -65,6 +64,7 @@ final class RecentLaunchStore {
     }
 
     func remove(id: UUID) {
+        guard launches.contains(where: { $0.id == id }) else { return }
         launches.removeAll { $0.id == id }
         persistence.write(launches)
     }

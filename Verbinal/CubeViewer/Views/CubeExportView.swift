@@ -8,7 +8,6 @@ import SwiftUI
 import VerbinalKit
 #if os(macOS)
 import AppKit
-import UniformTypeIdentifiers
 #endif
 
 // The Cube Viewer's figure export — its style, its sheet and its plate —
@@ -30,7 +29,8 @@ struct CubeExportView: View {
     @Environment(\.dismiss) private var dismiss
     /// The Cube Viewer's own choices, kept as they change.
     @State private var style = FigureStyle.stored(keys: .cube)
-    @State private var content: CGImage?
+    /// The view as it was captured: the picture, its axes, marks and words.
+    @State private var shot: CubeFigureShot?
     @State private var previewImage: NSImage?
     /// The last save's outcome.
     @State private var message: String?
@@ -47,7 +47,7 @@ struct CubeExportView: View {
 
             FigureStyleControls(style: $style, hasMarks: !marks.isEmpty)
             FigureSaveButtons { save($0, scale: $1) }
-                .disabled(content == nil)
+                .disabled(shot == nil)
 
             if let message {
                 Text(message).font(.callout).foregroundStyle(.secondary)
@@ -55,11 +55,11 @@ struct CubeExportView: View {
         }
         .padding(20)
         .frame(width: 560)
-        .onAppear { content = currentContent(); rebuildPreview() }
+        .onAppear { shot = currentShot(); rebuildPreview() }
         .onChange(of: style) { old, new in
             new.store(keys: .cube)
             // The volume's snapshot has the theme's background, or none.
-            if old.theme != new.theme || old.transparent != new.transparent { content = currentContent() }
+            if old.theme != new.theme || old.transparent != new.transparent { shot = currentShot() }
             rebuildPreview()
         }
     }
@@ -70,20 +70,20 @@ struct CubeExportView: View {
 
     /// Render the plate to an image for an accurate preview (recomputed on change).
     private func rebuildPreview() {
-        guard let content else { previewImage = nil; return }
-        let renderer = ImageRenderer(content: CubeExportPlate.make(model: model, content: content, marks: marks, style: style))
+        guard let shot else { previewImage = nil; return }
+        let renderer = ImageRenderer(content: CubeExportPlate(shot: shot, marks: marks, style: style))
         renderer.scale = 1
         previewImage = renderer.nsImage
     }
 
-    private func currentContent() -> CGImage? {
-        model.figureContent(style: style)
+    private func currentShot() -> CubeFigureShot? {
+        CubeFigureShot(model: model, style: style)
     }
 
     private func save(_ format: FigureFile.Format, scale: CGFloat) {
-        guard let content else { return }
-        let plate = CubeExportPlate.make(model: model, content: content, marks: marks, style: style)
-        switch FigureFile.save(plate, as: format, scale: scale, name: model.figureBaseName) {
+        guard let shot else { return }
+        let plate = CubeExportPlate(shot: shot, marks: marks, style: style)
+        switch FigureFile.save(plate, as: format, scale: scale, name: shot.fileName) {
         case .success(let url)?:
             message = String(localized: "Saved \(url.lastPathComponent)")
         case .failure(let error)?:
@@ -91,6 +91,34 @@ struct CubeExportView: View {
         case nil:
             break
         }
+    }
+}
+
+/// What a figure shows of the viewer, taken at one moment: playback, the
+/// orbit and an assistant move on while the sheet is open.
+@MainActor
+private struct CubeFigureShot {
+    let content: CGImage
+    let metadata: CubeFigureMetadata
+    let date: String
+    let fileName: String
+    let stops: [Color]
+    let isSlice: Bool
+    /// The volume's axis captions; nil on a slice.
+    let axes: (labels: CubeAxisLabels, geometry: CubeVolumeGeometry)?
+    let marks: (CGSize) -> MarkProjection?
+
+    init?(model: CubeViewerModel, style: FigureStyle) {
+        guard let content = model.figureContent(style: style) else { return nil }
+        self.content = content
+        metadata = model.figureMetadata()
+        date = FigureAttribution.made()
+        fileName = model.figureBaseName
+        stops = colormapPreviewStops(model.colormap)
+        isSlice = model.viewMode == .slice
+        axes = model.viewMode == .volume
+            ? model.volumeGeometry.map { (CubeAxisLabels(model), $0) } : nil
+        marks = model.figureMarks()
     }
 }
 
@@ -105,7 +133,7 @@ extension CubeViewerModel {
 
     /// The figure file's name: the object and the channel or "volume".
     var figureBaseName: String {
-        let base = (object.isEmpty || object == "—") ? "cube" : object
+        let base = objectName ?? "cube"
         return "\(base)_\(viewMode == .slice ? "ch\(channel + 1)" : "volume")"
     }
 }
@@ -143,46 +171,43 @@ func exportCubeFigureHeadless(model: CubeViewerModel, request: CubeFigureRequest
             "No cube is open in the Cube Viewer — call open_cube, then navigate_to(mode: cubeViewer).")
     }
     let style = FigureStyle.stored(keys: .cube).overridden(marks: request.marks)
-    guard let content = model.figureContent(style: style) else {
+    guard let shot = CubeFigureShot(model: model, style: style) else {
         throw ToolFailureReason.backendError(
             "No rendered image is available yet — call navigate_to(mode: cubeViewer) so the render lands, then retry export_cube_figure.")
     }
-    let plate = CubeExportPlate.make(model: model, content: content, marks: marks, style: style)
-    return try FigureExport.toDownloads(plate, stem: model.figureBaseName, format: request.format, scale: request.scale)
+    let plate = CubeExportPlate(shot: shot, marks: marks, style: style)
+    return try FigureExport.toDownloads(plate, stem: shot.fileName, format: request.format, scale: request.scale)
 }
 
 /// Publication figure plate: header (title / instrument / file / date), the
 /// rendered image, and a legend (colorbar + WCS ranges + dimensions + NaN + mode).
 private struct CubeExportPlate: View {
-    let model: CubeViewerModel
-    let metadata: CubeFigureMetadata
-    let date: String
-    let content: CGImage
-    let stops: [Color]
-    let style: FigureStyle
-    let showAxes: Bool
+    let shot: CubeFigureShot
     let marks: [Mark]
+    let style: FigureStyle
 
-    @MainActor
-    static func make(model: CubeViewerModel, content: CGImage, marks: [Mark], style: FigureStyle) -> CubeExportPlate {
-        CubeExportPlate(model: model, metadata: model.figureMetadata(),
-                        date: FigureAttribution.made(),
-                        content: content, stops: colormapPreviewStops(model.colormap), style: style,
-                        showAxes: model.viewMode == .volume, marks: marks)
-    }
+    private var metadata: CubeFigureMetadata { shot.metadata }
 
     var body: some View {
         FigurePlate(title: metadata.title, lines: [metadata.instrument, "\(metadata.channelLabel)   \(metadata.spectral)"].filter { !$0.isEmpty },
-                    file: metadata.fileName, made: date, legend: legend, source: metadata.source, ink: style.ink,
+                    file: metadata.fileName, made: shot.date, legend: legend, source: metadata.source, ink: style.ink,
                     annotate: style.annotate, width: 1000) {
-            Image(decorative: content, scale: 1)
+            Image(decorative: shot.content, scale: 1)
+                // A slice's pixels stay square and sharp, as on screen.
+                .interpolation(shot.isSlice ? .none : .high)
                 .resizable()
                 .scaledToFit()
-                .overlay { if showAxes { CubeAxisCaptions(model: model, distanceScale: CubeViewerConstants.exportDistanceScale) } }
+                .overlay {
+                    if let axes = shot.axes {
+                        CubeAxisCaptionLayer(labels: axes.labels) {
+                            axes.geometry.camera(for: $0, distanceScale: CubeViewerConstants.exportDistanceScale)
+                        }
+                    }
+                }
                 .overlay {
                     if style.marks, !marks.isEmpty {
                         GeometryReader { geo in
-                            if let projection = model.figureMarkProjection(size: geo.size) {
+                            if let projection = shot.marks(geo.size) {
                                 MarkOverlay(marks: marks, selectedID: nil, projection: projection, showsGrips: false, keepsLabelsInside: true)
                             }
                         }
@@ -193,7 +218,7 @@ private struct CubeExportPlate: View {
             HStack(spacing: 8) {
                 Text(metadata.valueLo).monospacedDigit().foregroundStyle(style.textColor.main(style.theme))
                 RoundedRectangle(cornerRadius: 2)
-                    .fill(LinearGradient(colors: stops, startPoint: .leading, endPoint: .trailing))
+                    .fill(LinearGradient(colors: shot.stops, startPoint: .leading, endPoint: .trailing))
                     .frame(height: 12)
                     .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(style.theme.line))
                 Text(metadata.valueHi).monospacedDigit().foregroundStyle(style.textColor.main(style.theme))

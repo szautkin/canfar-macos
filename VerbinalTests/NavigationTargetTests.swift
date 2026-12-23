@@ -26,6 +26,18 @@ final class NavigationTargetTests: XCTestCase {
         XCTAssertEqual(AgentsService.navigationTarget(forKind: "download_observation"), .research)
     }
 
+    func testAliasesAndNewerToolsRouteLikeTheirTwins() {
+        let twins: [AppMode: [String]] = [
+            .storage: ["create_vospace_folder", "download_vospace_file"],
+            .research: ["remove_downloaded_file", "save_observation_to_research", "move_research_files"],
+            .portal: ["renew_session"],
+            .remoteCompute: ["start_compute", "stop_compute"],
+        ]
+        for (mode, kinds) in twins {
+            for kind in kinds { XCTAssertEqual(AgentsService.navigationTarget(forKind: kind), mode, kind) }
+        }
+    }
+
     func testUnknownKindHasNoTarget() {
         XCTAssertNil(AgentsService.navigationTarget(forKind: "totally_unknown_tool"))
     }

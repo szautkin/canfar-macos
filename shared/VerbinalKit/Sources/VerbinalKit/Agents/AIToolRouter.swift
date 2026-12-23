@@ -61,6 +61,12 @@ public actor AIToolRouter {
     /// dispatch ceiling reached (plan 23 A).
     private let decisions: DecisionLog
 
+    /// Drops the late answers kept for a repeat: the host calls it when what
+    /// they read has changed.
+    public nonisolated func forgetLateAnswers() {
+        lateAnswers.forget()
+    }
+
     public init(
         tools: [any AITool],
         auditSink: any AuditSink = LoggingAuditSink(),

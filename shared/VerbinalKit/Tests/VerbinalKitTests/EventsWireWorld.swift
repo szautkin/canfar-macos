@@ -255,8 +255,8 @@ final class WireWorld: @unchecked Sendable {
         service = MCPBridgeService(
             router: AIToolRouter(tools: [], auditSink: CapturingAuditSink()),
             identity: .init(name: "Verbinal", version: "1.4.4"),
-            services: .init(proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 8), eventStream: stream,
-                             eventCatalogue: EventsStreamOracleTests.StreamWorld.catalogue, eventTiming: Self.timing,
+            services: .init(proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 8),
+                             events: .init(stream: stream, catalogue: EventsStreamOracleTests.StreamWorld.catalogue, timing: Self.timing),
                              gate: gate))
         let service = service
         serving = Task { await service.serve(on: appEnd) }

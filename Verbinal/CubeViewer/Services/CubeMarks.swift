@@ -24,18 +24,30 @@ extension CubeViewerModel {
 
     /// Marks on a figure of the view: the whole slice drawn at `size`, or
     /// the volume as the export snapshot's camera sees it.
-    func figureMarkProjection(size: CGSize) -> MarkProjection? {
+    func figureMarkProjection(size: CGSize) -> MarkProjection? { figureMarks()(size) }
+
+    /// `figureMarkProjection` for the view as it is now, to be asked later: a
+    /// figure's marks stay with its picture while the viewer moves on.
+    func figureMarks() -> (CGSize) -> MarkProjection? {
         switch viewMode {
         case .slice:
-            return CubeSliceFrame(nx: nx, ny: ny, canvas: size, zoom: 1, pan: .zero).map(sliceMarkProjection(frame:))
+            let (nx, ny, channel) = (nx, ny, channel)
+            return { size in
+                CubeSliceFrame(nx: nx, ny: ny, canvas: size, zoom: 1, pan: .zero)
+                    .map { Self.sliceMarkProjection(frame: $0, channel: channel) }
+            }
         case .volume:
-            return volumeMarkProjection(canvasSize: size, distanceScale: CubeViewerConstants.exportDistanceScale)
+            let geometry = volumeGeometry
+            return { geometry?.markProjection(canvasSize: $0, distanceScale: CubeViewerConstants.exportDistanceScale) }
         }
     }
 
     private func sliceMarkProjection(frame: CubeSliceFrame) -> MarkProjection {
-        let channel = channel
-        return MarkProjection(
+        Self.sliceMarkProjection(frame: frame, channel: channel)
+    }
+
+    private static func sliceMarkProjection(frame: CubeSliceFrame, channel: Int) -> MarkProjection {
+        MarkProjection(
             point: { anchor in
                 guard anchor.space == .data, Int(anchor.z.rounded()) == channel else { return nil }
                 return frame.screen(ofVoxel: anchor.x, anchor.y)
@@ -52,16 +64,66 @@ extension CubeViewerModel {
             })
     }
 
+    /// The volume as it is on screen; nil before a cube.
+    var volumeGeometry: CubeVolumeGeometry? {
+        guard nx > 0, ny > 0, nz > 0 else { return nil }
+        // The voxels the box covers: the texture's bins, whose last may run
+        // past the cube's last voxel. The cube's own before a volume.
+        let volume = volumeData
+        return CubeVolumeGeometry(
+            azimuth: cameraAzimuth, elevation: cameraElevation, distance: cameraDistance,
+            // The renderer's box: the binned volume's shape.
+            boxScale: CubeCamera.boxScale(nx: volume?.nx ?? nx, ny: volume?.ny ?? ny, spectralScale: spectralScale),
+            span: volume.map { (nx: $0.nx * $0.binXY, ny: $0.ny * $0.binXY, nz: $0.nz * $0.binZ) } ?? (nx: nx, ny: ny, nz: nz),
+            voxels: (nx: nx, ny: ny, nz: nz))
+    }
+
     /// Marks in the volume: every channel's, where the camera sees them.
     /// Drawn only — marks are placed and moved on the slice.
     func volumeMarkProjection(canvasSize: CGSize, distanceScale: Float = 1) -> MarkProjection? {
-        guard nz > 0, let camera = camera(for: canvasSize, distanceScale: distanceScale) else { return nil }
-        let (nx, ny, nz) = (self.nx, self.ny, self.nz)
+        volumeGeometry?.markProjection(canvasSize: canvasSize, distanceScale: distanceScale)
+    }
+
+    /// The orbit camera on a view of `size`; `distanceScale` pulls it back
+    /// (figure export).
+    func camera(for size: CGSize, distanceScale: Float = 1) -> CubeCamera? {
+        volumeGeometry?.camera(for: size, distanceScale: distanceScale)
+    }
+
+    /// The mark's place on the sky, when the cube's WCS is equatorial —
+    /// galactic ℓ/b is not a position Search reads.
+    func sky(of mark: Mark) -> (ra: Double, dec: Double)? {
+        guard mark.anchor.space == .data, let celestial = wcs?.celestial, celestial.frame == .equatorial,
+              let sky = celestial.pixelToSky(x: mark.anchor.x, y: mark.anchor.y) else { return nil }
+        return (sky.lon, sky.lat)
+    }
+}
+
+/// The volume's shape and camera pose at one moment.
+struct CubeVolumeGeometry {
+    let azimuth: Float
+    let elevation: Float
+    let distance: Float
+    let boxScale: SIMD3<Float>
+    /// The voxels the box covers, and the cube's own.
+    let span: (nx: Int, ny: Int, nz: Int)
+    let voxels: (nx: Int, ny: Int, nz: Int)
+
+    func camera(for size: CGSize, distanceScale: Float = 1) -> CubeCamera? {
+        guard size.width > 1, size.height > 1 else { return nil }
+        return CubeCamera(azimuth: azimuth, elevation: elevation, distance: distance * distanceScale,
+                          boxScale: boxScale, aspect: Float(size.width / size.height))
+    }
+
+    func markProjection(canvasSize: CGSize, distanceScale: Float = 1) -> MarkProjection? {
+        guard let camera = camera(for: canvasSize, distanceScale: distanceScale) else { return nil }
+        let span = span
+        let project = camera.projection(in: canvasSize)
         func screen(_ x: Double, _ y: Double, _ z: Double) -> CGPoint? {
-            camera.screen(ofBoxPoint: CubeCamera.boxPoint(voxelX: x, y, z, nx: nx, ny: ny, nz: nz), in: canvasSize)
+            project(CubeCamera.boxPoint(voxelX: x, y, z, nx: span.nx, ny: span.ny, nz: span.nz))
         }
         // How the cube's x axis runs on screen, at its centre.
-        let middle = (x: Double(nx) / 2, y: Double(ny) / 2, z: Double(nz) / 2)
+        let middle = (x: Double(voxels.nx) / 2, y: Double(voxels.ny) / 2, z: Double(voxels.nz) / 2)
         var rotation = 0.0
         if let a = screen(middle.x, middle.y, middle.z), let b = screen(middle.x + 1, middle.y, middle.z) {
             rotation = atan2(b.y - a.y, b.x - a.x)
@@ -76,23 +138,6 @@ extension CubeViewerModel {
                               height: hypot(up.x - centre.x, up.y - centre.y))
             },
             rotation: rotation)
-    }
-
-    /// The orbit camera on a view of `size`; `distanceScale` pulls it back
-    /// (figure export).
-    func camera(for size: CGSize, distanceScale: Float = 1) -> CubeCamera? {
-        guard nx > 0, ny > 0, size.width > 1, size.height > 1 else { return nil }
-        return CubeCamera(azimuth: cameraAzimuth, elevation: cameraElevation, distance: cameraDistance * distanceScale,
-                          boxScale: CubeCamera.boxScale(nx: nx, ny: ny, spectralScale: spectralScale),
-                          aspect: Float(size.width / size.height))
-    }
-
-    /// The mark's place on the sky, when the cube's WCS is equatorial —
-    /// galactic ℓ/b is not a position Search reads.
-    func sky(of mark: Mark) -> (ra: Double, dec: Double)? {
-        guard mark.anchor.space == .data, let celestial = wcs?.celestial, celestial.frame == .equatorial,
-              let sky = celestial.pixelToSky(x: mark.anchor.x, y: mark.anchor.y) else { return nil }
-        return (sky.lon, sky.lat)
     }
 }
 

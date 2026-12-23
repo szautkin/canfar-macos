@@ -47,11 +47,16 @@ extension MarkEditor {
     /// Select Area is the canvas's tool: the next drag draws a box.
     var selectingArea: Bool { tool == .selectArea }
 
+    /// Why no area of `tab` can be selected; nil when one can.
+    static func areaProblem(over tab: FITSViewerModel) -> String? {
+        tab.renderedImage == nil ? "The active tab shows no image to select an area of" : nil
+    }
+
     /// Select Area on or off over `tab` — its button's twin for an
     /// assistant (`set_fits_view` `selectArea`). Answers why not when the
     /// tab shows no image to select from.
     func setSelectingArea(_ on: Bool, over tab: FITSViewerModel) -> String? {
-        guard !on || tab.renderedImage != nil else { return "The active tab shows no image to select an area of" }
+        if on, let problem = Self.areaProblem(over: tab) { return problem }
         if on { tool = .selectArea } else if tool == .selectArea { tool = .pan }
         if !on { tab.areaBand = nil }
         return nil

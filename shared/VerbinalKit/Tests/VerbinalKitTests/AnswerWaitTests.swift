@@ -181,6 +181,24 @@ final class AnswerWaitTests: XCTestCase {
         XCTAssertNil(late.answer(for: key))
     }
 
+    /// Something changed: neither a kept answer nor that of a call already
+    /// under way is given after it; a later call's is kept again.
+    func testAForgottenAnswerIsNotGiven() {
+        let late = LateAnswers()
+        let kept = LateAnswers.Key(tool: "kept", arguments: Data("{}".utf8))
+        let running = LateAnswers.Key(tool: "running", arguments: Data("{}".utf8))
+        _ = late.begin(kept)
+        late.end(kept, result: .data(Data("{}".utf8)), late: true)
+        _ = late.begin(running)
+        late.forget()
+        XCTAssertNil(late.answer(for: kept))
+        late.end(running, result: .data(Data("{}".utf8)), late: true)
+        XCTAssertNil(late.answer(for: running))
+        _ = late.begin(running)
+        late.end(running, result: .data(Data("{}".utf8)), late: true)
+        XCTAssertNotNil(late.answer(for: running))
+    }
+
     func testACancelledWaitEndsAtOnce() async {
         let late = LateAnswers()
         let key = LateAnswers.Key(tool: "t", arguments: Data("{}".utf8))

@@ -152,6 +152,14 @@ final class BackgroundApplyPolicyTests: XCTestCase {
                      "a destructive kind the person allows may start")
     }
 
+    /// A session that has ended stops no work, started this way as at once.
+    func testAnEndedSessionsDeleteMayStart() {
+        let ended = PendingProposal(toolName: "delete_session", kind: "delete_session", summary: "Delete",
+                                    payload: Data(#"{"id":"s1","ended":true}"#.utf8), origin: .external(clientID: "test"))
+        XCTAssertNil(AgentsService.backgroundRefusal(ended, permissions: .askForEverything))
+        XCTAssertNotNil(AgentsService.backgroundRefusal(proposal("delete_session"), permissions: .askForEverything))
+    }
+
     /// Plan 30 A: every tool that changes something has a kind; a destructive
     /// tool is in a destructive kind — but removing a guide tool, which
     /// changes what every assistant is told, always waits as one.

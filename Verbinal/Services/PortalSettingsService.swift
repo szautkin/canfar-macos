@@ -52,6 +52,7 @@ struct PortalSettings: Codable, Equatable, Sendable {
             && defaultContainerImageID == nil
             && defaultSessionType == nil
             && defaultResourceType == nil
+            && defaultCores == nil && defaultRam == nil && defaultGpus == nil
     }
 }
 
@@ -90,9 +91,6 @@ final class PortalSettingsService {
         persistence.write(settingsByUser)
     }
 
-    /// Load settings (creating default if absent), apply `transform`, then save.
-    /// Callers: `update(for: user) { $0.defaultProject = "skaha" }`.
-    /// Closes the service against future "new default field" additions.
     /// Keeps `settings` as another device has them, their date too (plan 36 3.6).
     func keep(_ settings: PortalSettings) {
         guard !settings.username.isEmpty else { return }
@@ -100,10 +98,14 @@ final class PortalSettingsService {
         persistence.write(settingsByUser)
     }
 
+    /// Load settings (creating default if absent), apply `transform`, then save.
+    /// Callers: `update(for: user) { $0.defaultProject = "skaha" }`.
+    /// Closes the service against future "new default field" additions.
     func update(for username: String, _ transform: (inout PortalSettings) -> Void) {
         guard !username.isEmpty else { return }
         var current = settingsByUser[username] ?? PortalSettings(username: username)
         transform(&current)
+        current.username = username
         save(current)
     }
 

@@ -30,6 +30,11 @@ final class CubeViewerModel: Identifiable, PhaseOwner {
     var fileName = ""
     /// The file this tab shows; set when an open starts.
     private(set) var fileURL: URL?
+    /// Counts the opens (and closes) of this tab: only the newest open lands,
+    /// and the volume view uploads each load's texture once.
+    private(set) var loadID = 0
+    /// Another tab is on screen: playback and orbit wait for this one's turn.
+    @ObservationIgnored var isHidden = false
     var toast: String?
     var showGuide = false
 
@@ -63,7 +68,11 @@ final class CubeViewerModel: Identifiable, PhaseOwner {
     var viewMode: CubeViewMode = .slice {
         // The slice only renders while it's visible; switching back to it brings
         // it current. Avoids wasted CPU slice renders during volume-mode scrubbing.
-        didSet { if viewMode == .slice && oldValue != .slice { requestSliceRender() } }
+        didSet {
+            guard viewMode != oldValue else { return }
+            if viewMode == .slice { requestSliceRender() }
+            updateAutoOrbitLoop()
+        }
     }
     private(set) var channel = 0
     /// The slice's zoom (1 = fitted to the canvas) and pan in screen points.
@@ -88,7 +97,7 @@ final class CubeViewerModel: Identifiable, PhaseOwner {
     var mip = false
     var showSlicePlane = true
     var autoOrbit = false {
-        didSet { autoOrbit ? startAutoOrbitLoop() : stopAutoOrbitLoop() }
+        didSet { updateAutoOrbitLoop() }
     }
 
     // Orbit camera — owned here so the axis-caption overlay can track the orbit.
@@ -98,7 +107,8 @@ final class CubeViewerModel: Identifiable, PhaseOwner {
     private var lastCameraInteraction = Date()
     private var autoOrbitTask: Task<Void, Never>?
     /// Opacity transfer function: control points (value ∈ [0,1], alpha ∈ [0,1]).
-    var transferFunction: [SIMD2<Float>] = [
+    var transferFunction = CubeViewerModel.defaultTransferFunction
+    static let defaultTransferFunction: [SIMD2<Float>] = [
         SIMD2(0.0, 0.0), SIMD2(0.45, 0.05), SIMD2(0.75, 0.45), SIMD2(1.0, 1.0),
     ]
     /// Ray-march step count (volume quality). Higher = sharper but slower.
@@ -131,6 +141,9 @@ final class CubeViewerModel: Identifiable, PhaseOwner {
     /// Controls the spectrum inspector requested by the toolbar or MCP.
     var showSpectrumPanel = false
 
+    /// The newest cursor read and probe: an older one's answer is dropped.
+    @ObservationIgnored private var cursorAsk = 0
+    @ObservationIgnored private var probeAsk = 0
     private var renderRunning = false
     private var renderPending = false
 
@@ -142,6 +155,8 @@ final class CubeViewerModel: Identifiable, PhaseOwner {
 
     func open(url: URL) async {
         stopPlayback()
+        forgetCube()
+        let load = loadID
         document.send(.begin)
         document.send(.stage("OPENING", progress: 0))
         fileName = url.lastPathComponent
@@ -153,16 +168,29 @@ final class CubeViewerModel: Identifiable, PhaseOwner {
         defer { if didScope { url.stopAccessingSecurityScopedResource() } }
 
         do {
-            // Off the main actor: a gzip is uncompressed first (QA 76 V2).
-            let source = try await Task.detached(priority: .userInitiated) { try LocalFileCubeSource(url: url) }.value
-            let cube = try await CubeModel.open(source: source)
-            try await cube.ingest(max3D: max3D) { [weak self] progress in
-                Task { @MainActor in
-                    // A late one, after the cube opened, is refused and logged.
-                    guard self?.document.state.isOpening == true else { return }
-                    self?.document.send(.stage(progress.stage, progress: progress.fraction))
+            // In a task of its own: reading stops when its task is cancelled, and
+            // an open goes on whatever becomes of its caller (plan 38).
+            let cube = try await Task { [max3D, weak self] in
+                // Off the main actor: a gzip is uncompressed first (QA 76 V2).
+                let source = try await Task.detached(priority: .userInitiated) { try LocalFileCubeSource(url: url) }.value
+                let cube = try await CubeModel.open(source: source)
+                try await cube.ingest(max3D: max3D) { [weak self] progress in
+                    Task { @MainActor in
+                        // A late one, after the cube opened, is refused and logged.
+                        guard self?.loadID == load, self?.document.state.isOpening == true else { return }
+                        self?.document.send(.stage(progress.stage, progress: progress.fraction))
+                    }
                 }
-            }
+                return cube
+            }.value
+
+            let stats = await cube.stats
+            let wcs = await cube.wcs
+            let volume = await cube.volume
+            let profile = await cube.channelMeans()
+            let streamed = await cube.isStreamed
+            // A newer open, or a close, has taken this one's place.
+            guard load == loadID else { return }
 
             // `let` members of the actor are nonisolated; vars/computed need await.
             self.nx = cube.nx
@@ -172,25 +200,55 @@ final class CubeViewerModel: Identifiable, PhaseOwner {
             self.telescope = cube.telescope
             self.instrument = cube.instrument
             self.bunit = cube.bunit
-            self.stats = await cube.stats
+            self.stats = stats
             (self.windowLo, self.windowHi) = firstLookWindow
-            self.wcs = await cube.wcs
-            self.volumeData = await cube.volume
-            self.channelProfile = await cube.channelMeans()
-            self.isStreamed = await cube.isStreamed
+            self.wcs = wcs
+            self.volumeData = volume
+            self.channelProfile = profile
+            self.isStreamed = streamed
             self.cube = cube
             self.channel = nz / 2
             updateSpectralReadout()
             await renderSliceAsync()
+            guard load == loadID else { return }
             addRecent(url)
             if isStreamed {
                 toast = "Large cube — slices stream from disk; the spectrum probe needs a memory-resident cube."
             }
             document.send(.opened)
         } catch {
+            guard load == loadID else { return }
             Self.logger.error("Cube open failed: \(error.localizedDescription, privacy: .public)")
             document.send(.failed(Problem(error)))
         }
+    }
+
+    /// Empties the tab: no file, no cube.
+    func close() {
+        stopPlayback()
+        forgetCube()
+        fileName = ""
+        fileURL = nil
+        document.send(.close)
+    }
+
+    /// Drops everything read from the last file, so nothing of it shows as the next one's.
+    private func forgetCube() {
+        loadID += 1
+        cameraAnimationTask?.cancel()
+        cube = nil
+        stats = nil
+        wcs = nil
+        volumeData = nil
+        volumeRenderError = nil
+        channelProfile = nil
+        (nx, ny, nz, channel) = (0, 0, 0, 0)
+        (object, telescope, instrument, bunit) = ("", "", "", "")
+        isStreamed = false
+        slice = .idle
+        spectralReadout = nil
+        clearCursor()
+        clearProbe()
     }
 
     /// Re-open a recent cube by resolving its security-scoped bookmark.
@@ -319,6 +377,8 @@ final class CubeViewerModel: Identifiable, PhaseOwner {
     /// Update the cursor coordinate/value readout for image pixel (x, y):
     /// 0-based, continuous — a pixel's centre is a whole number.
     func updateCursor(x: Double, y: Double) async {
+        cursorAsk += 1
+        let ask = cursorAsk
         if let celestial = wcs?.celestial, let sky = celestial.pixelToSky(x: x, y: y) {
             skyReadout = celestial.formatSky(lon: sky.lon, lat: sky.lat)
         } else {
@@ -327,30 +387,40 @@ final class CubeViewerModel: Identifiable, PhaseOwner {
         if let cube {
             // The voxel whose square the point is in (x - 0.5 ..< x + 0.5).
             let value = await cube.valueAt(x: Int((x + 0.5).rounded(.down)), y: Int((y + 0.5).rounded(.down)), z: channel)
+            guard ask == cursorAsk else { return }
             cursorValue = value.isNaN ? "—" : String(format: "%.4g %@", value, bunit)
         }
     }
 
     func clearCursor() {
+        cursorAsk += 1
         skyReadout = nil
         cursorValue = ""
     }
 
-    /// Probe the spectrum through image pixel (x, y) — RAM cubes only.
-    func probe(x: Int, y: Int) async {
-        guard let cube else { return }
+    /// Probe the spectrum through image pixel (x, y) — RAM cubes only. The
+    /// spectrum probed, for a caller that must not read a later probe's.
+    @discardableResult
+    func probe(x: Int, y: Int) async -> [Float]? {
+        guard let cube else { return nil }
+        probeAsk += 1
+        let ask = probeAsk
         if isStreamed {
             probeUnavailableReason = "Spectrum probe needs the whole cube in memory (this one is streamed)."
             probeSpectrum = nil
             probePoint = nil
-            return
+            return nil
         }
         probeUnavailableReason = nil
-        probeSpectrum = await cube.spectrum(x: x, y: y)
-        probePoint = probeSpectrum == nil ? nil : (x, y)
+        let spectrum = await cube.spectrum(x: x, y: y)
+        guard ask == probeAsk else { return spectrum }
+        probeSpectrum = spectrum
+        probePoint = spectrum == nil ? nil : (x, y)
+        return spectrum
     }
 
     func clearProbe() {
+        probeAsk += 1
         probeSpectrum = nil
         probePoint = nil
         probeUnavailableReason = nil
@@ -373,6 +443,7 @@ final class CubeViewerModel: Identifiable, PhaseOwner {
                 let interval = 1.0 / max(self.playbackFPS, 0.5)
                 try? await Task.sleep(for: .seconds(interval))
                 guard !Task.isCancelled, self.isPlaying else { break }
+                if self.isHidden { continue }
                 self.setChannel(self.channel + 1 >= self.nz ? 0 : self.channel + 1)
             }
         }
@@ -451,76 +522,25 @@ final class CubeViewerModel: Identifiable, PhaseOwner {
         }
     }
 
-    private func startAutoOrbitLoop() {
-        autoOrbitTask?.cancel()
-        autoOrbitTask = Task { [weak self] in
-            while !Task.isCancelled {
-                guard let self, self.autoOrbit else { break }
-                if self.viewMode == .volume, self.hasData,
-                   Date().timeIntervalSince(self.lastCameraInteraction) > 6 {
-                    self.cameraAzimuth += 0.0016
-                }
-                try? await Task.sleep(for: .milliseconds(33))
-            }
-        }
-    }
+    /// How long after a drag or a move the idle orbit starts again.
+    private static let orbitIdleWait: TimeInterval = 6
 
-    private func stopAutoOrbitLoop() {
+    /// The loop runs only while there is a volume to orbit on screen.
+    private func updateAutoOrbitLoop() {
         autoOrbitTask?.cancel()
         autoOrbitTask = nil
-    }
-
-    // MARK: - Figure metadata (publication legend; deterministic + testable)
-
-    /// All the numbers/labels a publication figure plate needs, computed from the
-    /// cube's WCS and statistics. Deterministic (no timestamp) so it can be
-    /// unit-tested against a known cube.
-    func figureMetadata() -> CubeFigureMetadata {
-        let raw = rawWindow
-        let cel = wcs?.celestial
-        let lonLabel = cel?.frame == .galactic ? "GLON" : "RA"
-        let latLabel = cel?.frame == .galactic ? "GLAT" : "DEC"
-
-        func sky(_ x: Int, _ y: Int) -> CelestialWCS.SkyReadout? {
-            guard let cel, let s = cel.pixelToSky(x: Double(x), y: Double(y)) else { return nil }
-            return cel.formatSky(lon: s.lon, lat: s.lat)
+        guard autoOrbit, viewMode == .volume else { return }
+        autoOrbitTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { break }
+                let idle = Date().timeIntervalSince(self.lastCameraInteraction)
+                var wait = max(Self.orbitIdleWait - idle, 0.033)
+                if idle > Self.orbitIdleWait {
+                    if self.hasData, !self.isHidden { self.cameraAzimuth += 0.0016 } else { wait = 0.5 }
+                }
+                try? await Task.sleep(for: .seconds(wait))
+            }
         }
-        let raRange: String? = (nx > 1 ? zip2(sky(0, ny / 2)?.lon, sky(nx - 1, ny / 2)?.lon) : nil)
-        let decRange: String? = (ny > 1 ? zip2(sky(nx / 2, 0)?.lat, sky(nx / 2, ny - 1)?.lat) : nil)
-
-        let spec = wcs?.spectral
-        let now = spec?.format(channel: channel)
-        let spectralRange: String = (spec != nil && nz > 1)
-            ? "\(spec!.format(channel: 0).primary) … \(spec!.format(channel: nz - 1).primary)"
-            : ""
-
-        return CubeFigureMetadata(
-            title: (object.isEmpty || object == "—") ? (fileName.isEmpty ? "Cube" : fileName) : object,
-            instrument: [telescope, instrument].filter { !$0.isEmpty }.joined(separator: " · "),
-            fileName: fileName,
-            dimensions: "\(nx) × \(ny) × \(nz)",
-            valueLo: fmtValue(raw.lo),
-            valueHi: fmtValue(raw.hi),
-            unit: bunit,
-            nan: stats.map { String(format: "%.1f%%", $0.nanFrac * 100) } ?? "—",
-            mode: isStreamed ? "Streamed" : "Resident",
-            stretch: stretch.rawValue,
-            colormap: colormap.rawValue,
-            lonLabel: lonLabel,
-            latLabel: latLabel,
-            raRange: raRange,
-            decRange: decRange,
-            channelLabel: "CH \(channel + 1)/\(nz)",
-            spectral: now.map { $0.secondary.map { s in "\(now!.primary) · \(s)" } ?? $0.primary } ?? "",
-            spectralRange: spectralRange,
-            source: ObservationSource.of(fileURL, program: cube?.program)?.line
-        )
-    }
-
-    private func fmtValue(_ v: Float) -> String { String(format: "%.3g", v) }
-    private func zip2(_ a: String?, _ b: String?) -> String? {
-        guard let a, let b else { return nil }
-        return "\(a) … \(b)"
     }
 
     // MARK: - Volume shader inputs
@@ -529,45 +549,5 @@ final class CubeViewerModel: Identifiable, PhaseOwner {
     /// to the Metal shader so volume and slice apply the identical stretch.
     var stretchIndex: Int32 {
         Int32(FITSRenderParams.StretchMode.allCases.firstIndex(of: stretch) ?? 0)
-    }
-}
-
-/// The numbers + labels for a publication figure plate (legend, header, colorbar).
-struct CubeFigureMetadata: Equatable {
-    let title: String
-    let instrument: String
-    let fileName: String
-    let dimensions: String
-    let valueLo: String
-    let valueHi: String
-    let unit: String
-    let nan: String
-    let mode: String
-    let stretch: String
-    let colormap: String
-    let lonLabel: String
-    let latLabel: String
-    let raRange: String?
-    let decRange: String?
-    let channelLabel: String
-    let spectral: String
-    let spectralRange: String
-    /// Where the cube came from, in one line (plan 56).
-    var source: String?
-}
-
-/// Background for the cube viewer display and figure export. `rgba` (kept
-/// SwiftUI-free so it lives in the model) feeds both the Metal clear color and
-/// a SwiftUI Color (see the `color` extension).
-enum CubeBackground: String, CaseIterable, Identifiable {
-    case dark, black, light
-    var id: String { rawValue }
-    var label: String { rawValue.capitalized }
-    var rgba: SIMD4<Float> {
-        switch self {
-        case .dark: return SIMD4(0.02, 0.03, 0.06, 1)
-        case .black: return SIMD4(0, 0, 0, 1)
-        case .light: return SIMD4(0.96, 0.96, 0.96, 1)
-        }
     }
 }

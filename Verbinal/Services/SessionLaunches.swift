@@ -44,8 +44,10 @@ final class SessionLaunches {
     func launch(_ params: SessionLaunchParams, checkFirst: Bool = false) async throws -> Launched {
         let task = tasks.begin(.launch, String(localized: "Launch \(params.type) \(params.name)"))
         do {
+            // One going or ended holds no work, and one of another type is not this launch.
             if checkFirst, let made = try await listing?.listing().first(where: {
-                $0.name == params.name && !$0.isDesktopApp && !$0.isEnding
+                $0.name == params.name && $0.type.lowercased() == params.type.lowercased()
+                    && !$0.isEnding && !SessionLife.hasEnded($0.status ?? "")
             }) {
                 task.succeed(String(localized: "Already made: \(made.id)"))
                 return Launched(id: made.id, alreadyMade: true)
@@ -60,11 +62,4 @@ final class SessionLaunches {
             throw error
         }
     }
-}
-
-/// Whether the apply under way is a change being tried again after it
-/// failed — so a launch first asks whether it was made all the same, and a
-/// delete of what is already gone is done (plan 30 W4).
-enum ApplyAttempt {
-    @TaskLocal static var isRetry = false
 }

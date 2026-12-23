@@ -85,6 +85,19 @@ final class SessionActionsTests: XCTestCase {
         XCTAssertTrue(message.hasPrefix("Deleted 1 of 3 — ") && message.contains("typo: no such session typo"), message)
     }
 
+    func testABulkDeleteTakesEachIdOnce() async throws {
+        let registry = TaskRegistry()
+        let sessions = FakeSessions()
+        let actions = SessionActions(service: sessions, tasks: registry)
+        let none = await actions.delete(ids: [])
+        XCTAssertTrue(none.isEmpty)
+        XCTAssertTrue(registry.tasks.isEmpty, "nothing asked, nothing on the bar")
+        let failed = await actions.delete(ids: ["a", "a", "typo", "typo"])
+        XCTAssertEqual(Set(failed.keys), ["typo"])
+        XCTAssertEqual(sessions.deleted, ["a"])
+        XCTAssertTrue(registry.tasks.first?.message?.hasPrefix("Deleted 1 of 2 — ") == true)
+    }
+
     /// Plan 19 S1 (QA N20): "Deleted 2 of 2" for a made-up id — CANFAR
     /// answers a DELETE of an unknown id with success.
     func testAnIdThePlatformDoesNotListIsNotDeleted() async throws {

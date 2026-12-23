@@ -61,7 +61,7 @@ final class FITSViewerModel: Identifiable {
         }
     }
     /// Counts changes of `pixels`, so a picture worked out for older ones is not kept.
-    @ObservationIgnored private var pixelsVersion = 0
+    @ObservationIgnored private(set) var pixelsVersion = 0
     /// What is drawn: `pixels` themselves, or their block average when the
     /// image is past what a screen or a Metal texture takes
     /// (`FITSDisplayRaster`); nil until worked out for these pixels. Values

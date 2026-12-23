@@ -1,0 +1,291 @@
+{
+ "batch": "P2-B05",
+ "findings": [
+  {
+   "id": "NR-P2-001",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/Services/HeadlessLaunches.swift",
+   "title": "checkFirst retry lookup never matches multi-replica batch job names",
+   "status": "fixed",
+   "note": "checkFirst looks for each replica's name (shared HeadlessService.replicaName). All there: already made; some there: only the missing replicas are launched (new HeadlessLaunchParams.alreadyLaunched).",
+   "tests": [
+    "CANFARWritesTests.testABatchRetryLaunchesOnlyTheMissingReplicas"
+   ]
+  },
+  {
+   "id": "NR-P2-002",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/Services/RecentLaunchStore.swift",
+   "title": "RecentLaunchStore.keep(_:) mutates before timestamp guard, letting older sync records overwrite newer ones and desyncing disk",
+   "status": "by-design",
+   "note": "keep() applies the record the sync chose as it is: the merge decides by revision, never by launch time (law S5), so an older launchedAt for the same id must overwrite. The 'return without writing' path needs one id under two names, which cannot happen (a launch's name never changes)."
+  },
+  {
+   "id": "NR-P2-003",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/Services/SessionLaunches.swift",
+   "title": "SessionLaunches checkFirst matches wrong session types and already-ended sessions",
+   "status": "fixed",
+   "note": "checkFirst matches only a session of the same type that is neither terminating nor ended.",
+   "tests": [
+    "CANFARWritesTests.testASessionRetryTakesNoOtherTypeAndNoEndedSession"
+   ]
+  },
+  {
+   "id": "NR-P2-013",
+   "severity": "S1",
+   "category": "CONC",
+   "file": "Verbinal/Services/AgentsService+BackgroundApply.swift",
+   "title": "TOCTOU race in startBackgroundApply clobbers running job status and can strand jobs",
+   "status": "fixed",
+   "note": "Two starts (or a strip Apply) could both pass the check and the loser failed the winner's job. The proposal is now claimed (claimApply) before the job is started, and the task holds the service.",
+   "tests": [
+    "ProposalApplyStateTests.testTwoBackgroundStartsRunOneJob"
+   ]
+  },
+  {
+   "id": "NR-P2-014",
+   "severity": "S1",
+   "category": "CONC",
+   "file": "Verbinal/Services/AgentsService.swift",
+   "title": "Re-entrancy race in refreshPending() duplicates expired activity entries and can restore stale snapshots",
+   "status": "fixed",
+   "note": "refreshPending calls are chained, so an older read cannot publish over a newer one or record an expiry twice.",
+   "tests": [
+    "ProposalApplyStateTests.testAnExpiryIsRecordedOnceHoweverManyRefreshAtOnce"
+   ]
+  },
+  {
+   "id": "NR-P2-015",
+   "severity": "S1",
+   "category": "CONC",
+   "file": "Verbinal/Services/PortalImageCacheService.swift",
+   "title": "fetchFresh() clobbers isFetching on overlap, leaks completed Task result, and drops caller cancellation",
+   "status": "fixed",
+   "note": "A fetch generation keeps an older task from clearing isFetching, the finished task is released, and the caller's cancel now cancels the fetch.",
+   "tests": [
+    "PortalCacheServiceTests"
+   ]
+  },
+  {
+   "id": "NR-P2-041",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Services/AgentsService+BackgroundApply.swift",
+   "title": "backgroundRefusal bypasses endedSessionDecision policy check",
+   "status": "fixed",
+   "note": "backgroundRefusal now asks endedSessionDecision first, as the gate does (the person's decision of 2026-11-21).",
+   "tests": [
+    "BackgroundApplyPolicyTests.testAnEndedSessionsDeleteMayStart"
+   ]
+  },
+  {
+   "id": "NR-P2-042",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Services/HeadlessLaunches.swift",
+   "title": "checkFirst retry matches completed, failed, or terminating historical batch jobs",
+   "status": "fixed",
+   "note": "A terminating job never counts; an ended one counts only if it started after the change was proposed (ApplyAttempt.proposed, a minute's slack), so an older run is not taken and a job the timed-out launch already finished is not launched twice.",
+   "tests": [
+    "CANFARWritesTests.testABatchRetryDoesNotTakeAnOlderRunForItsOwn"
+   ]
+  },
+  {
+   "id": "NR-P2-043",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Services/PlatformService.swift",
+   "title": "getStats() redundantly double-decodes on failure and masks empty/malformed array errors",
+   "status": "fixed",
+   "note": "The payload's first byte chooses one decode, so an element's own error comes through; an empty list throws a DecodingError saying so (the existing test expects DecodingError).",
+   "tests": [
+    "PlatformServiceTests"
+   ]
+  },
+  {
+   "id": "NR-P2-044",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Services/PortalImageCacheService.swift",
+   "title": "Partial refresh wipes valid context/repos and marks broken cache fresh for 24 hours",
+   "status": "fixed",
+   "note": "A failed context or repositories fetch keeps the same account's previous ones, the cache reads stale meanwhile, and cancellation is rethrown before logging.",
+   "tests": [
+    "PortalCacheServiceTests.testAPartialRefreshKeepsWhatWasThereAndStaysStale"
+   ]
+  },
+  {
+   "id": "NR-P2-045",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Services/SessionActions.swift",
+   "title": "Bulk delete(ids:) does not deduplicate IDs, causing double-deletes and wrong deleted counts",
+   "status": "fixed",
+   "note": "Ids are taken once each, and an empty list does nothing.",
+   "tests": [
+    "SessionActionsTests.testABulkDeleteTakesEachIdOnce"
+   ]
+  },
+  {
+   "id": "NR-P2-111",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Services/AgentsService.swift",
+   "title": "NotificationCenter quitObserver is never removed (missing deinit)",
+   "status": "fixed",
+   "note": "deinit removes the quit observer (nonisolated(unsafe): set only in init, read only in deinit, as AssistantMade does). Not observable from a test."
+  },
+  {
+   "id": "NR-P2-112",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Services/AgentsService.swift",
+   "title": "Fire-and-forget Task in register(appliers:) races with server startup and early proposals",
+   "status": "fixed",
+   "note": "register(appliers:) chains its tasks and claimApply waits for them.",
+   "tests": [
+    "ProposalApplyStateTests.testAnApplyWaitsForTheAppliersBeingRegistered"
+   ]
+  },
+  {
+   "id": "NR-P2-113",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Services/AgentsService.swift",
+   "title": "connectionCount undercounts across restartServer() and stopServer() leaves stale router",
+   "status": "fixed",
+   "note": "A connection closing after a restart no longer counts off the new listener (generation), and stopServer clears the router (publishedTools is only read by tools). No test: the test host never serves."
+  },
+  {
+   "id": "NR-P2-142",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "Verbinal/Services/AgentsService.swift",
+   "title": "Corrupted ChangePermissions data silently fails open to auto-apply defaults",
+   "status": "fixed",
+   "note": "Stored permissions that cannot be read now log and ask for everything; only a missing value migrates from the old switch.",
+   "tests": [
+    "ProposalApplyStateTests.testUnreadableStoredPermissionsAskForEverything"
+   ]
+  },
+  {
+   "id": "NR-P2-155",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/Services/AgentsService.swift",
+   "title": "Incomplete dependency injection causes AgentsService tests to touch real disk and global singletons",
+   "status": "already-ok",
+   "note": "A test run does not touch the person's disk: AppSupport.directory (kit Storage/AppSupport.swift) is a per-run temp folder under XCTest, and DiskPersistence uses it for the journal and agent_activity.json. ChangeLog.shared and TaskRegistry.shared are the app's one record, by design."
+  },
+  {
+   "id": "NR-P2-156",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/Services/PortalImageCacheService.swift",
+   "title": "isFetching lacks private(set) encapsulation and large cache JSON I/O blocks MainActor",
+   "status": "fixed",
+   "note": "isFetching is private(set); the cache is written and deleted on a serial queue (delete waits, so logout cannot be undone by a late write). The one read at init stays synchronous, as in every store."
+  },
+  {
+   "id": "NR-P2-188",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Services/AgentsService.swift",
+   "title": "resolvedKinds and failedBefore leak UUIDs for rejected, withdrawn, and expired proposals",
+   "status": "fixed",
+   "note": "resolvedKinds and failedBefore are dropped when a proposal leaves Pending (rejected, withdrawn, expired).",
+   "tests": [
+    "ProposalApplyStateTests.testARejectedProposalIsForgotten"
+   ]
+  },
+  {
+   "id": "NR-P2-189",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Services/HeadlessService.swift",
+   "title": "Multi-replica launch re-reads dynamic endpoints and rebuilds constant headers per replica",
+   "status": "fixed",
+   "note": "URL and headers are read once before the replica loop."
+  },
+  {
+   "id": "NR-P2-190",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Services/PortalSettingsService.swift",
+   "title": "PortalSettings.isEmpty omits resource fields and update(for:_:) allows username mutation",
+   "status": "fixed",
+   "note": "isEmpty counts cores, RAM and GPUs, and update keeps the username it was asked for. Usernames come from sign-in, so no trimming was added.",
+   "tests": [
+    "PortalCacheServiceTests.testPortalSettingsWithOnlyCountsIsNotEmpty"
+   ]
+  },
+  {
+   "id": "NR-P2-264",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Services/AgentsService+Navigation.swift",
+   "title": "Hardcoded navigationTarget switch drifts from ChangeCatalog and omits newer tools/aliases",
+   "status": "partial",
+   "note": "The omitted aliases and newer tools the finding names now navigate like their twins. Not done: a per-tool target for every proposing tool with a completeness test, which means choosing where ~60 other tools take the window (a product choice).",
+   "tests": [
+    "NavigationTargetTests.testAliasesAndNewerToolsRouteLikeTheirTwins"
+   ]
+  },
+  {
+   "id": "NR-P2-265",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Services/ChangeCatalog.swift",
+   "title": "Duplicated tool-name sets across ChangeCatalog and AssistantMade risk policy drift",
+   "status": "fixed",
+   "note": "The tool-name sets inside ChangeCatalog are named once and payload decoding shares one helper. The two sets mirrored in AssistantMade are already held equal by AssistantMadeTests.",
+   "tests": [
+    "AssistantMadeTests",
+    "AgentToolCatalogParityTests"
+   ]
+  },
+  {
+   "id": "NR-P2-288",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Services/AgentsService.swift",
+   "title": "Per-connection 1s poller multiplies N+1 actor hops and runs extra refresh on cancel",
+   "status": "fixed",
+   "note": "One poller for all connections, stopped with the last, leaving its sleep on cancel without an extra refresh. The per-proposal failureReason calls stay (a handful of items)."
+  },
+  {
+   "id": "NR-P2-313",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "Verbinal/Services/SessionLaunches.swift",
+   "title": "Cross-cutting ApplyAttempt task-local is misplaced in SessionLaunches.swift",
+   "status": "fixed",
+   "note": "ApplyAttempt moved to Services/ApplyAttempt.swift."
+  },
+  {
+   "id": "NR-P2-333",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "Verbinal/Services/RecentLaunchStore.swift",
+   "title": "remove(_:) duplicates remove(id:) and writes to disk on no-op removals",
+   "status": "fixed",
+   "note": "remove(_:) calls remove(id:), which writes only when something was removed.",
+   "tests": [
+    "RecentLaunchStoreTests.testRemoveDeletesEntry"
+   ]
+  },
+  {
+   "id": "NR-P2-343",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/Services/PortalSettingsService.swift",
+   "title": "Doc comment for update(for:_:) is stranded above keep(_:)",
+   "status": "fixed",
+   "note": "Doc comment moved above update(for:_:)."
+  }
+ ]
+}

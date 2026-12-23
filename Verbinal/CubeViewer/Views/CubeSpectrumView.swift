@@ -15,31 +15,12 @@ struct CubeSpectrumView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let finite = spectrum.filter { $0.isFinite }
-            let lo = finite.min() ?? 0
-            let hi = finite.max() ?? 1
-            let range = hi - lo == 0 ? 1 : hi - lo
             let w = geo.size.width
             let h = geo.size.height
 
             ZStack {
-                // Curve
-                Path { path in
-                    guard spectrum.count > 1 else { return }
-                    var started = false
-                    for (i, value) in spectrum.enumerated() {
-                        guard value.isFinite else { started = false; continue }
-                        let x = w * CGFloat(i) / CGFloat(spectrum.count - 1)
-                        let y = h * (1 - CGFloat((value - lo) / range))
-                        if started {
-                            path.addLine(to: CGPoint(x: x, y: y))
-                        } else {
-                            path.move(to: CGPoint(x: x, y: y))
-                            started = true
-                        }
-                    }
-                }
-                .stroke(Color.accentColor, lineWidth: 1.5)
+                // Its own view: the curve does not change with the channel.
+                SpectrumCurve(spectrum: spectrum).equatable()
 
                 // Active-channel marker
                 if spectrum.count > 1 {
@@ -58,5 +39,47 @@ struct CubeSpectrumView: View {
                 onPick(Int((fraction * CGFloat(spectrum.count - 1)).rounded()))
             }
         }
+    }
+}
+
+private struct SpectrumCurve: View, Equatable {
+    let spectrum: [Float]
+
+    var body: some View {
+        GeometryReader { geo in
+            let (lo, range) = spectrum.finiteRange
+            let w = geo.size.width
+            let h = geo.size.height
+
+            Path { path in
+                guard spectrum.count > 1 else { return }
+                var started = false
+                for (i, value) in spectrum.enumerated() {
+                    guard value.isFinite else { started = false; continue }
+                    let x = w * CGFloat(i) / CGFloat(spectrum.count - 1)
+                    let y = h * (1 - CGFloat((value - lo) / range))
+                    if started {
+                        path.addLine(to: CGPoint(x: x, y: y))
+                    } else {
+                        path.move(to: CGPoint(x: x, y: y))
+                        started = true
+                    }
+                }
+            }
+            .stroke(Color.accentColor, lineWidth: 1.5)
+        }
+    }
+}
+
+extension [Float] {
+    /// The least finite value and the span to the greatest, to plot against: 1 when flat.
+    var finiteRange: (lo: Float, range: Float) {
+        var lo = Float.infinity, hi = -Float.infinity
+        for value in self where value.isFinite {
+            lo = Swift.min(lo, value)
+            hi = Swift.max(hi, value)
+        }
+        guard lo <= hi else { return (0, 1) }
+        return (lo, hi == lo ? 1 : hi - lo)
     }
 }

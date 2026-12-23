@@ -108,6 +108,10 @@ final class SessionActions {
     /// the bar; returns the reason for each that failed, by id — an id the
     /// platform does not list among them, never sent.
     func delete(ids: [String]) async -> [String: String] {
+        // Each once, however often it was named.
+        var seen = Set<String>()
+        let ids = ids.filter { seen.insert($0).inserted }
+        guard !ids.isEmpty else { return [:] }
         let task = tasks.begin(.session, String(localized: "Delete \(ids.count) sessions"))
         let service = service
         let listed: Set<String>

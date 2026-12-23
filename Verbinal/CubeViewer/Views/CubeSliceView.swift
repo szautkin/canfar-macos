@@ -71,8 +71,19 @@ struct CubeSliceView: View {
                     takesKeyFocus: false)
                 #endif
 
-                if model.probePoint != nil || model.probeUnavailableReason != nil {
+                if !model.showSpectrumPanel, model.probePoint != nil || model.probeUnavailableReason != nil {
                     spectrumOverlay
+                }
+
+                // The picture is still the last channel that could be read.
+                if let problem = model.slice.problem {
+                    Label(problem.message, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .padding(10)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+                        .padding(12)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .allowsHitTesting(false)
                 }
 
                 if let location = hoverLocation, !model.cursorValue.isEmpty {
@@ -111,6 +122,8 @@ struct CubeSliceView: View {
         hoverLocation = location
         if let voxel = model.sliceFrame(canvasSize: canvas)?.voxel(atScreen: location) {
             Task { await model.updateCursor(x: voxel.x, y: voxel.y) }
+        } else {
+            model.clearCursor()
         }
     }
 
@@ -143,46 +156,13 @@ struct CubeSliceView: View {
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.quaternary))
     }
 
-    @ViewBuilder
     private var spectrumOverlay: some View {
         VStack {
             Spacer()
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    if let point = model.probePoint {
-                        Text("Spectrum @ (\(point.x), \(point.y))").font(.caption.bold())
-                    } else {
-                        Text("Spectrum probe").font(.caption.bold())
-                    }
-                    Spacer()
-                    Button("Send to Spec Viewer") {
-                        Task { if let why = await appState.sendCubeSpectrumToSpecViewer() { model.toast = why } }
-                    }
-                    .buttonStyle(.borderless)
-                    .font(.caption)
-                    .disabled(model.probeSpectrum == nil)
-                    .help(Text("Measure this spectrum in Spec Viewer"))
-                    .pointable("cube.sendSpectrum")
-                    Button { model.clearProbe() } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Close spectrum")
-                    .accessibilityLabel("Close spectrum")
-                }
-                if let spectrum = model.probeSpectrum, spectrum.contains(where: { $0.isFinite }) {
-                    CubeSpectrumView(spectrum: spectrum, channel: model.channel) { model.setChannel($0) }
-                        .frame(height: 90)
-                } else if let reason = model.probeUnavailableReason {
-                    Text(reason).font(.caption).foregroundStyle(.secondary).frame(height: 90)
-                } else {
-                    Text("NO SIGNAL").font(.caption.monospaced()).foregroundStyle(.tertiary)
-                        .frame(maxWidth: .infinity).frame(height: 90)
-                }
-            }
-            .padding(10)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-            .padding(12)
+            CubeSpectrumInspector(model: model) { model.clearProbe() }
+                .padding(10)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+                .padding(12)
         }
     }
 
@@ -232,22 +212,9 @@ struct ChannelScrubber: View {
             ZStack(alignment: .leading) {
                 RoundedRectangle(cornerRadius: 4).fill(.quaternary)
 
-                Canvas { ctx, size in
-                    guard let profile, profile.count > 1 else { return }
-                    let finite = profile.filter { $0.isFinite }
-                    let lo = finite.min() ?? 0
-                    let hi = finite.max() ?? 1
-                    let range = hi - lo == 0 ? 1 : hi - lo
-                    var path = Path()
-                    path.move(to: CGPoint(x: 0, y: size.height))
-                    for (i, value) in profile.enumerated() {
-                        let x = size.width * CGFloat(i) / CGFloat(profile.count - 1)
-                        let norm = value.isFinite ? CGFloat((value - lo) / range) : 0
-                        path.addLine(to: CGPoint(x: x, y: size.height * (1 - norm)))
-                    }
-                    path.addLine(to: CGPoint(x: size.width, y: size.height))
-                    path.closeSubpath()
-                    ctx.fill(path, with: .color(.secondary.opacity(0.3)))
+                // Its own view: the waveform does not change while scrubbing.
+                if let profile {
+                    ScrubberWaveform(profile: profile).equatable()
                 }
 
                 Rectangle()
@@ -270,5 +237,27 @@ struct ChannelScrubber: View {
             )
         }
         .frame(height: 38)
+    }
+}
+
+/// The cube-mean spectrum as a filled shape.
+private struct ScrubberWaveform: View, Equatable {
+    let profile: [Float]
+
+    var body: some View {
+        Canvas { ctx, size in
+            guard profile.count > 1 else { return }
+            let (lo, range) = profile.finiteRange
+            var path = Path()
+            path.move(to: CGPoint(x: 0, y: size.height))
+            for (i, value) in profile.enumerated() {
+                let x = size.width * CGFloat(i) / CGFloat(profile.count - 1)
+                let norm = value.isFinite ? CGFloat((value - lo) / range) : 0
+                path.addLine(to: CGPoint(x: x, y: size.height * (1 - norm)))
+            }
+            path.addLine(to: CGPoint(x: size.width, y: size.height))
+            path.closeSubpath()
+            ctx.fill(path, with: .color(.secondary.opacity(0.3)))
+        }
     }
 }

@@ -52,7 +52,7 @@ final class PortalImageCacheService {
     private let cacheMaxAge: TimeInterval
 
     private(set) var cache: PortalImageCache?
-    var isFetching = false
+    private(set) var isFetching = false
     /// `true` when the most recent refresh persisted images but could not fetch
     /// the context and/or repositories (those endpoints failed and were swallowed
     /// so images still load). Lets views flag the cache as partially stale and
@@ -60,6 +60,10 @@ final class PortalImageCacheService {
     private(set) var refreshIncomplete = false
     /// Tracks the currently in-flight fetchFresh task so `clear()` can cancel it.
     private var activeFetchTask: Task<PortalImageCache, Error>?
+    /// Which fetch is the newest: an older one ending says nothing of it.
+    private var fetchGeneration = 0
+    /// Writes and the delete, off the main actor and in order.
+    private let disk = DispatchQueue(label: "com.codebg.Verbinal.portal-image-cache", qos: .utility)
 
     init(fileName: String = "portal_image_cache.json",
          cacheMaxAge: TimeInterval = 60 * 60 * 24) {
@@ -74,6 +78,8 @@ final class PortalImageCacheService {
 
     var isStale: Bool {
         guard let cache else { return true }
+        // One that lacks what a fetch could not get is not fresh, however new.
+        if refreshIncomplete || cache.context == nil { return true }
         return Date().timeIntervalSince(cache.fetchedAt) > cacheMaxAge
     }
 
@@ -101,11 +107,18 @@ final class PortalImageCacheService {
         imageService: any PortalImageProviding
     ) async throws -> PortalImageCache {
         activeFetchTask?.cancel()
+        fetchGeneration += 1
+        let generation = fetchGeneration
+        isFetching = true
 
         let task = Task { [weak self] in
             guard let self else { throw CancellationError() }
-            isFetching = true
-            defer { isFetching = false }
+            defer {
+                if generation == fetchGeneration {
+                    isFetching = false
+                    activeFetchTask = nil
+                }
+            }
 
             async let rawImagesTask = imageService.getImages()
             async let contextTask = imageService.getContext()
@@ -117,23 +130,27 @@ final class PortalImageCacheService {
             // swallowing it silently so stale/partial data is traceable.
             let rawImages = try await rawImagesTask
 
+            // What fails now keeps what this account had before.
+            let previous = self.cache?.username == username ? self.cache : nil
             var incomplete = false
             let context: SessionContext?
             do {
                 context = try await contextTask
             } catch {
-                context = nil
+                try Task.checkCancellation()
+                context = previous?.context
                 incomplete = true
-                Self.logger.error("Context fetch failed during refresh; persisting nil context: \(error.localizedDescription, privacy: .public)")
+                Self.logger.error("Context fetch failed during refresh; keeping the last: \(error.localizedDescription, privacy: .public)")
             }
 
             let repos: [String]
             do {
                 repos = try await reposTask
             } catch {
-                repos = []
+                try Task.checkCancellation()
+                repos = previous?.repositories ?? []
                 incomplete = true
-                Self.logger.error("Repository fetch failed during refresh; persisting empty repos: \(error.localizedDescription, privacy: .public)")
+                Self.logger.error("Repository fetch failed during refresh; keeping the last: \(error.localizedDescription, privacy: .public)")
             }
 
             try Task.checkCancellation()
@@ -147,7 +164,6 @@ final class PortalImageCacheService {
             )
             self.cache = newCache
             self.refreshIncomplete = incomplete
-            self.persistence.write(newCache)
             // Username is institutional PII — keep redacted in logs.
             // Image count is safe to surface for diagnostics.
             if incomplete {
@@ -155,10 +171,26 @@ final class PortalImageCacheService {
             } else {
                 Self.logger.info("Fetched \(rawImages.count) images for \(username, privacy: .private)")
             }
+            await write(newCache)
+            try Task.checkCancellation()
             return newCache
         }
         activeFetchTask = task
-        return try await task.value
+        return try await withTaskCancellationHandler {
+            try await task.value
+        } onCancel: {
+            task.cancel()
+        }
+    }
+
+    private func write(_ newCache: PortalImageCache) async {
+        let persistence = persistence
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            disk.async {
+                persistence.write(newCache)
+                done.resume()
+            }
+        }
     }
 
     /// Drop cached data and remove the file (called on logout / user change).
@@ -168,6 +200,8 @@ final class PortalImageCacheService {
         activeFetchTask = nil
         cache = nil
         refreshIncomplete = false
-        persistence.delete()
+        isFetching = false
+        let persistence = persistence
+        disk.sync { persistence.delete() }
     }
 }

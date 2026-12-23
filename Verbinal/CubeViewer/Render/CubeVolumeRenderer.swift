@@ -34,7 +34,8 @@ private struct OverlayUniforms {
 /// `MTKViewDelegate` that ray-marches a cube's half-float 3D texture and draws
 /// the bounding box + slice-plane overlay. All access is on the main thread
 /// (MetalKit drives `draw(in:)` there; SwiftUI pushes parameters from
-/// `updateNSView`), so this is a plain main-thread object.
+/// `updateNSView`).
+@MainActor
 final class CubeVolumeRenderer: NSObject, MTKViewDelegate {
     private let device: MTLDevice
     private let queue: MTLCommandQueue
@@ -131,7 +132,9 @@ final class CubeVolumeRenderer: NSObject, MTKViewDelegate {
                 attachment.alphaBlendOperation = .add
                 attachment.sourceRGBBlendFactor = .sourceAlpha
                 attachment.destinationRGBBlendFactor = .oneMinusSourceAlpha
-                attachment.sourceAlphaBlendFactor = .sourceAlpha
+                // Coverage adds as it is: `.sourceAlpha` would square it, and
+                // a figure's transparent edges come out too faint.
+                attachment.sourceAlphaBlendFactor = .one
                 attachment.destinationAlphaBlendFactor = .oneMinusSourceAlpha
             }
             do {
@@ -313,6 +316,9 @@ final class CubeVolumeRenderer: NSObject, MTKViewDelegate {
 
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
         viewportAspect = size.height > 0 ? Float(size.width / size.height) : 1
+        #if os(macOS)
+        view.needsDisplay = true   // a view drawn on demand is drawn again at its new size
+        #endif
     }
 
     func draw(in view: MTKView) {
@@ -327,24 +333,9 @@ final class CubeVolumeRenderer: NSObject, MTKViewDelegate {
         let (model, viewProj) = currentMatrices()
         let mvp = viewProj * model
 
-        if isReady, let pipeline, let dataTexture, let colormapTexture, let transferTexture {
-            var uniforms = CubeUniforms(
-                invViewProj: viewProj.inverse,
-                inverseModel: model.inverse,
-                window: SIMD2(windowLo, windowHi),
-                steps: interacting ? min(160, baseSteps) : baseSteps,
-                density: density,
-                jitter: jitter,
-                stretch: stretch,
-                mip: mip ? 1 : 0,
-                pad0: 0
-            )
-            encoder.setRenderPipelineState(pipeline)
-            encoder.setFragmentBytes(&uniforms, length: MemoryLayout<CubeUniforms>.stride, index: 0)
-            encoder.setFragmentTexture(dataTexture, index: 0)
-            encoder.setFragmentTexture(colormapTexture, index: 1)
-            encoder.setFragmentTexture(transferTexture, index: 2)
-            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        if isReady {
+            encodeVolume(encoder, model: model, viewProj: viewProj,
+                         steps: interacting ? min(160, baseSteps) : baseSteps, jitter: jitter)
         }
 
         if canDrawOverlay {
@@ -356,12 +347,27 @@ final class CubeVolumeRenderer: NSObject, MTKViewDelegate {
         commandBuffer.commit()
     }
 
+    /// The ray-march over the whole view: one fullscreen triangle.
+    private func encodeVolume(_ encoder: MTLRenderCommandEncoder, model: simd_float4x4, viewProj: simd_float4x4,
+                              steps: Float, jitter: Float) {
+        guard let pipeline, let dataTexture, let colormapTexture, let transferTexture else { return }
+        var uniforms = CubeUniforms(
+            invViewProj: viewProj.inverse, inverseModel: model.inverse,
+            window: SIMD2(windowLo, windowHi), steps: steps,
+            density: density, jitter: jitter, stretch: stretch, mip: mip ? 1 : 0, pad0: 0
+        )
+        encoder.setRenderPipelineState(pipeline)
+        encoder.setFragmentBytes(&uniforms, length: MemoryLayout<CubeUniforms>.stride, index: 0)
+        encoder.setFragmentTexture(dataTexture, index: 0)
+        encoder.setFragmentTexture(colormapTexture, index: 1)
+        encoder.setFragmentTexture(transferTexture, index: 2)
+        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+    }
+
     /// Render one frame into an offscreen texture at the given size and read it
     /// back as a CGImage (for figure export). Full quality, no jitter.
     func snapshot(width: Int, height: Int, distanceScale: Float = 1, background: SIMD4<Float>? = nil) -> CGImage? {
-        guard width > 0, height > 0,
-              let pipeline,
-              let dataTexture, let colormapTexture, let transferTexture else { return nil }
+        guard width > 0, height > 0, isReady else { return nil }
         // Pull the camera back for export so the box + axis labels have margin.
         let savedDistance = cameraDistance
         cameraDistance *= distanceScale
@@ -369,6 +375,10 @@ final class CubeVolumeRenderer: NSObject, MTKViewDelegate {
         let texDesc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
         texDesc.usage = [.renderTarget, .shaderRead]
         texDesc.storageMode = .shared
+        #if os(macOS)
+        // A discrete GPU renders into its own memory, copied back after.
+        if !device.hasUnifiedMemory { texDesc.storageMode = .managed }
+        #endif
         guard let target = device.makeTexture(descriptor: texDesc),
               let commandBuffer = queue.makeCommandBuffer() else { return nil }
         let bg = background ?? SIMD4(0, 0, 0, 0)   // nil = transparent
@@ -383,19 +393,15 @@ final class CubeVolumeRenderer: NSObject, MTKViewDelegate {
         viewportAspect = Float(width) / Float(height)
         let (model, viewProj) = currentMatrices()
         let mvp = viewProj * model
-        var uniforms = CubeUniforms(
-            invViewProj: viewProj.inverse, inverseModel: model.inverse,
-            window: SIMD2(windowLo, windowHi), steps: max(baseSteps, 384),
-            density: density, jitter: 0, stretch: stretch, mip: mip ? 1 : 0, pad0: 0
-        )
-        encoder.setRenderPipelineState(pipeline)
-        encoder.setFragmentBytes(&uniforms, length: MemoryLayout<CubeUniforms>.stride, index: 0)
-        encoder.setFragmentTexture(dataTexture, index: 0)
-        encoder.setFragmentTexture(colormapTexture, index: 1)
-        encoder.setFragmentTexture(transferTexture, index: 2)
-        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        encodeVolume(encoder, model: model, viewProj: viewProj, steps: max(baseSteps, 384), jitter: 0)
         drawOverlay(encoder, mvp: mvp)
         encoder.endEncoding()
+        #if os(macOS)
+        if target.storageMode == .managed, let blit = commandBuffer.makeBlitCommandEncoder() {
+            blit.synchronize(resource: target)
+            blit.endEncoding()
+        }
+        #endif
         commandBuffer.commit()
         commandBuffer.waitUntilCompleted()
         viewportAspect = savedAspect
@@ -434,7 +440,7 @@ final class CubeVolumeRenderer: NSObject, MTKViewDelegate {
         // Translucent plane fill.
         let quad = Self.planeTriangles(z)
         var fillUniforms = OverlayUniforms(mvp: mvp, color: SIMD4(0.34, 0.78, 1.0, 0.16))
-        quad.withUnsafeBytes { encoder.setVertexBytes($0.baseAddress!, length: $0.count, index: 0) }
+        encoder.setVertexBytes(quad, length: MemoryLayout<SIMD3<Float>>.stride * quad.count, index: 0)
         encoder.setVertexBytes(&fillUniforms, length: MemoryLayout<OverlayUniforms>.stride, index: 1)
         encoder.setFragmentBytes(&fillUniforms, length: MemoryLayout<OverlayUniforms>.stride, index: 0)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
@@ -442,7 +448,7 @@ final class CubeVolumeRenderer: NSObject, MTKViewDelegate {
         // Plane edges.
         let edges = Self.planeEdges(z)
         var edgeUniforms = OverlayUniforms(mvp: mvp, color: SIMD4(0.34, 0.78, 1.0, 0.7))
-        edges.withUnsafeBytes { encoder.setVertexBytes($0.baseAddress!, length: $0.count, index: 0) }
+        encoder.setVertexBytes(edges, length: MemoryLayout<SIMD3<Float>>.stride * edges.count, index: 0)
         encoder.setVertexBytes(&edgeUniforms, length: MemoryLayout<OverlayUniforms>.stride, index: 1)
         encoder.setFragmentBytes(&edgeUniforms, length: MemoryLayout<OverlayUniforms>.stride, index: 0)
         encoder.drawPrimitives(type: .line, vertexStart: 0, vertexCount: 8)

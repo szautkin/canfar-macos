@@ -292,6 +292,28 @@ final class PortalCacheServiceTests: XCTestCase {
         XCTAssertFalse(svc.refreshIncomplete, "A fully successful refresh produces no staleness signal")
     }
 
+    /// An endpoint that fails once must not wipe what was there, nor leave
+    /// the cache looking fresh.
+    func testAPartialRefreshKeepsWhatWasThereAndStaysStale() async throws {
+        let svc = makeCacheService()
+        _ = try await svc.fetchFresh(username: "alice", imageService: StubImageProvider())
+        XCTAssertFalse(svc.isStale)
+
+        let cache = try await svc.fetchFresh(username: "alice",
+                                             imageService: StubImageProvider(contextThrows: true, reposThrows: true))
+        XCTAssertNotNil(cache.context)
+        XCTAssertEqual(cache.repositories, ["images.canfar.net"])
+        XCTAssertTrue(svc.isStale)
+        XCTAssertFalse(svc.isFetching)
+
+        let other = try await svc.fetchFresh(username: "bob", imageService: StubImageProvider(contextThrows: true))
+        XCTAssertNil(other.context, "another account's is not carried over")
+    }
+
+    func testPortalSettingsWithOnlyCountsIsNotEmpty() {
+        XCTAssertFalse(PortalSettings(username: "alice", defaultCores: 4).isEmpty)
+    }
+
     func testClearResetsIncompleteSignal() async throws {
         let svc = makeCacheService()
         let provider = StubImageProvider(contextThrows: true, reposThrows: true)

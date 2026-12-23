@@ -181,8 +181,8 @@ final class BridgeWorld: @unchecked Sendable {
         let service = MCPBridgeService(
             router: AIToolRouter(tools: [Slow()], auditSink: CapturingAuditSink()),
             identity: .init(name: "Verbinal", version: "1.4.4"),
-            services: .init(proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 8), eventStream: stream,
-                            eventCatalogue: Self.catalogue, eventTiming: Self.timing, gate: gate,
+            services: .init(proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 8),
+                            events: .init(stream: stream, catalogue: Self.catalogue, timing: Self.timing), gate: gate,
                             continuity: Continuity(session: session)))
         self.service = service
         appEnd = appSide

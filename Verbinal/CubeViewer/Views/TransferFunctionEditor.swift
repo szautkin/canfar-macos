@@ -21,13 +21,15 @@ struct TransferFunctionEditor: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 6).fill(.quaternary)
 
-                // Filled area under the curve.
+                // Filled area under the curve, level past the ends as the renderer samples it.
                 Path { path in
-                    guard !sorted.isEmpty else { return }
+                    guard let first = sorted.first, let last = sorted.last else { return }
                     path.move(to: CGPoint(x: 0, y: h))
+                    path.addLine(to: CGPoint(x: 0, y: viewPoint(points[first], w: w, h: h).y))
                     for i in sorted {
                         path.addLine(to: viewPoint(points[i], w: w, h: h))
                     }
+                    path.addLine(to: CGPoint(x: w, y: viewPoint(points[last], w: w, h: h).y))
                     path.addLine(to: CGPoint(x: w, y: h))
                     path.closeSubpath()
                 }
@@ -45,7 +47,6 @@ struct TransferFunctionEditor: View {
 
                 // Draggable handles.
                 ForEach(points.indices, id: \.self) { index in
-                    let isEndpoint = index == minIndex || index == maxIndex
                     Circle()
                         .fill(Color.accentColor)
                         .frame(width: 10, height: 10)
@@ -53,7 +54,7 @@ struct TransferFunctionEditor: View {
                         .gesture(
                             DragGesture()
                                 .onChanged { value in
-                                    update(index: index, to: value.location, w: w, h: h, lockX: isEndpoint)
+                                    points = Self.dragged(points, index, to: value.location, w: w, h: h)
                                 }
                         )
                 }
@@ -62,20 +63,21 @@ struct TransferFunctionEditor: View {
         .frame(height: 110)
     }
 
-    private var minIndex: Int { points.indices.min { points[$0].x < points[$1].x } ?? 0 }
-    private var maxIndex: Int { points.indices.max { points[$0].x < points[$1].x } ?? 0 }
-
     private func viewPoint(_ p: SIMD2<Float>, w: CGFloat, h: CGFloat) -> CGPoint {
         CGPoint(x: CGFloat(p.x) * w, y: h * (1 - CGFloat(p.y)))
     }
 
-    private func update(index: Int, to location: CGPoint, w: CGFloat, h: CGFloat, lockX: Bool) {
-        guard w > 0, h > 0 else { return }
-        let newAlpha = Float(max(0, min(1, 1 - location.y / h)))
-        var newX = points[index].x
-        if !lockX {
-            newX = Float(max(0, min(1, location.x / w)))
+    /// `points` with the one at `index` dragged to `location` in a w×h plot.
+    /// The first and last keep their value, and the others stay between them.
+    static func dragged(_ points: [SIMD2<Float>], _ index: Int, to location: CGPoint,
+                        w: CGFloat, h: CGFloat) -> [SIMD2<Float>] {
+        // The curve may have been replaced, by an assistant, during the drag.
+        guard w > 0, h > 0, points.indices.contains(index) else { return points }
+        var moved = points
+        moved[index].y = Float(max(0, min(1, 1 - location.y / h)))
+        if index != 0, index != points.count - 1 {
+            moved[index].x = max(points[0].x, min(points[points.count - 1].x, Float(location.x / w)))
         }
-        points[index] = SIMD2(newX, newAlpha)
+        return moved
     }
 }

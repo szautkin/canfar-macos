@@ -43,45 +43,52 @@ struct CubeCamera {
     /// The box's model matrix and the view-projection.
     var matrices: (model: simd_float4x4, viewProj: simd_float4x4) {
         let model = simd_float4x4(diagonal: SIMD4(boxScale.x, boxScale.y, boxScale.z, 1))
-        let view = makeLookAt(eye: position, center: .zero, up: SIMD3(0, 1, 0))
-        let proj = makePerspective(fovyRadians: Self.fieldOfView, aspect: aspect, near: 0.01, far: 50)
+        let view = Self.makeLookAt(eye: position, center: .zero, up: SIMD3(0, 1, 0))
+        let proj = Self.makePerspective(fovyRadians: Self.fieldOfView, aspect: aspect, near: 0.01, far: 50)
         return (model, proj * view)
     }
 
     /// A point of the unit box on a view of `size`, in points with y down;
     /// nil behind the camera.
     func screen(ofBoxPoint point: SIMD3<Float>, in size: CGSize) -> CGPoint? {
+        projection(in: size)(point)
+    }
+
+    /// `screen(ofBoxPoint:in:)` for many points: the matrices are worked out once.
+    func projection(in size: CGSize) -> (SIMD3<Float>) -> CGPoint? {
         let (model, viewProj) = matrices
         let modelViewProj = viewProj * model
-        let clip = modelViewProj * SIMD4(point, 1)
-        guard clip.w > 0.0001 else { return nil }
-        let x = clip.x / clip.w, y = clip.y / clip.w
-        return CGPoint(x: CGFloat(x * 0.5 + 0.5) * size.width, y: CGFloat(1 - (y * 0.5 + 0.5)) * size.height)
+        return { point in
+            let clip = modelViewProj * SIMD4(point, 1)
+            guard clip.w > 0.0001 else { return nil }
+            let x = clip.x / clip.w, y = clip.y / clip.w
+            return CGPoint(x: CGFloat(x * 0.5 + 0.5) * size.width, y: CGFloat(1 - (y * 0.5 + 0.5)) * size.height)
+        }
     }
-}
 
-// MARK: - Matrix helpers (column-major, Metal NDC z ∈ [0,1])
+    // MARK: - Matrix helpers (column-major, Metal NDC z ∈ [0,1])
 
-func makePerspective(fovyRadians fovy: Float, aspect: Float, near: Float, far: Float) -> simd_float4x4 {
-    let ys = 1 / tan(fovy * 0.5)
-    let xs = ys / max(aspect, 0.0001)
-    let zs = far / (near - far)
-    return simd_float4x4(columns: (
-        SIMD4(xs, 0, 0, 0),
-        SIMD4(0, ys, 0, 0),
-        SIMD4(0, 0, zs, -1),
-        SIMD4(0, 0, zs * near, 0)
-    ))
-}
+    private static func makePerspective(fovyRadians fovy: Float, aspect: Float, near: Float, far: Float) -> simd_float4x4 {
+        let ys = 1 / tan(fovy * 0.5)
+        let xs = ys / max(aspect, 0.0001)
+        let zs = far / (near - far)
+        return simd_float4x4(columns: (
+            SIMD4(xs, 0, 0, 0),
+            SIMD4(0, ys, 0, 0),
+            SIMD4(0, 0, zs, -1),
+            SIMD4(0, 0, zs * near, 0)
+        ))
+    }
 
-func makeLookAt(eye: SIMD3<Float>, center: SIMD3<Float>, up: SIMD3<Float>) -> simd_float4x4 {
-    let z = normalize(eye - center)
-    let x = normalize(cross(up, z))
-    let y = cross(z, x)
-    return simd_float4x4(columns: (
-        SIMD4(x.x, y.x, z.x, 0),
-        SIMD4(x.y, y.y, z.y, 0),
-        SIMD4(x.z, y.z, z.z, 0),
-        SIMD4(-dot(x, eye), -dot(y, eye), -dot(z, eye), 1)
-    ))
+    private static func makeLookAt(eye: SIMD3<Float>, center: SIMD3<Float>, up: SIMD3<Float>) -> simd_float4x4 {
+        let z = normalize(eye - center)
+        let x = normalize(cross(up, z))
+        let y = cross(z, x)
+        return simd_float4x4(columns: (
+            SIMD4(x.x, y.x, z.x, 0),
+            SIMD4(x.y, y.y, z.y, 0),
+            SIMD4(x.z, y.z, z.z, 0),
+            SIMD4(-dot(x, eye), -dot(y, eye), -dot(z, eye), 1)
+        ))
+    }
 }

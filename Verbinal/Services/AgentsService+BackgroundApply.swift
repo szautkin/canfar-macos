@@ -24,7 +24,8 @@ extension AgentsService {
     /// allow may start (plan 30 A).
     nonisolated static func backgroundRefusal(_ proposal: PendingProposal, kind: ChangeKind? = nil,
                                               permissions: ChangePermissions) -> String? {
-        let decision = ChangeCatalog.decision(kind: kind ?? ChangeCatalog.kind(of: proposal), permissions: permissions)
+        let decision = ChangeCatalog.endedSessionDecision(proposal)
+            ?? ChangeCatalog.decision(kind: kind ?? ChangeCatalog.kind(of: proposal), permissions: permissions)
         guard !decision.appliesAtOnce else { return nil }
         return "'\(proposal.kind)' \(decision.rule): only the person can apply it"
     }
@@ -43,15 +44,22 @@ extension AgentsService {
         if let why = Self.backgroundRefusal(proposal, kind: await resolveKind(proposal), permissions: permissions) {
             return refused(why)
         }
-        if await proposals.state(id) == .applying {
-            return refused("'\(proposal.kind)' is already being applied — follow it with get_job_status")
+        // Claimed before it is a job: of two starts, only the one that runs
+        // it touches the job.
+        let claimed: ClaimedApply
+        do {
+            claimed = try await claimApply(id)
+        } catch {
+            if await proposals.state(id) == .applying {
+                return refused("'\(proposal.kind)' is already being applied — follow it with get_job_status")
+            }
+            return refused((error as? ProposalApplyError)?.message ?? error.localizedDescription)
         }
         let jobs = applyJobs
         await jobs.start(proposal)
-        Task { [weak self] in
-            guard let self else { return }
+        Task {
             do {
-                let result = try await self.applyProposalReturningResult(id, by: .background)
+                let result = try await apply(claimed, by: .background)
                 await jobs.succeed(id, result: result)
             } catch {
                 await jobs.fail(id, message: error.localizedDescription)

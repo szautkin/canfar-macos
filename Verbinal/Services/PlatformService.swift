@@ -22,15 +22,13 @@ final class PlatformService: Sendable {
         let (data, _) = try await network.get(endpoints.statsURL, accept: "application/json")
         let decoder = JSONDecoder()
 
-        // API may return a single object or an array-wrapped object
-        if let stats = try? decoder.decode(SkahaStatsResponse.self, from: data) {
-            return stats
+        // API may return a single object or an array-wrapped object; which one
+        // is read off the text, so the error is that shape's own.
+        let isList = data.first { !" \t\r\n".utf8.contains($0) } == UInt8(ascii: "[")
+        guard isList else { return try decoder.decode(SkahaStatsResponse.self, from: data) }
+        guard let first = try decoder.decode([SkahaStatsResponse].self, from: data).first else {
+            throw DecodingError.valueNotFound(SkahaStatsResponse.self, .init(codingPath: [], debugDescription: "an empty list of statistics"))
         }
-        if let array = try? decoder.decode([SkahaStatsResponse].self, from: data),
-           let first = array.first {
-            return first
-        }
-        // Fall back to strict decode so the caller gets a clear error
-        return try decoder.decode(SkahaStatsResponse.self, from: data)
+        return first
     }
 }

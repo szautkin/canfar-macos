@@ -7,6 +7,21 @@
 import Foundation
 
 extension MCPBridgeService {
+    /// What it takes to offer events: none of the three works alone.
+    public struct EventsOffer: Sendable {
+        public let stream: AgentEventStream
+        /// The kinds of event there are (plan 96 tier 2).
+        public let catalogue: EventCatalogue
+        /// How often its streams' heartbeats come, and its pollers poll.
+        public let timing: EventTiming
+
+        public init(stream: AgentEventStream, catalogue: EventCatalogue, timing: EventTiming = .standard) {
+            self.stream = stream
+            self.catalogue = catalogue
+            self.timing = timing
+        }
+    }
+
     // MARK: - Per-connection capability bag
 
     /// The bridge needs concrete proposal/budget instances per connection.
@@ -16,13 +31,9 @@ extension MCPBridgeService {
     public struct PerConnectionServices: Sendable {
         public let proposals: any ProposalStore
         public let budget: ProposalBudget
-        /// The app's events (plan 96); nil tells none.
-        public let eventStream: AgentEventStream?
-        /// The kinds of event there are: with the stream, the Events
-        /// extension is offered (plan 96 tier 2).
-        public let eventCatalogue: EventCatalogue?
-        /// How often its streams' heartbeats come, and its pollers poll.
-        public let eventTiming: EventTiming
+        /// The app's events (plan 96): the Events extension is offered; nil
+        /// tells none.
+        public let events: EventsOffer?
         /// Where this session's log is kept (plan 23); nil keeps none.
         public let recorder: (any AgentSessionRecorder)?
         /// Whether the person has allowed the session (plan 25); nil lets
@@ -34,17 +45,13 @@ extension MCPBridgeService {
 
         public init(proposals: any ProposalStore,
                     budget: ProposalBudget,
-                    eventStream: AgentEventStream? = nil,
-                    eventCatalogue: EventCatalogue? = nil,
-                    eventTiming: EventTiming = .standard,
+                    events: EventsOffer? = nil,
                     recorder: (any AgentSessionRecorder)? = nil,
                     gate: (any AgentSessionGate)? = nil,
                     continuity: (any AgentSessionContinuity)? = nil) {
             self.proposals = proposals
             self.budget = budget
-            self.eventStream = eventStream
-            self.eventCatalogue = eventCatalogue
-            self.eventTiming = eventTiming
+            self.events = events
             self.recorder = recorder
             self.gate = gate
             self.continuity = continuity

@@ -83,10 +83,10 @@ final class AgentsService {
     /// Told when an assistant's change has applied, with what it answered.
     var onApplied: (@MainActor (PendingProposal, Data?) -> Void)?
     /// Each proposal's kind as resolved when it was decided.
-    private var resolvedKinds: [UUID: ChangeKind] = [:]
+    var resolvedKinds: [UUID: ChangeKind] = [:]
     /// Proposals whose apply failed: applied again, each is a retry, and a
     /// launch looks first for what the failed one may have made (plan 30 W4).
-    private var failedBefore: Set<UUID> = []
+    var failedBefore: Set<UUID> = []
 
     /// A proposal's kind: as resolved when decided, else its tool's.
     func kind(of proposal: PendingProposal) -> ChangeKind {
@@ -156,12 +156,16 @@ final class AgentsService {
     private(set) var connectionCount: Int = 0
     /// Snapshot of pending proposals for SwiftUI binding. Refreshed
     /// after each enqueue/apply/reject so the strip stays current.
-    private(set) var pendingProposals: [PendingProposal] = []
+    /// Written only by AgentsService+Proposals, as the two below are.
+    var pendingProposals: [PendingProposal] = []
     /// Why the last apply of a pending proposal failed, by id.
-    private(set) var applyFailures: [UUID: String] = [:]
+    var applyFailures: [UUID: String] = [:]
     /// Proposals being applied now — by the strip, auto-apply, or a
     /// background job — so the strip shows them as applying, not "Apply".
-    private(set) var applyingIDs: Set<UUID> = []
+    var applyingIDs: Set<UUID> = []
+    /// The refresh under way; the next one waits for it, so none publishes
+    /// an older list over a newer one, or records an expiry twice.
+    @ObservationIgnored var refreshing: Task<Void, Never>?
     /// Applies that outlived their call, for `get_job_status`.
     let applyJobs = ApplyJobRegistry()
 
@@ -215,11 +219,19 @@ final class AgentsService {
     var onTurnedOff: (@MainActor () -> Void)?
 
     private var server: SocketServer?
-    @ObservationIgnored private var quitObserver: NSObjectProtocol?
+    /// Set only in `init`, read only in `deinit`.
+    @ObservationIgnored nonisolated(unsafe) private var quitObserver: (any NSObjectProtocol)?
     /// Where `Verbinal mcp` finds the server, kept true (plan 36 2.2, 2.3).
     private let sidecar = SidecarKeeper()
     private var serverLoopTask: Task<Void, Never>?
-    private var router: AIToolRouter?
+    private(set) var router: AIToolRouter?
+    /// Which listener a connection belongs to, so one closing after a restart
+    /// is not counted off the new one.
+    private var serverGeneration = 0
+    /// One poller while any connection is served.
+    private var poller: Task<Void, Never>?
+    /// The appliers being registered; an apply waits for them.
+    @ObservationIgnored var registering: Task<Void, Never>?
     /// In-flight agent connections. Each is served on its own task (see
     /// `serveConcurrently`) so one long-lived client can't starve the others.
     let connections = AgentConnectionRoster()
@@ -269,13 +281,7 @@ final class AgentsService {
             Self.autoApplyKey: true,
             Self.followActivityKey: true
         ])
-        // The person's choices; before there were any, the old switch's.
-        if let data = defaults.data(forKey: Self.permissionsKey),
-           let stored = try? JSONDecoder().decode(ChangePermissions.self, from: data) {
-            self.permissions = stored
-        } else {
-            self.permissions = .migrating(autoApplyOn: defaults.bool(forKey: Self.autoApplyKey))
-        }
+        self.permissions = Self.storedPermissions(in: defaults)
         self.followAgentActivity = defaults.bool(forKey: Self.followActivityKey)
         #if os(macOS)
         // Quitting stops the listener, so its socket goes with it (plan 52 B);
@@ -285,6 +291,26 @@ final class AgentsService {
             MainActor.assumeIsolated { self?.stopServer() }
         }
         #endif
+    }
+
+    deinit {
+        if let quitObserver { NotificationCenter.default.removeObserver(quitObserver) }
+    }
+
+    /// The person's choices; before there were any, the old switch's. Choices
+    /// that are there and cannot be read ask for everything: they may have
+    /// been stricter than the defaults.
+    private static func storedPermissions(in defaults: UserDefaults) -> ChangePermissions {
+        guard defaults.object(forKey: permissionsKey) != nil else {
+            return .migrating(autoApplyOn: defaults.bool(forKey: autoApplyKey))
+        }
+        do {
+            return try JSONDecoder().decode(ChangePermissions.self, from: defaults.data(forKey: permissionsKey) ?? Data())
+        } catch {
+            Logger(subsystem: "com.codebg.Verbinal.agent", category: "service")
+                .error("stored permissions unreadable, asking for everything: \(error.localizedDescription, privacy: .public)")
+            return .askForEverything
+        }
     }
 
     // MARK: - Tool registration
@@ -304,137 +330,11 @@ final class AgentsService {
 
     /// Register one or more proposal appliers. Safe at any time.
     func register(appliers: [any ProposalApplier]) {
-        Task { await applierRegistry.register(appliers) }
-    }
-
-    // MARK: - Proposal lifecycle (driven by the strip UI)
-
-    /// Apply a pending proposal. Looks up the applier, invokes it, then
-    /// marks the proposal applied on success, by `actor` — the person from
-    /// Pending, auto-apply, or an agent's background start — which the
-    /// applied event and the activity feed keep. Surfaces typed errors.
-    func applyProposal(_ id: UUID, by actor: ApplyActor) async throws {
-        _ = try await applyProposalReturningResult(id, by: actor)
-    }
-
-    /// Same as `applyProposal`, but returns extra JSON for the auto-apply
-    /// ack when the applier is a `ResultReportingApplier`.
-    func applyProposalReturningResult(_ id: UUID, by actor: ApplyActor) async throws -> Data? {
-        let pending = await proposals.list(origin: nil)
-        guard let proposal = pending.first(where: { $0.id == id }) else {
-            throw ProposalApplyError.backendError("proposal not pending: \(id)")
+        let earlier = registering
+        registering = Task { [applierRegistry] in
+            await earlier?.value
+            await applierRegistry.register(appliers)
         }
-        guard let applier = await applierRegistry.applier(for: proposal.kind) else {
-            throw ProposalApplyError.noApplierForKind(proposal.kind)
-        }
-        // One apply per change: a second Apply (or an agent's background
-        // start) while the first runs would do the work twice.
-        guard await proposals.beginApply(id) else {
-            throw ProposalApplyError.backendError("\(proposal.kind) is already being applied")
-        }
-        applyingIDs.insert(id)
-        defer { applyingIDs.remove(id) }
-        let extra: Data?
-        let retry = failedBefore.contains(id)
-        do {
-            // The change is the assistant's, whoever approved it (plan 17 A1),
-            // its cause is the proposal's — its why, its call and session, and
-            // who applied it (plan 23 K) — and it is recorded here, once, for
-            // every kind of change an assistant makes (plan 23 C).
-            extra = try await Initiator.$current.withValue(.assistant) {
-                try await changes.applying(proposal, by: actor) {
-                    try await ApplyAttempt.$isRetry.withValue(retry) {
-                        if let reporting = applier as? any ResultReportingApplier {
-                            return try await reporting.applyReturningResult(proposal)
-                        }
-                        try await applier.apply(proposal)
-                        return nil
-                    }
-                }
-            }
-        } catch {
-            // The reason stays on the proposal, for the strip and
-            // get_proposal_state, however the apply was started (QA N7).
-            let failure = error as? ProposalApplyError ?? .backendError(errorWords(error))
-            failedBefore.insert(id)
-            _ = await proposals.markApplyFailed(id, reason: failure.message)
-            await refreshPending()
-            throw failure
-        }
-        _ = await proposals.markApplied(id, by: actor)
-        activityStore.markApplied(forProposal: id, by: actor)
-        // What it made is an assistant's; what it removed is gone (plan 30 A6).
-        onApplied?(proposal, extra)
-        resolvedKinds[id] = nil
-        failedBefore.remove(id)
-        if actor != .person {
-            if followAgentActivity,
-               let target = Self.navigationTarget(forKind: proposal.kind),
-               let nav = navigator {
-                await nav(target)
-            }
-        }
-        await refreshPending()
-        return extra
-    }
-
-    /// The proposals waiting for the person, each with what holds it (plan
-    /// 23 L3, plan 30 W3): their setting for its kind, or a failed apply to
-    /// try again. One being applied is not waiting: it is a running task.
-    func waitingProposals() async -> [(proposal: PendingProposal, waits: String)] {
-        var waiting: [(PendingProposal, String)] = []
-        for proposal in await proposals.list(origin: nil) {
-            switch await proposals.state(proposal.id) {
-            case .applying:
-                continue
-            case .failed:
-                waiting.append((proposal, "failed when it was applied; it waits for the person to try again or discard it"))
-            default:
-                waiting.append((proposal, Self.waitingRule(proposal, kind: kind(of: proposal), permissions: permissions)))
-            }
-        }
-        return waiting
-    }
-
-    /// Why a proposal still in Pending waits: the person asks to approve its
-    /// kind — or allowed it only after it was proposed.
-    nonisolated static func waitingRule(_ proposal: PendingProposal, kind: ChangeKind? = nil,
-                                        permissions: ChangePermissions) -> String {
-        let kind = kind ?? ChangeCatalog.kind(of: proposal)
-        return permissions.allows(kind)
-            ? "waits in Pending: it was proposed before the person allowed \"\(kind.title)\"; they apply it, or start_background_apply can"
-            : AutoApplyPolicy.rule(forChange: kind, appliedAtOnce: false)
-    }
-
-    /// Reject a pending proposal — sets the tombstone and removes it
-    /// from the queue. Idempotent; safe to call after apply.
-    func rejectProposal(_ id: UUID) async {
-        // Snapshot the proposal *before* we mark it rejected so the
-        // activity feed entry carries the kind/summary/origin that the
-        // tombstoned proposal would otherwise drop.
-        let snapshot = await proposals.list(origin: nil).first(where: { $0.id == id })
-        // False while it is being applied: then nothing was rejected.
-        if await proposals.markRejected(id), let snapshot {
-            activityStore.append(.rejected(proposal: snapshot))
-        }
-        await refreshPending()
-    }
-
-    /// Refresh the @Observable `pendingProposals` snapshot from the
-    /// store. Called after lifecycle transitions; the strip rebinds.
-    func refreshPending() async {
-        let snapshot = await proposals.list(origin: nil)
-        var failures: [UUID: String] = [:]
-        for proposal in snapshot {
-            if let reason = await proposals.failureReason(proposal.id) { failures[proposal.id] = reason }
-        }
-        applyFailures = failures
-        // What left Pending by waiting out its time goes into History.
-        let still = Set(snapshot.map(\.id))
-        for gone in pendingProposals where !still.contains(gone.id) {
-            if await proposals.state(gone.id) == .expired { activityStore.append(.expired(proposal: gone)) }
-        }
-        pendingProposals = snapshot
     }
 
     // MARK: - Audit
@@ -575,6 +475,9 @@ final class AgentsService {
         serverLoopTask = nil
         server?.stop()
         server = nil
+        router = nil
+        serverGeneration += 1
+        stopPolling()
         // Close any in-flight agent connections so their serve loops end
         // now instead of lingering until each client happens to hang up.
         connections.closeAll(telling: reason)
@@ -601,8 +504,15 @@ final class AgentsService {
 
     private func handle(connection transport: SocketTransport, token: UUID) async {
         guard let router = router else { return }
+        let generation = serverGeneration
         connectionCount += 1
-        defer { connectionCount = max(0, connectionCount - 1) }
+        startPolling()
+        defer {
+            if generation == serverGeneration {
+                connectionCount -= 1
+                if connectionCount == 0 { stopPolling() }
+            }
+        }
 
         // Each connection gets its own bridge + budget. Proposal store is
         // shared so the strip surfaces every agent's pending writes.
@@ -612,8 +522,7 @@ final class AgentsService {
             services: .init(
                 proposals: proposals,
                 budget: ProposalBudget(),
-                eventStream: eventStream,
-                eventCatalogue: Self.eventCatalogue,
+                events: Self.eventCatalogue.map { MCPBridgeService.EventsOffer(stream: eventStream, catalogue: $0) },
                 recorder: sessionRecorder,
                 gate: sessionGate,
                 continuity: sessionContinuity
@@ -624,21 +533,27 @@ final class AgentsService {
         )
         connections.attach(bridge, to: token)
 
-        // Background poller: refresh the strip's @Observable snapshot
-        // periodically while the connection is active. This is coarse
-        // (1s) but trivial and keeps the strip current without adding
-        // a notification stream to the proposal store.
-        let pollerTask = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
-                await self?.refreshPending()
-            }
-        }
-        defer { pollerTask.cancel() }
-
         await bridge.serve(on: transport)
         await transport.close()
         await refreshPending()
+    }
+
+    /// Keeps the strip current while assistants are connected: what they
+    /// propose, and what expires, reaches the store without telling the app.
+    /// Coarse (1 s) but trivial.
+    private func startPolling() {
+        guard poller == nil else { return }
+        poller = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(1)) } catch { break }
+                await self?.refreshPending()
+            }
+        }
+    }
+
+    private func stopPolling() {
+        poller?.cancel()
+        poller = nil
     }
 }
 

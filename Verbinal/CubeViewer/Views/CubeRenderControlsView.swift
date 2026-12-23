@@ -6,10 +6,6 @@
 
 import SwiftUI
 import VerbinalKit
-#if os(macOS)
-import AppKit
-import UniformTypeIdentifiers
-#endif
 
 // Colormap gradient stops + the swatch grid live in
 // Helpers/ColormapSwatches.swift, shared with the FITS panel.
@@ -59,22 +55,22 @@ struct CubeRenderControlsView: View {
 
     private var infoSection: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if !model.object.isEmpty, model.object != "—" {
-                Text(model.object).font(.headline)
+            if let object = model.objectName {
+                Text(object).font(.headline)
             }
-            let meta = [model.telescope, model.instrument].filter { !$0.isEmpty }.joined(separator: " · ")
+            let meta = model.instrumentLine
             if !meta.isEmpty {
                 Text(meta).font(.caption).foregroundStyle(.secondary)
             }
-            infoRow("Dimensions", "\(model.nx) × \(model.ny) × \(model.nz)")
+            infoRow("Dimensions", model.dimensionsText)
             if !model.bunit.isEmpty { infoRow("Unit", model.bunit) }
             if let stats = model.stats {
                 infoRow("Range", "\(fmt(stats.lo)) … \(fmt(stats.hi))")
                 infoRow("Min / Max", "\(fmt(stats.min)) / \(fmt(stats.max))")
                 infoRow("Median", fmt(stats.median))
-                infoRow("NaN", String(format: "%.1f%%", stats.nanFrac * 100))
+                infoRow("NaN", model.nanText ?? "—")
             }
-            infoRow("Mode", model.isStreamed ? "Streamed" : "Resident")
+            infoRow("Mode", model.residencyText)
         }
     }
 
@@ -116,14 +112,14 @@ struct CubeRenderControlsView: View {
                 Text("Low")
                     .font(.caption2).foregroundStyle(.secondary)
                     .frame(width: 28, alignment: .trailing)
-                Slider(value: windowLoBinding, in: 0...1)
+                Slider(value: windowLoBinding, in: model.windowBounds)
                     .accessibilityLabel("Window low")
             }
             HStack(spacing: 4) {
                 Text("High")
                     .font(.caption2).foregroundStyle(.secondary)
                     .frame(width: 28, alignment: .trailing)
-                Slider(value: windowHiBinding, in: 0...1)
+                Slider(value: windowHiBinding, in: model.windowBounds)
                     .accessibilityLabel("Window high")
             }
             HStack(spacing: 6) {
@@ -160,7 +156,7 @@ struct CubeRenderControlsView: View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Colormap").font(.caption).foregroundStyle(.secondary)
             ColormapSwatchGrid(
-                selection: Bindable(model).colormap,
+                selection: $model.colormap,
                 onChange: { model.requestSliceRender() }
             )
         }
@@ -209,7 +205,8 @@ struct CubeRenderControlsView: View {
                 labeledSlider("Density", value: $model.density, range: 0.1...3)
             }
             labeledSlider("Spectral scale", value: $model.spectralScale, range: 0.5...4)
-            labeledSlider("Quality", value: $model.volumeSteps, range: 96...768)
+            labeledSlider("Quality", value: Binding(get: { model.volumeSteps }, set: { model.volumeSteps = $0.rounded() }),
+                          range: 96...768, format: "%.0f")
 
             Toggle("Slice-plane marker", isOn: $model.showSlicePlane)
                 .toggleStyle(.switch).controlSize(.small)
@@ -242,12 +239,13 @@ struct CubeRenderControlsView: View {
     // MARK: Helpers
 
     @ViewBuilder
-    private func labeledSlider(_ title: LocalizedStringKey, value: Binding<Float>, range: ClosedRange<Float>) -> some View {
+    private func labeledSlider(_ title: LocalizedStringKey, value: Binding<Float>, range: ClosedRange<Float>,
+                               format: String = "%.2f") -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
                 Text(title).font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                Text(String(format: "%.2f", value.wrappedValue))
+                Text(String(format: format, value.wrappedValue))
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }
             Slider(value: value, in: range)
@@ -262,14 +260,20 @@ struct CubeRenderControlsView: View {
         }
     }
 
-    private func fmt(_ v: Float) -> String { String(format: "%.3g", v) }
+    private func fmt(_ v: Float) -> String { CubeViewerModel.valueText(v) }
 
     // Slice-affecting bindings re-render the slice (coalesced); the volume reads
     // these live via updateNSView, so no extra plumbing there.
     private var windowLoBinding: Binding<Float> {
-        Binding(get: { model.windowLo }, set: { model.windowLo = min($0, model.windowHi - 0.01); model.requestSliceRender() })
+        Binding(get: { model.windowLo }, set: {
+            model.windowLo = max(model.windowBounds.lowerBound, min($0, model.windowHi - 0.01))
+            model.requestSliceRender()
+        })
     }
     private var windowHiBinding: Binding<Float> {
-        Binding(get: { model.windowHi }, set: { model.windowHi = max($0, model.windowLo + 0.01); model.requestSliceRender() })
+        Binding(get: { model.windowHi }, set: {
+            model.windowHi = min(model.windowBounds.upperBound, max($0, model.windowLo + 0.01))
+            model.requestSliceRender()
+        })
     }
 }

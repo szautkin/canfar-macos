@@ -26,20 +26,21 @@ struct CubeVolumeView: NSViewRepresentable {
         view.colorPixelFormat = .bgra8Unorm
         view.clearColor = MTLClearColor(red: 0.02, green: 0.03, blue: 0.06, alpha: 1)
         view.framebufferOnly = false
-        view.isPaused = false
-        view.enableSetNeedsDisplay = false
-        view.preferredFramesPerSecond = 60
+        // Drawn when something changed: a ray-march is too dear to repeat for
+        // a picture that stands still.
+        view.isPaused = true
+        view.enableSetNeedsDisplay = true
 
         if let device, let renderer = CubeVolumeRenderer(device: device) {
             renderer.makePipeline(colorFormat: view.colorPixelFormat)
             view.delegate = renderer
             context.coordinator.renderer = renderer
             let model = self.model
-            model.volumeRenderError = renderer.lastError
+            report(renderer.lastError)
             view.onOrbit = { dx, dy in MainActor.assumeIsolated { model.orbitCamera(dx: Float(dx), dy: Float(dy)) } }
             view.onZoom = { delta in MainActor.assumeIsolated { model.zoomCamera(Float(delta)) } }
-            view.onInteractStart = { renderer.interacting = true }
-            view.onInteractEnd = { renderer.interacting = false }
+            view.onInteractStart = { [weak view] in renderer.interacting = true; view?.needsDisplay = true }
+            view.onInteractEnd = { [weak view] in renderer.interacting = false; view?.needsDisplay = true }
             view.onClickNDC = { [weak renderer] x, y in renderer?.pick(ndcX: Float(x), ndcY: Float(y)) }
             renderer.onPickChannel = { [weak model] channel in
                 MainActor.assumeIsolated { model?.setChannel(channel) }
@@ -51,19 +52,24 @@ struct CubeVolumeView: NSViewRepresentable {
                 renderer?.snapshot(width: width, height: height, distanceScale: CubeViewerConstants.exportDistanceScale, background: background)
             }
         } else {
-            model.volumeRenderError = String(
-                localized: "No Metal GPU available for volume rendering. Use slice mode instead."
-            )
+            report(String(localized: "No Metal GPU available for volume rendering. Use slice mode instead."))
         }
         return view
+    }
+
+    /// Told after the view update: observed state does not change during one.
+    private func report(_ error: String?) {
+        guard model.volumeRenderError != error else { return }
+        let model = self.model
+        Task { @MainActor in model.volumeRenderError = error }
     }
 
     func updateNSView(_ view: CubeMTKView, context: Context) {
         guard let renderer = context.coordinator.renderer else { return }
         let coordinator = context.coordinator
 
-        // Upload the volume + textures once per distinct cube.
-        let signature = "\(model.nx)x\(model.ny)x\(model.nz)"
+        // Upload the volume + textures once per load: two files can share a shape.
+        let signature = "\(model.id) \(model.loadID)"
         if let volume = model.volumeData, coordinator.volumeSignature != signature {
             renderer.setVolume(volume)
             renderer.setColormap(FITSRenderEngine.colormapRGBA(model.colormap))
@@ -71,7 +77,7 @@ struct CubeVolumeView: NSViewRepresentable {
             coordinator.volumeSignature = signature
             coordinator.appliedColormap = model.colormap
             coordinator.appliedTransfer = model.transferFunction
-            model.volumeRenderError = renderer.lastError
+            report(renderer.lastError)
         }
 
         // Push live render parameters.
@@ -99,6 +105,7 @@ struct CubeVolumeView: NSViewRepresentable {
             renderer.setTransferFunction(model.transferFunction)
             coordinator.appliedTransfer = model.transferFunction
         }
+        view.needsDisplay = true
     }
 
     final class Coordinator {
@@ -120,8 +127,6 @@ final class CubeMTKView: MTKView {
 
     private var lastDrag: NSPoint?
     private var dragDistance: CGFloat = 0
-
-    override var acceptsFirstResponder: Bool { true }
 
     override func mouseDown(with event: NSEvent) {
         lastDrag = event.locationInWindow
@@ -158,69 +163,73 @@ final class CubeMTKView: MTKView {
 
 /// Axis captions for the volume box — projects RA/DEC/spectral axis names and
 /// their endpoint values from the model's orbit camera (no Metal text needed).
+/// The words are worked out here and placed by the layer, so an orbit, which
+/// only moves the camera, does not word them again.
 struct CubeAxisCaptions: View {
     let model: CubeViewerModel
-    /// Matches the camera pull-back used for export snapshots so labels align.
-    var distanceScale: Float = 1
 
-    private struct Caption: Identifiable { let id = UUID(); let text: String; let point: CGPoint; let accent: Bool }
+    var body: some View {
+        CubeAxisCaptionLayer(labels: CubeAxisLabels(model)) { model.camera(for: $0) }
+    }
+}
+
+/// The captions' words and their places in the unit box.
+struct CubeAxisLabels {
+    struct Label { let text: String; let position: SIMD3<Float>; let accent: Bool }
+    let labels: [Label]
+
+    @MainActor
+    init(_ model: CubeViewerModel) {
+        guard model.nz > 0, max(model.nx, model.ny) > 0 else {
+            labels = []
+            return
+        }
+        let celestial = model.wcs?.celestial
+        func sky(_ px: Int, _ py: Int) -> CelestialWCS.SkyReadout? {
+            guard let celestial, let sky = celestial.pixelToSky(x: Double(px), y: Double(py)) else { return nil }
+            return celestial.formatSky(lon: sky.lon, lat: sky.lat)
+        }
+        let spectral = model.wcs?.spectral
+        func channel(_ ch: Int) -> String { spectral?.format(channel: ch).primary ?? "" }
+        let frame = celestial?.frame
+        labels = [
+            Label(text: frame == .galactic ? "GLON" : "RA", position: SIMD3(0, -0.62, -0.62), accent: true),
+            Label(text: sky(0, 0)?.lon ?? "", position: SIMD3(-0.5, -0.62, -0.62), accent: false),
+            Label(text: sky(model.nx - 1, 0)?.lon ?? "", position: SIMD3(0.5, -0.62, -0.62), accent: false),
+            Label(text: frame == .galactic ? "GLAT" : "DEC", position: SIMD3(-0.62, 0, -0.62), accent: true),
+            Label(text: sky(0, 0)?.lat ?? "", position: SIMD3(-0.62, -0.5, -0.62), accent: false),
+            Label(text: sky(0, model.ny - 1)?.lat ?? "", position: SIMD3(-0.62, 0.5, -0.62), accent: false),
+            Label(text: spectral?.format(channel: model.channel).axisLabel ?? "CHANNEL", position: SIMD3(-0.62, -0.62, 0), accent: true),
+            Label(text: channel(0), position: SIMD3(-0.62, -0.62, -0.5), accent: false),
+            Label(text: channel(model.nz - 1), position: SIMD3(-0.62, -0.62, 0.5), accent: false),
+        ]
+    }
+}
+
+struct CubeAxisCaptionLayer: View {
+    let labels: CubeAxisLabels
+    let camera: (CGSize) -> CubeCamera?
 
     var body: some View {
         GeometryReader { geo in
-            ForEach(captions(in: geo.size)) { caption in
-                Text(caption.text)
-                    .font(.system(size: 11, weight: caption.accent ? .semibold : .regular, design: .monospaced))
-                    // Explicit colors (not .secondary) so they stay legible when
-                    // ImageRenderer rasterizes in light mode for export.
-                    .foregroundStyle(caption.accent ? Color(red: 0.45, green: 0.85, blue: 1.0) : Color(white: 0.96))
-                    .shadow(color: .black, radius: 3)
-                    .shadow(color: .black, radius: 1)
-                    .position(caption.point)
+            if let project = camera(geo.size)?.projection(in: geo.size) {
+                // By place in the list, which is the same every frame.
+                ForEach(Array(labels.labels.enumerated()), id: \.offset) { _, label in
+                    if !label.text.isEmpty, let point = project(label.position) {
+                        Text(label.text)
+                            .font(.system(size: 11, weight: label.accent ? .semibold : .regular, design: .monospaced))
+                            // Explicit colors (not .secondary) so they stay legible when
+                            // ImageRenderer rasterizes in light mode for export.
+                            .foregroundStyle(label.accent ? Color(red: 0.45, green: 0.85, blue: 1.0) : Color(white: 0.96))
+                            .shadow(color: .black, radius: 3)
+                            .shadow(color: .black, radius: 1)
+                            .position(x: min(max(point.x, 8), geo.size.width - 8),
+                                      y: min(max(point.y, 8), geo.size.height - 8))
+                    }
+                }
             }
         }
         .allowsHitTesting(false)
-    }
-
-    private func captions(in size: CGSize) -> [Caption] {
-        guard model.nz > 0, max(model.nx, model.ny) > 0, let camera = model.camera(for: size, distanceScale: distanceScale) else {
-            return []
-        }
-        func project(_ p: SIMD3<Float>) -> CGPoint? { camera.screen(ofBoxPoint: p, in: size) }
-
-        let frame = model.wcs?.celestial.frame
-        let lon = frame == .galactic ? "GLON" : "RA"
-        let lat = frame == .galactic ? "GLAT" : "DEC"
-        let spec = model.wcs?.spectral.format(channel: model.channel).axisLabel ?? "CHANNEL"
-
-        let specs: [(String, SIMD3<Float>, Bool)] = [
-            (lon, SIMD3(0, -0.62, -0.62), true),
-            (xEndpoint(0), SIMD3(-0.5, -0.62, -0.62), false),
-            (xEndpoint(model.nx - 1), SIMD3(0.5, -0.62, -0.62), false),
-            (lat, SIMD3(-0.62, 0, -0.62), true),
-            (yEndpoint(0), SIMD3(-0.62, -0.5, -0.62), false),
-            (yEndpoint(model.ny - 1), SIMD3(-0.62, 0.5, -0.62), false),
-            (spec, SIMD3(-0.62, -0.62, 0), true),
-            (zEndpoint(0), SIMD3(-0.62, -0.62, -0.5), false),
-            (zEndpoint(model.nz - 1), SIMD3(-0.62, -0.62, 0.5), false),
-        ]
-        return specs.compactMap { text, position, accent in
-            guard !text.isEmpty, let point = project(position) else { return nil }
-            let clamped = CGPoint(x: min(max(point.x, 8), size.width - 8),
-                                  y: min(max(point.y, 8), size.height - 8))
-            return Caption(text: text, point: clamped, accent: accent)
-        }
-    }
-
-    private func xEndpoint(_ px: Int) -> String {
-        guard let cel = model.wcs?.celestial, let sky = cel.pixelToSky(x: Double(px), y: 0) else { return "" }
-        return cel.formatSky(lon: sky.lon, lat: sky.lat).lon
-    }
-    private func yEndpoint(_ py: Int) -> String {
-        guard let cel = model.wcs?.celestial, let sky = cel.pixelToSky(x: 0, y: Double(py)) else { return "" }
-        return cel.formatSky(lon: sky.lon, lat: sky.lat).lat
-    }
-    private func zEndpoint(_ ch: Int) -> String {
-        model.wcs?.spectral.format(channel: ch).primary ?? ""
     }
 }
 

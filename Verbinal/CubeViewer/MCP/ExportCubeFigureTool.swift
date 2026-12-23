@@ -10,7 +10,7 @@ import VerbinalKit
 /// `export_cube_figure` — the Cube Viewer's publication-figure export as a
 /// tool (Windows parity). Renders the current view (slice or volume)
 /// through the same annotated plate as the export sheet, using the user's
-/// persisted export style, and writes a PNG to ~/Downloads.
+/// persisted export style, and writes a PNG or PDF to ~/Downloads.
 struct ExportCubeFigureTool: JSONWriteTool {
     static let verbClass: VerbClass = .semanticWrite
 
@@ -48,7 +48,7 @@ struct ExportCubeFigureTool: JSONWriteTool {
         } ?? .png
         return try ProposalPlan.encoding(
             kind: "export_cube_figure",
-            summary: "Export the current cube view as a \(format == .pdf ? "PDF" : "\(Int(scale))× PNG") figure to Downloads",
+            summary: "Export the current cube view as a \(format == .pdf ? "PDF" : "\(String(format: "%g", scale))× PNG") figure to Downloads",
             payload: CubeFigureRequest(scale: scale, format: format, marks: args.marks)
         )
     }

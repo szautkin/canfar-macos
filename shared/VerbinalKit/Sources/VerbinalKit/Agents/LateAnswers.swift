@@ -35,6 +35,8 @@ final class LateAnswers: @unchecked Sendable {
     private let lock = NSLock()
     private let now: @Sendable () -> Date
     private var kept: [Key: (result: ToolResult, at: Date)] = [:]
+    /// Calls under way that began before `forget()`: their answers are not kept.
+    private var stale: Set<Key> = []
     /// Calls under way, each with whoever waits for it.
     private var running: [Key: [UUID: CheckedContinuation<ToolResult?, Never>]] = [:]
 
@@ -54,11 +56,20 @@ final class LateAnswers: @unchecked Sendable {
         }
     }
 
+    /// Something changed: no answer read before it is given after it.
+    func forget() {
+        lock.withLock {
+            kept = [:]
+            stale = Set(running.keys)
+        }
+    }
+
     /// Marks the call under way; false when it already was.
     func begin(_ key: Key) -> Bool {
         lock.withLock {
             guard running[key] == nil else { return false }
             running[key] = [:]
+            stale.remove(key)
             return true
         }
     }
@@ -68,7 +79,7 @@ final class LateAnswers: @unchecked Sendable {
     func end(_ key: Key, result: ToolResult, late: Bool) {
         let waiting: [CheckedContinuation<ToolResult?, Never>] = lock.withLock {
             let waiting = running.removeValue(forKey: key).map { Array($0.values) } ?? []
-            if late, Self.keepable(result) { kept[key] = (result, now()) }
+            if late, stale.remove(key) == nil, Self.keepable(result) { kept[key] = (result, now()) }
             kept = kept.filter { now().timeIntervalSince($0.value.at) <= Self.keep }
             return waiting
         }

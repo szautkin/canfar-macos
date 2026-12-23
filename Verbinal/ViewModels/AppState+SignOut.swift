@@ -56,6 +56,8 @@ extension AppState {
         headlessMonitor?.stopMonitoring()
         headlessMonitor = nil
         remoteCompute.stopWatching()
+        // An answer kept for a repeat may hold this account's data.
+        agentsService.forgetLateAnswers()
         #if os(macOS)
         imageDiscoveryCoordinator = nil
         imageDiscoveryModel = nil

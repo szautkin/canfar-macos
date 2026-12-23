@@ -49,7 +49,9 @@ struct CubeViewerView: View {
                 content
                 if model.showSpectrumPanel {
                     Divider()
-                    spectrumPanel
+                    CubeSpectrumInspector(model: model) { model.showSpectrumPanel = false }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
                 }
                 Divider()
                 timelineBar
@@ -61,25 +63,6 @@ struct CubeViewerView: View {
         .focusable()
         .focusEffectDisabled()
         .onKeyPress { press in handleKey(press) }
-    }
-
-    private var spectrumPanel: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Spectrum")
-                .font(.caption.bold())
-            if let spectrum = model.probeSpectrum, !spectrum.isEmpty {
-                Text("Pixel (\(model.probePoint?.x ?? 0), \(model.probePoint?.y ?? 0)) · \(spectrum.count) channels")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            } else {
-                Text("Click a spatial pixel in Slice mode to inspect its spectrum.")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
     }
 
     /// Keyboard: ←/→ scrub (Shift = ±10), Space play/pause, V toggle mode,
@@ -95,6 +78,8 @@ struct CubeViewerView: View {
                 break
             }
         }
+        // ⌘, ⌃ and ⌥ combinations belong to the menus and the system.
+        guard press.modifiers.isDisjoint(with: [.command, .control, .option]) else { return .ignored }
         switch press.key {
         case .leftArrow:
             model.stepChannel(press.modifiers.contains(.shift) ? -10 : -1); return .handled
@@ -105,7 +90,7 @@ struct CubeViewerView: View {
         default:
             break
         }
-        switch press.characters {
+        switch press.characters.lowercased() {
         case "v":
             model.viewMode = model.viewMode == .slice ? .volume : .slice; return .handled
         case "r":
@@ -172,7 +157,6 @@ struct CubeViewerView: View {
         case .slice:
             CubeSliceView(model: model, marks: marks)
         case .volume:
-            #if os(macOS)
             ZStack(alignment: .top) {
                 CubeVolumeView(model: model)
                 if let target = model.markTarget {
@@ -194,9 +178,6 @@ struct CubeViewerView: View {
                 }
             }
             .background(model.background.color)
-            #else
-            ContentUnavailableView("Volume mode requires macOS", systemImage: "cube.transparent")
-            #endif
         }
     }
 }

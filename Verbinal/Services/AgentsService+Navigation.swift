@@ -17,15 +17,18 @@ extension AgentsService {
             return .search
         case "update_observation_note", "bulk_update_observation_notes",
              "download_observation", "download_observations_bulk",
-             "delete_downloaded_observation", "clear_research_archive":
+             "delete_downloaded_observation", "remove_downloaded_file", "clear_research_archive",
+             "save_observation_to_research", "move_research_files":
             return .research
         case "upload_to_vospace", "upload_text_to_vospace", "upload_file_to_vospace",
-             "download_from_vospace",
-             "vospace_mkdir", "delete_vospace_node":
+             "download_from_vospace", "download_vospace_file",
+             "vospace_mkdir", "create_vospace_folder", "delete_vospace_node":
             return .storage
-        case "launch_session", "delete_session", "delete_sessions_bulk",
+        case "launch_session", "renew_session", "delete_session", "delete_sessions_bulk",
              "launch_headless_job", "discover_image_packages":
             return .portal
+        case "start_compute", "stop_compute":
+            return .remoteCompute
         // INTENTIONALLY OMITTED — `clear_user_site` falls through to nil.
         // It wipes ~/.local/lib/python3.*/site-packages, which has no
         // user-visible UI surface, so navigating to Storage afterward

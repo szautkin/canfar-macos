@@ -121,11 +121,9 @@ public actor MCPBridgeService {
         self.aiGuide = aiGuide
         self.toolRule = toolRule
         self.toolList = ToolListNotices { await PublishedManifest.tools(router: router, aiGuide: aiGuide, rule: toolRule) }
-        self.events = services.eventStream.flatMap { stream in
-            services.eventCatalogue.map {
-                EventSubscriptions(catalogue: $0, stream: stream, gate: services.gate, timing: services.eventTiming,
-                                   recorder: services.recorder)
-            }
+        self.events = services.events.map {
+            EventSubscriptions(catalogue: $0.catalogue, stream: $0.stream, gate: services.gate, timing: $0.timing,
+                               recorder: services.recorder)
         }
     }
 
@@ -541,7 +539,7 @@ public actor MCPBridgeService {
             requestID: UUID(),
             proposals: services.proposals,
             budget: services.budget,
-            eventStream: services.eventStream,
+            eventStream: services.events?.stream,
             session: session,
             client: clientID,
             mcpVersion: mcpVersion

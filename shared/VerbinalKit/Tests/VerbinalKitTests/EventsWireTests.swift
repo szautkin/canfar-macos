@@ -295,7 +295,7 @@ final class EventsWireTests: XCTestCase {
                 router: AIToolRouter(tools: tools, auditSink: CapturingAuditSink()),
                 identity: .init(name: "Verbinal", version: "1.4.4"),
                 services: .init(proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 8),
-                                eventStream: stream, eventCatalogue: events ? catalogue : nil, recorder: recorder))
+                                events: events ? .init(stream: stream, catalogue: catalogue) : nil, recorder: recorder))
             self.service = service
             serving = Task { await service.serve(on: appEnd) }
         }

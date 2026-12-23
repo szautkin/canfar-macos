@@ -1,0 +1,359 @@
+{
+ "batch": "P5-B02",
+ "findings": [
+  {
+   "id": "NR-P5-002",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/CubeViewer/Views/CubeVolumeView.swift",
+   "title": "CubeVolumeView captures initial tab model in makeNSView closures, breaking multi-tab volume interaction and leaking models",
+   "status": "fixed",
+   "note": "CubeViewerView is keyed by model.id, so each tab gets its own volume view and callbacks."
+  },
+  {
+   "id": "NR-P5-003",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/CubeViewer/Views/CubeVolumeView.swift",
+   "title": "Volume GPU upload cache key uses only dimensions (nx×ny×nz), serving stale 3D textures for same-shape cubes",
+   "status": "fixed",
+   "note": "Upload keyed on model.id and loadID. iOSCubeCanvas still keys on dimensions (not in this batch)."
+  },
+  {
+   "id": "NR-P5-018",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/CubeViewer/ViewModels/CubeViewerModel.swift",
+   "title": "CubeViewerModel.open(url:) leaves stale cube/probe/error state on reopen or failure and races on concurrent opens",
+   "status": "fixed",
+   "note": "open(url:) forgets the last cube, probe, cursor and slice first, and a loadID drops a superseded open; close() added. The lead's own-task reading is kept.",
+   "tests": [
+    "CubeViewerStateTests.testAFailedOpenLeavesNothingOfTheLastCube",
+    "CubeViewerStateTests.testTheNewestOpenWins",
+    "ViewerOpeningTests"
+   ]
+  },
+  {
+   "id": "NR-P5-019",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/CubeViewer/Views/CubeRenderControlsView.swift",
+   "title": "Window sliders hardcode 0...1 range despite Full Range producing values outside [0, 1]",
+   "status": "fixed",
+   "note": "Sliders span model.windowBounds (also used by set_cube_view) and clamp within it. iOSCubeControls still has 0...1 sliders (not in this batch)."
+  },
+  {
+   "id": "NR-P5-020",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/CubeViewer/Views/CubeViewerRootView.swift",
+   "title": "Toast dismissal .task(id:) swallows CancellationError and immediately wipes newly set or switched-tab toasts",
+   "status": "fixed",
+   "note": "A cancelled toast timer returns without clearing."
+  },
+  {
+   "id": "NR-P5-021",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/CubeViewer/Views/TransferFunctionEditor.swift",
+   "title": "TransferFunctionEditor lacks bounds check on drag update and dynamically swaps X-locked endpoints mid-drag",
+   "status": "fixed",
+   "note": "dragged() checks the index, pins the first and last points by position in the list and keeps others between them; the fill is level past the ends.",
+   "tests": [
+    "CubeViewerStateTests.testADraggedOpacityPointStaysBetweenTheEnds"
+   ]
+  },
+  {
+   "id": "NR-P5-022",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/MCP/AppState+FITSTools.swift",
+   "title": "applyFITSView mutates state non-atomically before validation and misses finite/loaded/zoom/height guards",
+   "status": "fixed",
+   "note": "set_fits_view checks everything (loaded, not a table, finite cuts, zoom > 0, canvas, Select Area) before switching tab or changing anything.",
+   "tests": [
+    "CubeViewerStateTests.testARefusedSetFITSViewChangesNothing",
+    "FITSAreaSelectionTests"
+   ]
+  },
+  {
+   "id": "NR-P5-023",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/MCP/AppState+FITSTools.swift",
+   "title": "makeSelectHDUTool ignores selectHDU failures and falsely reports applied: true",
+   "status": "fixed",
+   "note": "select_hdu returns the tab's problem when the read failed.",
+   "tests": [
+    "CubeViewerStateTests.testAnHDUThatCannotBeReadIsNotReportedAsSelected"
+   ]
+  },
+  {
+   "id": "NR-P5-024",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/MCP/AppState+FITSTools.swift",
+   "title": "makeBlinkFITSTabsTool mutates unvalidated blinkInterval before checking preconditions and contains dead ternary",
+   "status": "fixed",
+   "note": "blink_fits_tabs checks interval, action and tabs before changing anything, verifies the start, logs.",
+   "tests": [
+    "CubeViewerStateTests.testARefusedBlinkChangesNoInterval"
+   ]
+  },
+  {
+   "id": "NR-P5-097",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/CubeViewer/Views/CubeSliceView.swift",
+   "title": "Uncancelled per-event hover/probe Tasks race out of order and leave stale cursor chip over letterbox margin",
+   "status": "fixed",
+   "note": "Hovering off the slice clears the cursor; cursor reads and probes carry a sequence number so an older answer is dropped. No deterministic test."
+  },
+  {
+   "id": "NR-P5-098",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/FITSViewer/MCP/AppState+FITSTools.swift",
+   "title": "makeFITSAutoCutTool runs full-image FITSParser.autoCut synchronously on @MainActor",
+   "status": "fixed",
+   "note": "Auto cut runs detached and applies only if the same tab and pixels are still shown (pixelsVersion now private(set))."
+  },
+  {
+   "id": "NR-P5-099",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/FITSViewer/MCP/AppState+FITSTools.swift",
+   "title": "resolveAccessibleFileURL returns raw (url, didStart) tuple causing security-scoped resource leaks and duplicating withRecordFile",
+   "status": "fixed",
+   "note": "mainFileURL leaves no access open (every reader starts its own); resolveFITS uses withRecordFile. Failed bookmarks still fall back to the path without a log.",
+   "tests": [
+    "SpecEntryPointsTests"
+   ]
+  },
+  {
+   "id": "NR-P5-107",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/CubeViewer/Views/CubeVolumeView.swift",
+   "title": "CubeAxisCaptions regenerates random UUIDs and recomputes WCS endpoints/matrices on every orbit frame",
+   "status": "fixed",
+   "note": "Caption words are computed apart from the camera (not redone on orbit), placed by index identity, one projection per layout."
+  },
+  {
+   "id": "NR-P5-108",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/CubeViewer/Views/CubeVolumeView.swift",
+   "title": "CubeMTKView continuously ray-marches at 60 FPS even when static and lacks dismantleNSView cleanup",
+   "status": "fixed",
+   "note": "The MTKView draws on demand (updateNSView, drag start/end, resize). A still volume now shows one jitter pattern, as an export does. dismantleNSView not needed once paused. Needs a look on screen."
+  },
+  {
+   "id": "NR-P5-116",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "Verbinal/CubeViewer/Views/CubeExportView.swift",
+   "title": "Unsanitized FITS OBJECT header in figureBaseName enables path traversal and breaks Downloads exports",
+   "status": "already-ok",
+   "note": "DownloadsFolder.timestampedURL passes the whole name through fileName(), which replaces / and NUL, so the headless export cannot leave the folder; the sheet goes through NSSavePanel."
+  },
+  {
+   "id": "NR-P5-118",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/CubeViewer/Views/CubeViewerView.swift",
+   "title": "CubeViewerView.spectrumPanel is an incomplete text stub that duplicates CubeSliceView.spectrumOverlay without plotting",
+   "status": "fixed",
+   "note": "CubeSpectrumInspector (plot, reason, Send, close) is both the toolbar panel and the slice overlay; the overlay hides while the panel is shown. The panel's 'N channels' line is gone."
+  },
+  {
+   "id": "NR-P5-119",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/FITSViewer/MCP/AppState+FITSTools.swift",
+   "title": "AppState+FITSTools mixes app-wide capture, cross-viewer tabs, shared file access, and duplicated blink handlers",
+   "status": "fixed",
+   "note": "Capture and tab tools moved to MCP/AppState+ViewerTools.swift, blink to AppState+BlinkTools.swift with one beginBlink; FITSTools is 4xx lines and off the guardrail list."
+  },
+  {
+   "id": "NR-P5-130",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/CubeViewer/ViewModels/CubeViewerModel.swift",
+   "title": "Slice plane read failures in CubeViewerModel.slice Phase are never surfaced in the UI",
+   "status": "fixed",
+   "note": "A failed channel read shows its message over the slice, and get_cube_view says it as sliceProblem. Not tested: needs a streamed cube."
+  },
+  {
+   "id": "NR-P5-131",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/CubeViewer/Views/CubeExportView.swift",
+   "title": "CubeExportPlate mixes a frozen image snapshot with live camera/channel state for axes and marks",
+   "status": "fixed",
+   "note": "CubeFigureShot takes picture, words, axes, marks and file name at one moment.",
+   "tests": [
+    "CubeViewerStateTests.testAFiguresMarksKeepTheChannelTheyWereTakenOn"
+   ]
+  },
+  {
+   "id": "NR-P5-132",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/CubeViewer/Views/CubeViewerRootView.swift",
+   "title": "CubeViewerRootView bypasses tabHost on drop, keys tabs by offset, and leaves ghost tab after Dismiss",
+   "status": "fixed",
+   "note": "A drop goes through tabHost.openFile (a new tab, or the one already showing the file, instead of replacing the shown cube); tabs keyed by id, view .id(model.id); Dismiss uses close()."
+  },
+  {
+   "id": "NR-P5-133",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/CubeViewer/Views/CubeViewerView.swift",
+   "title": "CubeViewerView.handleKey intercepts Command/Control modifier combos and ignores uppercase V/R",
+   "status": "fixed",
+   "note": "Shortcuts ignore ⌘/⌃/⌥ and take V and R in either case."
+  },
+  {
+   "id": "NR-P5-134",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/CubeViewer/Views/CubeVolumeView.swift",
+   "title": "CubeMTKView accepts first responder without forwarding keys, breaking CubeViewerView keyboard shortcuts",
+   "status": "fixed",
+   "note": "CubeMTKView no longer takes first responder."
+  },
+  {
+   "id": "NR-P5-135",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/CubeViewer/Views/CubeVolumeView.swift",
+   "title": "CubeVolumeView mutates @Observable model.volumeRenderError synchronously during SwiftUI view updates",
+   "status": "fixed",
+   "note": "The render error is set after the view update, only when it changed."
+  },
+  {
+   "id": "NR-P5-136",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/MCP/AppState+FITSTools.swift",
+   "title": "makeListOpenTabsTool passes empty string to URL(fileURLWithPath:) resolving to CWD instead of nil identity",
+   "status": "fixed",
+   "note": "A tab with no file has no identity; FITS and cube tabs listed by one helper."
+  },
+  {
+   "id": "NR-P5-137",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/MCP/AppState+FITSTools.swift",
+   "title": "makeSwitchFITSTabTool returns contradictory \"out of range 0…0\" on empty tab host and omits activity logging",
+   "status": "fixed",
+   "note": "Says no FITS tabs are open, and records the switch."
+  },
+  {
+   "id": "NR-P5-200",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/CubeViewer/Views/CubeRenderControlsView.swift",
+   "title": "Cube metadata and value formatting duplicated across CubeRenderControlsView, CubeViewerModel, and CubeExportView",
+   "status": "fixed",
+   "note": "objectName, instrumentLine, dimensionsText, nanText, residencyText, valueText shared by panel, figure and file name."
+  },
+  {
+   "id": "NR-P5-201",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/CubeViewer/Views/CubeSpectrumView.swift",
+   "title": "Duplicated finite min/max/range normalization logic in CubeSpectrumView and ChannelScrubber",
+   "status": "fixed",
+   "note": "[Float].finiteRange is shared."
+  },
+  {
+   "id": "NR-P5-213",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/CubeViewer/ViewModels/CubeViewerModel.swift",
+   "title": "Auto-orbit polls MainActor at 30 Hz even in slice mode/idle, and playback continues on hidden tabs",
+   "status": "partial",
+   "note": "The orbit loop runs only in volume mode and sleeps out the idle wait; hidden tabs neither advance playback nor orbit (state kept). Still a sleep loop, not the display link.",
+   "tests": [
+    "CubeViewerStateTests.testAHiddenTabsPlaybackWaits"
+   ]
+  },
+  {
+   "id": "NR-P5-214",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/CubeViewer/Views/CubeSliceView.swift",
+   "title": "ChannelScrubber re-allocates filtered profile and rebuilds full waveform Path on every channel tick",
+   "status": "fixed",
+   "note": "The scrubber waveform is its own Equatable view; no filtered array."
+  },
+  {
+   "id": "NR-P5-215",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/CubeViewer/Views/CubeSpectrumView.swift",
+   "title": "CubeSpectrumView allocates filtered array and rebuilds entire spectrum Path on every channel change",
+   "status": "fixed",
+   "note": "The spectrum curve is its own Equatable view; only the marker follows the channel."
+  },
+  {
+   "id": "NR-P5-216",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/FITSViewer/MCP/AppState+FITSTools.swift",
+   "title": "makeListFITSBookmarksTool allocates a new ISO8601DateFormatter on every MainActor invocation",
+   "status": "fixed",
+   "note": "Date.ISO8601Format()."
+  },
+  {
+   "id": "NR-P5-234",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/CubeViewer/ViewModels/CubeViewerModel.swift",
+   "title": "Redundant force-unwraps spec! and now! inside CubeViewerModel.figureMetadata()",
+   "status": "fixed",
+   "note": "No force unwraps in figureMetadata (moved to CubeViewerModel+Figure.swift).",
+   "tests": [
+    "CubeFigureMetadataTests"
+   ]
+  },
+  {
+   "id": "NR-P5-235",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/CubeViewer/Views/CubeViewPicture.swift",
+   "title": "CubeViewPicture.render lacks maxSide > 0 guard and can round extreme-aspect slice dimension to zero",
+   "status": "fixed",
+   "note": "Both slice sides are at least 1 px. No maxSide guard: get_cube_image holds maxPixels to its range."
+  },
+  {
+   "id": "NR-P5-249",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/CubeViewer/Views/CubeExportView.swift",
+   "title": "Unused UniformTypeIdentifiers import and missing nearest-neighbor interpolation for slice figure exports",
+   "status": "fixed",
+   "note": "Unused import removed; a slice figure uses nearest-neighbour."
+  },
+  {
+   "id": "NR-P5-250",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/CubeViewer/Views/CubeRenderControlsView.swift",
+   "title": "Unused imports, redundant Bindable wrapper, and fractional display of integer ray-march steps in CubeRenderControlsView",
+   "status": "fixed",
+   "note": "Imports and Bindable wrapper removed; Quality is rounded and shown as a whole number."
+  },
+  {
+   "id": "NR-P5-251",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/CubeViewer/Views/CubeViewerView.swift",
+   "title": "Unreachable iOS #else branch in macOS-only CubeViewerView",
+   "status": "fixed",
+   "note": "Dead iOS branch removed."
+  }
+ ]
+}
