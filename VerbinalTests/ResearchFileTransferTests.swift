@@ -317,6 +317,10 @@ final class ResearchFileTransferTests: XCTestCase {
         let unknown = await refusal { try await fromMac.plan(.init(id: UUID().uuidString), context: context) }
         XCTAssertTrue(unknown?.contains("in Research") == true, "\(unknown ?? "proposed")")
 
+        // Its copy in storage is looked at before the one here goes.
+        let signedOut = await refusal { try await fromMac.plan(.init(id: both.id.uuidString), context: context) }
+        XCTAssertTrue(signedOut?.contains("Sign in to CANFAR") == true, "\(signedOut ?? "proposed")")
+        app.researchModel.transfer.storage = FakeStorage()
         let fine = await refusal { try await fromMac.plan(.init(id: both.id.uuidString), context: context) }
         XCTAssertNil(fine, "a file in both places: its copy here may go")
     }

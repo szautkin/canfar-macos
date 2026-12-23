@@ -58,11 +58,12 @@ final class RemoteComputeScreenTests: XCTestCase {
 
     func testRunningTheBoxSelectsTheRunAndShowsItsOutputOnceBack() async throws {
         let screen = model()
-        screen.setSnippet(code: "echo hi", language: "BASH", timeoutSeconds: 5000)
+        screen.setSnippet(code: "echo hi", language: "fortran", timeoutSeconds: 60)
         XCTAssertEqual(screen.language, "python", "an unknown language falls back")
+        screen.setSnippet(code: "echo hi", language: "BASH", timeoutSeconds: 5000)
+        XCTAssertEqual(screen.language, "bash", "whatever its case")
         XCTAssertEqual(screen.timeoutSeconds, RunCodeContract.maxTimeoutSeconds)
         XCTAssertEqual(screen.tab, .code)
-        screen.language = "bash"
         await screen.runSnippet()
 
         let run = try XCTUnwrap(screen.selectedRun)
