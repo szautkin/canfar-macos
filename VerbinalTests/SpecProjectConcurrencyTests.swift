@@ -69,6 +69,49 @@ final class SpecProjectConcurrencyTests: XCTestCase {
         XCTAssertEqual(store.open?.rev, 3)
     }
 
+    /// An edit taken back while the save that made it is on its way is taken back in storage too: the second
+    /// save is merged from what the first wrote, not from what was there before either. Open, or left.
+    func testAnEditTakenBackWhileItsSaveIsOnItsWayStaysTakenBack() async throws {
+        for leaves in [false, true] {
+            let remote = FakeStorage()
+            let store = store(remote)
+            try await store.create(project("P"), in: .storage)
+            await remote.setWriteDelay(.milliseconds(80))
+            let before = try XCTUnwrap(store.open?.project)
+            var noted = before
+            noted.notes = "typed"
+            let edited = noted
+            let first = Task { await store.save(edited) }
+            while store.open?.project.notes != "typed" { await Task.yield() }
+            let second = Task { await store.save(before) }
+            while store.open?.project.notes != before.notes { await Task.yield() }
+            if leaves { store.close() }
+            await first.value
+            await second.value
+            let file = try await stored(remote, "P")
+            XCTAssertEqual(file.project.notes, before.notes, leaves ? "left" : "open")
+            XCTAssertEqual(file.rev, 3, leaves ? "left" : "open")
+        }
+    }
+
+    /// What is settled before a project is left has landed, whoever asked for the save.
+    func testSettlingWaitsForASaveOnItsWay() async throws {
+        let remote = FakeStorage()
+        let store = store(remote)
+        let session = session(store)
+        try await store.create(project("P"), in: .storage)
+        await remote.setWriteDelay(.milliseconds(80))
+        var noted = try XCTUnwrap(store.open?.project)
+        noted.notes = "typed"
+        let edited = noted
+        let save = Task { await store.save(edited) }
+        while store.open?.project.notes != "typed" { await Task.yield() }
+        await session.settleWrites()
+        let file = try await stored(remote, "P")
+        XCTAssertEqual(file.project.notes, "typed")
+        await save.value
+    }
+
     func testAnotherDevicesWriteOfTheSameRevisionIsMerged() async throws {
         let remote = FakeStorage()
         let store = store(remote)
@@ -221,6 +264,34 @@ final class SpecProjectConcurrencyTests: XCTestCase {
         }
         XCTAssertEqual(session.workspace.sources.map(\.url.lastPathComponent), ["b.csv"])
         XCTAssertFalse(session.loadingProject)
+        XCTAssertEqual(store.open?.entry.name, "B")
+    }
+
+    func testAProjectMadeWhileAnotherIsStillReadingTakesNoneOfItsFiles() async throws {
+        let store = store()
+        let session = session(store)
+        let a = try spectrum("a.csv")
+        _ = await session.workspace.open(a)
+        try await session.createProject(named: "A", in: .mac, adding: true)
+        await session.leaveProject()
+        var waiting: CheckedContinuation<URL?, Never>?
+        let first = Task {
+            try await session.openProject(.init(name: "A", place: .mac)) { _ in
+                await withCheckedContinuation { waiting = $0 }
+            }
+        }
+        while waiting == nil { await Task.yield() }
+        try await session.createProject(named: "B", in: .mac, adding: false)
+        XCTAssertEqual(session.projectOpening, [], "nothing of A is waited for in B")
+        waiting?.resume(returning: a)
+        do {
+            _ = try await first.value
+            XCTFail("the opening went on")
+        } catch {
+            XCTAssertTrue(error is ProjectOpenSuperseded, "\(error)")
+        }
+        XCTAssertTrue(session.workspace.isEmpty)
+        XCTAssertEqual(session.projectOpening, [])
         XCTAssertEqual(store.open?.entry.name, "B")
     }
 
