@@ -50,6 +50,7 @@ actor EventSubscriptions {
     private let logger = Logger(subsystem: "com.codebg.Verbinal.agent", category: "events")
     private let recorder: (any AgentSessionRecorder)?
     private var transport: (any MCPTransport)?
+    private var isClosed = false
     /// The streams open now, by their request's id.
     private var open: [JSONRPCID: Task<Void, Never>] = [:]
     /// What each is, for the person (D4), the oldest first.
@@ -112,15 +113,17 @@ actor EventSubscriptions {
 
     /// Opens a stream: nil when it opened (it is answered at its end), or its refusal.
     func stream(_ request: JSONRPCRequest, session: UUID) async -> JSONRPCResponse? {
-        // An id is one request's while it is open: a second would be told the first one's events.
-        guard open[request.id] == nil else {
-            return .failure(id: request.id, error: JSONRPCErrorPayload(
-                code: JSONRPCErrorCode.invalidRequest, message: "A stream with this id is open: each request needs an id of its own."))
-        }
         let asked: Asked
         switch await check(request, session: session) {
         case .refused(let refusal): return .failure(id: request.id, error: refusal)
         case .asked(let checked): asked = checked
+        }
+        // Looked at after the check, which waits: the connection may have closed, or another opened, meanwhile.
+        guard !isClosed else { return nil }
+        // An id is one request's while it is open: a second would be told the first one's events.
+        guard open[request.id] == nil else {
+            return .failure(id: request.id, error: JSONRPCErrorPayload(
+                code: JSONRPCErrorCode.invalidRequest, message: "A stream with this id is open: each request needs an id of its own."))
         }
         let heartbeat = min(max(asked.subscription.heartbeatMs ?? timing.heartbeat, timing.heartbeats.lowerBound),
                             timing.heartbeats.upperBound)
@@ -159,6 +162,7 @@ actor EventSubscriptions {
 
     /// The connection closed: every stream stops, with nothing more to send. Its row goes with it.
     func close() {
+        isClosed = true
         for task in open.values { task.cancel() }
         open.removeAll()
         shown.removeAll()

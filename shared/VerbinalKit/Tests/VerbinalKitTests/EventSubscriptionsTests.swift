@@ -39,6 +39,24 @@ final class EventSubscriptionsTests: XCTestCase {
         }
     }
 
+    /// Answers no asking until it is opened.
+    private actor HeldGate: AgentSessionGate {
+        private(set) var asked = 0
+        private var waiting: [CheckedContinuation<Void, Never>] = []
+        private var isHeld = true
+        func isOpen(_ session: UUID) async -> Bool { true }
+        func isAllowed(_ session: UUID) async -> Bool {
+            asked += 1
+            if isHeld { await withCheckedContinuation { waiting.append($0) } }
+            return true
+        }
+        func letGo() {
+            isHeld = false
+            for one in waiting { one.resume() }
+            waiting = []
+        }
+    }
+
     private let catalogue = EventCatalogue([EventType("a.one", "", fields: [])])
 
     private func request(cursor: String) -> JSONRPCRequest {
@@ -74,5 +92,39 @@ final class EventSubscriptionsTests: XCTestCase {
         _ = await subscriptions.stream(request(cursor: "0000abcd.0"), session: UUID())
         try await until { line.sent.last == "answer" }
         XCTAssertEqual(line.sent, ["notifications/events/active", "notifications/events/terminated", "answer"])
+    }
+
+    /// Two requests with one id, both being checked: one stream opens, and the other is refused.
+    func testOneIdOpensOneStreamThoughTwoAreCheckedAtOnce() async throws {
+        let stream = AgentEventStream(launch: "0000abcd"), gate = HeldGate(), session = UUID()
+        let subscriptions = EventSubscriptions(catalogue: catalogue, stream: stream, gate: gate)
+        await subscriptions.serve(Line())
+        let asking = request(cursor: "0000abcd.0")
+        async let first = subscriptions.stream(asking, session: session)
+        async let second = subscriptions.stream(asking, session: session)
+        try await until { await gate.asked == 2 }
+        await gate.letGo()
+        let refused = await [first, second].compactMap(\.?.error)
+        XCTAssertEqual(refused.map(\.code), [JSONRPCErrorCode.invalidRequest])
+        try await until { await stream.waitingReaders == 1 }
+        let stopped = await subscriptions.cancel(.int(1))
+        XCTAssertTrue(stopped)
+        try await until { await stream.waitingReaders == 0 }
+    }
+
+    /// The connection closed while a stream's request was being checked: nothing opens on it.
+    func testNothingOpensOnceTheConnectionHasClosed() async throws {
+        let stream = AgentEventStream(launch: "0000abcd"), gate = HeldGate()
+        let subscriptions = EventSubscriptions(catalogue: catalogue, stream: stream, gate: gate)
+        let line = Line()
+        await subscriptions.serve(line)
+        async let opening = subscriptions.stream(request(cursor: "0000abcd.0"), session: UUID())
+        try await until { await gate.asked == 1 }
+        await subscriptions.close()
+        await gate.letGo()
+        _ = await opening
+        let open = await subscriptions.cancel(.int(1))
+        XCTAssertFalse(open, "a stream no one can end")
+        XCTAssertEqual(line.sent, [])
     }
 }

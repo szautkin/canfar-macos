@@ -16,8 +16,8 @@
    "category": "BUG",
    "file": "Verbinal/ViewModels/AppState.swift",
    "title": "KeychainStorage.configure runs after settings services already probe Keychain in AppState.init",
-   "status": "already-ok",
-   "note": "A search without kSecAttrAccessGroup covers all the app's groups; registry services pass their own service ids."
+   "status": "fixed",
+   "note": "The Keychain is set up first in AppState.init, before the settings look in it. No secret was ever missed: the shared group is older than the registry secrets. Taken up again after the verification report (phase 10)."
   },
   {
    "id": "NR-P2-059",

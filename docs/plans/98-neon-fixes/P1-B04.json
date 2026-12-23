@@ -19,8 +19,11 @@
    "category": "BUG",
    "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/HardDeadline.swift",
    "title": "withHardDeadline traps on negative or large finite `seconds` and silently treats NaN as infinite timeout",
-   "status": "already-ok",
-   "note": "Unreachable: every caller passes a positive constant (answer wait 45, ceilings 150/660, inline 40, closing 2, registry 5, viewer and CAOM2 waits) or .infinity, which sets no deadline."
+   "status": "fixed",
+   "note": "No caller did it, but a negative or a huge wait trapped. A negative one is a deadline already past now, and a huge one is held to thirty years. A NaN sets no deadline, as an infinite one. Taken up again after the verification report (phase 10).",
+   "tests": [
+    "HardDeadlineTests.testADeadlineOutOfRangeIsHeldToWhatCanBeWaited"
+   ]
   },
   {
    "id": "NR-P1-031",
@@ -28,8 +31,12 @@
    "category": "CONC",
    "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/Events/EventSubscriptions.swift",
    "title": "Actor-reentrancy TOCTOU in EventSubscriptions.stream allows overwritten orphan streams and zombie streams after close",
-   "status": "already-ok",
-   "note": "MCPBridgeService.routeFrame handles events/* inline (only tools/call gets its own task), so no second stream, cancel or close() can arrive while one is being checked. A session ending meanwhile is NR-P1-239."
+   "status": "fixed",
+   "note": "The bridge asks one at a time, so it did not happen; EventSubscriptions no longer counts on it. The id, and whether the connection is still open, are looked at after the check, which waits. Taken up again after the verification report (phase 10).",
+   "tests": [
+    "EventSubscriptionsTests.testOneIdOpensOneStreamThoughTwoAreCheckedAtOnce",
+    "EventSubscriptionsTests.testNothingOpensOnceTheConnectionHasClosed"
+   ]
   },
   {
    "id": "NR-P1-032",

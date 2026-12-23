@@ -37,7 +37,7 @@ final class AppState {
     /// on probe jobs) and the inspector-mode host image override.
     /// Wired into `ImageDiscoveryCoordinator` via closures so the
     /// coordinator stays unaware of UI / persistence concerns.
-    let imageDiscoverySettings = ImageDiscoverySettingsService()
+    let imageDiscoverySettings: ImageDiscoverySettingsService
 
     /// AI Remote Compute settings — the `verbinal-execution` image the
     /// agent `run_code` tool launches as a contributed session, plus its
@@ -219,6 +219,20 @@ final class AppState {
     init(marks: MarkStore? = nil, userImages: UserImageStore? = nil, searchModel: SearchModelSeam? = nil,
          specViewer: SpecViewerModel? = nil, aiComputeSettings: AIComputeSettingsService? = nil,
          agents: AgentsService? = nil, preferences: UserDefaults = .standard) {
+        // First, since the settings look in the Keychain as they are made.
+        // Route Keychain through the shared addon-family access group so every
+        // first-party addon can read the CADC token without re-authing. The
+        // addons are Mac only, and only the Mac entitlements carry the group:
+        // on iOS every item naming it fails (errSecMissingEntitlement), so the
+        // sign-in was never kept (plan 47 0.2). iOS stays in its app-ID group.
+        #if os(macOS)
+        KeychainStorage.configure(accessGroup: "A4ABW5VD88.codebg.verbinal.family")
+        #endif
+        // Under unit tests the app keeps its own keychain items: a test never
+        // reads the person's CADC token — macOS would stop the test run to
+        // ask them — and never saves or clears it, signing them out.
+        if AppSupport.isTestHost { KeychainStorage.configure(service: "com.codebg.Verbinal.unit-tests") }
+        self.imageDiscoverySettings = ImageDiscoverySettingsService()
         self.preferences = preferences
         self.agentsService = agents ?? AgentsService()
         #if os(macOS)
@@ -260,21 +274,6 @@ final class AppState {
         // navigation, sheet routing) via the controller's callbacks.
         let auth = AuthLifecycleController(authService: authService)
         self.auth = auth
-
-        // Route Keychain through the shared addon-family access group so every
-        // first-party addon can read the CADC token without re-authing. The
-        // addons are Mac only, and only the Mac entitlements carry the group:
-        // on iOS every item naming it fails (errSecMissingEntitlement), so the
-        // sign-in was never kept (plan 47 0.2). iOS stays in its app-ID group.
-        #if os(macOS)
-        KeychainStorage.configure(accessGroup: "A4ABW5VD88.codebg.verbinal.family")
-        #endif
-        // Under unit tests the app keeps its own keychain items: a test never
-        // reads the person's CADC token — macOS would stop the test run to
-        // ask them — and never saves or clears it, signing them out.
-        if AppSupport.isTestHost {
-            KeychainStorage.configure(service: "com.codebg.Verbinal.unit-tests")
-        }
 
         // Subscribe to MetricKit so crash/hang/CPU-exception payloads
         // accumulate in App Store Connect's Diagnostics dashboard.

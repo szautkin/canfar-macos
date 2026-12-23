@@ -48,7 +48,8 @@ private final class DeadlineOnce: @unchecked Sendable {
 /// `cancelsWork` is false): a client that stops waiting for a call stops
 /// the call (plan 25). `callerCancels` says so apart from the deadline: an
 /// answer given in time while the work carries on, which the caller can
-/// still stop (plan 30 L). An infinite `seconds` sets no deadline at all.
+/// still stop (plan 30 L). An infinite `seconds` sets no deadline at all; a
+/// negative one is a deadline already past.
 public func withHardDeadline<T: Sendable>(
     seconds: TimeInterval,
     cancelsWork: Bool = true,
@@ -71,9 +72,11 @@ public func withHardDeadline<T: Sendable>(
             }
             held.hold(workTask)
             guard seconds.isFinite else { return }
+            // Held to thirty years: more nanoseconds than can be counted would trap.
+            let wait = min(max(seconds, 0), 1_000_000_000)
             timer.hold(Task {
                 do {
-                    try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                    try await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
                 } catch {
                     return
                 }

@@ -62,12 +62,12 @@ final class RecentLaunchStore {
     /// Keeps `launch` as another device has it, in its place by when it was
     /// launched. A session name is one launch: the newer stays.
     func keep(_ launch: RecentLaunch) {
-        launches.removeAll { $0.id == launch.id }
-        if let same = launches.firstIndex(where: { $0.name == launch.name }) {
-            guard launches[same].launchedAt < launch.launchedAt else { return }
-            launches.remove(at: same)
+        var others = launches.filter { $0.id != launch.id }
+        if let same = others.firstIndex(where: { $0.name == launch.name }) {
+            guard others[same].launchedAt < launch.launchedAt else { return }
+            others.remove(at: same)
         }
-        launches = Array((launches + [launch]).sorted { $0.launchedAt > $1.launchedAt }.prefix(maxEntries))
+        launches = Array((others + [launch]).sorted { $0.launchedAt > $1.launchedAt }.prefix(maxEntries))
         persistence.write(launches)
     }
 

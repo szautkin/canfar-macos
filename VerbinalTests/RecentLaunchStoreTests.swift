@@ -55,6 +55,22 @@ final class RecentLaunchStoreTests: XCTestCase {
         XCTAssertEqual(store.launches.count, 3)
     }
 
+    /// A launch from another device that is not kept leaves what is here, on screen and on disk.
+    func testALaunchThatGivesWayToANewerOneChangesNothing() throws {
+        let name = temporaryStoreName("recent-launch-store")
+        let store = RecentLaunchStore(fileName: name)
+        store.save([makeLaunch(name: "older"), makeLaunch(name: "newer")])
+        let kept = store.launches
+        var renamed = try XCTUnwrap(kept.first { $0.name == "older" })
+        renamed.name = "newer"
+        renamed.launchedAt = .distantPast
+
+        store.keep(renamed)
+
+        XCTAssertEqual(store.launches.map(\.name), kept.map(\.name))
+        XCTAssertEqual(RecentLaunchStore(fileName: name).launches.map(\.name), kept.map(\.name))
+    }
+
     func testSaveTrimsToMaxEntries() {
         let store = makeStore()
         store.clear()

@@ -22,4 +22,15 @@ final class HardDeadlineTests: XCTestCase {
         for _ in 0..<2000 where gone != nil { try await Task.sleep(for: .milliseconds(1)) }
         XCTAssertNil(gone)
     }
+
+    /// A deadline already past is answered at once, and one too far off to count waits for the work.
+    func testADeadlineOutOfRangeIsHeldToWhatCanBeWaited() async {
+        let past = await withHardDeadline(seconds: -1, onDeadline: { "late" }, work: {
+            try? await Task.sleep(for: .seconds(30))
+            return "done"
+        })
+        XCTAssertEqual(past, "late")
+        let far = await withHardDeadline(seconds: 1e300, onDeadline: { "late" }, work: { "done" })
+        XCTAssertEqual(far, "done")
+    }
 }

@@ -125,7 +125,8 @@ Download the latest `.dmg` from [GitHub Releases](https://github.com/szautkin/ca
 
 1. Open `Verbinal-macOS.dmg`
 2. Drag **Verbinal** to **Applications**
-3. On first launch, right-click the app and select **Open** (macOS Gatekeeper requires this for unsigned apps)
+3. Open **Verbinal**. The first time, macOS stops it, because this build is unsigned: go to **System Settings ▸
+   Privacy & Security**, and choose **Open Anyway** beside Verbinal's name
 
 A `.zip` archive is also available if you prefer.
 

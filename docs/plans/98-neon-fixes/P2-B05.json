@@ -19,8 +19,11 @@
    "category": "BUG",
    "file": "Verbinal/Services/RecentLaunchStore.swift",
    "title": "RecentLaunchStore.keep(_:) mutates before timestamp guard, letting older sync records overwrite newer ones and desyncing disk",
-   "status": "by-design",
-   "note": "keep() applies the record the sync chose as it is: the merge decides by revision, never by launch time (law S5), so an older launchedAt for the same id must overwrite. The 'return without writing' path needs one id under two names, which cannot happen (a launch's name never changes)."
+   "status": "fixed",
+   "note": "keep() changes nothing until it knows the launch stays. The rest is by design: the merge decides by revision, never by launch time (law S5). Taken up again after the verification report (phase 10).",
+   "tests": [
+    "RecentLaunchStoreTests.testALaunchThatGivesWayToANewerOneChangesNothing"
+   ]
   },
   {
    "id": "NR-P2-003",
