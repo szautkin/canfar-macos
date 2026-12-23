@@ -117,8 +117,10 @@ ORACLES = {
             (1, 'NothingIsLost'), (2, 'TheMacsAgree'), (3, 'NoFalseConflict'),
             (4, 'AChangeBeatsARemoval'), (5, 'NeverAClock'), (6, 'NeverDeletes'), (7, 'AChoiceIsFinal')]]
             # A store that refuses what it is given, which the oracle's devices never do; the merge of values
-            # they never write (null); and the rows the person chooses from.
-            + ['VerbinalTests/StorageSyncRefusedItemTests', 'VerbinalTests/SyncMergeTests', 'VerbinalTests/SyncConflictsTests'],
+            # they never write (null); the rows the person chooses from; a choice made while its kind syncs;
+            # and what is said of a kind left as it is.
+            + ['VerbinalTests/StorageSyncRefusedItemTests', 'VerbinalTests/SyncMergeTests', 'VerbinalTests/SyncConflictsTests',
+               'VerbinalTests/StorageSyncRaceTests', 'VerbinalTests/StorageSyncTests'],
     },
     # Plan 95 O3: saving while the project changes.
     'o3': {
@@ -254,7 +256,11 @@ ORACLES = {
             ],
         },
         'reports': [],
-        'tests': ['NumbersOracleTests', 'FramingOracleTests', 'FrameCodecTests', 'ResilientBridgeTests/testAnEmptyLineFromTheClientNeverReachesTheApp'],
+        # With each unit's own tests: text, headers and distortions the oracle never makes, and what a
+        # transform and its inverse get wrong alike.
+        'tests': ['NumbersOracleTests', 'FramingOracleTests', 'ResilientBridgeTests/testAnEmptyLineFromTheClientNeverReachesTheApp',
+                  'FrameCodecTests', 'SexagesimalTests', 'SIPDistortionTests', 'SpectralUnitTests', 'VelocityAxisTests',
+                  'FITSReadingRulesTests'],
     },
     # Plan 96 O6, tier 0: an assistant listening for its tool list's changes is told each, and only those,
     # across Verbinal's restarts — the kit's. A client at the app without such a relay is

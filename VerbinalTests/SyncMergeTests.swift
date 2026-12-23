@@ -106,9 +106,9 @@ final class SyncMergeTests: XCTestCase {
             XCTAssertNil(result.merged["note"])
             XCTAssertTrue(result.conflicts.isEmpty, "\(result.conflicts)")
         }
-        // Cleared as null, the same.
-        let null: [String: JSONValue] = ["note": .null]
-        for (mine, theirs) in [(null, emptied), (emptied, null)] {
+        // Cleared as null, and a field left out, the same.
+        let null: [String: JSONValue] = ["note": .null], without: [String: JSONValue] = ["note": .object(["text": .string("a")])]
+        for (mine, theirs) in [(null, emptied), (emptied, null), (null, without), (without, null)] {
             let result = SyncMerge.merge(base: base, mine: mine, theirs: theirs)
             XCTAssertEqual(result.merged["note"], .null)
             XCTAssertTrue(result.conflicts.isEmpty, "\(result.conflicts)")

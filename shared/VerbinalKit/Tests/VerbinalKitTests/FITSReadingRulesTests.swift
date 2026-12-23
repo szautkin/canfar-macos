@@ -91,6 +91,19 @@ final class FITSReadingRulesTests: XCTestCase {
         XCTAssertNotNil(wcs("SIN").worldToPixel(ra: 100, dec: 0), "the limb itself")
     }
 
+    /// Right ascension is within one turn, at the reference pixel and beside it.
+    func testARightAscensionIsWithinOneTurn() throws {
+        let cd = simd_double2x2(diagonal: [-1e-3, 1e-3])
+        for (written, read) in [(10.0, 10.0), (0, 0), (350, 350), (-10, 350), (370, 10), (-370, 350)] {
+            let sky = FITSWCSTransform(crpix1: 0, crpix2: 0, crval1: written, crval2: 20, cd: cd, cdInv: cd.inverse,
+                                       ctype1: "RA---TAN", ctype2: "DEC--TAN")
+            let reference = try XCTUnwrap(sky.worldToPixel(ra: read, dec: 20))
+            XCTAssertEqual(sky.pixelToWorld(x: reference.x.rounded(), y: reference.y.rounded()).ra, read, "\(written)")
+            let beside = sky.pixelToWorld(x: reference.x.rounded() - 1, y: reference.y.rounded()).ra
+            XCTAssertEqual(beside, read, accuracy: 0.01, "\(written)")
+        }
+    }
+
     func testAPixelScaleIsOfTheColumnsOfCD() {
         let skewed = simd_double2x2(columns: (simd_double2(1e-3, 0), simd_double2(2e-3, 2e-3)))
         XCTAssertEqual(wcs("TAN", cd: skewed).pixelScaleArcsec, (1e-3 * 2e-3 * 2.0.squareRoot()).squareRoot() * 3600,
