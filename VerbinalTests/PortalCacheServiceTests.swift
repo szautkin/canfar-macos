@@ -91,7 +91,7 @@ final class PortalCacheServiceTests: XCTestCase {
     func testPortalSettingsHasResourceDefaults() {
         let s = PortalSettings(
             username: "alice",
-            defaultResourceType: "fixed",
+            defaultResourceType: .fixed,
             defaultCores: 4, defaultRam: 16, defaultGpus: 0
         )
         XCTAssertFalse(s.isEmpty)
@@ -120,9 +120,9 @@ final class PortalCacheServiceTests: XCTestCase {
 
     func testSetDefaultResourcesFixed() {
         let svc = makeSettingsService()
-        svc.setDefaultResources(resourceType: "fixed", cores: 4, ram: 16, gpus: 1, for: "alice")
+        svc.setDefaultResources(resourceType: .fixed, cores: 4, ram: 16, gpus: 1, for: "alice")
         let settings = svc.settings(for: "alice")
-        XCTAssertEqual(settings?.defaultResourceType, "fixed")
+        XCTAssertEqual(settings?.defaultResourceType, .fixed)
         XCTAssertEqual(settings?.defaultCores, 4)
         XCTAssertEqual(settings?.defaultRam, 16)
         XCTAssertEqual(settings?.defaultGpus, 1)
@@ -130,13 +130,13 @@ final class PortalCacheServiceTests: XCTestCase {
 
     func testSetDefaultResourcesFlexible() {
         let svc = makeSettingsService()
-        svc.setDefaultResources(resourceType: "flexible", cores: nil, ram: nil, gpus: nil, for: "alice")
-        XCTAssertEqual(svc.settings(for: "alice")?.defaultResourceType, "flexible")
+        svc.setDefaultResources(resourceType: .flexible, cores: nil, ram: nil, gpus: nil, for: "alice")
+        XCTAssertEqual(svc.settings(for: "alice")?.defaultResourceType, .flexible)
     }
 
     func testClearDefaultResources() {
         let svc = makeSettingsService()
-        svc.setDefaultResources(resourceType: "fixed", cores: 4, ram: 16, gpus: 0, for: "alice")
+        svc.setDefaultResources(resourceType: .fixed, cores: 4, ram: 16, gpus: 0, for: "alice")
         svc.setDefaultResources(resourceType: nil, cores: nil, ram: nil, gpus: nil, for: "alice")
         XCTAssertNil(svc.settings(for: "alice")?.defaultResourceType)
     }

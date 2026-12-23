@@ -191,7 +191,7 @@ struct ListRecentLaunchesTool: JSONReadTool {
             let image: String
             let project: String
             let resourceType: String
-            /// Omitted when `resourceType == "flexible"` — those launches
+            /// Omitted when `resourceType` is "flexible" — those launches
             /// don't pin specific values, and the persisted `0/0/0`
             /// sentinels were misleading agents into reading them as
             /// "user wanted zero cores".
@@ -218,11 +218,11 @@ struct ListRecentLaunchesTool: JSONReadTool {
 
     func handle(_ args: EmptyArgs, context: AIToolContext) async throws -> Output {
         let entries = await snapshot().map { launch -> Output.Entry in
-            let isFixed = launch.resourceType == "fixed"
+            let isFixed = launch.resourceType == .fixed
             return Output.Entry(
                 id: launch.id, name: launch.name, type: launch.type,
                 image: launch.image, project: launch.project,
-                resourceType: launch.resourceType,
+                resourceType: launch.resourceType.rawValue,
                 cores: isFixed ? launch.cores : nil,
                 ram:   isFixed ? launch.ram   : nil,
                 gpus:  isFixed ? launch.gpus  : nil,
@@ -257,7 +257,7 @@ struct RecentLaunchOut: Sendable {
     let type: String
     let image: String
     let project: String
-    let resourceType: String
+    let resourceType: ResourceType
     let cores: Int
     let ram: Int
     let gpus: Int

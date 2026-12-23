@@ -188,7 +188,7 @@ struct RecentLaunchesView: View {
     /// What a launch asked for: "CPU: 1 · RAM: 4 GB", with " · GPU: 1" when
     /// it asked for GPUs, as its session's card says them; or "Flexible".
     static func resources(of launch: RecentLaunch) -> String {
-        guard launch.resourceType == "fixed" else { return String(localized: "Flexible") }
+        guard launch.resourceType == .fixed else { return launch.resourceType.title }
         guard launch.gpus > 0 else { return String(localized: "CPU: \(launch.cores) · RAM: \(launch.ram) GB") }
         return String(localized: "CPU: \(launch.cores) · RAM: \(launch.ram) GB · GPU: \(launch.gpus)")
     }

@@ -7,6 +7,23 @@
 import Foundation
 import VerbinalKit
 
+/// Whether a launch leaves its size to the platform or asks for one. Kept
+/// and told as its raw value; one this build does not know reads as Flexible.
+enum ResourceType: String, Codable, CaseIterable, Sendable {
+    case flexible, fixed
+
+    init(from decoder: any Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .flexible
+    }
+
+    var title: String {
+        switch self {
+        case .flexible: String(localized: "Flexible")
+        case .fixed: String(localized: "Fixed")
+        }
+    }
+}
+
 struct RecentLaunch: Codable, Identifiable, Equatable, Sendable {
     var id: UUID = UUID()
     var name: String = ""
@@ -14,7 +31,7 @@ struct RecentLaunch: Codable, Identifiable, Equatable, Sendable {
     var image: String = ""
     var imageLabel: String = ""
     var project: String = ""
-    var resourceType: String = "flexible"
+    var resourceType: ResourceType = .flexible
     var cores: Int = 0
     var ram: Int = 0
     var gpus: Int = 0

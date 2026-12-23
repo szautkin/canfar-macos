@@ -189,8 +189,8 @@ final class ImageCacheAndCardTests: XCTestCase {
                                      coordinator: nil, recentLaunchStore: recents,
                                      portalSettingsService: settings, userImages: nil, username: "u")
         await card.reload()
-        recents.save(RecentLaunch(name: "a", type: "notebook", image: "h/p/alpha:1", project: "p", resourceType: "flexible", cores: 0, ram: 0))
-        recents.save(RecentLaunch(name: "z", type: "notebook", image: "h/p/zulu:1", project: "p", resourceType: "flexible", cores: 0, ram: 0))
+        recents.save(RecentLaunch(name: "a", type: "notebook", image: "h/p/alpha:1", project: "p", resourceType: .flexible, cores: 0, ram: 0))
+        recents.save(RecentLaunch(name: "z", type: "notebook", image: "h/p/zulu:1", project: "p", resourceType: .flexible, cores: 0, ram: 0))
         card.selectedTab = .popular
         XCTAssertEqual(card.filteredRows.map(\.id), ["h/p/zulu:1", "h/p/alpha:1"])
         XCTAssertFalse(card.filteredRows.contains(where: \.isUserDefault))

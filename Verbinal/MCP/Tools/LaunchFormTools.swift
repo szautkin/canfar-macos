@@ -60,7 +60,7 @@ struct ShowLaunchFormTool: JSONReadTool {
         if let tab = args.tab, Self.tabs[tab.lowercased()] == nil {
             throw ToolFailureReason.invalidArgument("tab must be standard, advanced or headless")
         }
-        if let resources = args.resources, !["flexible", "fixed"].contains(resources.lowercased()) {
+        if let resources = args.resources, ResourceType(rawValue: resources.lowercased()) == nil {
             throw ToolFailureReason.invalidArgument("resources must be flexible or fixed")
         }
         return try await show(args)

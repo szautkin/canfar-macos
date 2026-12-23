@@ -17,7 +17,7 @@ import SwiftUI
 /// `SessionLaunchModel` forms; the Headless form has no such concept and
 /// omits it.
 struct ResourceFormSection: View {
-    @Binding var resourceType: String        // "flexible" | "fixed"
+    @Binding var resourceType: ResourceType
     @Binding var cores: Int
     @Binding var ram: Int
     let coreOptions: [Int]
@@ -32,8 +32,7 @@ struct ResourceFormSection: View {
             LabeledContent("Resources") {
                 HStack(spacing: 4) {
                     Picker("", selection: $resourceType) {
-                        Text("Flexible").tag("flexible")
-                        Text("Fixed").tag("fixed")
+                        ForEach(ResourceType.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
                     .labelsHidden()
                     .pickerStyle(.segmented)
@@ -50,7 +49,7 @@ struct ResourceFormSection: View {
                 GPUCheckbox(isOn: uses, offered: offered)
             }
 
-            if resourceType == "fixed" {
+            if resourceType == .fixed {
                 ResourceSelectorView(
                     cores: $cores,
                     ram: $ram,

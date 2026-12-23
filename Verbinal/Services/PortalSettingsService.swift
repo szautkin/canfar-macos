@@ -19,9 +19,9 @@ struct PortalSettings: Codable, Equatable, Sendable {
     var defaultProject: String?
     var defaultContainerImageID: String?
     var defaultSessionType: String?
-    /// Optional resource preset. When `resourceType == "fixed"` the `cores`, `ram`,
-    /// and `gpus` values are applied. When nil or "flexible", the form stays on flexible.
-    var defaultResourceType: String?
+    /// Optional resource preset. When it is `.fixed` the `cores`, `ram`,
+    /// and `gpus` values are applied. When nil or `.flexible`, the form stays on flexible.
+    var defaultResourceType: ResourceType?
     var defaultCores: Int?
     var defaultRam: Int?
     var defaultGpus: Int?
@@ -31,7 +31,7 @@ struct PortalSettings: Codable, Equatable, Sendable {
          defaultProject: String? = nil,
          defaultContainerImageID: String? = nil,
          defaultSessionType: String? = nil,
-         defaultResourceType: String? = nil,
+         defaultResourceType: ResourceType? = nil,
          defaultCores: Int? = nil,
          defaultRam: Int? = nil,
          defaultGpus: Int? = nil,
@@ -124,7 +124,7 @@ final class PortalSettingsService {
     }
 
     func setDefaultResources(
-        resourceType: String?,
+        resourceType: ResourceType?,
         cores: Int?,
         ram: Int?,
         gpus: Int?,

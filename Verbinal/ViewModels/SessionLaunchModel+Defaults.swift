@@ -59,7 +59,7 @@ extension SessionLaunchModel {
         // Default resources (falls back to context defaults if saved values are out of range)
         if let type = settings.defaultResourceType {
             resourceType = type
-            if type == "fixed" {
+            if type == .fixed {
                 if let c = settings.defaultCores, coreOptions.contains(c) { cores = c }
                 if let r = settings.defaultRam, ramOptions.contains(r) { ram = r }
                 if let g = settings.defaultGpus { gpus = gpuOffer.offersAny ? min(g, 1) : 0 }
@@ -115,7 +115,7 @@ extension SessionLaunchModel {
               let saved = settingsService.settings(for: username),
               let savedType = saved.defaultResourceType else { return false }
         guard savedType == resourceType else { return false }
-        if savedType == "flexible" { return true }
+        if savedType == .flexible { return true }
         return saved.defaultCores == cores
             && saved.defaultRam == ram
             // A saved default is one GPU or none (plan 42); none saved is none.
@@ -141,9 +141,9 @@ extension SessionLaunchModel {
         } else {
             settingsService.setDefaultResources(
                 resourceType: resourceType,
-                cores: resourceType == "fixed" ? cores : nil,
-                ram: resourceType == "fixed" ? ram : nil,
-                gpus: resourceType == "fixed" ? min(gpus, 1) : nil,
+                cores: resourceType == .fixed ? cores : nil,
+                ram: resourceType == .fixed ? ram : nil,
+                gpus: resourceType == .fixed ? min(gpus, 1) : nil,
                 for: username
             )
         }

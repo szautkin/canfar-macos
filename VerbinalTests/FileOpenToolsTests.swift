@@ -32,9 +32,9 @@ final class FileOpenToolsTests: XCTestCase {
     }
 
     func testAFlexibleSessionTakesNoSize() {
-        XCTAssertNotNil(SessionLaunchModel.contradiction(.init(type: "flexible", cores: 2)))
-        XCTAssertNil(SessionLaunchModel.contradiction(.init(type: "fixed", cores: 2)))
-        XCTAssertNil(SessionLaunchModel.contradiction(.init(type: "flexible")))
+        XCTAssertNotNil(SessionLaunchModel.contradiction(.init(type: .flexible, cores: 2)))
+        XCTAssertNil(SessionLaunchModel.contradiction(.init(type: .fixed, cores: 2)))
+        XCTAssertNil(SessionLaunchModel.contradiction(.init(type: .flexible)))
     }
 
     /// describe_app's brief names every screen navigate_to takes.

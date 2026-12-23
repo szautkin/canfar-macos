@@ -136,8 +136,11 @@
    "category": "ARCH",
    "file": "Verbinal/Views/Components/ResourceFormSection.swift",
    "title": "Stringly-typed resourceType (\"flexible\" | \"fixed\") lacks compile-time contract",
-   "status": "needs-lead",
-   "note": "A ResourceType enum spans SessionLaunchModel, HeadlessLaunchModel, RecentLaunch and PortalSettings (both persisted as strings), LaunchResources and the MCP launch tools. Proposal: enum ResourceType: String, Codable in Models/, unknown stored values decoding to flexible; change those types' fields, then ResourceFormSection's binding and iOSLaunchSheet's picker."
+   "status": "fixed",
+   "note": "ResourceType (flexible, fixed) through the launch models, Portal settings, recent launches and the launch tools; the stored and told words are unchanged, an unknown stored one reads as Flexible.",
+   "tests": [
+    "RecentLaunchStoreTests.testAnUnknownKeptSizeReadsAsFlexible"
+   ]
   },
   {
    "id": "NR-P2-219",

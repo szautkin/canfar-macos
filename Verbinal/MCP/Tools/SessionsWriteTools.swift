@@ -139,7 +139,7 @@ struct LaunchSessionApplier: ResultReportingApplier {
             image: payload.image,
             imageLabel: payload.image,
             project: ImageParser.parse(RawImage(id: payload.image, types: [])).project,
-            resourceType: "fixed",
+            resourceType: .fixed,
             cores: payload.cores,
             ram: payload.ram,
             gpus: payload.gpus,

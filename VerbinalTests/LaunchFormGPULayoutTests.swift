@@ -108,7 +108,7 @@ final class LaunchFormGPULayoutTests: XCTestCase {
         for offer in [GPUOffer(options: Array(1...7)), .none] {
             let batch = HeadlessLaunchModel(headlessService: HeadlessService(network: NetworkClient(session: .shared)),
                                             recentLaunchStore: RecentLaunchStore())
-            batch.resourceType = "fixed"
+            batch.resourceType = .fixed
             try await form(model(offer: offer), batch: batch, capture: offer.offersAny ? "batch-gpus" : "batch-no-gpus") { byID, _, spilled in
                 XCTAssertEqual(spilled, [])
                 let stepper = try XCTUnwrap(byID.values.first { $0.name == "GPUs" && $0.kind == .stepper }, "\(byID.values.compactMap(\.name))")
@@ -125,7 +125,7 @@ final class LaunchFormGPULayoutTests: XCTestCase {
         try await AXReadable.require()
         for offer in [GPUOffer(options: Array(1...7)), .none] {
             let model = model(offer: offer)
-            model.resourceType = "fixed"
+            model.resourceType = .fixed
             try await form(model, tab: .advanced, capture: offer.offersAny ? "advanced-gpus" : "advanced-no-gpus") { byID, _, spilled in
                 XCTAssertEqual(spilled, [])
                 let stepper = try XCTUnwrap(byID.values.first { $0.name == "GPUs" && $0.kind == .stepper }, "\(byID.values.compactMap(\.name))")
@@ -142,10 +142,10 @@ final class LaunchFormGPULayoutTests: XCTestCase {
         try await AXReadable.require()
         let offer = GPUOffer(options: Array(1...7))
         let session = model(offer: offer)
-        session.resourceType = "fixed"
+        session.resourceType = .fixed
         let batch = HeadlessLaunchModel(headlessService: HeadlessService(network: NetworkClient(session: .shared)),
                                         recentLaunchStore: RecentLaunchStore())
-        batch.resourceType = "fixed"
+        batch.resourceType = .fixed
         let tabs: [(AppState.LaunchFormTab, HeadlessLaunchModel?)] = [(.advanced, nil), (.headless, batch)]
         for (tab, batch) in tabs {
             try await form(session, batch: batch, tab: tab, capture: "gpu-column-\(tab)") { byID, _, _ in

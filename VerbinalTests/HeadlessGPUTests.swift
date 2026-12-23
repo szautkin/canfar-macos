@@ -76,7 +76,7 @@ final class HeadlessGPUTests: XCTestCase {
     func testTheJobCarriesItsGPUs() async {
         let (model, posted) = model()
         model.gpuOffer = staging
-        model.resourceType = "fixed"
+        model.resourceType = .fixed
         model.gpus = 7
         await model.launch()
         XCTAssertTrue(posted.last.contains("gpus=7"), posted.last)
@@ -155,13 +155,13 @@ final class HeadlessGPUTests: XCTestCase {
         XCTAssertNil(DashboardView.preferredType(asked: nil, types: ["notebook", "headless"]))
 
         DashboardView.size(LaunchResources(cores: 1, gpus: 4), on: .headless, session: session, batch: batch)
-        XCTAssertEqual(batch.resourceType, "fixed")
+        XCTAssertEqual(batch.resourceType, .fixed)
         XCTAssertEqual(batch.cores, 1)
         XCTAssertEqual(batch.gpus, 4)
         XCTAssertEqual(session.gpus, 0, "the session form is not the one shown")
 
-        DashboardView.size(LaunchResources(type: "flexible"), on: .headless, session: session, batch: batch)
-        XCTAssertEqual(batch.resourceType, "flexible")
+        DashboardView.size(LaunchResources(type: .flexible), on: .headless, session: session, batch: batch)
+        XCTAssertEqual(batch.resourceType, .flexible)
 
         DashboardView.size(LaunchResources(gpus: 2), on: .advanced, session: session, batch: batch)
         XCTAssertEqual(session.gpus, 2)
@@ -193,7 +193,7 @@ final class HeadlessGPUTests: XCTestCase {
                                          recentLaunchStore: RecentLaunchStore())
         let launched = await session.relaunch(RecentLaunch(
             name: "job", type: "headless", image: "images.canfar.net/a/one:1", imageLabel: "one:1", project: "a",
-            resourceType: "flexible", cores: 0, ram: 0, gpus: 0, launchedAt: Date()))
+            resourceType: .flexible, cores: 0, ram: 0, gpus: 0, launchedAt: Date()))
         XCTAssertFalse(launched)
         XCTAssertEqual(session.launchPhase.problem?.message,
                        "A batch job's command is not kept: launch it again from the Headless tab")

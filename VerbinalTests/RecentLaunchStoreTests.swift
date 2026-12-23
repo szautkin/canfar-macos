@@ -22,7 +22,7 @@ final class RecentLaunchStoreTests: XCTestCase {
             image: image,
             imageLabel: "notebook:latest",
             project: "skaha",
-            resourceType: "flexible",
+            resourceType: .flexible,
             cores: 0,
             ram: 0,
             gpus: 0,
@@ -107,16 +107,29 @@ final class RecentLaunchStoreTests: XCTestCase {
         XCTAssertEqual(listed.entries.first?.name, name)
     }
 
+    /// A size another version of the app kept, unknown here, reads as Flexible: the launch is still listed.
+    func testAnUnknownKeptSizeReadsAsFlexible() throws {
+        let data = try JSONEncoder().encode(makeLaunch(name: "notebook1"))
+        let text = String(decoding: data, as: UTF8.self)
+        XCTAssertTrue(text.contains(#""resourceType":"flexible""#), "kept as the word it always was")
+        func read(_ size: String) throws -> RecentLaunch {
+            let kept = text.replacingOccurrences(of: #""resourceType":"flexible""#, with: #""resourceType":"\#(size)""#)
+            return try JSONDecoder().decode(RecentLaunch.self, from: Data(kept.utf8))
+        }
+        XCTAssertEqual(try read("fixed").resourceType, .fixed)
+        XCTAssertEqual(try read("shared").resourceType, .flexible)
+    }
+
     /// A row says the GPUs its launch asked for, as its session's card does.
     func testARowSaysItsGPUs() {
         var launch = makeLaunch(name: "nb")
-        launch.resourceType = "fixed"
+        launch.resourceType = .fixed
         launch.cores = 1
         launch.ram = 4
         XCTAssertEqual(RecentLaunchesView.resources(of: launch), "CPU: 1 · RAM: 4 GB")
         launch.gpus = 1
         XCTAssertEqual(RecentLaunchesView.resources(of: launch), "CPU: 1 · RAM: 4 GB · GPU: 1")
-        launch.resourceType = "flexible"
+        launch.resourceType = .flexible
         XCTAssertEqual(RecentLaunchesView.resources(of: launch), "Flexible")
     }
 }

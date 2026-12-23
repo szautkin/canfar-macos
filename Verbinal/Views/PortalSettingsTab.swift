@@ -30,7 +30,8 @@ struct PortalSettingsTab: View {
     private var selectedType: String { settings?.defaultSessionType ?? "" }
     private var selectedProject: String { settings?.defaultProject ?? "" }
     private var selectedImageID: String { settings?.defaultContainerImageID ?? "" }
-    private var resourceMode: String { settings?.defaultResourceType ?? "none" } // "none" | "flexible" | "fixed"
+    /// Nil: no preset.
+    private var resourceMode: ResourceType? { settings?.defaultResourceType }
     private var resourceCores: Int {
         Self.offered(settings?.defaultCores ?? 2, by: coreOptions, or: cache?.context?.cores.default ?? 2)
     }
@@ -112,7 +113,7 @@ struct PortalSettingsTab: View {
             if cache != nil, !appState.username.isEmpty {
                 Section {
                     resourceModePicker
-                    if resourceMode == "fixed" {
+                    if resourceMode == .fixed {
                         resourceValuePickers
                     }
                 } header: {
@@ -198,10 +199,9 @@ struct PortalSettingsTab: View {
     }
 
     private var resourceModePicker: some View {
-        Picker("Preset", selection: Binding(get: { resourceMode }, set: { saveResourceDefaults(mode: $0) })) {
-            Text("None").tag("none")
-            Text("Flexible").tag("flexible")
-            Text("Fixed").tag("fixed")
+        Picker("Preset", selection: Binding(get: { resourceMode }, set: { saveResourceDefaults(mode: .some($0)) })) {
+            Text("None").tag(ResourceType?.none)
+            ForEach(ResourceType.allCases, id: \.self) { Text($0.title).tag(Optional($0)) }
         }
     }
 
@@ -294,11 +294,11 @@ struct PortalSettingsTab: View {
     // MARK: - Helpers
 
     /// Saves the resource preset with the one value the person changed.
-    private func saveResourceDefaults(mode: String? = nil, cores: Int? = nil, ram: Int? = nil, gpus: Int? = nil) {
+    private func saveResourceDefaults(mode: ResourceType?? = nil, cores: Int? = nil, ram: Int? = nil, gpus: Int? = nil) {
         let mode = mode ?? resourceMode
-        let fixed = mode == "fixed"
+        let fixed = mode == .fixed
         appState.portalSettingsService.setDefaultResources(
-            resourceType: mode == "none" ? nil : mode,
+            resourceType: mode,
             cores: fixed ? cores ?? resourceCores : nil,
             ram: fixed ? ram ?? resourceRam : nil,
             gpus: fixed ? gpus ?? resourceGpus : nil,

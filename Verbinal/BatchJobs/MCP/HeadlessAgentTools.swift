@@ -324,10 +324,6 @@ struct LaunchHeadlessJobApplier: ProposalApplier, ResultReportingApplier {
     /// stage path to build the VOSpace target path.
     let username: (@Sendable () async -> String)?
 
-    func apply(_ proposal: PendingProposal) async throws {
-        _ = try await applyReturningResult(proposal)
-    }
-
     /// The launched jobs' ids — the first as `id`, all as `succeeded` —
     /// for `get_headless_job` and the history (QA N3).
     func applyReturningResult(_ proposal: PendingProposal) async throws -> Data {
@@ -462,7 +458,7 @@ struct LaunchHeadlessJobApplier: ProposalApplier, ResultReportingApplier {
                 image: payload.image,
                 imageLabel: payload.image,
                 project: "",
-                resourceType: payload.cores != nil ? "fixed" : "flexible",
+                resourceType: payload.cores != nil ? .fixed : .flexible,
                 cores: payload.cores ?? 0,
                 ram: payload.ram ?? 0,
                 gpus: payload.gpus ?? 0,

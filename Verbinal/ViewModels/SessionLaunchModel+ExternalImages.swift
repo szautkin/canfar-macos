@@ -13,7 +13,7 @@ extension SessionLaunchModel {
 
     /// Why `asked` cannot be, whatever the platform offers; nil when it can.
     static func contradiction(_ asked: LaunchResources) -> String? {
-        asked.type == "flexible" && asked.asksForASize
+        asked.type == .flexible && asked.asksForASize
             ? "cores, ram and gpus are a fixed size: resources \"flexible\" takes none" : nil
     }
 

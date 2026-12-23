@@ -112,12 +112,12 @@ final class PortalLayoutTests: XCTestCase {
         let request = try XCTUnwrap(state.launchFormRequest)
         XCTAssertEqual(request.resources, LaunchResources(cores: 4, ram: 16))
         model.apply(request.resources)
-        XCTAssertEqual(model.resourceType, "fixed")
+        XCTAssertEqual(model.resourceType, .fixed)
         XCTAssertEqual(model.cores, 4)
         XCTAssertEqual(model.ram, 16)
 
-        model.apply(LaunchResources(type: "flexible"))
-        XCTAssertEqual(model.resourceType, "flexible")
+        model.apply(LaunchResources(type: .flexible))
+        XCTAssertEqual(model.resourceType, .flexible)
         XCTAssertEqual(model.cores, 4, "Flexible keeps the steppers as they were")
     }
     /// The first layout pass may give no width: the spacing alone is not a card's.

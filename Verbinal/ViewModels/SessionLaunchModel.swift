@@ -10,8 +10,7 @@ import Observation
 /// Resources asked of the launch form from outside it — an assistant's
 /// show_launch_form (plan 30 T5): Flexible or Fixed, and the fixed size.
 struct LaunchResources: Equatable, Sendable {
-    /// "flexible" or "fixed".
-    var type: String?
+    var type: ResourceType?
     var cores: Int?
     /// GB.
     var ram: Int?
@@ -19,7 +18,7 @@ struct LaunchResources: Equatable, Sendable {
 
     var asksForASize: Bool { cores != nil || ram != nil || gpus != nil }
     /// A size given is a fixed one.
-    var resolvedType: String? { asksForASize ? "fixed" : type }
+    var resolvedType: ResourceType? { asksForASize ? .fixed : type }
 }
 
 @Observable
@@ -64,7 +63,7 @@ final class SessionLaunchModel {
     }
     var selectedImage: ParsedImage?
     var sessionName = ""
-    var resourceType = "flexible" { // "flexible" or "fixed"
+    var resourceType = ResourceType.flexible {
         didSet { if oldValue != resourceType { recomputeDefaultFlags() } }
     }
     var cores = 2 {
@@ -437,7 +436,7 @@ final class SessionLaunchModel {
             image: imageId
         )
 
-        if resourceType == "fixed" {
+        if resourceType == .fixed {
             params.cores = cores
             params.ram = ram
             params.gpus = gpusToSend(from: tab)
@@ -502,7 +501,7 @@ final class SessionLaunchModel {
         )
 
         let gpus = relaunchGPUs(launch)
-        if launch.resourceType == "fixed" {
+        if launch.resourceType == .fixed {
             params.cores = launch.cores
             params.ram = launch.ram
             params.gpus = gpus.count

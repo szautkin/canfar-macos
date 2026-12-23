@@ -25,7 +25,7 @@ extension SessionLaunchModel {
                 gpus = 0
                 return
             }
-            if resourceType != "fixed" { resourceType = "fixed" }
+            if resourceType != .fixed { resourceType = .fixed }
             gpus = 1
         }
     }
@@ -69,8 +69,8 @@ extension SessionLaunchModel {
     /// the status says which. Before the context is known, as recorded. One
     /// is what the Standard tab asks for, offered wherever any is.
     func relaunchGPUs(_ launch: RecentLaunch) -> (count: Int, note: String?) {
-        guard launch.resourceType == "fixed", launch.gpus > 0, knowsTheOffer else {
-            return (launch.resourceType == "fixed" ? launch.gpus : 0, nil)
+        guard launch.resourceType == .fixed, launch.gpus > 0, knowsTheOffer else {
+            return (launch.resourceType == .fixed ? launch.gpus : 0, nil)
         }
         guard gpuOffer.offersAny else {
             return (0, String(localized: "Relaunched without a GPU: this platform offers none"))

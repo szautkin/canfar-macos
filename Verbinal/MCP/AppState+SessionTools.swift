@@ -184,7 +184,8 @@ extension AppState {
                 let inCatalogue = image.map { _ in match != nil }
                 // Where the form puts the image, as it does: a catalogue one by its types, any other on Advanced.
                 let byImage = image.map { _ in match.map { LaunchFormTab.forImage(types: $0.types) } ?? .advanced }
-                let resources = LaunchResources(type: args.resources?.lowercased(), cores: args.cores, ram: args.ram, gpus: args.gpus)
+                let resources = LaunchResources(type: args.resources.flatMap { ResourceType(rawValue: $0.lowercased()) },
+                                                cores: args.cores, ram: args.ram, gpus: args.gpus)
                 // The tab it shows judges the GPUs: Standard one, Advanced the options (plan 42).
                 let shows = tab ?? byImage ?? self.launchFormTab
                 // What the Portal offers is known once its form is; what contradicts itself, always.

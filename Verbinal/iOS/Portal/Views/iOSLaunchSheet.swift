@@ -241,15 +241,14 @@ struct iOSLaunchSheet: View {
     private var resourcesSection: some View {
         Section("Resources") {
             Picker("Mode", selection: $launchModel.resourceType) {
-                Text("Flexible").tag("flexible")
-                Text("Fixed").tag("fixed")
+                ForEach(ResourceType.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
 
             // Standard: one GPU or none (plan 42).
             GPUCheckbox(isOn: $launchModel.usesAGPU, offered: model.gpuOffer.offersAny)
 
-            if model.resourceType == "fixed" {
+            if model.resourceType == .fixed {
                 ResourceSelectorView(
                     cores: $launchModel.cores,
                     ram: $launchModel.ram,

@@ -31,7 +31,7 @@ final class HeadlessLaunchModel {
     var cmd: String = ""
     var args: String = ""
     var replicas: Int = 1
-    var resourceType: String = "flexible" // "flexible" or "fixed"
+    var resourceType = ResourceType.flexible
     var cores: Int = 2
     var ram: Int = 8
     var gpus: Int = 0
@@ -139,7 +139,7 @@ final class HeadlessLaunchModel {
         let attempt = launchPhase.begin()
         launchStatus = String(localized: "Launching headless job…")
 
-        let isFixed = resourceType == "fixed"
+        let isFixed = resourceType == .fixed
         let params = HeadlessLaunchParams(
             name: trimmedName,
             image: image.id,
@@ -201,7 +201,7 @@ final class HeadlessLaunchModel {
                 image: image.id,
                 imageLabel: image.label,
                 project: selectedProject,
-                resourceType: params.cores != nil ? "fixed" : "flexible",
+                resourceType: params.cores != nil ? .fixed : .flexible,
                 cores: params.cores ?? 0,
                 ram: params.ram ?? 0,
                 gpus: params.gpus ?? 0,

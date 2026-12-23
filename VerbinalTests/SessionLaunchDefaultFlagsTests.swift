@@ -50,16 +50,16 @@ final class SessionLaunchDefaultFlagsTests: XCTestCase {
     // MARK: - Resources flag across states
 
     func testFlexibleResourceTypeMatchesSavedDefault() {
-        settingsService.setDefaultResources(resourceType: "flexible", cores: nil, ram: nil, gpus: nil, for: username)
+        settingsService.setDefaultResources(resourceType: .flexible, cores: nil, ram: nil, gpus: nil, for: username)
         let model = makeModel()
-        model.resourceType = "flexible"
+        model.resourceType = .flexible
         XCTAssertTrue(model.isSelectedResourcesDefault)
     }
 
     func testFixedMatchingResourcesIsDefault() {
-        settingsService.setDefaultResources(resourceType: "fixed", cores: 4, ram: 16, gpus: 1, for: username)
+        settingsService.setDefaultResources(resourceType: .fixed, cores: 4, ram: 16, gpus: 1, for: username)
         let model = makeModel()
-        model.resourceType = "fixed"
+        model.resourceType = .fixed
         model.cores = 4
         model.ram = 16
         model.gpus = 1
@@ -67,9 +67,9 @@ final class SessionLaunchDefaultFlagsTests: XCTestCase {
     }
 
     func testFixedNonMatchingResourcesNotDefault() {
-        settingsService.setDefaultResources(resourceType: "fixed", cores: 4, ram: 16, gpus: 1, for: username)
+        settingsService.setDefaultResources(resourceType: .fixed, cores: 4, ram: 16, gpus: 1, for: username)
         let model = makeModel()
-        model.resourceType = "fixed"
+        model.resourceType = .fixed
         model.cores = 8 // differs from saved 4
         model.ram = 16
         model.gpus = 1
@@ -77,9 +77,9 @@ final class SessionLaunchDefaultFlagsTests: XCTestCase {
     }
 
     func testEmptyUsernameNeverDefault() {
-        settingsService.setDefaultResources(resourceType: "flexible", cores: nil, ram: nil, gpus: nil, for: "")
+        settingsService.setDefaultResources(resourceType: .flexible, cores: nil, ram: nil, gpus: nil, for: "")
         let model = makeModel(username: "")
-        model.resourceType = "flexible"
+        model.resourceType = .flexible
         XCTAssertFalse(model.isSelectedResourcesDefault)
         XCTAssertFalse(model.isSelectedSessionTypeDefault)
     }
@@ -104,9 +104,9 @@ final class SessionLaunchDefaultFlagsTests: XCTestCase {
     }
 
     func testChangingCoresInvalidatesResourcesFlag() {
-        settingsService.setDefaultResources(resourceType: "fixed", cores: 4, ram: 16, gpus: 1, for: username)
+        settingsService.setDefaultResources(resourceType: .fixed, cores: 4, ram: 16, gpus: 1, for: username)
         let model = makeModel()
-        model.resourceType = "fixed"
+        model.resourceType = .fixed
         model.cores = 4
         model.ram = 16
         model.gpus = 1
@@ -120,7 +120,7 @@ final class SessionLaunchDefaultFlagsTests: XCTestCase {
 
     func testToggleDefaultResourcesRecomputesFlag() {
         let model = makeModel()
-        model.resourceType = "fixed"
+        model.resourceType = .fixed
         model.cores = 6
         model.ram = 12
         model.gpus = 0
@@ -147,9 +147,9 @@ final class SessionLaunchDefaultFlagsTests: XCTestCase {
 
     /// Settings saved before GPUs have none: with none chosen, that is the default.
     func testASavedDefaultWithoutGPUsMatchesNone() {
-        settingsService.setDefaultResources(resourceType: "fixed", cores: 4, ram: 16, gpus: nil, for: username)
+        settingsService.setDefaultResources(resourceType: .fixed, cores: 4, ram: 16, gpus: nil, for: username)
         let model = makeModel()
-        model.resourceType = "fixed"
+        model.resourceType = .fixed
         model.cores = 4
         model.ram = 16
         XCTAssertTrue(model.isSelectedResourcesDefault)

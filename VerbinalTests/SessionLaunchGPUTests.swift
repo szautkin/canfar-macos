@@ -88,9 +88,9 @@ final class SessionLaunchGPUTests: XCTestCase {
     /// one GPU with resourceType=custom — the combination Skaha takes.
     func testTheCheckboxSendsOneGPU() async throws {
         let (model, posted) = form(offer: staging)
-        XCTAssertEqual(model.resourceType, "flexible")
+        XCTAssertEqual(model.resourceType, .flexible)
         model.usesAGPU = true
-        XCTAssertEqual(model.resourceType, "fixed", "ticking it makes the resources Fixed")
+        XCTAssertEqual(model.resourceType, .fixed, "ticking it makes the resources Fixed")
         XCTAssertEqual(model.gpus, 1)
         await model.launch(from: .standard)
         let sent = try XCTUnwrap(posted.last)
@@ -100,12 +100,12 @@ final class SessionLaunchGPUTests: XCTestCase {
 
     func testNoTickSendsNoGPUs() async throws {
         let (model, posted) = form(offer: staging)
-        model.resourceType = "fixed"
+        model.resourceType = .fixed
         await model.launch(from: .standard)
         XCTAssertNil(try XCTUnwrap(posted.last)["gpus"])
         model.usesAGPU = true
         model.usesAGPU = false
-        XCTAssertEqual(model.resourceType, "fixed", "unticking leaves Fixed as it is")
+        XCTAssertEqual(model.resourceType, .fixed, "unticking leaves Fixed as it is")
         await model.launch(from: .standard)
         XCTAssertNil(try XCTUnwrap(posted.last)["gpus"])
     }
@@ -140,7 +140,7 @@ final class SessionLaunchGPUTests: XCTestCase {
     /// offered 7, or Advanced's — launched from Standard is one.
     func testASavedDefaultOfSeveralGPUsGivesOne() async throws {
         let (model, posted) = form(offer: staging)
-        model.apply(LaunchResources(type: "fixed", cores: 2, ram: 8, gpus: nil))
+        model.apply(LaunchResources(type: .fixed, cores: 2, ram: 8, gpus: nil))
         model.gpus = 7
         await model.launch(from: .standard)
         XCTAssertEqual(try XCTUnwrap(posted.last)["gpus"], "1", "an interactive session takes at most one")
@@ -150,7 +150,7 @@ final class SessionLaunchGPUTests: XCTestCase {
 
     private func advanced(_ model: SessionLaunchModel) {
         model.customImageUrl = "images.canfar.net/me/llm-server:1.0"
-        model.resourceType = "fixed"
+        model.resourceType = .fixed
     }
 
     func testAdvancedSendsTheCountChosen() async throws {
@@ -198,7 +198,7 @@ final class SessionLaunchGPUTests: XCTestCase {
 
     private func recorded(gpus: Int) -> RecentLaunch {
         RecentLaunch(name: "old", type: "notebook", image: "images.canfar.net/skaha/notebook:1.0",
-                     resourceType: "fixed", cores: 2, ram: 8, gpus: gpus)
+                     resourceType: .fixed, cores: 2, ram: 8, gpus: gpus)
     }
 
     func testARelaunchKeepsAnOfferedCount() async throws {
@@ -296,7 +296,7 @@ final class SessionLaunchGPUTests: XCTestCase {
         let (model, posted) = form(offer: staging)
         let launched = await model.relaunch(RecentLaunch(name: "old", type: "notebook",
                                                          image: "images.canfar.net/skaha/notebook:1.0",
-                                                         resourceType: "flexible", cores: 0, ram: 0, gpus: 0))
+                                                         resourceType: .flexible, cores: 0, ram: 0, gpus: 0))
         XCTAssertTrue(launched)
         let sent = try XCTUnwrap(posted.last)
         XCTAssertNil(sent["cores"])
