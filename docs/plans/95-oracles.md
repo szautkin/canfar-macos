@@ -1628,19 +1628,20 @@ storage, Spec project and Research suites: 234 tests, 0 failures, 1 skipped by d
   one side cleared a whole structure and the other, field by field, only emptied some of it, the clear
   stands and nobody is asked; a field typed there is still asked about, as D21 says. The same history
   fails on the code before plan 98. Case G29 in `SyncCases.all`; unit test in `SyncMergeTests`.
-- **G30 (S3), the oracle's: open, D29 (2026-12-22, plan 98).** B types a text and syncs; A types one, so
+- **G30 (S3), the oracle's: D29 (a) (2026-12-22, plan 98).** B types a text and syncs; A types one, so
   A's waits against B's. A clears the note, then chooses Keep the Other's on what waited: B's text again.
   B, which has not synced since, types another text over its own. B is asked: its text, or A's clear. That
   question is a true one: B never saw the clear. S3 calls it false: in the model A's choice puts B's text
   in place of the clear for everyone at once, so what B typed over its text counts as typed "with the
   clear in hand". The code before plan 98 gives the same answer to the same history. Plan 98 only changed
   how many storage calls a sync makes, and with it the histories the seed gives.
-  The law's own seed reaches it, so `testS3NoFalseConflict` fails until D29 is decided.
+  The law's own seed reaches it: `testS3NoFalseConflict` failed until D29. Case G30 in `SyncCases.all`.
 - Since plan 98 each sync also asks whether the collection's own folder is public (a public one is not
   synced), so the hand-made race orders of `raceOrder`, F2c and G18 name that call too. The laws and what
   the cases reach are as they were.
 
-- **D29 — A choice another Mac has not heard of** (O1's model, from G30). **Open, for the person.**
+- **D29 — A choice another Mac has not heard of** (O1's model, from G30). *Asked, and taken as recommended,
+  (a), on the person's word to go on, 2026-12-23; the person may reverse it.*
   - (a) The model notes which choices each Mac may have heard of: its own, and those of the Macs that synced
     before it did. S3 follows a choice only from a value typed where it had been heard of. S3's words, its
     limits, and what S1 accepts stay as they are. Calibrated both ways: B's question is accepted when B had

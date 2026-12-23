@@ -12,9 +12,10 @@ and 23.
 - **One batch, one owner.** Each batch's files were changed by one agent, reviewed as a diff by the lead,
   then built and tested together with what it depended on, and committed with its outcomes.
 - **Code fixed, not tests.** A test changed only when it was proven wrong. Those are listed below.
-- **Oracles.** No law, model, generator or tolerance changed (`docs/oracles.md`, rule 4). One case was
-  added (G29), three race orders follow a new storage call, and `scripts/oracle-gaps` owns the files that
-  were split off. Where a finding asked for a law or a model to change, it is open below, for the person.
+- **Oracles.** No law, limit, generator or tolerance changed (`docs/oracles.md`, rule 4). One model did, asked
+  first (plan 95 D29): the sync's notes which choices each Mac may have heard of. Two cases were added (G29, G30),
+  three race orders follow a new storage call, and `scripts/oracle-gaps` owns the files that were split off.
+  Where a finding asked for another law or model to change, it is open below, for the person.
 
 ## Tests that were wrong
 
@@ -95,10 +96,6 @@ For the change log of the release that carries it.
 Each was left as it is. The finding's own record says more.
 
 **Laws and models of the oracles**
-- **D29 (plan 95), the sync.** `testS3NoFalseConflict` fails on one history, G30: the app asks a question that is
-  right to ask, and the test's model calls it false, because the model does not note which choices each Mac has
-  heard of. Proposed: it notes them (`d29-proposed-model.patch`, not applied). Tried in a copy on 1,000 histories:
-  all seven laws pass.
 - **NR-P8-035**, the screens: the check of Home's tiles never bounds the last line. Proposed: bound it too.
 - **NR-P8-466**, the sync's S5 (never a clock) has no hand-made cases. Proposed: replay the others' with the
   clock ten years off.
@@ -147,7 +144,7 @@ On what is committed, 2026-12-23, on macOS 27.2.1 with the screen locked:
 | iPhone and iPad | 79 | 0 | 0 |
 | Recipes, Python | 64 | 156 | 0 |
 
-- The one failure is `testS3NoFalseConflict` (D29, above).
+- The one failure was `testS3NoFalseConflict`. It passes since D29 (a), with all seven laws of the sync.
 - After that run, two older errors were fixed, Copy to Storage and Claude Desktop's configuration (above), each with
   a test that failed before. The project, connection and guardrail tests and oracle O3 were run again, and pass.
 - The Release build works for Apple silicon and Intel, with Xcode 27.3. CI builds with 16.4: it has not run on this
