@@ -221,8 +221,8 @@
    "category": "ARCH",
    "file": "VerbinalTests/SyncOracleTests.swift",
    "title": "Monolithic 2,317-line SyncOracleTests file conflates 7 subsystems",
-   "status": "needs-lead",
-   "note": "Real size, but a restructure of an oracle, not hygiene. Proposal: move, without edits, into VerbinalTests/SyncOracle/{Laws,Histories,Cases,Model,World,Tests}.swift, keep the class name SyncOracleTests, update docs/oracles.md and scripts/oracle-gaps if they name the file."
+   "status": "fixed",
+   "note": "Moved, without an edit, into VerbinalTests/SyncOracle/: history, cases, model, checks, storage, Macs and world, 184 to 492 lines each. The laws and the test class stay in SyncOracleTests.swift; docs/oracles.md says where the parts are."
   },
   {
    "id": "NR-P8-524",
