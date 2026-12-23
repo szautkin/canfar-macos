@@ -6,6 +6,7 @@
 
 import Foundation
 import Observation
+import os.log
 import VerbinalKit
 
 /// The person's VizieR and Sesame mirrors, Settings ▸ Endpoints ▸ Catalogues
@@ -15,6 +16,7 @@ import VerbinalKit
 @Observable
 final class CatalogueMirrorStore {
     private static let key = "com.codebg.Verbinal.endpoints.catalogueMirrors"
+    private static let logger = Logger(subsystem: "com.codebg.Verbinal", category: "CatalogueMirrors")
 
     private(set) var mirrors: [CatalogueMirror]
     /// What every request reads.
@@ -26,7 +28,14 @@ final class CatalogueMirrorStore {
     init(userDefaults: UserDefaults = .standard, changes: ChangeLog = .shared, live: LiveMirrors = .shared) {
         self.userDefaults = userDefaults
         self.changes = changes
-        let saved = userDefaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode([CatalogueMirror].self, from: $0) }
+        var saved: [CatalogueMirror]?
+        if let data = userDefaults.data(forKey: Self.key) {
+            do {
+                saved = try JSONDecoder().decode([CatalogueMirror].self, from: data)
+            } catch {
+                Self.logger.error("saved mirrors not read, the app's own used: \(error.localizedDescription, privacy: .public)")
+            }
+        }
         let mirrors = CatalogueMirror.merged(saved: saved)
         self.mirrors = mirrors
         self.live = live
@@ -60,7 +69,7 @@ final class CatalogueMirrorStore {
         guard !mirrors.contains(where: { $0.id == mirror.id }) else {
             return String(localized: "A mirror of that name is in the list already.")
         }
-        persist(mirrors + [mirror], "the catalogue mirror \(mirror.name), \(mirror.asu ?? mirror.tap ?? "")")
+        persist(mirrors + [mirror], "the catalogue mirror \(mirror.name), \(mirror.asu ?? mirror.tap ?? mirror.sesame ?? "")")
         return nil
     }
 
@@ -82,7 +91,13 @@ final class CatalogueMirrorStore {
     }
 
     private func persist(_ updated: [CatalogueMirror], _ what: String) {
-        guard let data = try? JSONEncoder().encode(updated) else { return }
+        let data: Data
+        do {
+            data = try JSONEncoder().encode(updated)
+        } catch {
+            Self.logger.error("mirrors not saved: \(error.localizedDescription, privacy: .public)")
+            return
+        }
         userDefaults.set(data, forKey: Self.key)
         mirrors = updated
         live.update(updated)

@@ -159,14 +159,22 @@ final class MCPDiagnosticsModel {
                          "Grant access to the Claude folder to check/repair the config.", fix: .grantConfigAccess)
         case .unreadable(let why):
             return check("config", "Claude config registered", .warn, "Config not readable: \(why).", fix: .grantConfigAccess)
+        case .notJSON:
+            return check("config", "Claude config registered", .warn,
+                         "Claude’s config is not valid JSON — correct the file, then check again.")
         case .fileMissing:
             return check("config", "Claude config registered", .fail,
                          "No claude_desktop_config.json yet — create the entry.", fix: .updateConfig)
         case .noEntry:
             return check("config", "Claude config registered", .fail,
                          "No “\(MCPIntegrationSettingsService.serverKey)” entry — add it.", fix: .updateConfig)
-        case .entry(let command):
+        case .entry(let command, let args):
             if command == helperPath {
+                // Without "mcp" the client would open the app itself, not the server.
+                guard args == MCPIntegrationSettingsService.serverLaunchArguments else {
+                    return check("config", "Claude config registered", .warn,
+                                 "The entry does not start this app as the MCP server — update it.", fix: .updateConfig)
+                }
                 return command.contains("/DerivedData/")
                     ? check("config", "Claude config registered", .warn, "Points at a dev build: \(command)")
                     : check("config", "Claude config registered", .pass, "Points at this app’s MCP server.")
@@ -244,9 +252,15 @@ final class MCPDiagnosticsModel {
     // MARK: - Helper launch self-test
 
     func runSelfTest() async {
+        // One at a time: a second would end the first's spinner and write over its answer.
+        guard !isRunningSelfTest else { return }
         guard agents.isEnabled, agents.isRunning, let socketPath = agents.socketPath else {
-            selfTest = check("selfTest", "Helper launch self-test", .fail,
-                             "Start the MCP server first (Allow external AI agents).", fix: .enableServer)
+            // Switched on and not up needs a restart: switching it on again does nothing.
+            selfTest = agents.isEnabled
+                ? check("selfTest", "Helper launch self-test", .fail,
+                        "Server is enabled but the listener didn’t come up.", fix: .restartServer)
+                : check("selfTest", "Helper launch self-test", .fail,
+                        "Start the MCP server first (Allow external AI agents).", fix: .enableServer)
             return
         }
         let helperPath: String
@@ -337,7 +351,10 @@ final class MCPDiagnosticsModel {
     /// detached task. Distinguishes SIGTRAP (sandbox-container failure) from a
     /// clean round-trip, and reports `.spawnDenied` if the sandbox refuses to
     /// launch the helper at all (→ caller falls back to loopback).
-    nonisolated static func performSpawnProbe(helperPath: String) -> SelfTestOutcome {
+    nonisolated static func performSpawnProbe(
+        helperPath: String, arguments: [String] = MCPIntegrationSettingsService.serverLaunchArguments,
+        patience: TimeInterval = 5
+    ) -> SelfTestOutcome {
         let url = URL(fileURLWithPath: helperPath)
         guard FileManager.default.isExecutableFile(atPath: helperPath) else { return .helperMissing(helperPath) }
 
@@ -345,7 +362,7 @@ final class MCPDiagnosticsModel {
         proc.executableURL = url
         // The server IS the app binary; the `mcp` argument switches it into
         // headless bridge mode (without it we'd launch the GUI instead).
-        proc.arguments = MCPIntegrationSettingsService.serverLaunchArguments
+        proc.arguments = arguments
         let stdinPipe = Pipe(), stdoutPipe = Pipe(), stderrPipe = Pipe()
         proc.standardInput = stdinPipe
         proc.standardOutput = stdoutPipe
@@ -357,16 +374,16 @@ final class MCPDiagnosticsModel {
         // ndjson initialize frame (StdioTransport is newline-delimited).
         if let body = try? JSONSerialization.data(withJSONObject: initializeRequest()) {
             var frame = body; frame.append(0x0A)
+            // A helper that has already died must give an error here, not SIGPIPE, which would end this app.
+            _ = fcntl(stdinPipe.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
             try? stdinPipe.fileHandleForWriting.write(contentsOf: frame)
         }
 
-        // Read the first ndjson line, bounded by a 5s deadline.
+        // Read the first ndjson line, bounded by the deadline.
         var buf = Data()
-        let deadline = Date().addingTimeInterval(5)
-        let outFH = stdoutPipe.fileHandleForReading
-        while Date() < deadline {
-            let chunk = outFH.availableData      // blocks until data or EOF
-            if chunk.isEmpty { break }           // EOF — helper closed/died
+        let deadline = Date().addingTimeInterval(patience)
+        let outFD = stdoutPipe.fileHandleForReading.fileDescriptor
+        while Date() < deadline, let chunk = readChunk(outFD, before: deadline) {
             buf.append(chunk)
             if buf.firstIndex(of: 0x0A) != nil { break }
         }
@@ -402,11 +419,32 @@ final class MCPDiagnosticsModel {
         if !weTerminated && proc.terminationReason == .uncaughtSignal {
             return proc.terminationStatus == SIGTRAP ? .sigtrap : .signal(proc.terminationStatus)
         }
-        let errText = String(data: stderrPipe.fileHandleForReading.availableData, encoding: .utf8) ?? ""
+        // What is there now: a child of the helper may hold the pipe open for ever.
+        var errData = Data()
+        let drainBy = Date().addingTimeInterval(0.2)
+        let errFD = stderrPipe.fileHandleForReading.fileDescriptor
+        while errData.count < 65_536, Date() < drainBy, let chunk = readChunk(errFD, before: drainBy) {
+            errData.append(chunk)
+        }
+        let errText = String(decoding: errData, as: UTF8.self)
         if !weTerminated && proc.terminationStatus != 0 {
             return .exited(code: proc.terminationStatus, stderr: errText)
         }
         return .timeout
+    }
+
+    /// What `descriptor` says next, waiting no later than `deadline`: nil at
+    /// its end, on an error, or when nothing came in time.
+    private nonisolated static func readChunk(_ descriptor: Int32, before deadline: Date) -> Data? {
+        var waiting = pollfd(fd: descriptor, events: Int16(POLLIN), revents: 0)
+        var ready: Int32
+        repeat {
+            ready = poll(&waiting, 1, max(0, Int32(deadline.timeIntervalSinceNow * 1000)))
+        } while ready < 0 && errno == EINTR
+        guard ready > 0 else { return nil }
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        let count = Darwin.read(descriptor, &buffer, buffer.count)
+        return count > 0 ? Data(buffer.prefix(count)) : nil
     }
 
     /// Spawn-free fallback: dial the app's own live socket and round-trip an

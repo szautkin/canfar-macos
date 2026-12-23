@@ -31,10 +31,11 @@ struct ImageDiscoverySettings: Equatable, Sendable {
 
     /// Registry host the credentials authenticate against, e.g.
     /// `"images.canfar.net"`. Used by Skaha's
-    /// `x-skaha-registry-auth` header logic. Empty string treated
-    /// the same as the default — `currentAuthHeader()` ignores
-    /// auth when host is missing.
-    var registryHost: String = "images.canfar.net"
+    /// `x-skaha-registry-auth` header logic. A blank typed in the
+    /// field is kept as the default.
+    var registryHost: String = ImageDiscoverySettings.defaultRegistryHost
+
+    static let defaultRegistryHost = "images.canfar.net"
 
     /// Username for the registry. For CANFAR Harbor, your CADC
     /// username (e.g. `szautkin`); for other registries the
@@ -67,6 +68,6 @@ struct ImageDiscoverySettings: Equatable, Sendable {
         username.isEmpty
             && !hasSecret
             && inspectorImage == ImageDiscoverySettings.defaultInspectorImage
-            && (registryHost == "images.canfar.net" || registryHost.isEmpty)
+            && (registryHost == ImageDiscoverySettings.defaultRegistryHost || registryHost.isEmpty)
     }
 }

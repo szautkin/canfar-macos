@@ -25,8 +25,10 @@ struct CatalogueMirrorsSection: View {
     var body: some View {
         Section {
             TimelineView(.periodic(from: .now, by: 15)) { _ in
+                // Read once for all the rows: each reading goes through every request kept.
+                let stats = RequestLedger.shared.stats()
                 ForEach(Array(store.mirrors.enumerated()), id: \.element.id) { index, mirror in
-                    row(mirror, index: index)
+                    row(mirror, index: index, state: VizierClient.ledgerState(mirror, in: stats))
                 }
             }
             HStack {
@@ -61,7 +63,7 @@ struct CatalogueMirrorsSection: View {
         .uiPresented("Remove a Catalogue Mirror?", .confirmation, item: $removing)
     }
 
-    private func row(_ mirror: CatalogueMirror, index: Int) -> some View {
+    private func row(_ mirror: CatalogueMirror, index: Int, state: MirrorState) -> some View {
         HStack(spacing: 8) {
             Toggle(isOn: Binding(get: { mirror.enabled }, set: { store.setEnabled($0, id: mirror.id) })) {
                 VStack(alignment: .leading, spacing: 1) {
@@ -69,14 +71,14 @@ struct CatalogueMirrorsSection: View {
                         Text(said(mirror.name, mirror))
                         ForEach(offers(mirror), id: \.self) { badge($0) }
                     }
-                    Text(mirror.place.isEmpty ? (mirror.coneHost ?? "") : "\(said(mirror.place, mirror)) · \(mirror.coneHost ?? mirror.sesameHost ?? "")")
+                    Text(mirror.place.isEmpty ? (mirror.coneHost ?? mirror.sesameHost ?? "") : "\(said(mirror.place, mirror)) · \(mirror.coneHost ?? mirror.sesameHost ?? "")")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    Text(stateWords(mirror))
+                    Text(stateWords(mirror, state))
                         .font(.caption2)
-                        .foregroundStyle(stateIsTrouble(mirror) ? .orange : .secondary)
+                        .foregroundStyle(stateIsTrouble(mirror, state) ? .orange : .secondary)
                 }
             }
             .toggleStyle(.switch)
@@ -118,19 +120,20 @@ struct CatalogueMirrorsSection: View {
     }
 
     /// The last check's words, else what the app's own requests showed.
-    private func stateWords(_ mirror: CatalogueMirror) -> String {
+    private func stateWords(_ mirror: CatalogueMirror, _ state: MirrorState) -> String {
         if !mirror.enabled { return String(localized: "Off: not asked") }
         if let checked = checked[mirror.id] { return checked.words }
-        switch VizierClient.ledgerState(mirror) {
+        switch state {
         case .unknown: return String(localized: "Not asked lately")
         case .answering(let since): return String(localized: "Answering, last at \(since.formatted(date: .omitted, time: .shortened))")
         case .failing(let since): return String(localized: "Not answering since \(since.formatted(date: .omitted, time: .shortened))")
         }
     }
 
-    private func stateIsTrouble(_ mirror: CatalogueMirror) -> Bool {
+    private func stateIsTrouble(_ mirror: CatalogueMirror, _ state: MirrorState) -> Bool {
+        if !mirror.enabled { return false }
         if let checked = checked[mirror.id] { return !checked.ok }
-        if case .failing = VizierClient.ledgerState(mirror) { return true }
+        if case .failing = state { return true }
         return false
     }
 
@@ -186,7 +189,8 @@ private struct AddMirrorSheet: View {
                 Button("Cancel", role: .cancel) { dismiss() }
                 Button("Add") { add() }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || vizier.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                              || vizier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
         .padding(20)
@@ -194,12 +198,12 @@ private struct AddMirrorSheet: View {
     }
 
     private func add() {
-        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let id = "mine-" + trimmed.lowercased().filter { $0.isLetter || $0.isNumber }
-        let address = vizier.trimmingCharacters(in: .whitespaces)
-        let names = sesame.trimmingCharacters(in: .whitespaces)
-        let mirror = CatalogueMirror(id: id, name: trimmed, place: "", asu: address.hasSuffix("/") ? String(address.dropLast()) : address,
-                                     sesame: names.isEmpty ? nil : names)
+        let address = vizier.trimmingCharacters(in: .whitespacesAndNewlines)
+        let names = sesame.trimmingCharacters(in: .whitespacesAndNewlines)
+        let mirror = CatalogueMirror(id: id, name: trimmed, place: "", asu: EndpointOverrides.normalize(address),
+                                     sesame: EndpointOverrides.normalize(names))
         guard address.lowercased().hasPrefix("https://"), names.isEmpty || names.lowercased().hasPrefix("https://") else {
             problem = String(localized: "A mirror needs an address that starts with https://.")
             return

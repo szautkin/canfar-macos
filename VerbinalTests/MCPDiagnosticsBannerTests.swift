@@ -21,6 +21,24 @@ final class MCPDiagnosticsBannerTests: XCTestCase {
         )
     }
 
+    /// Switching on what is already on would repair nothing.
+    func testTheSelfTestOfAServerSwitchedOnButDownOffersARestart() async throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "mcp-selftest-\(UUID().uuidString)"))
+        let agents = AgentsService(defaults: defaults)
+        agents.isEnabled = true   // a test host never listens
+        let model = MCPDiagnosticsModel(agents: agents, settings: MCPIntegrationSettingsService(defaults: defaults))
+        await model.runSelfTest()
+        XCTAssertEqual(model.selfTest?.fix, .restartServer)
+    }
+
+    /// A helper that says nothing and stays up: the probe gives up.
+    func testASilentHelperDoesNotHoldTheSelfTest() {
+        let started = Date()
+        let outcome = MCPDiagnosticsModel.performSpawnProbe(helperPath: "/bin/sleep", arguments: ["30"], patience: 0.5)
+        XCTAssertEqual(outcome, .timeout)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 15)
+    }
+
     func testFreshModelHasNoBanner() {
         XCTAssertFalse(makeModel().didUpdateConfig)
     }

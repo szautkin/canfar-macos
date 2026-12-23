@@ -21,8 +21,7 @@ struct ImageDiscoverySettingsTab: View {
     /// Local edit buffers. We don't bind directly to the service
     /// because the service publishes only AFTER persistence — a
     /// raw two-way binding would write on every keystroke. Local
-    /// buffers + explicit Save on Return / blur match the macOS
-    /// preferences convention.
+    /// buffers, kept by Save or Return.
     @State private var registryHost: String = ""
     @State private var username: String = ""
     @State private var secret: String = ""
@@ -42,6 +41,7 @@ struct ImageDiscoverySettingsTab: View {
     /// queue.
     @State private var isTestingCredentials: Bool = false
     @State private var testResult: ImageDiscoverySettingsService.RegistryTestResult?
+    @State private var credentialTest: Task<Void, Never>?
 
     private var service: ImageDiscoverySettingsService {
         appState.imageDiscoverySettings
@@ -75,6 +75,7 @@ struct ImageDiscoverySettingsTab: View {
         }
         .formStyle(.grouped)
         .onAppear { hydrateFromService() }
+        .onDisappear { dropCredentialTest() }
         .uiPresented("Reset Image Discovery Settings?", .alert, isPresented: $resetConfirmShown)
         .alert("Reset Image Discovery settings?", isPresented: $resetConfirmShown) {
             Button("Reset", role: .destructive) { resetAll() }
@@ -157,7 +158,7 @@ struct ImageDiscoverySettingsTab: View {
         saveSuccess = false
         // Stale test results would be misleading on re-open — if
         // the user came back to the tab, they get a fresh slate.
-        testResult = nil
+        dropCredentialTest()
     }
 
     private func saveRegistryHost() {
@@ -165,13 +166,13 @@ struct ImageDiscoverySettingsTab: View {
         registryHost = service.settings.registryHost
         // Any change invalidates the prior test result (creds
         // could now be authenticating against a different host).
-        testResult = nil
+        dropCredentialTest()
     }
 
     private func saveUsername() {
         service.setUsername(username)
         username = service.settings.username
-        testResult = nil
+        dropCredentialTest()
     }
 
     private func saveInspectorImage() {
@@ -186,13 +187,23 @@ struct ImageDiscoverySettingsTab: View {
     private func testCredentials() {
         if registryHost != service.settings.registryHost { saveRegistryHost() }
         if username != service.settings.username { saveUsername() }
+        dropCredentialTest()
         isTestingCredentials = true
-        testResult = nil
-        Task {
+        credentialTest = Task {
             let result = await service.testRegistryCredentials()
+            // Dropped since: it speaks of credentials no longer there.
+            guard !Task.isCancelled else { return }
             self.testResult = result
             self.isTestingCredentials = false
         }
+    }
+
+    /// Forgets the last test, and one under way.
+    private func dropCredentialTest() {
+        credentialTest?.cancel()
+        credentialTest = nil
+        isTestingCredentials = false
+        testResult = nil
     }
 
     private func saveSecret() {
@@ -201,12 +212,17 @@ struct ImageDiscoverySettingsTab: View {
         // is built from the current service state, not the field.
         if registryHost != service.settings.registryHost { saveRegistryHost() }
         if username != service.settings.username { saveUsername() }
+        // Blanks are no secret, and would remove the stored one: that is Remove Secret's.
+        guard !secret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            secret = ""
+            return
+        }
         do {
             try service.setSecret(secret)
             secret = ""
             saveError = nil
             saveSuccess = true
-            testResult = nil
+            dropCredentialTest()
         } catch {
             saveError = error.localizedDescription
             saveSuccess = false
@@ -218,6 +234,7 @@ struct ImageDiscoverySettingsTab: View {
             try service.clearSecret()
             saveError = nil
             saveSuccess = false
+            dropCredentialTest()
         } catch {
             saveError = error.localizedDescription
         }
@@ -244,11 +261,19 @@ fileprivate struct ImageDiscoveryCacheRow: View {
     let coordinator: ImageDiscoveryCoordinator
     @State private var count: Int? = nil
     @State private var clearing: Bool = false
+    @State private var clearError: String?
 
     var body: some View {
         HStack {
-            Label(label, systemImage: "shippingbox")
-                .font(.callout)
+            VStack(alignment: .leading, spacing: 2) {
+                Label(label, systemImage: "shippingbox")
+                    .font(.callout)
+                if let clearError {
+                    Text(clearError)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
+            }
             Spacer()
             Button("Clear", role: .destructive) {
                 // Explicitly hop back to the main actor after each
@@ -261,7 +286,12 @@ fileprivate struct ImageDiscoveryCacheRow: View {
                 // or the project enables Swift 6 strict concurrency.
                 Task { @MainActor in
                     clearing = true
-                    try? await coordinator.clearCache()
+                    do {
+                        try await coordinator.clearCache()
+                        clearError = nil
+                    } catch {
+                        clearError = error.localizedDescription
+                    }
                     count = await coordinator.cacheCount()
                     clearing = false
                 }
@@ -270,10 +300,9 @@ fileprivate struct ImageDiscoveryCacheRow: View {
             .help("Drop every cached image manifest; in-flight probes keep running")
             .disabled(clearing || (count ?? 0) == 0)
         }
+        // Counted each time the tab shows: probes add to the cache meanwhile.
         .task { @MainActor in
-            if count == nil {
-                count = await coordinator.cacheCount()
-            }
+            count = await coordinator.cacheCount()
         }
     }
 

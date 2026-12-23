@@ -63,6 +63,30 @@ final class SessionServiceTests: XCTestCase {
         XCTAssertEqual(captured["image"], "images.canfar.net/private-test/globus-ft:0.0.2")
     }
 
+    /// A port or "localhost" before a "/" names a registry; a tag does not.
+    func testLaunchKnowsARegistryByItsPortOrLocalhost() async throws {
+        let service = makeService()
+        var captured: [String: String] = [:]
+        MockURLProtocol.requestHandler = { request in
+            captured = self.capturedFormData(from: request)
+            let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (resp, Data(#"["sess-1"]"#.utf8))
+        }
+        for (asked, sent) in [("localhost/p/a:1", "localhost/p/a:1"), ("reg:5000/p/a:1", "reg:5000/p/a:1"),
+                              ("tool:1", "images.canfar.net/tool:1")] {
+            _ = try await service.launchSession(SessionLaunchParams(type: "notebook", name: "n", image: asked))
+            XCTAssertEqual(captured["image"], sent)
+        }
+    }
+
+    func testAnEmptyListOfIDsIsNoSessionID() async throws {
+        MockURLProtocol.requestHandler = { request in
+            (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data("[]".utf8))
+        }
+        let id = try await makeService().launchSession(SessionLaunchParams(type: "notebook", name: "n", image: "p/a:1"))
+        XCTAssertNil(id)
+    }
+
     func testLaunchKeepsFullRegistryPath() async throws {
         let service = makeService()
         var captured: [String: String] = [:]

@@ -85,6 +85,8 @@ final class EndpointResolutionTests: XCTestCase {
         XCTAssertFalse(EndpointOverrides.isValidBase("not a url"))
         XCTAssertFalse(EndpointOverrides.isValidBase("ftp://example.org/files"))
         XCTAssertFalse(EndpointOverrides.isValidBase("https://"))
+        XCTAssertFalse(EndpointOverrides.isValidBase("https://example.org/skaha?x=1"))
+        XCTAssertFalse(EndpointOverrides.isValidBase("https://example.org/skaha#top"))
         XCTAssertFalse(EndpointOverrides.isValidBase(""))
     }
 

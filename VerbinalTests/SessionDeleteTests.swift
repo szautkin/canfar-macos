@@ -109,6 +109,18 @@ final class SessionDeleteTests: XCTestCase {
         XCTAssertTrue(change?.failure?.contains("still Running") == true, "\(String(describing: change?.failure))")
     }
 
+    func testAnAskCountOfNoneStillSaysItIsRunning() async throws {
+        let skaha = FakeSkaha([["id": "c1", "type": "carta", "status": "Running", "name": "c"]])
+        skaha.ignoresDeletes = true
+        MockURLProtocol.requestHandler = { skaha.handle($0) }
+        let service = SessionService(network: NetworkClient(session: MockURLProtocol.mockSession()), changes: changes,
+                                     confirmation: (attempts: 0, interval: .milliseconds(1)))
+        do {
+            try await service.deleteSession(id: "c1")
+            XCTFail("it is still running")
+        } catch is SessionStillRunning {}
+    }
+
     func testASessionAlreadyGoingCountsAsDeleted() async throws {
         let skaha = FakeSkaha([["id": "f1", "type": "firefly", "status": "Terminating", "name": "f"]])
         skaha.ignoresDeletes = true

@@ -35,7 +35,7 @@ final class EndpointRegistryService {
         case failed(String)
     }
 
-    private static let logger = Logger(subsystem: "com.codebg.Verbinal", category: "EndpointRegistry")
+    nonisolated private static let logger = Logger(subsystem: "com.codebg.Verbinal", category: "EndpointRegistry")
 
     /// CADC archive services share one host root; each entry maps the
     /// resource ID to the path suffix its service root carries, so the
@@ -51,8 +51,8 @@ final class EndpointRegistryService {
     private let client: RegistryClient
     private let cacheURL: URL
 
-    /// Last successful resolution (possibly loaded from disk).
-    private(set) var cached: ResolvedEndpoints?
+    /// Last successful resolution (possibly loaded from disk), of any registry.
+    private var stored: ResolvedEndpoints?
     private(set) var refreshState: RefreshState = .idle
     /// Told when a refresh has an answer: the app applies it live.
     @ObservationIgnored var onChange: (@MainActor () -> Void)?
@@ -76,7 +76,7 @@ final class EndpointRegistryService {
         // constructed.
         if let data = try? Data(contentsOf: cacheURL),
            let decoded = try? JSONDecoder().decode(ResolvedEndpoints.self, from: data) {
-            self.cached = decoded
+            self.stored = decoded
         }
     }
 
@@ -89,26 +89,27 @@ final class EndpointRegistryService {
 
     // MARK: - Effective values
 
-    /// A cache produced by a different registry must not apply — the user
-    /// pointing the app at another registry invalidates old resolutions.
-    private var applicableCache: ResolvedEndpoints? {
-        guard let cached else { return nil }
-        let registry = EndpointResolution.effectiveValue(
-            for: .registryBaseURL, overrides: settings.overrides, resolved: nil
-        )
-        return cached.registryBaseURL == registry ? cached : nil
+    /// A cache produced by a different registry must not apply, nor be shown —
+    /// the user pointing the app at another registry invalidates old resolutions.
+    var cached: ResolvedEndpoints? {
+        guard let stored, stored.registryBaseURL == registryURL else { return nil }
+        return stored
+    }
+
+    private var registryURL: String {
+        EndpointResolution.effectiveValue(for: .registryBaseURL, overrides: settings.overrides, resolved: nil)
     }
 
     func effectiveEndpoints() -> APIEndpoints {
-        EndpointResolution.effective(overrides: settings.overrides, resolved: applicableCache)
+        EndpointResolution.effective(overrides: settings.overrides, resolved: cached)
     }
 
     func effectiveValue(for field: EndpointField) -> String {
-        EndpointResolution.effectiveValue(for: field, overrides: settings.overrides, resolved: applicableCache)
+        EndpointResolution.effectiveValue(for: field, overrides: settings.overrides, resolved: cached)
     }
 
     func source(for field: EndpointField) -> EndpointSource {
-        EndpointResolution.source(for: field, overrides: settings.overrides, resolved: applicableCache)
+        EndpointResolution.source(for: field, overrides: settings.overrides, resolved: cached)
     }
 
     // MARK: - Refresh
@@ -116,7 +117,7 @@ final class EndpointRegistryService {
     /// Launch policy: hit the registry only when there's no usable cache
     /// or it is older than `maxAge`. "Refresh Now" bypasses this.
     func refreshIfStale(maxAge: TimeInterval = EndpointRegistryService.freshFor) async {
-        if let cache = applicableCache, Date().timeIntervalSince(cache.fetchedAt) < maxAge {
+        if let cache = cached, Date().timeIntervalSince(cache.fetchedAt) < maxAge {
             return
         }
         await refresh()
@@ -135,18 +136,37 @@ final class EndpointRegistryService {
         guard refreshState != .refreshing else { return }
         refreshState = .refreshing
 
-        let registry = EndpointResolution.effectiveValue(
-            for: .registryBaseURL, overrides: settings.overrides, resolved: nil
-        )
+        // The person may point at another registry while one is asked: that
+        // one's answer is dropped and the new one asked, whose own call the
+        // guard above turned away.
+        var registry: String
+        var outcome: Outcome
+        repeat {
+            registry = registryURL
+            outcome = await resolve(from: registry)
+        } while registry != registryURL
 
+        switch outcome {
+        case .failed(let message):
+            refreshState = .failed(message)
+        case .resolved(let resolved):
+            publish(resolved)
+        }
+    }
+
+    private enum Outcome {
+        case resolved(ResolvedEndpoints)
+        case failed(String)
+    }
+
+    private func resolve(from registry: String) async -> Outcome {
         let resourceCaps: [String: String]
         do {
             resourceCaps = try await client.fetchResourceCaps(
                 from: APIEndpoints(registryBaseURL: registry).resourceCapsURL)
         } catch {
             Self.logger.warning("resource-caps fetch failed: \(error.localizedDescription, privacy: .public)")
-            refreshState = .failed("Could not reach the registry: \(error.localizedDescription)")
-            return
+            return .failed("Could not reach the registry: \(error.localizedDescription)")
         }
 
         // Fetch capabilities for every app-relevant service that the
@@ -163,11 +183,18 @@ final class EndpointRegistryService {
             of: (String, [RegistryClient.Capability])?.self
         ) { group in
             for id in wantedIDs {
-                guard let capsURL = resourceCaps[id] else { continue }
+                guard let capsURL = resourceCaps[id], Self.isAcceptable(capsURL, from: registry) else { continue }
                 group.addTask {
                     do {
-                        return (id, try await client.fetchCapabilities(at: capsURL))
+                        let caps = Self.acceptable(try await client.fetchCapabilities(at: capsURL), from: registry)
+                        // An error page answered 200 reads as none.
+                        guard !caps.isEmpty else {
+                            Self.logger.warning("no capabilities read for \(id, privacy: .public) at \(capsURL, privacy: .public)")
+                            return nil
+                        }
+                        return (id, caps)
                     } catch {
+                        Self.logger.warning("capabilities fetch failed for \(id, privacy: .public) at \(capsURL, privacy: .public): \(error.localizedDescription, privacy: .public)")
                         return nil
                     }
                 }
@@ -180,8 +207,7 @@ final class EndpointRegistryService {
         }
 
         guard !capabilitiesByID.isEmpty else {
-            refreshState = .failed("The registry answered, but no service capabilities could be read.")
-            return
+            return .failed("The registry answered, but no service capabilities could be read.")
         }
 
         var resolved = ResolvedEndpoints(fetchedAt: Date(), registryBaseURL: registry)
@@ -202,7 +228,7 @@ final class EndpointRegistryService {
         for capability in ServiceCapability.allCases {
             guard let caps = capabilitiesByID[capability.resourceID],
                   let url = RegistryClient.accessURL(for: capability.standardID, in: caps) else { continue }
-            published[capability] = url.hasSuffix("/") ? String(url.dropLast()) : url
+            published[capability] = EndpointOverrides.normalize(url)
         }
         // Storage's nodes URL is the storage base below, not a URL of its own.
         let nodes = published.removeValue(forKey: .nodes)
@@ -238,7 +264,7 @@ final class EndpointRegistryService {
         // Partial success: keep prior roots/values for services the
         // registry didn't answer this round (a flaky capabilities fetch
         // must not blank a previously-good cache entry).
-        if let previous = cached, previous.registryBaseURL == registry {
+        if let previous = stored, previous.registryBaseURL == registry {
             for (id, root) in previous.perService where resolved.perService[id] == nil {
                 resolved.perService[id] = root
             }
@@ -248,11 +274,17 @@ final class EndpointRegistryService {
             for (capability, url) in previous.capabilities ?? [:] where resolved.capabilities?[capability] == nil {
                 resolved.capabilities?[capability] = url
             }
-            if resolved.warnings.isEmpty, !previous.warnings.isEmpty {
+            // A warning stands only while an archive service it spoke of is silent.
+            let silent = Self.archiveServices.contains { resourceCaps[$0.id] != nil && capabilitiesByID[$0.id] == nil }
+            if silent, resolved.warnings.isEmpty {
                 resolved.warnings = previous.warnings
             }
         }
 
+        return .resolved(resolved)
+    }
+
+    private func publish(_ resolved: ResolvedEndpoints) {
         // Persist first, publish after — a crash between the two leaves
         // the previous cache intact rather than a half-applied state.
         do {
@@ -266,9 +298,30 @@ final class EndpointRegistryService {
             Self.logger.warning("endpoint cache write failed: \(error.localizedDescription, privacy: .public)")
         }
 
-        cached = resolved
+        stored = resolved
         refreshState = .idle
         onChange?()
-        Self.logger.info("Resolved \(resolved.perService.count, privacy: .public) services from \(registry, privacy: .public)")
+        Self.logger.info("Resolved \(resolved.perService.count, privacy: .public) services from \(resolved.registryBaseURL, privacy: .public)")
+    }
+
+    // MARK: - What a registry may name
+
+    /// An HTTPS address with a host; plain HTTP only from a registry that is
+    /// itself asked over it, as a person's own test deployment may be.
+    nonisolated private static func isAcceptable(_ address: String, from registry: String) -> Bool {
+        guard let url = URL(string: address), url.host?.isEmpty == false else { return false }
+        switch url.scheme?.lowercased() {
+        case "https": return true
+        case "http": return URL(string: registry)?.scheme?.lowercased() == "http"
+        default: return false
+        }
+    }
+
+    nonisolated private static func acceptable(_ capabilities: [RegistryClient.Capability],
+                                               from registry: String) -> [RegistryClient.Capability] {
+        capabilities.map { capability in
+            .init(standardID: capability.standardID,
+                  accessURLs: capability.accessURLs.filter { isAcceptable($0, from: registry) })
+        }
     }
 }

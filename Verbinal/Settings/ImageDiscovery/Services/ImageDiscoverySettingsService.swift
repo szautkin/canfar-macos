@@ -74,8 +74,10 @@ final class ImageDiscoverySettingsService {
     // MARK: - Write knobs
 
     func setRegistryHost(_ value: String) {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        let final = trimmed.isEmpty ? "images.canfar.net" : trimmed
+        // As pasted from a browser: the host alone, which the test URL and the Keychain account are made of.
+        var host = RegistryImage.normalized(value)
+        while host.hasSuffix("/") { host.removeLast() }
+        let final = host.isEmpty ? ImageDiscoverySettings.defaultRegistryHost : host
         guard final != settings.registryHost else { return }
         userDefaults.set(final, forKey: Self.keyRegistryHost)
         settings.registryHost = final
@@ -129,11 +131,15 @@ final class ImageDiscoverySettingsService {
     }
 
     func clearSecret() throws {
+        // Without a username there is no account, so nothing was stored.
+        guard !settings.username.isEmpty else { return }
+        let hadSecret = settings.hasSecret
         try KeychainStorage.deleteGeneric(
             service: Self.keychainServiceID,
             account: keychainAccount(host: settings.registryHost, username: settings.username)
         )
         settings.hasSecret = false
+        guard hadSecret else { return }
         changes.done("remove_secret", "the Image Discovery registry secret for \(settings.username) at \(settings.registryHost)")
     }
 
@@ -141,11 +147,13 @@ final class ImageDiscoverySettingsService {
     /// teardown; the Settings UI exposes this behind a destructive
     /// Reset button.
     func resetToDefaults() throws {
-        try? clearSecret()
+        try clearSecret()
+        let changed = !settings.isAllDefaults
         userDefaults.removeObject(forKey: Self.keyRegistryHost)
         userDefaults.removeObject(forKey: Self.keyUsername)
         userDefaults.removeObject(forKey: Self.keyInspectorImage)
         settings = ImageDiscoverySettings()
+        if changed { changes.done("change_setting", "the Image Discovery settings to their defaults") }
     }
 
     // MARK: - Auth header for the probe path
@@ -178,11 +186,12 @@ final class ImageDiscoverySettingsService {
 
     private nonisolated static func readSecret(host: String, username: String) throws -> String? {
         guard !username.isEmpty else { return nil }
-        let account = "\(host):\(username)"
-        return try KeychainStorage.readGeneric(
+        let secret = try KeychainStorage.readGeneric(
             service: keychainServiceID,
-            account: account
+            account: "\(host):\(username)"
         )
+        // An empty item is no secret, to every caller alike.
+        return secret?.isEmpty == false ? secret : nil
     }
 
     private nonisolated func keychainAccount(host: String, username: String) -> String {
@@ -271,10 +280,14 @@ final class ImageDiscoverySettingsService {
         guard !user.isEmpty else {
             return .missingConfiguration(reason: "Username is empty.")
         }
-        // `try?` flattens here — `readSecret` throws and returns
-        // `String?`, so `try?` yields a single-optional `String?`.
-        guard let secret = try? Self.readSecret(host: host, username: user),
-              !secret.isEmpty else {
+        let stored: String?
+        do {
+            stored = try Self.readSecret(host: host, username: user)
+        } catch {
+            // The secret may well be there: not the words for one that is missing.
+            return .missingConfiguration(reason: String(localized: "The Keychain could not be read: \(error.localizedDescription)"))
+        }
+        guard let secret = stored else {
             return .missingConfiguration(reason: "No secret stored — paste your Harbor CLI secret and click Save Secret first.")
         }
         return await Self.performCredentialTest(
@@ -312,7 +325,9 @@ final class ImageDiscoverySettingsService {
         }
 
         // Step 1: ping /v2/ to discover the auth realm.
-        guard let pingURL = URL(string: "https://\(host)/v2/") else {
+        // A host and port alone: a path, "@", "?" or "#" would send the credentials elsewhere.
+        guard let pingURL = URL(string: "https://\(host)/v2/"), pingURL.path == "/v2",
+              pingURL.user == nil, pingURL.password == nil, pingURL.query == nil, pingURL.fragment == nil else {
             return .networkError(message: "Could not construct https://\(host)/v2/")
         }
         var pingRequest = URLRequest(url: pingURL)
@@ -348,6 +363,10 @@ final class ImageDiscoverySettingsService {
         }
         guard let realm = parsed.realm, let realmURL = URL(string: realm) else {
             return .invalidChallenge(message: "Bearer challenge missing or malformed realm.")
+        }
+        // The secret goes to the realm: never in the clear.
+        guard realmURL.scheme?.lowercased() == "https", realmURL.host?.isEmpty == false else {
+            return .invalidChallenge(message: "The realm is not an https address: \(realm)")
         }
 
         // Step 3: GET <realm>?service=<service> with Basic auth.
@@ -397,34 +416,48 @@ final class ImageDiscoverySettingsService {
     ///   * `Bearer realm="x", service="y"` (standard form)
     ///   * additional parameters (`scope`, `error`, etc.) which
     ///     we ignore
-    ///   * single OR double quotes around values
+    ///   * single OR double quotes around values, commas inside them
+    ///   * other schemes' challenges before or after it
     ///   * stray whitespace
     ///
-    /// Returns `nil` when the header doesn't lead with `Bearer`
-    /// (challenge scheme is something else like `Basic`).
+    /// Returns `nil` when the header has no `Bearer` challenge.
     nonisolated static func parseBearerChallenge(
         _ challenge: String
     ) -> (realm: String?, service: String?)? {
-        let trimmed = challenge.trimmingCharacters(in: .whitespaces)
-        let lowercased = trimmed.lowercased()
-        guard lowercased.hasPrefix("bearer ") || lowercased == "bearer" else {
-            return nil
+        // Cut at the commas outside quotes. A quote opens only a value, after its "=".
+        var items = [""]
+        var quote: Character?
+        for character in challenge {
+            if let open = quote {
+                if character == open { quote = nil }
+            } else if character == "\"" || character == "'",
+                      items[items.count - 1].last(where: { !$0.isWhitespace }) == "=" {
+                quote = character
+            } else if character == "," {
+                items.append("")
+                continue
+            }
+            items[items.count - 1].append(character)
         }
-        let afterScheme = trimmed.dropFirst("Bearer".count)
-            .trimmingCharacters(in: .whitespaces)
 
+        var scheme = ""
+        var sawBearer = false
         var realm: String?
         var service: String?
 
-        // Split on commas, but only at the top level (values
-        // are quoted — no embedded commas within quotes in
-        // the Bearer challenge format).
-        let parts = afterScheme.split(separator: ",")
-        for part in parts {
-            let kv = part.trimmingCharacters(in: .whitespaces)
-            guard let eq = kv.firstIndex(of: "=") else { continue }
-            let key = kv[..<eq].trimmingCharacters(in: .whitespaces).lowercased()
-            var value = kv[kv.index(after: eq)...].trimmingCharacters(in: .whitespaces)
+        for item in items {
+            var parameter = item.trimmingCharacters(in: .whitespaces)
+            let head = parameter.prefix { !$0.isWhitespace && $0 != "=" }
+            let rest = parameter.dropFirst(head.count).trimmingCharacters(in: .whitespaces)
+            // A word not followed by "=" starts the next challenge.
+            if !rest.hasPrefix("=") {
+                scheme = head.lowercased()
+                if scheme == "bearer" { sawBearer = true }
+                parameter = rest
+            }
+            guard scheme == "bearer", let eq = parameter.firstIndex(of: "=") else { continue }
+            let key = parameter[..<eq].trimmingCharacters(in: .whitespaces).lowercased()
+            var value = parameter[parameter.index(after: eq)...].trimmingCharacters(in: .whitespaces)
             // Strip surrounding quotes (either ' or ").
             if value.hasPrefix("\"") && value.hasSuffix("\"") && value.count >= 2 {
                 value = String(value.dropFirst().dropLast())
@@ -438,6 +471,6 @@ final class ImageDiscoverySettingsService {
             }
         }
 
-        return (realm, service)
+        return sawBearer ? (realm, service) : nil
     }
 }

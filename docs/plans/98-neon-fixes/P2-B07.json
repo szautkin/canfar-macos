@@ -1,0 +1,233 @@
+{
+ "batch": "P2-B07",
+ "findings": [
+  {
+   "id": "NR-P2-004",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/Settings/MCPIntegration/ViewModels/MCPDiagnosticsModel.swift",
+   "title": "performSpawnProbe blocks indefinitely on FileHandle.availableData, defeating the 5s timeout",
+   "status": "fixed",
+   "note": "stdout and stderr are read through poll with a deadline.",
+   "tests": [
+    "MCPDiagnosticsBannerTests.testASilentHelperDoesNotHoldTheSelfTest"
+   ]
+  },
+  {
+   "id": "NR-P2-053",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Settings/ImageDiscovery/Services/ImageDiscoverySettingsService.swift",
+   "title": "resetToDefaults() declares throws but swallows Keychain delete errors via try?, leaving secrets behind",
+   "status": "fixed",
+   "note": "Reset propagates a Keychain failure and is recorded; clearSecret does nothing without a username. Secrets of earlier host/username pairs are still kept: deleting a whole Keychain service would be new behaviour (and KeychainStorage has no such call)."
+  },
+  {
+   "id": "NR-P2-054",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Settings/MCPIntegration/Services/MCPIntegrationSettingsService.swift",
+   "title": "withConfigFolder ignores startAccessingSecurityScopedResource() failure and leaves stale bookmarks active",
+   "status": "fixed",
+   "note": "Access refused and folder unreadable now throws bookmarkStale. The bookmark is not deleted: a failure can be passing, and the message already asks to grant again."
+  },
+  {
+   "id": "NR-P2-055",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Settings/MCPIntegration/Services/MCPIntegrationSettingsService.swift",
+   "title": "Claude config probe ignores entry[\"args\"], falsely passing configs that launch the GUI instead of MCP mode",
+   "status": "fixed",
+   "note": "The probe carries args and the check wants [\"mcp\"]; invalid JSON is its own case with no Grant Access button.",
+   "tests": [
+    "MCPConfigMergeTests.testTheProbeSaysTheArgumentsAndTellsBadJSONFromNoAccess"
+   ]
+  },
+  {
+   "id": "NR-P2-056",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Settings/MCPIntegration/Services/MCPIntegrationSettingsService.swift",
+   "title": "mergeVerbinalEntry() swallows .bak backup write failures, leaks temp files on error, and escapes slashes",
+   "status": "fixed",
+   "note": "A backup that cannot be written stops the write; read errors are named; the temp file is removed on failure; slashes are not escaped. sortedKeys kept, as before.",
+   "tests": [
+    "MCPConfigMergeTests.testWithNoBackupTheConfigIsNotTouched",
+    "MCPConfigMergeTests.testTheWrittenConfigHasPlainPathsABackupAndNoLeftovers"
+   ]
+  },
+  {
+   "id": "NR-P2-057",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Settings/MCPIntegration/Services/MCPIntegrationSettingsService.swift",
+   "title": "revealConfigInFinder() silently does nothing in sandboxed builds before folder access is granted",
+   "status": "fixed",
+   "note": "Without a grant the default folder is revealed without asking whether it exists. Needs a person to confirm in a signed build."
+  },
+  {
+   "id": "NR-P2-058",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Settings/MCPIntegration/ViewModels/MCPDiagnosticsModel.swift",
+   "title": "Writing to child stdinPipe without F_SETNOSIGPIPE risks SIGPIPE crash on early helper exit",
+   "status": "fixed",
+   "note": "F_SETNOSIGPIPE on the helper's stdin. Not tested: the crash depends on the helper's timing."
+  },
+  {
+   "id": "NR-P2-118",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Settings/ImageDiscovery/Views/ImageDiscoverySettingsTab.swift",
+   "title": "Stale async test results, missing testResult reset on clearSecret, and false saveSuccess on whitespace secret",
+   "status": "fixed",
+   "note": "Same as AI Compute: stored and cancelled test task, result cleared on remove, blank input neither removes nor claims a save. View state only, so no unit test."
+  },
+  {
+   "id": "NR-P2-119",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Settings/MCPIntegration/ViewModels/MCPDiagnosticsModel.swift",
+   "title": "runSelfTest() lacks re-entrancy guard and offers no-op .enableServer fix when server is enabled but stopped",
+   "status": "fixed",
+   "note": "Re-entry refused; enabled-but-down offers Restart.",
+   "tests": [
+    "MCPDiagnosticsBannerTests.testTheSelfTestOfAServerSwitchedOnButDownOffersARestart"
+   ]
+  },
+  {
+   "id": "NR-P2-120",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Settings/MCPIntegration/ViewModels/MCPDiagnosticsModel.swift",
+   "title": "runAll() and removeLeftoverSockets block @MainActor with DispatchSemaphore.wait and synchronous socket I/O",
+   "status": "by-design",
+   "note": "sidecarCheck's comment records the time-boxed probe (group container I/O can stall); the read is non-blocking and unix connects return at once. An async runAll would change its many synchronous callers and tests."
+  },
+  {
+   "id": "NR-P2-144",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "Verbinal/Settings/ImageDiscovery/Services/ImageDiscoverySettingsService.swift",
+   "title": "performCredentialTest sends Basic credentials to unvalidated non-HTTPS WWW-Authenticate realm URLs",
+   "status": "fixed",
+   "note": "Credentials go only to an https realm; a host with a path, userinfo, query or fragment is asked nothing; pasted schemes and slashes are stripped.",
+   "tests": [
+    "RegistryCredentialTestTests.testAPlainHTTPRealmGetsNoCredentials",
+    "RegistryCredentialTestTests.testWhatIsNotAHostIsAskedNothing",
+    "RegistryCredentialTestTests.testAPastedRegistryAddressIsKeptAsItsHost"
+   ]
+  },
+  {
+   "id": "NR-P2-202",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Settings/ImageDiscovery/Services/ImageDiscoverySettingsService.swift",
+   "title": "Keychain errors masked as missing secrets, inconsistent empty-secret checks, and fragile Bearer header parser",
+   "status": "fixed",
+   "note": "A Keychain read error is said as one (French added); an empty item reads as no secret everywhere; the Bearer parser finds Bearer among other challenges and keeps quoted commas. AIComputeSettingsService.testRegistryCredentials still uses try? (not in the finding; goes away with NR-P2-268).",
+   "tests": [
+    "RegistryCredentialTestTests.testParseBearerChallengeAmongOthersWithCommasInQuotes"
+   ]
+  },
+  {
+   "id": "NR-P2-203",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Settings/ImageDiscovery/Views/ImageDiscoverySettingsTab.swift",
+   "title": "Swallowed clearCache() errors, stale cache count on tab revisit, and missing blur-save behavior",
+   "status": "fixed",
+   "note": "A failed cache clear is shown, the count is read each time the tab shows, and the comment no longer promises save on blur (auto-saving a host or username would change which Keychain item is used)."
+  },
+  {
+   "id": "NR-P2-204",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Settings/MCPIntegration/Views/MCPIntegrationSettingsTab.swift",
+   "title": "actionError banner is placed at the bottom of a long scrolling Form, hiding action failures off-screen",
+   "status": "fixed",
+   "note": "The error section is first in the form. Layout change the finding asks for."
+  },
+  {
+   "id": "NR-P2-251",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/Settings/Endpoints/Views/EndpointsSettingsTab.swift",
+   "title": "Uncancelled probe Tasks on disappear and Refresh Now ignores uncommitted registryBaseURL edits",
+   "status": "fixed",
+   "note": "Refresh Now keeps an unsaved registry address first (and does nothing if invalid); the connection test is cancelled on disappear; the redundant MainActor.run is gone."
+  },
+  {
+   "id": "NR-P2-252",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/Settings/MCPIntegration/Services/MCPIntegrationSettingsService.swift",
+   "title": "realHomeDirectory uses non-thread-safe POSIX getpwuid()",
+   "status": "fixed",
+   "note": "getpwuid_r, computed once."
+  },
+  {
+   "id": "NR-P2-270",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Settings/ImageDiscovery/Services/ImageDiscoverySettingsService.swift",
+   "title": "Generic OCI auth probe misplaced in ImageDiscoverySettingsService and ~100 lines of credential store duplicated with AIComputeSettingsService",
+   "status": "needs-lead",
+   "note": "Proposal: move RegistryTestResult, performCredentialTest and parseBearerChallenge to Settings/Shared/OCIRegistryAuthProbe.swift (callers: both services, RegistryCredentialsSection, RegistryCredentialTestTests), then RegistryCredentialsStore as in P2-B06 NR-P2-268."
+  },
+  {
+   "id": "NR-P2-292",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Settings/MCPIntegration/Views/MCPIntegrationSettingsTab.swift",
+   "title": "SwiftUI body runs 8 synchronous FileManager stats and 2 getpwuid calls per render; self-test Task uncancelled",
+   "status": "fixed",
+   "note": "The executable path is read once per section and Claude Code detection on appear and Re-check. The self-test is left uncancelled: cancelling would report a false timeout, and it is bounded."
+  },
+  {
+   "id": "NR-P2-314",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "Verbinal/Settings/MCPIntegration/Views/MCPServerStatusRow.swift",
+   "title": "MCPServerStatusRow silently ignores passed socketPath and lastError in compact mode",
+   "status": "fixed",
+   "note": "The compact caller no longer passes the two values the compact row ignores; they are optional with defaults."
+  },
+  {
+   "id": "NR-P2-324",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/Settings/Endpoints/Views/EndpointsSettingsTab.swift",
+   "title": "statusPill bypasses localization (String vs LocalizedStringKey) and duplicates sourceBadge capsule styling",
+   "status": "fixed",
+   "note": "One badgePill for both; the status words are localized (French added for Degraded, Skipped, Down)."
+  },
+  {
+   "id": "NR-P2-339",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "Verbinal/Settings/MCPIntegration/Models/AssistantRecipes.swift",
+   "title": "quoted(_:) allocates a fresh JSONEncoder on every call and recomputes static argumentList",
+   "status": "fixed",
+   "note": "argumentList is a static let and one encoder is reused."
+  },
+  {
+   "id": "NR-P2-346",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/Settings/ImageDiscovery/Models/ImageDiscoverySettings.swift",
+   "title": "Inaccurate currentAuthHeader() doc comment and duplicated default registry host literal",
+   "status": "fixed",
+   "note": "defaultRegistryHost constant; the doc comment says what happens."
+  },
+  {
+   "id": "NR-P2-347",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/Settings/MCPIntegration/Models/MCPIntegrationSettings.swift",
+   "title": "Unused isAllDefaults property and inaccurate JSONEncoder doc comment in MCPIntegrationSettings",
+   "status": "fixed",
+   "note": "isAllDefaults removed; comment corrected."
+  }
+ ]
+}

@@ -118,12 +118,19 @@ final class MCPIntegrationSettingsService {
     /// `FileManager.homeDirectoryForCurrentUser` / `NSHomeDirectory()` return the
     /// app's CONTAINER (`~/Library/Containers/<id>/Data`), NOT `~`. Claude's
     /// config lives in the real `~`, so read the passwd entry to get it.
-    static var realHomeDirectory: URL {
-        if let pw = getpwuid(getuid()), let home = pw.pointee.pw_dir {
-            return URL(fileURLWithPath: String(cString: home), isDirectory: true)
+    static let realHomeDirectory: URL = {
+        // `getpwuid_r`: its answer is in our own buffer, not in one the next caller overwrites.
+        var record = passwd()
+        var found: UnsafeMutablePointer<passwd>?
+        var buffer = [CChar](repeating: 0, count: 16_384)
+        let home: String? = buffer.withUnsafeMutableBufferPointer { space in
+            guard getpwuid_r(getuid(), &record, space.baseAddress, space.count, &found) == 0,
+                  found != nil, let directory = record.pw_dir else { return nil }
+            return String(cString: directory)
         }
-        return FileManager.default.homeDirectoryForCurrentUser
-    }
+        return home.map { URL(fileURLWithPath: $0, isDirectory: true) }
+            ?? FileManager.default.homeDirectoryForCurrentUser
+    }()
 
     /// The conventional Claude Desktop config folder —
     /// `~/Library/Application Support/Claude/` (holds `claude_desktop_config.json`,
@@ -176,6 +183,8 @@ final class MCPIntegrationSettingsService {
         ) else { throw MCPConfigError.bookmarkStale }
         let started = folder.startAccessingSecurityScopedResource()
         defer { if started { folder.stopAccessingSecurityScopedResource() } }
+        // Refused and not readable: the grant is gone, which is not "no config file".
+        guard started || FileManager.default.isReadableFile(atPath: folder.path) else { throw MCPConfigError.bookmarkStale }
         let result = try body(folder)
         if stale, let fresh = try? folder.bookmarkData(
             options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil
@@ -193,12 +202,12 @@ final class MCPIntegrationSettingsService {
                 guard FileManager.default.fileExists(atPath: url.path) else { return .fileMissing }
                 guard let data = try? Data(contentsOf: url) else { return .unreadable("read failed") }
                 guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
-                    return .unreadable("not valid JSON")
+                    return .notJSON
                 }
                 let servers = root["mcpServers"] as? [String: Any]
                 guard let entry = servers?[Self.serverKey] as? [String: Any],
                       let command = entry["command"] as? String else { return .noEntry }
-                return .entry(command: command)
+                return .entry(command: command, args: entry["args"] as? [String])
             }
         } catch let error as MCPConfigError {
             return error == .bookmarkStale ? .unreadable("access expired") : .unreadable("\(error.localizedDescription)")
@@ -230,8 +239,8 @@ final class MCPIntegrationSettingsService {
     }
 
     /// Set `mcpServers["verbinal-canfar"].command` to this app's own helper
-    /// path, preserving every other key/server. Backs up to `.bak`, writes
-    /// atomically via temp + `replaceItemAt`.
+    /// path, preserving every other key/server. Backs up to `.bak` — with no
+    /// backup, nothing is written — and writes atomically via temp + `replaceItemAt`.
     func mergeVerbinalEntry() throws {
         let helperPath = try resolveHelperPath()
         try withConfigFolder { folder in
@@ -240,8 +249,11 @@ final class MCPIntegrationSettingsService {
             var existing: [String: Any]?
             var originalData: Data?
             if FileManager.default.fileExists(atPath: url.path) {
-                guard let data = try? Data(contentsOf: url) else {
-                    throw MCPConfigError.readFailed(Self.configFileName)
+                let data: Data
+                do {
+                    data = try Data(contentsOf: url)
+                } catch {
+                    throw MCPConfigError.readFailed(error.localizedDescription)
                 }
                 if !data.isEmpty {
                     guard let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
@@ -255,22 +267,24 @@ final class MCPIntegrationSettingsService {
             let root = Self.mergedRoot(existing: existing, helperPath: helperPath)
 
             guard let out = try? JSONSerialization.data(
-                withJSONObject: root, options: [.prettyPrinted, .sortedKeys]
+                withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
             ) else { throw MCPConfigError.writeFailed("could not serialize config") }
 
             // Back up the original only after the new content serialized OK —
             // a serialization failure must never leave an orphaned .bak.
-            if let originalData {
-                try? originalData.write(to: url.appendingPathExtension("bak"), options: .atomic)
-            }
-
             do {
+                if let originalData {
+                    try originalData.write(to: url.appendingPathExtension("bak"), options: .atomic)
+                }
+
                 let tmp = folder.appendingPathComponent("\(Self.configFileName).verbinal-tmp")
                 // Clear any leftover temp from a previously interrupted write.
                 if FileManager.default.fileExists(atPath: tmp.path) {
                     try? FileManager.default.removeItem(at: tmp)
                 }
                 try out.write(to: tmp, options: .atomic)
+                // Gone once it has replaced the config; left only by a failure.
+                defer { try? FileManager.default.removeItem(at: tmp) }
                 if FileManager.default.fileExists(atPath: url.path) {
                     _ = try FileManager.default.replaceItemAt(url, withItemAt: tmp)
                 } else {
@@ -302,10 +316,8 @@ final class MCPIntegrationSettingsService {
             NSWorkspace.shared.activateFileViewerSelecting([target])
             return
         }
-        let folder = Self.defaultConfigFolder
-        if FileManager.default.fileExists(atPath: folder.path) {
-            NSWorkspace.shared.activateFileViewerSelecting([folder])
-        }
+        // Not asked whether it exists: without a grant the sandbox cannot say, and Finder can.
+        NSWorkspace.shared.activateFileViewerSelecting([Self.defaultConfigFolder])
     }
 
     func revealHelperInFinder() {

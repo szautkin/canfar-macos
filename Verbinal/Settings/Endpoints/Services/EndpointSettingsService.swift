@@ -50,28 +50,26 @@ final class EndpointSettingsService {
     func setOverride(_ value: String, for field: EndpointField) {
         var updated = overrides
         guard updated.set(value, for: field) else { return }
-        persist(updated)
-        changes.done("change_setting", "the endpoint \(field.rawValue) to \(value.isEmpty ? "its default" : value)")
+        persist(updated, "the endpoint \(field.rawValue) to \(updated[field] ?? "its default")")
     }
 
     func clearOverride(for field: EndpointField) {
         var updated = overrides
         guard updated.set(nil, for: field) else { return }
-        persist(updated)
-        changes.done("change_setting", "the endpoint \(field.rawValue) to its default")
+        persist(updated, "the endpoint \(field.rawValue) to its default")
     }
 
     /// Drop every override. Exposed behind the destructive Reset button.
     func resetToDefaults() {
         guard !overrides.isEmpty else { return }
-        persist(EndpointOverrides())
-        changes.done("change_setting", "every endpoint to its default")
+        persist(EndpointOverrides(), "every endpoint to its default")
     }
 
-    private func persist(_ updated: EndpointOverrides) {
+    private func persist(_ updated: EndpointOverrides, _ what: String) {
         guard let data = try? JSONEncoder().encode(updated) else { return }
         userDefaults.set(data, forKey: Self.overridesKey)
         overrides = updated
         onChange?()
+        changes.done("change_setting", what)
     }
 }

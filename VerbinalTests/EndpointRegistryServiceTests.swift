@@ -4,6 +4,7 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
+import os
 import XCTest
 import VerbinalKit
 @testable import Verbinal
@@ -184,6 +185,78 @@ final class EndpointRegistryServiceTests: XCTestCase {
         XCTAssertEqual(service.cached?.values[.skahaBaseURL], "https://ws-uv.canfar.net/skaha")
     }
 
+    /// A captive portal answers 200 with a page: not a resolution.
+    func testErrorPagesForCapabilitiesReportFailedAndKeepTheCache() async {
+        installRegistryHandler()
+        let service = makeService()
+        await service.refresh()
+        let before = service.cached
+
+        MockURLProtocol.requestHandler = { request in
+            let list = (request.url?.path ?? "").hasSuffix("/resource-caps")
+            let body = list ? "ivo://cadc.nrc.ca/skaha = https://reg.test/caps/skaha" : "<html><body>Sign in</body></html>"
+            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(body.utf8))
+        }
+        await service.refresh()
+
+        XCTAssertEqual(service.cached, before)
+        if case .failed = service.refreshState {} else { XCTFail("Expected .failed, got \(service.refreshState)") }
+    }
+
+    func testAWarningClearsOnceTheServicesAgree() async {
+        installRegistryHandler(archiveHostForData: "https://elsewhere.example.org")
+        let service = makeService()
+        await service.refresh()
+        XCTAssertFalse(service.cached?.warnings.isEmpty ?? true)
+
+        installRegistryHandler()
+        await service.refresh()
+
+        XCTAssertEqual(service.cached?.warnings, [])
+    }
+
+    /// The token and the person's work go to what the registry names: an
+    /// HTTPS registry names no plain-HTTP address.
+    func testAPlainHTTPAddressFromAnHTTPSRegistryIsNotTaken() async {
+        installRegistryHandler(archiveHostForData: "http://plain.example.org")
+        let service = makeService()
+
+        await service.refresh()
+
+        XCTAssertNil(service.cached?.perService["ivo://cadc.nrc.ca/data"])
+        XCTAssertNil(service.cached?.capabilities?[.files])
+    }
+
+    /// Another registry chosen while one is asked: the old answer is dropped
+    /// and the new one asked.
+    func testARegistryChangedDuringARefreshIsAskedInstead() async {
+        installRegistryHandler()
+        let old = MockURLProtocol.requestHandler!
+        let asked = OSAllocatedUnfairLock<[String]>(initialState: [])
+        let settings = EndpointSettingsService(userDefaults: defaults)
+        MockURLProtocol.requestHandler = { request in
+            let url = request.url!.absoluteString
+            if url.hasSuffix("/resource-caps") {
+                let first = asked.withLock { list in list.append(url); return list.count == 1 }
+                if first {
+                    DispatchQueue.main.sync {
+                        MainActor.assumeIsolated {
+                            settings.setOverride("https://other-registry.example.org/reg", for: .registryBaseURL)
+                        }
+                    }
+                }
+            }
+            return try old(request)
+        }
+        let service = makeService(settings: settings)
+
+        await service.refresh()
+
+        XCTAssertEqual(asked.withLock { $0.last }, "https://other-registry.example.org/reg/resource-caps")
+        XCTAssertEqual(service.cached?.registryBaseURL, "https://other-registry.example.org/reg")
+        XCTAssertEqual(service.refreshState, .idle)
+    }
+
     // MARK: - Live answers + precedence
 
     /// Plan 53 C4: every answer is told, so the app applies it live.
@@ -280,6 +353,7 @@ final class EndpointRegistryServiceTests: XCTestCase {
         settings.setOverride("https://other-registry.example.org/reg", for: .registryBaseURL)
         let reloaded = makeService(settings: settings)
 
+        XCTAssertNil(reloaded.cached, "nor shown as this registry's")
         XCTAssertEqual(reloaded.source(for: .skahaBaseURL), .defaultValue)
         XCTAssertEqual(reloaded.effectiveEndpoints().skahaBaseURL, APIEndpoints().skahaBaseURL)
     }

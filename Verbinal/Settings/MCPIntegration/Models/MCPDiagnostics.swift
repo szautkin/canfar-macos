@@ -68,10 +68,11 @@ struct DiagnosticCheck: Identifiable, Sendable {
 /// server entry.
 enum ClaudeConfigProbe: Sendable, Equatable {
     case noAccess                  // no folder bookmark granted yet
-    case unreadable(String)        // granted but read/parse failed
+    case unreadable(String)        // granted but not read: access expired, or the read failed
+    case notJSON                   // read, but not a JSON object: no grant repairs that
     case fileMissing               // folder reachable, config file absent
     case noEntry                   // file readable, no verbinal-canfar key
-    case entry(command: String)    // current command path on disk
+    case entry(command: String, args: [String]?)    // our entry, as it is on disk
 }
 
 /// Outcome of the helper launch self-test (spawn — "Mode A" — or socket

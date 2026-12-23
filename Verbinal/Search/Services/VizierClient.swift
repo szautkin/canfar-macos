@@ -34,8 +34,9 @@ struct VizierClient: Sendable {
     var state: @Sendable (CatalogueMirror) -> MirrorState = { VizierClient.ledgerState($0) }
     var session: URLSession = .shared
 
-    static func ledgerState(_ mirror: CatalogueMirror) -> MirrorState {
-        MirrorState(RequestLedger.shared.stats().first { $0.service.id == mirror.coneServiceID })
+    static func ledgerState(_ mirror: CatalogueMirror,
+                            in stats: [RequestLedger.ServiceStats] = RequestLedger.shared.stats()) -> MirrorState {
+        MirrorState(stats.first { $0.service.id == mirror.coneServiceID })
     }
 
     /// The mirrors a cone search asks, in turn.

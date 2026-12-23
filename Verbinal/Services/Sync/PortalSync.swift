@@ -29,10 +29,11 @@ extension PortalSettingsService {
                 records: { [weak self] in self?.settings(for: username).map { [$0] } ?? [] },
                 key: { $0.username },
                 changedAt: { $0.modifiedAt },
-                keep: { [weak self] in self?.keep($0) },
+                // Only the signed-in account's: a stray record names no other's.
+                keep: { [weak self] in if $0.username == username { self?.keep($0) } },
                 // The defaults are never removed, only changed.
                 remove: { _ in },
-                title: { _ in "the Portal's launch defaults" })),
+                title: { _ in String(localized: "the Portal's launch defaults") })),
             watch: { [weak self] in _ = self?.settingsByUser })
     }
 }

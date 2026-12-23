@@ -14,6 +14,8 @@ import VerbinalKit
 struct MCPIntegrationSettingsTab: View {
     @Environment(AppState.self) private var appState
     @State private var model: MCPDiagnosticsModel?
+    /// Looked for when the tab opens and on Re-check, not on every redraw.
+    @State private var claudeCodeDetected = false
     /// Show/hide the AI Guide launchpad tile (OFF by default). Shared key with
     /// `LandingView`, so flipping it here re-renders the tile immediately.
     @AppStorage(AIGuidePreferences.showLandingTileKey) private var showAIGuideTile = false
@@ -23,13 +25,7 @@ struct MCPIntegrationSettingsTab: View {
 
     var body: some View {
         Form {
-            statusSection
-            aiGuideSection
-            diagnosticsSection
-            selfTestSection
-            configSection
-            claudeCodeSection
-            otherAssistantsSection
+            // First: at the end of this long form a failure was out of sight.
             if let err = model?.actionError {
                 Section {
                     Label(err, systemImage: "exclamationmark.triangle")
@@ -37,6 +33,13 @@ struct MCPIntegrationSettingsTab: View {
                         .foregroundStyle(.red)
                 }
             }
+            statusSection
+            aiGuideSection
+            diagnosticsSection
+            selfTestSection
+            configSection
+            claudeCodeSection
+            otherAssistantsSection
         }
         .formStyle(.grouped)
         .onAppear {
@@ -44,6 +47,7 @@ struct MCPIntegrationSettingsTab: View {
                 model = MCPDiagnosticsModel(agents: appState.agentsService, settings: settings)
             }
             model?.runAll()
+            claudeCodeDetected = settings.isClaudeCodeDetected()
         }
     }
 
@@ -67,11 +71,12 @@ struct MCPIntegrationSettingsTab: View {
                 // the two tabs can't drift in wording.
                 MCPServerStatusRow(
                     isRunning: agents.isRunning,
-                    socketPath: agents.socketPath,
-                    lastError: agents.serverProblem?.message,
                     compact: true
                 )
-                Button("Re-check") { model?.runAll() }
+                Button("Re-check") {
+                    model?.runAll()
+                    claudeCodeDetected = settings.isClaudeCodeDetected()
+                }
                     .controlSize(.small)
             }
         } header: {
@@ -165,8 +170,9 @@ struct MCPIntegrationSettingsTab: View {
     /// Every other client, and the prompt for any assistant (plan 52 D3).
     private var otherAssistantsSection: some View {
         Section {
-            AssistantPromptView(executable: settings.executablePath())
-            AssistantRecipesList(executable: settings.executablePath())
+            let executable = settings.executablePath()
+            AssistantPromptView(executable: executable)
+            AssistantRecipesList(executable: executable)
         } header: {
             Text("Other Assistants")
         } footer: {
@@ -179,7 +185,7 @@ struct MCPIntegrationSettingsTab: View {
     private var claudeCodeSection: some View {
         Section {
             HStack(spacing: 8) {
-                if settings.isClaudeCodeDetected() {
+                if claudeCodeDetected {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(Color.green)
                         .accessibilityLabel("Claude Code detected")

@@ -18,6 +18,53 @@ final class MCPConfigMergeTests: XCTestCase {
         ((root["mcpServers"] as? [String: Any])?[key] as? [String: Any])?["command"] as? String
     }
 
+    /// A service granted a folder of its own, holding `config`.
+    @MainActor
+    private func granted(_ config: String) throws -> (service: MCPIntegrationSettingsService, folder: URL) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("mcp-config-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        try Data(config.utf8).write(to: folder.appendingPathComponent("claude_desktop_config.json"))
+        let bookmark = try folder.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "test.mcpmerge.\(UUID().uuidString)"))
+        defaults.set(bookmark, forKey: "com.codebg.Verbinal.mcpIntegration.claudeConfigFolderBookmark")
+        return (MCPIntegrationSettingsService(defaults: defaults), folder)
+    }
+
+    @MainActor
+    func testWithNoBackupTheConfigIsNotTouched() throws {
+        let config = #"{"mcpServers":{"other":{"command":"/x"}}}"#
+        let (service, folder) = try granted(config)
+        // A folder where the backup goes: it cannot be written.
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("claude_desktop_config.json.bak/held"),
+                                                withIntermediateDirectories: true)
+
+        XCTAssertThrowsError(try service.mergeVerbinalEntry())
+
+        let after = try String(contentsOf: folder.appendingPathComponent("claude_desktop_config.json"), encoding: .utf8)
+        XCTAssertEqual(after, config)
+    }
+
+    @MainActor
+    func testTheWrittenConfigHasPlainPathsABackupAndNoLeftovers() throws {
+        let (service, folder) = try granted(#"{"mcpServers":{"other":{"command":"/x"}}}"#)
+
+        try service.mergeVerbinalEntry()
+
+        let after = try String(contentsOf: folder.appendingPathComponent("claude_desktop_config.json"), encoding: .utf8)
+        XCTAssertFalse(after.contains("\\/"), after)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted(),
+                       ["claude_desktop_config.json", "claude_desktop_config.json.bak"])
+    }
+
+    @MainActor
+    func testTheProbeSaysTheArgumentsAndTellsBadJSONFromNoAccess() throws {
+        let (bare, _) = try granted(#"{"mcpServers":{"verbinal-canfar":{"command":"/x"}}}"#)
+        XCTAssertEqual(bare.probeConfig(), .entry(command: "/x", args: nil))
+        let (broken, _) = try granted("{ not json")
+        XCTAssertEqual(broken.probeConfig(), .notJSON)
+    }
+
     func testCreatesEntryFromEmptyDoc() {
         let root = MCPIntegrationSettingsService.mergedRoot(existing: nil, helperPath: helper)
         XCTAssertEqual(command(root, "verbinal-canfar"), helper)

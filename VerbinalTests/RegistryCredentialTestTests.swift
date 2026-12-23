@@ -5,6 +5,7 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import XCTest
+import VerbinalKit
 @testable import Verbinal
 
 /// Coverage for the "Test Connection" feature in
@@ -69,6 +70,53 @@ final class RegistryCredentialTestTests: XCTestCase {
 
     func testParseBearerChallengeEmptyReturnsNil() {
         XCTAssertNil(ImageDiscoverySettingsService.parseBearerChallenge(""))
+    }
+
+    func testParseBearerChallengeAmongOthersWithCommasInQuotes() {
+        let parsed = ImageDiscoverySettingsService.parseBearerChallenge(
+            #"Basic realm="legacy", Bearer scope="repository:a/b:pull,push", realm="https://x/y",service="s""#
+        )
+        XCTAssertEqual(parsed?.realm, "https://x/y")
+        XCTAssertEqual(parsed?.service, "s")
+    }
+
+    // MARK: - Where the secret may go
+
+    /// The secret is sent to the realm the registry names: never in the clear.
+    func testAPlainHTTPRealmGetsNoCredentials() async {
+        var authorized: [String] = []
+        MockURLProtocol.requestHandler = { request in
+            if request.value(forHTTPHeaderField: "Authorization") != nil { authorized.append(request.url!.absoluteString) }
+            let response = HTTPURLResponse(url: request.url!, statusCode: 401, httpVersion: nil,
+                                           headerFields: ["WWW-Authenticate": #"Bearer realm="http://x/token",service="x""#])!
+            return (response, Data())
+        }
+        let result = await ImageDiscoverySettingsService.performCredentialTest(
+            host: "images.canfar.net", user: "alice", secret: "s", session: MockURLProtocol.mockSession())
+        guard case .invalidChallenge = result else { return XCTFail("expected invalidChallenge, got \(result)") }
+        XCTAssertEqual(authorized, [])
+    }
+
+    func testWhatIsNotAHostIsAskedNothing() async {
+        var asked = 0
+        MockURLProtocol.requestHandler = { request in
+            asked += 1
+            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data())
+        }
+        for host in ["user@evil.example", "images.canfar.net/x", "a.example?x=1", "a.example#x"] {
+            let result = await ImageDiscoverySettingsService.performCredentialTest(
+                host: host, user: "alice", secret: "s", session: MockURLProtocol.mockSession())
+            guard case .networkError = result else { return XCTFail("\(host): \(result)") }
+        }
+        XCTAssertEqual(asked, 0)
+    }
+
+    @MainActor
+    func testAPastedRegistryAddressIsKeptAsItsHost() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "test.discovery.\(UUID().uuidString)"))
+        let service = ImageDiscoverySettingsService(userDefaults: defaults, changes: ChangeLog())
+        service.setRegistryHost(" https://harbor.example.org/ ")
+        XCTAssertEqual(service.settings.registryHost, "harbor.example.org")
     }
 
     // MARK: - performCredentialTest — missing configuration

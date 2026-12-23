@@ -24,7 +24,7 @@ struct AIComputeSettings: Equatable, Sendable {
 
     /// Registry host the credentials below authenticate against, for
     /// pulling the AI compute image. Default `images.canfar.net`.
-    var registryHost: String = "images.canfar.net"
+    var registryHost: String = AIComputeSettings.defaultRegistryHost
 
     /// Username for the registry (for CANFAR Harbor, your CADC username).
     var username: String = ""
@@ -50,6 +50,8 @@ struct AIComputeSettings: Equatable, Sendable {
     /// so an unset field can never silently launch the wrong container.
     static let defaultImage: String = ""
 
+    static let defaultRegistryHost = "images.canfar.net"
+
     /// Smallest size — fastest to schedule on a warm node. Quick checks
     /// (the `run_code` sweet spot) want this; heavier work belongs in a
     /// headless job.
@@ -69,6 +71,6 @@ struct AIComputeSettings: Equatable, Sendable {
             && image == AIComputeSettings.defaultImage
             && cores == AIComputeSettings.defaultCores
             && ram == AIComputeSettings.defaultRam
-            && (registryHost == "images.canfar.net" || registryHost.isEmpty)
+            && (registryHost == AIComputeSettings.defaultRegistryHost || registryHost.isEmpty)
     }
 }

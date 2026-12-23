@@ -5,14 +5,23 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import Foundation
+import os.log
 import VerbinalKit
 
-/// Decodes an element or silently returns nil on failure,
+private let listingLogger = Logger(subsystem: "com.codebg.Verbinal", category: "SessionListing")
+
+/// Decodes an element or returns nil on failure, saying why in the log,
 /// allowing the rest of the array to decode successfully.
 private struct SafeDecodable<T: Decodable>: Decodable {
     let value: T?
     init(from decoder: Decoder) throws {
-        value = try? T(from: decoder)
+        do {
+            value = try T(from: decoder)
+        } catch {
+            value = nil
+            // A session left out here is not listed, and reads as ended.
+            listingLogger.warning("a listed session was not read: \(String(describing: error), privacy: .public)")
+        }
     }
 }
 
@@ -77,7 +86,10 @@ final class SessionService: SessionLaunching {
         // Ensure image has the registry prefix (API requires it)
         var image = params.image
         let firstComponent = image.split(separator: "/").first.map(String.init) ?? ""
-        if !firstComponent.contains(".") {
+        // "localhost" or a ":port" names a registry only before a "/": alone, ":" is a tag.
+        let namesRegistry = firstComponent.contains(".")
+            || (image.contains("/") && (firstComponent.contains(":") || firstComponent == "localhost"))
+        if !image.isEmpty, !namesRegistry {
             image = "\(Self.defaultRegistry)/\(image)"
         }
         return try await changes.run("launch_session", "\(params.type) session \(params.name) (\(image))") {
@@ -130,8 +142,8 @@ final class SessionService: SessionLaunching {
 
         if responseText.hasPrefix("[") {
             // JSON array
-            if let ids = try? JSONDecoder().decode([String].self, from: data), let first = ids.first {
-                return first
+            if let ids = try? JSONDecoder().decode([String].self, from: data) {
+                return ids.first
             }
         }
 
@@ -174,10 +186,11 @@ final class SessionService: SessionLaunching {
     /// Asks the listing until nothing `matching` still runs; throws when it
     /// does after the last ask.
     private func confirmEnded(_ what: String, matching: (ListedSession) -> Bool) async throws {
-        for attempt in 1...max(1, confirmation.attempts) {
+        let attempts = max(1, confirmation.attempts)
+        for attempt in 1...attempts {
             let running = try await listing().filter { matching($0) && !$0.isEnding }
             guard let still = running.first else { return }
-            if attempt == confirmation.attempts {
+            if attempt == attempts {
                 throw SessionStillRunning(what: what, status: still.status ?? "listed")
             }
             try await Task.sleep(for: confirmation.interval)

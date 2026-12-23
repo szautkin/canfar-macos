@@ -39,6 +39,12 @@ final class CatalogueMirrorToolsTests: XCTestCase {
                                     context: context())
             XCTFail("plain HTTP")
         } catch {}
+        do {
+            _ = try await tool.plan(.init(order: nil, enable: nil, disable: nil,
+                                          add: [.init(name: "Nowhere", vizier: "https://", sesame: nil)]),
+                                    context: context())
+            XCTFail("no host")
+        } catch {}
     }
 
     func testTheChangeIsMadeToTheListAsItIsThen() {

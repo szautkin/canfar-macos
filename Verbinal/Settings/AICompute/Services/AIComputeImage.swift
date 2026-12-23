@@ -15,20 +15,19 @@ import Foundation
 /// this is the read-only counterpart. Empty ⇒ `run_code` disabled.
 enum AIComputeImage {
 
-    /// Kept in sync with `AIComputeSettingsService.keyImage`.
+    /// The keys `AIComputeSettingsService` writes.
     static let imageDefaultsKey = "com.codebg.Verbinal.aiCompute.image"
 
-    /// Kept in sync with `AIComputeSettingsService.keyCores`/`keyRam`.
     static let coresDefaultsKey = "com.codebg.Verbinal.aiCompute.cores"
     static let ramDefaultsKey   = "com.codebg.Verbinal.aiCompute.ram"
 
     /// Built-in fallback size when the user hasn't picked one — the
     /// smallest, fastest-to-schedule instance.
-    static let builtinCores = 1
-    static let builtinRam   = 1
+    static let builtinCores = AIComputeSettings.defaultCores
+    static let builtinRam   = AIComputeSettings.defaultRam
 
     /// No built-in default: empty means "unset / `run_code` disabled".
-    static let builtinImageID = ""
+    static let builtinImageID = AIComputeSettings.defaultImage
 
     /// Resolved image id: the UserDefaults override, else empty.
     /// `defaults` is injectable for tests; production reads `.standard`.
@@ -49,6 +48,6 @@ enum AIComputeImage {
 
     /// True when an image is configured — i.e. `run_code` may launch.
     static func isEnabled(_ defaults: UserDefaults = .standard) -> Bool {
-        !resolvedImageID(defaults).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !resolvedImageID(defaults).isEmpty
     }
 }

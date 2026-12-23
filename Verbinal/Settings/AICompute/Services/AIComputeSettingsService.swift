@@ -25,9 +25,9 @@ final class AIComputeSettingsService {
     // MARK: - Persistence keys
     private static let keyRegistryHost = "com.codebg.Verbinal.aiCompute.registryHost"
     private static let keyUsername     = "com.codebg.Verbinal.aiCompute.username"
-    private static let keyImage        = "com.codebg.Verbinal.aiCompute.image"
-    private static let keyCores        = "com.codebg.Verbinal.aiCompute.cores"
-    private static let keyRam          = "com.codebg.Verbinal.aiCompute.ram"
+    private static let keyImage        = AIComputeImage.imageDefaultsKey
+    private static let keyCores        = AIComputeImage.coresDefaultsKey
+    private static let keyRam          = AIComputeImage.ramDefaultsKey
     private nonisolated static let keychainServiceID = "com.codebg.Verbinal.aiCompute"
 
     private let userDefaults: UserDefaults
@@ -68,8 +68,10 @@ final class AIComputeSettingsService {
     // MARK: - Write knobs
 
     func setRegistryHost(_ value: String) {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        let final = trimmed.isEmpty ? "images.canfar.net" : trimmed
+        // As pasted from a browser: the host alone, which the test URL and the Keychain account are made of.
+        var host = RegistryImage.normalized(value)
+        while host.hasSuffix("/") { host.removeLast() }
+        let final = host.isEmpty ? AIComputeSettings.defaultRegistryHost : host
         guard final != settings.registryHost else { return }
         userDefaults.set(final, forKey: Self.keyRegistryHost)
         settings.registryHost = final
@@ -138,21 +140,27 @@ final class AIComputeSettingsService {
     }
 
     func clearSecret() throws {
+        // Without a username there is no account, so nothing was stored.
+        guard !settings.username.isEmpty else { return }
+        let hadSecret = settings.hasSecret
         try KeychainStorage.deleteGeneric(
             service: Self.keychainServiceID,
             account: keychainAccount(host: settings.registryHost, username: settings.username))
         settings.hasSecret = false
+        guard hadSecret else { return }
         changes.done("remove_secret", "the AI Compute registry secret for \(settings.username) at \(settings.registryHost)")
     }
 
     func resetToDefaults() throws {
-        try? clearSecret()
+        try clearSecret()
+        let changed = !settings.isAllDefaults
         userDefaults.removeObject(forKey: Self.keyRegistryHost)
         userDefaults.removeObject(forKey: Self.keyUsername)
         userDefaults.removeObject(forKey: Self.keyImage)
         userDefaults.removeObject(forKey: Self.keyCores)
         userDefaults.removeObject(forKey: Self.keyRam)
         settings = AIComputeSettings()
+        if changed { changes.done("change_setting", "the AI Compute settings to their defaults") }
     }
 
     // MARK: - Launch credentials

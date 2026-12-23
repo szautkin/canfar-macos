@@ -16,12 +16,10 @@ import Foundation
 /// both of which need write access to the directory, not just the one file.
 struct MCPIntegrationSettings: Equatable, Sendable {
     /// Security-scoped bookmark to the Claude config folder. `nil` until the
-    /// user grants access via the open panel. Stored as raw `Data` (the
-    /// `JSONEncoder`/`UserDefaults` round-trip handles binary natively, no
-    /// base64 needed — mirrors `DownloadedObservation.bookmarkData`).
+    /// user grants access via the open panel. Kept as raw `Data` in
+    /// `UserDefaults`.
     var claudeConfigBookmark: Data?
 
     var hasConfigAccess: Bool { claudeConfigBookmark != nil }
-    var isAllDefaults: Bool { claudeConfigBookmark == nil }
 }
 #endif

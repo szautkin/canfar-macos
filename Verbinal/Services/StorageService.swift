@@ -34,6 +34,10 @@ final class StorageService: Sendable {
 
     /// Parses VOSpace XML to extract quota and usage.
     private func parseVOSpaceXML(_ xmlString: String) throws -> StorageQuota {
+        // A node with no quota says zero; what is not a node at all (an error
+        // page, a document cut short) says nothing.
+        guard !SimpleXML.elements(localName: "node", in: xmlString).isEmpty else { throw StorageError.invalidXML }
+
         var quotaBytes: Int64 = 0
         var usedBytes: Int64 = 0
 
@@ -41,7 +45,7 @@ final class StorageService: Sendable {
 
         for prop in properties {
             guard let uri = prop.attributes["uri"] else { continue }
-            let value = prop.text
+            let value = prop.text.trimmingCharacters(in: .whitespacesAndNewlines)
 
             if uri.contains("core#quota") {
                 quotaBytes = Int64(value) ?? 0

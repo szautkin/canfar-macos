@@ -48,6 +48,33 @@ final class StorageServiceTests: XCTestCase {
         XCTAssertEqual(quota.usagePercent, 50.0, accuracy: 0.001)
     }
 
+    func testAQuotaLaidOutOnItsOwnLinesIsRead() async throws {
+        let xml = """
+        <node><properties>
+          <property uri="ivo://ivoa.net/vospace/core#quota">
+            100
+          </property>
+          <property uri="ivo://ivoa.net/vospace/core#length"> 40 </property>
+        </properties></node>
+        """
+        MockURLProtocol.requestHandler = { _ in self.xmlResponse(xml) }
+        let quota = try await makeService().getQuota(username: "testuser")
+        XCTAssertEqual(quota.quotaBytes, 100)
+        XCTAssertEqual(quota.usedBytes, 40)
+    }
+
+    func testAPageThatIsNoNodeIsNotAZeroQuota() async {
+        for page in ["<html><body>Sign in to the network</body></html>", "<html><body>cut off", ""] {
+            MockURLProtocol.requestHandler = { _ in self.xmlResponse(page) }
+            do {
+                _ = try await makeService().getQuota(username: "testuser")
+                XCTFail("read a quota from \(page)")
+            } catch {
+                XCTAssertTrue(error is StorageError, "\(error)")
+            }
+        }
+    }
+
     func testGetQuotaHandlesMissingProperties() async throws {
         let xml = """
         <?xml version="1.0" encoding="UTF-8"?>

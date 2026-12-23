@@ -88,16 +88,38 @@ struct SetCatalogueMirrorsTool: JSONWriteTool {
         guard unknown.isEmpty else {
             throw ToolFailureReason.invalidArgument("no mirror \(unknown.joined(separator: ", ")): get_endpoints lists their ids")
         }
-        let builtIn = payload.remove.filter { id in mirrors.first { $0.id == id }?.builtIn == true }
+        guard Set(payload.order).count == payload.order.count else {
+            throw ToolFailureReason.invalidArgument("order names a mirror twice")
+        }
+        let both = Set(payload.enable).intersection(payload.disable).sorted()
+        guard both.isEmpty else {
+            throw ToolFailureReason.invalidArgument("\(both.joined(separator: ", ")) is in both enable and disable")
+        }
+        let base = payload.restoreDefaults ? CatalogueMirror.defaults : mirrors
+        let builtIn = payload.remove.filter { id in base.first { $0.id == id }?.builtIn == true }
         guard builtIn.isEmpty else {
             throw ToolFailureReason.invalidArgument("\(builtIn.joined(separator: ", ")) came with the app: switch it off with `disable` instead")
         }
+        var taken = Set(base.filter { $0.builtIn || !payload.remove.contains($0.id) }.map(\.id))
         for mirror in payload.add {
-            guard mirror.vizier.lowercased().hasPrefix("https://"), mirror.sesame.map({ $0.lowercased().hasPrefix("https://") }) ?? true else {
+            let id = Self.addedID(mirror.name)
+            guard id != "mine-" else {
+                throw ToolFailureReason.invalidArgument("\(mirror.name): a mirror's name needs a letter or a number")
+            }
+            guard taken.insert(id).inserted else {
+                throw ToolFailureReason.invalidArgument("\(mirror.name): there is already a mirror \(id); remove it first, or give another name")
+            }
+            // As Add Mirror… checks it: each address HTTPS, with a host.
+            let asked = CatalogueMirror(id: "", name: mirror.name, place: "", asu: mirror.vizier, sesame: mirror.sesame)
+            guard asked.asu != nil, asked.isUsable else {
                 throw ToolFailureReason.invalidArgument("\(mirror.name): a mirror's addresses start with https://")
             }
         }
         return try ProposalPlan.encoding(kind: "set_catalogue_mirrors", summary: Self.summary(payload), payload: payload)
+    }
+
+    static func addedID(_ name: String) -> String {
+        "mine-" + name.lowercased().filter { $0.isLetter || $0.isNumber }
     }
 
     static func summary(_ payload: Payload) -> String {
@@ -116,11 +138,13 @@ struct SetCatalogueMirrorsTool: JSONWriteTool {
         var list = payload.restoreDefaults ? CatalogueMirror.defaults : mirrors
         list.removeAll { mirror in payload.remove.contains(mirror.id) && !mirror.builtIn }
         for mirror in payload.add {
-            let id = "mine-" + mirror.name.lowercased().filter { $0.isLetter || $0.isNumber }
+            let id = addedID(mirror.name)
             guard !list.contains(where: { $0.id == id }) else { continue }
             list.append(CatalogueMirror(id: id, name: mirror.name, place: "", asu: mirror.vizier, sesame: mirror.sesame))
         }
-        let first = payload.order.compactMap { id in list.first { $0.id == id } }
+        var asked = Set<String>()
+        // A mirror named twice is listed once.
+        let first = payload.order.filter { asked.insert($0).inserted }.compactMap { id in list.first { $0.id == id } }
         list = first + list.filter { mirror in !payload.order.contains(mirror.id) }
         for index in list.indices {
             if payload.enable.contains(list[index].id) { list[index].enabled = true }

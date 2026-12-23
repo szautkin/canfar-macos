@@ -50,8 +50,7 @@ enum EndpointField: String, CaseIterable, Identifiable, Codable, Sendable {
 
     /// The `ivo://` resource ID whose capabilities document locates this
     /// service, when the registry can resolve it. `nil` for endpoints the
-    /// registry doesn't describe (browser URLs, the science-platform AC
-    /// host, and the registry itself).
+    /// registry doesn't describe (browser URLs and the registry itself).
     var resourceID: String? {
         switch self {
         case .loginBaseURL: return "ivo://cadc.nrc.ca/gms"
@@ -91,12 +90,14 @@ struct EndpointOverrides: Codable, Equatable, Sendable {
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    /// A usable endpoint base: http(s) scheme plus a host.
+    /// A usable endpoint base: http(s) scheme plus a host, and no query or
+    /// fragment, which the paths added to it would land in.
     static func isValidBase(_ value: String) -> Bool {
         guard let url = URL(string: value),
               let scheme = url.scheme?.lowercased(),
               scheme == "http" || scheme == "https",
-              let host = url.host, !host.isEmpty else { return false }
+              let host = url.host, !host.isEmpty,
+              url.query == nil, url.fragment == nil else { return false }
         return true
     }
 }

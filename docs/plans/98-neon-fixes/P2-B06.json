@@ -1,0 +1,399 @@
+{
+ "batch": "P2-B06",
+ "findings": [
+  {
+   "id": "NR-P2-046",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Services/SessionService.swift",
+   "title": "confirmEnded silently succeeds instead of throwing when confirmation.attempts <= 0",
+   "status": "fixed",
+   "note": "The ask count is taken once, so 0 or less asks once and still throws.",
+   "tests": [
+    "SessionDeleteTests.testAnAskCountOfNoneStillSaysItIsRunning"
+   ]
+  },
+  {
+   "id": "NR-P2-047",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Services/StorageService.swift",
+   "title": "parseVOSpaceXML never throws on malformed XML and fails on untrimmed whitespace on macOS",
+   "status": "fixed",
+   "note": "A document with no <node> (error page, cut short, empty) now throws invalidXML; values are trimmed. A node without quota still reads 0, as an existing test says. SimpleXML is the same on every platform now, so the macOS-only claim no longer holds.",
+   "tests": [
+    "StorageServiceTests.testAPageThatIsNoNodeIsNotAZeroQuota",
+    "StorageServiceTests.testAQuotaLaidOutOnItsOwnLinesIsRead"
+   ]
+  },
+  {
+   "id": "NR-P2-048",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Settings/AICompute/Services/AIComputeSettingsService.swift",
+   "title": "resetToDefaults swallows Keychain errors despite throws signature and clearSecret runs on empty username",
+   "status": "fixed",
+   "note": "Reset propagates a Keychain failure (nothing is reset then) and is recorded; clearSecret does nothing without a username and records only a secret that was there.",
+   "tests": [
+    "AIComputeSettingsServiceTests.testWithoutAUsernameNoSecretIsRemovedAndAResetIsRecorded"
+   ]
+  },
+  {
+   "id": "NR-P2-049",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Settings/Endpoints/Services/CatalogueMirrorStore.swift",
+   "title": "Unvalidated replace(with:), permissive add(_:), and swapAt/zero-offset bugs in CatalogueMirrorStore",
+   "status": "fixed",
+   "note": "The real gap was the assistant's path: \"https://\" passed the tool's prefix check; it now uses the same isUsable rule as Add Mirror. The log names the Sesame address when it is the only one. Rest already-ok: isUsable requires every address https with a host; replace() gets applied()'s list (no duplicate ids, built-ins kept); move() is only called with ±1.",
+   "tests": [
+    "CatalogueMirrorToolsTests.testAnUnknownMirrorIsRefused"
+   ]
+  },
+  {
+   "id": "NR-P2-050",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Settings/Endpoints/Services/EndpointRegistryService.swift",
+   "title": "All-empty capability responses bypass empty guard and report false refresh success",
+   "status": "fixed",
+   "note": "A service whose answer yields no capabilities counts as unanswered, so all-empty rounds report failure and keep the cache.",
+   "tests": [
+    "EndpointRegistryServiceTests.testErrorPagesForCapabilitiesReportFailedAndKeepTheCache"
+   ]
+  },
+  {
+   "id": "NR-P2-051",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Settings/Endpoints/Services/EndpointRegistryService.swift",
+   "title": "Sticky resolution warnings are copied forward forever and can never clear after recovery",
+   "status": "fixed",
+   "note": "An old warning is kept only while a listed archive service did not answer.",
+   "tests": [
+    "EndpointRegistryServiceTests.testAWarningClearsOnceTheServicesAgree"
+   ]
+  },
+  {
+   "id": "NR-P2-052",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Settings/Endpoints/Views/CatalogueMirrorsSection.swift",
+   "title": "Weak URL validation, newline handling, and colliding slug IDs in AddMirrorSheet.add()",
+   "status": "fixed",
+   "note": "Names and addresses are trimmed of newlines and all trailing slashes. The rest was already-ok: store.add refuses a hostless or http address and a colliding id with a message; the id scheme matches the set_catalogue_mirrors tool's."
+  },
+  {
+   "id": "NR-P2-114",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Services/SidecarKeeper.swift",
+   "title": "SidecarKeeper leaks tasks/observers on re-entry or deinit and mutates socketPath before write succeeds",
+   "status": "fixed",
+   "note": "Serving again drops the old timer and observer, socketPath is set only after the write, and the loop ends on cancel or when the keeper is gone.",
+   "tests": [
+    "SidecarKeeperTests.testAFailedWriteLeavesNothingServed"
+   ]
+  },
+  {
+   "id": "NR-P2-115",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Settings/AICompute/Views/AIComputeSettingsTab.swift",
+   "title": "Uncancelled unstructured Task in testCredentials can overwrite UI with stale credential test results",
+   "status": "fixed",
+   "note": "The test task is stored, cancelled on disappear and on any credential change or reset, and writes nothing once cancelled. View state only, so no unit test."
+  },
+  {
+   "id": "NR-P2-116",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Settings/Endpoints/Services/AppState+Endpoints.swift",
+   "title": "Fire-and-forget Task in applyEndpoints races trusted auth host updates with liveEndpoints",
+   "status": "partial",
+   "note": "Trust updates are now chained, so an older host set can no longer land last. A request made in the one actor hop after a change could still go before the hosts are trusted; closing that needs NetworkClient to read LiveEndpoints (kit change). Default CADC/CANFAR hosts are always trusted."
+  },
+  {
+   "id": "NR-P2-117",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Settings/Endpoints/Services/EndpointRegistryService.swift",
+   "title": "In-flight refresh() races with registryBaseURL changes and drops subsequent refresh requests",
+   "status": "fixed",
+   "note": "refresh() asks again until the registry it asked is still the chosen one; only that answer is published.",
+   "tests": [
+    "EndpointRegistryServiceTests.testARegistryChangedDuringARefreshIsAskedInstead"
+   ]
+  },
+  {
+   "id": "NR-P2-143",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "Verbinal/Settings/Endpoints/Services/EndpointRegistryService.swift",
+   "title": "Registry-resolved URLs are accepted and added to trusted auth hosts without HTTPS/host validation",
+   "status": "fixed",
+   "note": "Registry-named capability and service URLs must be https with a host; http only when the chosen registry is itself http. The token was already https-only (mayCarryToken). Trailing slashes are all dropped on published URLs.",
+   "tests": [
+    "EndpointRegistryServiceTests.testAPlainHTTPAddressFromAnHTTPSRegistryIsNotTaken"
+   ]
+  },
+  {
+   "id": "NR-P2-191",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Services/SessionService.swift",
+   "title": "SafeDecodable silently drops malformed session records with zero diagnostics",
+   "status": "fixed",
+   "note": "A listed session that does not decode is now logged with the decoding error."
+  },
+  {
+   "id": "NR-P2-192",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Services/SessionService.swift",
+   "title": "Empty JSON array response from Skaha launch returns literal \"[]\" as session ID",
+   "status": "fixed",
+   "note": "An empty JSON array gives nil, not the text \"[]\".",
+   "tests": [
+    "SessionServiceTests.testAnEmptyListOfIDsIsNoSessionID"
+   ]
+  },
+  {
+   "id": "NR-P2-193",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Services/Sync/PortalSync.swift",
+   "title": "PortalSettingsService.syncCollection accepts foreign usernames in keep closure and uses unlocalized title",
+   "status": "fixed",
+   "note": "keep takes only the signed-in account's record; the title is localized."
+  },
+  {
+   "id": "NR-P2-194",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Settings/AICompute/Services/AIComputeSettingsService.swift",
+   "title": "setRegistryHost does not strip scheme or trailing slashes, breaking V2 credential test URLs",
+   "status": "fixed",
+   "note": "The registry host is kept without scheme, spaces or trailing slashes.",
+   "tests": [
+    "AIComputeSettingsServiceTests.testAPastedRegistryAddressIsKeptAsItsHost"
+   ]
+  },
+  {
+   "id": "NR-P2-195",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Settings/AICompute/Views/AIComputeSettingsTab.swift",
+   "title": "saveSecret reports success when whitespace input clears the secret, and clearSecret leaves stale testResult",
+   "status": "fixed",
+   "note": "Blank input no longer removes the stored secret or claims a save; removing a secret clears the old test result."
+  },
+  {
+   "id": "NR-P2-196",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Settings/AICompute/Views/AIComputeSettingsTab.swift",
+   "title": "Settings tab local @State buffers drift out of sync when AIComputeSettingsService changes externally",
+   "status": "fixed",
+   "note": "The tab follows service.settings: untouched fields take the new value, edited ones stay."
+  },
+  {
+   "id": "NR-P2-197",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Settings/Endpoints/Models/EndpointSettings.swift",
+   "title": "EndpointOverrides.isValidBase accepts query/fragment URLs and set() does not enforce validity",
+   "status": "fixed",
+   "note": "isValidBase refuses a query or fragment. set() was not changed: its only UI caller validates first (EndpointsSettingsTab.commit).",
+   "tests": [
+    "EndpointResolutionTests (isValidBase)"
+   ]
+  },
+  {
+   "id": "NR-P2-198",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Settings/Endpoints/Services/EndpointRegistryService.swift",
+   "title": "Per-service capability fetch errors swallowed silently in refresh() task group",
+   "status": "fixed",
+   "note": "Per-service failures and empty answers are logged."
+  },
+  {
+   "id": "NR-P2-199",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Settings/Endpoints/Services/EndpointRegistryService.swift",
+   "title": "Public cached property exposes non-applicable cache from a different registry to UI callers",
+   "status": "fixed",
+   "note": "cached now returns only the chosen registry's resolution.",
+   "tests": [
+    "EndpointRegistryServiceTests.testCacheFromDifferentRegistryDoesNotApply"
+   ]
+  },
+  {
+   "id": "NR-P2-200",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Settings/Endpoints/Services/EndpointSettingsService.swift",
+   "title": "EndpointSettingsService logs raw unnormalized values, logs even on persist failure, and skips URL validation",
+   "status": "fixed",
+   "note": "The log says the value as kept, and only after it was saved. No validation added at this boundary: the only caller validates."
+  },
+  {
+   "id": "NR-P2-201",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Settings/Endpoints/Views/CatalogueMirrorsSection.swift",
+   "title": "Disabled failing mirrors render in trouble orange and empty-place branch drops sesameHost",
+   "status": "fixed",
+   "note": "A disabled mirror is never shown as trouble; the host line falls back to Sesame's in both forms."
+  },
+  {
+   "id": "NR-P2-248",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/Services/SidecarKeeper.swift",
+   "title": "Blocking POSIX connect() and atomic disk I/O executed synchronously on @MainActor in check()",
+   "status": "already-ok",
+   "note": "The sidecar read is O_NONBLOCK (SocketSidecar.readLineNonBlocking), a unix-socket connect returns at once (refused when the backlog is full), and the write is one short line, only when the named socket is dead."
+  },
+  {
+   "id": "NR-P2-249",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/Settings/AICompute/Services/AIComputeSettingsService.swift",
+   "title": "Synchronous Keychain IPC performed on @MainActor including during app startup init()",
+   "status": "by-design",
+   "note": "The sibling service's header records the trade-off (Keychain on the main thread, sub-millisecond for these items). hasSecret and registryCredentials() are synchronous by contract (the run_code launch closure); changing that spans both services, iOS and AppState."
+  },
+  {
+   "id": "NR-P2-250",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/Settings/Endpoints/Views/CatalogueMirrorsSection.swift",
+   "title": "Uncancelled unstructured Task and missing re-entrancy guard in CatalogueMirrorsSection.check()",
+   "status": "already-ok",
+   "note": "Check Now is disabled while checking; a probe finishing after the tab closes writes to discarded view state. onDisappear on a Form section can fire on scroll, which would cancel a check in sight."
+  },
+  {
+   "id": "NR-P2-266",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Settings/AICompute/Models/AIComputeSettings.swift",
+   "title": "Duplicated default registry host and compute defaults across AICompute model and services",
+   "status": "fixed",
+   "note": "One defaultRegistryHost on AIComputeSettings; AIComputeImage's built-ins are the model's defaults. The service's host literal now uses it."
+  },
+  {
+   "id": "NR-P2-267",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Settings/AICompute/Services/AIComputeImage.swift",
+   "title": "UserDefaults keys manually duplicated between AIComputeImage and AIComputeSettingsService",
+   "status": "fixed",
+   "note": "The service writes through AIComputeImage's keys."
+  },
+  {
+   "id": "NR-P2-268",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Settings/AICompute/Services/AIComputeSettingsService.swift",
+   "title": "Registry credential persistence and Keychain plumbing copy-pasted from ImageDiscoverySettingsService",
+   "status": "needs-lead",
+   "note": "Real duplication across AIComputeSettingsService and ImageDiscoverySettingsService. Proposal: Settings/Shared/RegistryCredentialsStore(keyPrefix, keychainServiceID, label, userDefaults, changes) holding host/username/secret/test, composed by both; keys and Keychain services unchanged; do it with NR-P2-269 and NR-P2-270."
+  },
+  {
+   "id": "NR-P2-269",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Settings/AICompute/Views/AIComputeSettingsTab.swift",
+   "title": "Credential state, RegistryCredentialsSection wiring, and action handlers duplicated with ImageDiscoverySettingsTab",
+   "status": "needs-lead",
+   "note": "Both tabs share the buffers and handlers. Proposal: once the shared store exists (NR-P2-268), RegistryCredentialsSection takes it and owns buffers, test task and handlers."
+  },
+  {
+   "id": "NR-P2-289",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Services/SessionService.swift",
+   "title": "Sequential desktop-app deletion and redundant listing() fetch in deleteDesktopApp",
+   "status": "by-design",
+   "note": "Apps are stopped one by one before the desktop, each confirmed and recorded on its own (SessionDeleteTests asserts the order). The one extra listing on a click is for the app's name in the change log; passing it would change the SessionEnding protocol and its doubles."
+  },
+  {
+   "id": "NR-P2-290",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Settings/AICompute/Views/ComputeImageHistoryMenu.swift",
+   "title": "Per-row RelativeDateTimeFormatter allocation inside SwiftUI ForEach body",
+   "status": "fixed",
+   "note": "One static formatter."
+  },
+  {
+   "id": "NR-P2-291",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Settings/Endpoints/Views/CatalogueMirrorsSection.swift",
+   "title": "2xM redundant RequestLedger.shared.stats() aggregations per render in CatalogueMirrorsSection",
+   "status": "fixed",
+   "note": "The ledger is read once per tick; VizierClient.ledgerState takes it."
+  },
+  {
+   "id": "NR-P2-321",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/Services/SessionService.swift",
+   "title": "Registry prefix heuristic mishandles port-qualified hosts and empty image references",
+   "status": "fixed",
+   "note": "A port or localhost before a \"/\" is a registry (a bare name:tag still gets the prefix). An empty image is no longer turned into \"images.canfar.net/\"; CANFAR refuses it itself.",
+   "tests": [
+    "SessionServiceTests.testLaunchKnowsARegistryByItsPortOrLocalhost"
+   ]
+  },
+  {
+   "id": "NR-P2-322",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/Settings/Endpoints/Services/AppState+Endpoints.swift",
+   "title": "EndpointMoves.watched omits registry, external, context, repository, and archive file endpoints",
+   "status": "fixed",
+   "note": "Registry, web pages, session context, image repository and archive files are watched too."
+  },
+  {
+   "id": "NR-P2-323",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/Settings/Endpoints/Services/CatalogueMirrorStore.swift",
+   "title": "Silent JSON decode/encode error swallowing in CatalogueMirrorStore",
+   "status": "fixed",
+   "note": "Decode and encode failures are logged."
+  },
+  {
+   "id": "NR-P2-331",
+   "severity": "S4",
+   "category": "CONC",
+   "file": "Verbinal/Settings/Endpoints/Services/EndpointRegistryService.swift",
+   "title": "Synchronous atomic cache write runs on @MainActor during async refresh()",
+   "status": "by-design",
+   "note": "A few KB written at most a few times a day, as the init's recorded choice to read it synchronously; moving it away adds a suspension between persist and publish."
+  },
+  {
+   "id": "NR-P2-344",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/Settings/AICompute/Services/AIComputeImage.swift",
+   "title": "Unused AIComputeImage.isEnabled helper with redundant whitespace trimming",
+   "status": "fixed",
+   "note": "isEnabled no longer trims twice; kept, since a test uses it."
+  },
+  {
+   "id": "NR-P2-345",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/Settings/Endpoints/Models/EndpointSettings.swift",
+   "title": "Stale doc comment on EndpointField.resourceID contradicts .acBaseURL implementation",
+   "status": "fixed",
+   "note": "The doc comment names only the two fields with no resource."
+  }
+ ]
+}

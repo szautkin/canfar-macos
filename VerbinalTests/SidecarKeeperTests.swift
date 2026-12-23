@@ -63,6 +63,12 @@ final class SidecarKeeperTests: XCTestCase {
         XCTAssertEqual(sidecar(), theirs, "stopping removes only its own")
     }
 
+    func testAFailedWriteLeavesNothingServed() {
+        let keeper = SidecarKeeper(directory: directory.appendingPathComponent("absent"), interval: .seconds(3600))
+        XCTAssertThrowsError(try keeper.serving(at: path("mine")))
+        XCTAssertNil(keeper.socketPath)
+    }
+
     func testStoppingRemovesItsOwnSidecar() throws {
         let keeper = SidecarKeeper(directory: directory, interval: .seconds(3600))
         try keeper.serving(at: path("mine"))

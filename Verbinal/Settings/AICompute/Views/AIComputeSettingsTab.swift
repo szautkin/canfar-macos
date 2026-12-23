@@ -26,6 +26,7 @@ struct AIComputeSettingsTab: View {
     @State private var resetConfirmShown: Bool = false
     @State private var isTestingCredentials: Bool = false
     @State private var testResult: ImageDiscoverySettingsService.RegistryTestResult?
+    @State private var credentialTest: Task<Void, Never>?
 
     private var service: AIComputeSettingsService { appState.aiComputeSettings }
 
@@ -64,6 +65,15 @@ struct AIComputeSettingsTab: View {
         }
         .formStyle(.grouped)
         .onAppear { hydrateFromService() }
+        .onDisappear { dropCredentialTest() }
+        // Changed elsewhere (Get Ready, start_compute): a field follows unless it is being edited.
+        .onChange(of: service.settings) { old, new in
+            if registryHost == old.registryHost { registryHost = new.registryHost }
+            if username == old.username { username = new.username }
+            if image == old.image { image = new.image }
+            cores = new.cores
+            ram = new.ram
+        }
         // Which image the session runs now: Recent marks it, and a drift is said.
         .task { await appState.remoteComputeModel.refresh(quiet: true) }
         .uiPresented("Reset AI Remote Compute Settings?", .alert, isPresented: $resetConfirmShown)
@@ -184,7 +194,7 @@ struct AIComputeSettingsTab: View {
         secret = ""
         saveError = nil
         saveSuccess = false
-        testResult = nil
+        dropCredentialTest()
     }
 
     private func saveImage() {
@@ -195,36 +205,51 @@ struct AIComputeSettingsTab: View {
     private func saveRegistryHost() {
         service.setRegistryHost(registryHost)
         registryHost = service.settings.registryHost
-        testResult = nil
+        dropCredentialTest()
     }
 
     private func saveUsername() {
         service.setUsername(username)
         username = service.settings.username
-        testResult = nil
+        dropCredentialTest()
     }
 
     private func testCredentials() {
         if registryHost != service.settings.registryHost { saveRegistryHost() }
         if username != service.settings.username { saveUsername() }
+        dropCredentialTest()
         isTestingCredentials = true
-        testResult = nil
-        Task {
+        credentialTest = Task {
             let result = await service.testRegistryCredentials()
+            // Dropped since: it speaks of credentials no longer there.
+            guard !Task.isCancelled else { return }
             self.testResult = result
             self.isTestingCredentials = false
         }
     }
 
+    /// Forgets the last test, and one under way.
+    private func dropCredentialTest() {
+        credentialTest?.cancel()
+        credentialTest = nil
+        isTestingCredentials = false
+        testResult = nil
+    }
+
     private func saveSecret() {
         if registryHost != service.settings.registryHost { saveRegistryHost() }
         if username != service.settings.username { saveUsername() }
+        // Blanks are no secret, and would remove the stored one: that is Remove Secret's.
+        guard !secret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            secret = ""
+            return
+        }
         do {
             try service.setSecret(secret)
             secret = ""
             saveError = nil
             saveSuccess = true
-            testResult = nil
+            dropCredentialTest()
         } catch {
             saveError = error.localizedDescription
             saveSuccess = false
@@ -236,6 +261,7 @@ struct AIComputeSettingsTab: View {
             try service.clearSecret()
             saveError = nil
             saveSuccess = false
+            dropCredentialTest()
         } catch {
             saveError = error.localizedDescription
         }

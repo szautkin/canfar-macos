@@ -32,8 +32,11 @@ final class SidecarKeeper {
 
     /// The server listens at `path`: the sidecar names it, and keeps naming it.
     func serving(at path: String) throws {
-        socketPath = path
+        // Serving again replaces the watch and the observer, not adds to them.
+        stopWatching()
+        socketPath = nil
         try SocketSidecar.write(socketPath: path, directory: directory)
+        socketPath = path
         #if os(macOS)
         activation = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
                                                             object: nil, queue: .main) { [weak self] _ in
@@ -41,21 +44,25 @@ final class SidecarKeeper {
         }
         #endif
         watching = Task { [weak self, interval] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: interval)
-                self?.check()
+            // Ends when cancelled, or when the keeper is gone.
+            while (try? await Task.sleep(for: interval)) != nil, let self {
+                self.check()
             }
         }
     }
 
     /// The server stopped: the sidecar goes, if it is still the app's.
     func stopped() {
+        stopWatching()
+        if let socketPath { SocketSidecar.clear(ifNaming: socketPath, directory: directory) }
+        socketPath = nil
+    }
+
+    private func stopWatching() {
         watching?.cancel()
         watching = nil
         if let activation { NotificationCenter.default.removeObserver(activation) }
         activation = nil
-        if let socketPath { SocketSidecar.clear(ifNaming: socketPath, directory: directory) }
-        socketPath = nil
     }
 
     /// The sidecar names this app's socket again, when it names nothing or a

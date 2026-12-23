@@ -4,7 +4,9 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
+import os
 import XCTest
+import VerbinalKit
 @testable import Verbinal
 
 /// Coverage for the AI Remote Compute settings module — registry host +
@@ -104,6 +106,28 @@ final class AIComputeSettingsServiceTests: XCTestCase {
         XCTAssertEqual(svc.settings.registryHost, "images.canfar.net")
         XCTAssertEqual(svc.settings.username, "")
         XCTAssertEqual(AIComputeImage.resolvedImageID(d), "")
+    }
+
+    @MainActor
+    func testAPastedRegistryAddressIsKeptAsItsHost() {
+        let svc = AIComputeSettingsService(userDefaults: freshDefaults(), changes: ChangeLog())
+        svc.setRegistryHost(" https://harbor.example.org/ ")
+        XCTAssertEqual(svc.settings.registryHost, "harbor.example.org")
+    }
+
+    @MainActor
+    func testWithoutAUsernameNoSecretIsRemovedAndAResetIsRecorded() throws {
+        let changes = ChangeLog()
+        let said = OSAllocatedUnfairLock<[String]>(initialState: [])
+        changes.observe { change in said.withLock { $0.append(change.kind) } }
+        let svc = AIComputeSettingsService(userDefaults: freshDefaults(), changes: changes)
+        try svc.setSecret("")
+        XCTAssertEqual(said.withLock { $0 }, [], "there is no account to remove a secret of")
+        svc.setImage(sample)
+        try svc.resetToDefaults()
+        XCTAssertEqual(said.withLock { $0 }, ["change_setting", "change_setting"], "the image, then the reset")
+        try svc.resetToDefaults()
+        XCTAssertEqual(said.withLock { $0.count }, 2, "nothing left to reset")
     }
 
     func testResolverKeyMatchesServiceKey() {

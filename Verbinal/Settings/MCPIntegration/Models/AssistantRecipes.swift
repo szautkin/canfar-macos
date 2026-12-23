@@ -102,12 +102,16 @@ enum AssistantRecipes {
     }
 
     /// `["mcp"]`, in JSON and TOML alike.
-    private static var argumentList: String { "[" + arguments.map(quoted).joined(separator: ", ") + "]" }
+    private static let argumentList = "[" + arguments.map(quoted).joined(separator: ", ") + "]"
+
+    private static let encoder: JSONEncoder = {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .withoutEscapingSlashes
+        return encoder
+    }()
 
     /// A string as JSON writes it, which TOML reads the same.
     private static func quoted(_ s: String) -> String {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .withoutEscapingSlashes
         return (try? encoder.encode(s)).flatMap { String(data: $0, encoding: .utf8) } ?? "\"\(s)\""
     }
 }

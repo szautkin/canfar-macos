@@ -32,6 +32,7 @@ struct EndpointsSettingsTab: View {
     /// Self-test state: true while probes are in flight, plus the last
     /// per-service reachability snapshot from the shared probe engine.
     @State private var isTesting = false
+    @State private var connectionTest: Task<Void, Never>?
     @State private var testResults: [GetServiceHealthTool.Output.Service] = []
 
     private var settings: EndpointSettingsService { appState.endpointSettings }
@@ -66,6 +67,8 @@ struct EndpointsSettingsTab: View {
         }
         .onDisappear {
             for field in EndpointField.allCases where isUnsaved(field) { commit(field) }
+            connectionTest?.cancel()
+            isTesting = false
         }
     }
 
@@ -104,6 +107,10 @@ struct EndpointsSettingsTab: View {
                 }
                 Spacer()
                 Button("Refresh Now") {
+                    // A click leaves the field focused: keep what is typed first, so
+                    // the registry asked is the one on screen.
+                    if isUnsaved(.registryBaseURL) { commit(.registryBaseURL) }
+                    guard !invalidFields.contains(.registryBaseURL) else { return }
                     Task { await registry.refresh() }
                 }
                 .controlSize(.small)
@@ -195,13 +202,16 @@ struct EndpointsSettingsTab: View {
     }
 
     private func sourceBadge(for field: EndpointField) -> some View {
-        let source = registry.source(for: field)
-        let (label, tint): (LocalizedStringKey, Color) = switch source {
+        let (label, tint): (LocalizedStringKey, Color) = switch registry.source(for: field) {
         case .override: ("Override", .orange)
         case .resolved: ("Resolved", .blue)
         case .defaultValue: ("Default", .secondary)
         }
-        return Text(label)
+        return badgePill(label, tint: tint)
+    }
+
+    private func badgePill(_ label: LocalizedStringKey, tint: Color) -> some View {
+        Text(label)
             .font(.caption2.bold())
             .padding(.horizontal, 5)
             .padding(.vertical, 1)
@@ -304,18 +314,13 @@ struct EndpointsSettingsTab: View {
     /// Colored status pill — same capsule treatment as `sourceBadge`.
     /// `status` is the engine's raw string: `ok` / `degraded` / `down`.
     private func statusPill(for status: String) -> some View {
-        let (label, tint): (String, Color) = switch status {
+        let (label, tint): (LocalizedStringKey, Color) = switch status {
         case "ok": ("OK", .green)
         case "degraded": ("Degraded", .orange)
         case "skipped": ("Skipped", .secondary)
         default: ("Down", .red)
         }
-        return Text(label)
-            .font(.caption2.bold())
-            .padding(.horizontal, 5)
-            .padding(.vertical, 1)
-            .background(tint.opacity(0.15), in: Capsule())
-            .foregroundStyle(tint)
+        return badgePill(label, tint: tint)
     }
 
     private func runConnectionTests() {
@@ -326,12 +331,12 @@ struct EndpointsSettingsTab: View {
         // mirrors have their own section and check (plan 58). Probe the
         // effective values: the ones the services use now.
         let endpoints = GetServiceHealthTool.deploymentEndpoints(for: registry.effectiveEndpoints(), mirrors: [])
-        Task {
+        connectionTest = Task {
             let output = await GetServiceHealthTool.runCanonicalProbes(endpoints: endpoints)
-            await MainActor.run {
-                testResults = output.services
-                isTesting = false
-            }
+            // Stopped with the tab: what was cut short says nothing of the services.
+            guard !Task.isCancelled else { return }
+            testResults = output.services
+            isTesting = false
         }
     }
 
