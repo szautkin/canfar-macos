@@ -80,7 +80,9 @@ struct iOSFileView: View {
     /// else after its download.
     @ViewBuilder
     private var viewSection: some View {
-        if isSpectrum || hdus.contains(where: \.isImage) || hdus.isEmpty {
+        // A device file that is gone has nothing to show or to download.
+        if inspection.file.isRemote || inspection.local.value != nil,
+           isSpectrum || hdus.contains(where: \.isImage) || hdus.isEmpty {
             Section {
                 Button {
                     if let url = inspection.local.value {
@@ -161,7 +163,8 @@ struct iOSFileView: View {
     static func shape(of unit: FITSHDUnit) -> String {
         let header = unit.header
         let kind = header.string("XTENSION") ?? "IMAGE"
-        let axes = (0..<header.naxis).map { header.int("NAXIS\($0 + 1)") }
+        // A damaged header can say anything; FITS allows 999 axes.
+        let axes = (0..<max(0, min(header.naxis, 999))).map { header.int("NAXIS\($0 + 1)") }
         var parts = [kind]
         if kind.uppercased().contains("TABLE") {
             parts.append(String(localized: "\(header.naxis2) rows"))
@@ -214,14 +217,21 @@ struct iOSFileView: View {
                         Text(inspection.progress.formatted(.percent.precision(.fractionLength(0))))
                             .font(.caption).monospacedDigit().foregroundStyle(.secondary)
                         Spacer()
-                        Button("Cancel", role: .cancel) { inspection.cancelDownload() }
+                        Button("Cancel", role: .cancel) {
+                            wantsToView = false
+                            inspection.cancelDownload()
+                        }
                     }
                 }
             case .failed(let problem, _):
                 Label(problem.message, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
                 downloadButton
             case .idle:
-                downloadButton
+                if inspection.file.isRemote {
+                    downloadButton
+                } else {
+                    Label("This file is no longer where it was.", systemImage: "questionmark.folder")
+                }
             }
         } footer: {
             if inspection.file.isRemote, case .idle = inspection.local {
@@ -244,6 +254,8 @@ struct iOSFileView: View {
 
     private var downloadButton: some View {
         Button {
+            // Downloading alone: an earlier "and View" that failed does not stand.
+            wantsToView = false
             inspection.download()
         } label: {
             Label(downloadTitle, systemImage: "arrow.down.circle")

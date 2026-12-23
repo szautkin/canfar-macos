@@ -19,8 +19,13 @@ enum PortalAttention {
 
         var isRunning: Bool { status.lowercased() == "running" }
         var isPending: Bool { status.lowercased() == "pending" }
-        var isFailed: Bool { ["failed", "error"].contains(status.lowercased()) }
+        var isFailed: Bool { PortalAttention.isFailure(status) }
+        /// Past its end. CANFAR lists an expired session as Failed until it
+        /// is deleted, and nothing went wrong in it.
+        func isExpired(now: Date) -> Bool { expires.map { $0 <= now } ?? false }
     }
+
+    static func isFailure(_ status: String) -> Bool { ["failed", "error"].contains(status.lowercased()) }
 
     /// A batch job as these rules read it.
     struct JobFacts: Equatable, Sendable {
@@ -28,7 +33,7 @@ enum PortalAttention {
         let name: String
         let status: String
 
-        var isFailed: Bool { ["failed", "error"].contains(status.lowercased()) }
+        var isFailed: Bool { PortalAttention.isFailure(status) }
     }
 
     struct Item: Identifiable, Equatable, Sendable {
@@ -63,7 +68,7 @@ enum PortalAttention {
                          detail: nil)]
         }
         var items: [Item] = []
-        for session in sessions where session.isFailed {
+        for session in sessions where session.isFailed && !session.isExpired(now: now) {
             items.append(Item(kind: .sessionFailed, subjectID: session.id,
                               title: String(localized: "\(session.name) failed"),
                               detail: String(localized: "Its events say why.")))

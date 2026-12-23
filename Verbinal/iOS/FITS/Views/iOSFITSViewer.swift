@@ -72,6 +72,8 @@ struct iOSFITSViewer: View {
                 .toolbar(chromeHidden ? .hidden : .automatic, for: .navigationBar)
                 .toolbar(chromeHidden ? .hidden : .automatic, for: .tabBar)
                 .statusBarHidden(chromeHidden)
+                // VoiceOver turns Compare on with no finger to lift: it ends with the screen.
+                .onDisappear { host.stopBlink() }
                 .sheet(isPresented: $showControls) {
                     iOSFITSControls(model: model)
                         .presentationDetents([.fraction(0.45), .large])
@@ -89,9 +91,11 @@ struct iOSFITSViewer: View {
         let reading = probe != nil && !model.cursorPixelValue.isEmpty
             ? (model.cursorRA, model.cursorDec, model.cursorPixelValue)
             : (model.crosshairRA, model.crosshairDec, model.crosshairValue)
+        let coordinates = [reading.0, reading.1].filter { !$0.isEmpty }.joined(separator: " ")
         if !reading.2.isEmpty || !reading.0.isEmpty {
             Button {
-                copied = PlatformClipboard.copy([reading.0, reading.1].filter { !$0.isEmpty }.joined(separator: " "))
+                // An image with no sky position has its value to copy.
+                copied = PlatformClipboard.copy(coordinates.isEmpty ? reading.2 : coordinates)
             } label: {
                 HStack(spacing: 8) {
                     if !reading.0.isEmpty { Text(verbatim: "\(reading.0) \(reading.1)") }
@@ -105,7 +109,7 @@ struct iOSFITSViewer: View {
             }
             .buttonStyle(.plain)
             .padding(.bottom, 10)
-            .accessibilityHint(Text("Copies the coordinates"))
+            .accessibilityHint(coordinates.isEmpty ? Text("Copies the value") : Text("Copies the coordinates"))
             .sensoryFeedback(.success, trigger: copied) { _, new in new }
             .task(id: copied) {
                 guard copied else { return }
@@ -122,6 +126,7 @@ struct iOSFITSViewer: View {
     private var titleMenu: some View {
         ForEach(Array(host.tabs.enumerated()), id: \.element.id) { index, tab in
             Button {
+                host.stopBlink()
                 host.activeTabIndex = index
             } label: {
                 if index == host.activeTabIndex {
@@ -199,13 +204,7 @@ private struct iOSFITSPictureView: View {
             ZStack {
                 Color.black
                 if let image = model.renderedImage, let size = model.imageSize {
-                    Image(decorative: image, scale: 1)
-                        .resizable()
-                        .interpolation(model.viewport.zoom >= 2 ? .none : .medium)
-                        .frame(width: size.width * model.viewport.zoom, height: size.height * model.viewport.zoom)
-                        .scaleEffect(x: model.viewport.flipX ? -1 : 1, y: 1)
-                        .rotationEffect(.radians(model.viewport.rotation))
-                        .position(x: canvas.width / 2 + model.viewport.panX, y: canvas.height / 2 + model.viewport.panY)
+                    iOSFITSImageLayer(image: image, size: size, viewport: model.viewport, canvas: canvas)
                     if let crosshair = model.crosshairPixel {
                         let point = model.imageToScreen(crosshair, imgSize: size, canvasSize: canvas)
                         Circle().stroke(Color.green, lineWidth: 1.5).frame(width: 18, height: 18).position(point)
@@ -219,8 +218,8 @@ private struct iOSFITSPictureView: View {
                 Text(verbatim: caption).font(.caption2.monospacedDigit())
             }
             .foregroundStyle(.white)
-            .frame(width: canvas.width, alignment: .leading)
             .padding(8)
+            .frame(width: canvas.width, alignment: .leading)
             .background(Color.black)
         }
     }

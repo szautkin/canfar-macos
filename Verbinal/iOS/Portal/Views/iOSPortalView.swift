@@ -25,8 +25,11 @@ struct iOSPortalView: View {
 
     @State private var logsFor: Session?
     @State private var deleting: Session?
-    @State private var busyID: String?
+    /// The sessions with a renew or delete under way.
+    @State private var busyIDs: Set<String> = []
     @State private var notice: String?
+    /// Takes the notice away; a newer notice starts it again.
+    @State private var noticeTask: Task<Void, Never>?
     @State private var showLaunch = false
     /// Moves on every minute, so "expires in" stays true while the person looks.
     @State private var now = Date()
@@ -89,11 +92,12 @@ struct iOSPortalView: View {
         .overlay(alignment: .bottom) { noticeView }
         .task { await appState.remoteComputeModel.refresh(quiet: true) }
         .task {
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(60))
+            // Ends when the sleep is cancelled.
+            while (try? await Task.sleep(for: .seconds(60))) != nil {
                 now = Date()
             }
         }
+        .onDisappear { noticeTask?.cancel(); notice = nil }
     }
 
     // MARK: - Needs attention
@@ -116,20 +120,31 @@ struct iOSPortalView: View {
     private var attentionSection: some View {
         let items = attention
         if let problem = sessions.load.problem {
-            Section {
-                VStack(alignment: .leading, spacing: 8) {
-                    Label(problem.message, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.red)
-                    Button("Try Again") { Task { await sessions.loadSessions() } }
-                        .buttonStyle(.bordered)
-                }
-            }
+            problemSection(problem.message) { await sessions.loadSessions() }
+        }
+        // Why a ring above shows no numbers.
+        if let problem = platformLoad.load.problem {
+            problemSection(String(localized: "Platform load: \(problem.message)")) { await platformLoad.loadStats() }
+        }
+        if let problem = storage.load.problem {
+            problemSection(String(localized: "Storage: \(problem.message)")) { await storage.reload() }
         }
         if !items.isEmpty {
             Section("Needs attention") {
                 ForEach(items) { item in
                     attentionRow(item)
                 }
+            }
+        }
+    }
+
+    private func problemSection(_ message: String, retry: @escaping () async -> Void) -> some View {
+        Section {
+            VStack(alignment: .leading, spacing: 8) {
+                Label(message, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.red)
+                Button("Try Again") { Task { await retry() } }
+                    .buttonStyle(.bordered)
             }
         }
     }
@@ -154,7 +169,7 @@ struct iOSPortalView: View {
                 if let session {
                     Button { renew(session) } label: { attentionLabel("Renew", "clock.arrow.circlepath") }
                         .buttonStyle(.borderedProminent)
-                        .disabled(busyID != nil)
+                        .disabled(busyIDs.contains(session.id))
                 }
             case .sessionFailed, .sessionStuck:
                 if let session {
@@ -226,7 +241,7 @@ struct iOSPortalView: View {
                 ForEach(sessions.sessions) { session in
                     iOSSessionRow(
                         session: session,
-                        isBusy: busyID == session.id,
+                        isBusy: busyIDs.contains(session.id),
                         onOpen: { open(session) },
                         onRenew: { renew(session) },
                         onLogs: { logsFor = session },
@@ -239,6 +254,7 @@ struct iOSPortalView: View {
                                 Label("Renew", systemImage: "clock.arrow.circlepath")
                             }
                             .tint(.blue)
+                            .disabled(busyIDs.contains(session.id))
                         }
                     }
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -248,6 +264,7 @@ struct iOSPortalView: View {
                             Label("Delete", systemImage: "trash")
                         }
                         .tint(.red)
+                        .disabled(busyIDs.contains(session.id))
                     }
                 }
             }
@@ -343,7 +360,9 @@ struct iOSPortalView: View {
                 scroll.openedAt = ringsOpened ? scroll.offset : nil
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                if !ringsCompact { ringsLargeHeight = height }
+                // Measured at the top only: rings opened by a tap further down
+                // would move the list under the person's finger.
+                if !scrolledDown { ringsLargeHeight = height }
             }
             .accessibilityAddTraits(scrolledDown ? .isButton : [])
             .accessibilityHint(scrolledDown ? (ringsOpened ? Text("Shows them smaller") : Text("Shows the numbers")) : Text(verbatim: ""))
@@ -382,11 +401,10 @@ struct iOSPortalView: View {
     }
 
     private func renew(_ session: Session) {
-        busyID = session.id
+        guard busyIDs.insert(session.id).inserted else { return }
         Task {
-            await sessions.renewSession(id: session.id)
-            busyID = nil
-            if sessions.load.problem == nil {
+            defer { busyIDs.remove(session.id) }
+            if await sessions.renewSession(id: session.id) == nil {
                 show(String(localized: "Renewed '\(session.sessionName)'"))
             }
             onRescheduleReminders()
@@ -394,11 +412,10 @@ struct iOSPortalView: View {
     }
 
     private func delete(_ session: Session) {
-        busyID = session.id
+        guard busyIDs.insert(session.id).inserted else { return }
         Task {
-            await sessions.deleteSession(id: session.id)
-            busyID = nil
-            if sessions.load.problem == nil {
+            defer { busyIDs.remove(session.id) }
+            if await sessions.deleteSession(id: session.id) == nil {
                 show(String(localized: "Session '\(session.sessionName)' deleted."))
             }
             onRescheduleReminders()
@@ -432,10 +449,11 @@ struct iOSPortalView: View {
     // MARK: - Notice
 
     private func show(_ text: String) {
-        withAnimation { notice = text }
-        Task {
-            try? await Task.sleep(for: .seconds(3))
-            withAnimation { if notice == text { notice = nil } }
+        noticeTask?.cancel()
+        withAppAnimation(AppMotion.quick, reduceMotion: reduceMotion) { notice = text }
+        noticeTask = Task {
+            guard (try? await Task.sleep(for: .seconds(3))) != nil else { return }
+            withAppAnimation(AppMotion.quick, reduceMotion: reduceMotion) { notice = nil }
         }
     }
 

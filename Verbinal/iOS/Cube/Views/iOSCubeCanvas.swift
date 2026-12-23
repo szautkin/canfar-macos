@@ -22,7 +22,6 @@ struct iOSCubeSliceCanvas: View {
     var onSpectrum: () -> Void
 
     @State private var startZoom: CGFloat?
-    @State private var pressing = false
 
     var body: some View {
         GeometryReader { geometry in
@@ -129,16 +128,18 @@ struct iOSCubeVolumeView: UIViewRepresentable {
         view.device = device
         view.colorPixelFormat = .bgra8Unorm
         view.framebufferOnly = false
-        view.isPaused = false
-        view.enableSetNeedsDisplay = false
-        view.preferredFramesPerSecond = 60
+        // Drawn when something changed: a ray-march is too dear to repeat for
+        // a picture that stands still.
+        view.isPaused = true
+        view.enableSetNeedsDisplay = true
+        view.contentMode = .redraw
         let coordinator = context.coordinator
         if let device, let renderer = CubeVolumeRenderer(device: device) {
             renderer.makePipeline(colorFormat: view.colorPixelFormat)
             view.delegate = renderer
             coordinator.renderer = renderer
             let model = self.model
-            model.volumeRenderError = renderer.lastError
+            report(renderer.lastError)
             renderer.onPickChannel = { [weak model] channel in
                 MainActor.assumeIsolated { model?.setChannel(channel) }
             }
@@ -148,22 +149,30 @@ struct iOSCubeVolumeView: UIViewRepresentable {
             let tap = UITapGestureRecognizer(target: coordinator, action: #selector(Coordinator.tapped(_:)))
             for recognizer in [pan, pinch, tap] as [UIGestureRecognizer] { view.addGestureRecognizer(recognizer) }
         } else {
-            model.volumeRenderError = String(localized: "No Metal GPU available for volume rendering. Use slice mode instead.")
+            report(String(localized: "No Metal GPU available for volume rendering. Use slice mode instead."))
         }
         return view
+    }
+
+    /// Told after the view update: observed state does not change during one.
+    private func report(_ error: String?) {
+        guard model.volumeRenderError != error else { return }
+        let model = self.model
+        Task { @MainActor in model.volumeRenderError = error }
     }
 
     func updateUIView(_ view: MTKView, context: Context) {
         guard let renderer = context.coordinator.renderer else { return }
         let coordinator = context.coordinator
-        let signature = "\(model.nx)x\(model.ny)x\(model.nz)"
+        // Once per load: two files can share a shape.
+        let signature = "\(model.id) \(model.loadID)"
         if let volume = model.volumeData, coordinator.volumeSignature != signature {
             renderer.setVolume(volume)
             renderer.setColormap(FITSRenderEngine.colormapRGBA(model.colormap))
             renderer.setTransferFunction(model.transferFunction)
             coordinator.volumeSignature = signature
             coordinator.appliedColormap = model.colormap
-            model.volumeRenderError = renderer.lastError
+            report(renderer.lastError)
         }
         renderer.windowLo = model.windowLo
         renderer.windowHi = model.windowHi
@@ -183,6 +192,7 @@ struct iOSCubeVolumeView: UIViewRepresentable {
             renderer.setColormap(FITSRenderEngine.colormapRGBA(model.colormap))
             coordinator.appliedColormap = model.colormap
         }
+        view.setNeedsDisplay()
     }
 
     /// The share of the ray-march steps to take: all when cool, fewer as the
@@ -209,6 +219,7 @@ struct iOSCubeVolumeView: UIViewRepresentable {
             let moved = recognizer.translation(in: view)
             recognizer.setTranslation(.zero, in: view)
             MainActor.assumeIsolated { model?.orbitCamera(dx: Float(moved.x), dy: Float(moved.y)) }
+            view.setNeedsDisplay()
         }
 
         @objc func pinched(_ recognizer: UIPinchGestureRecognizer) {
@@ -217,6 +228,7 @@ struct iOSCubeVolumeView: UIViewRepresentable {
             let delta = recognizer.scale / lastScale
             lastScale = recognizer.scale
             MainActor.assumeIsolated { model?.zoomCamera(Float(1 - delta)) }
+            recognizer.view?.setNeedsDisplay()
         }
 
         @objc func tapped(_ recognizer: UITapGestureRecognizer) {

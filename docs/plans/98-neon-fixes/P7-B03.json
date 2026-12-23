@@ -1,0 +1,333 @@
+{
+ "batch": "P7-B03",
+ "findings": [
+  {
+   "id": "NR-P7-042",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/iOS/FITS/Views/iOSFITSViewer.swift",
+   "title": "Compare blink state and 50 ms polling task leak across tab switches and view dismissal",
+   "status": "fixed",
+   "note": "Compare is stopped before a tab switch and when the viewer goes. The paused 50 ms timer in FITSTabHostModel (Mac file) is left: it runs only while comparing."
+  },
+  {
+   "id": "NR-P7-043",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/iOS/FITS/Views/iOSFITSViewer.swift",
+   "title": "Readout copy action wipes clipboard with empty string on WCS-less images",
+   "status": "fixed",
+   "note": "Copies the value when there are no coordinates, and the hint says so."
+  },
+  {
+   "id": "NR-P7-044",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Files/Services/DeviceFiles.swift",
+   "title": "keep/unkeep move files out from under open viewers and replace cache entries non-atomically",
+   "status": "partial",
+   "note": "unkeep now replaces atomically. Keep/Don't Keep leaving viewers open is recorded (plan 48, \"Not as planned\"); a streamed re-read by the old path (other HDU, Share) still fails: retargeting would need the three viewers and FileInspection."
+  },
+  {
+   "id": "NR-P7-045",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Files/Services/FileOriginAttribute.swift",
+   "title": "markOpened read-modify-write race can permanently wipe storagePath origin metadata",
+   "status": "fixed",
+   "note": "markOpened and forgetStorage change an origin under one lock. A file with no attribute must still get a first origin, so an unreadable one is treated as none."
+  },
+  {
+   "id": "NR-P7-046",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Files/Services/StorageActions.swift",
+   "title": "StorageActions.download leaks temporary download folders and failed download files",
+   "status": "fixed",
+   "note": "The download's temporary folder is discarded after the store, or with the file when it fails."
+  },
+  {
+   "id": "NR-P7-047",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Files/Services/StorageActions.swift",
+   "title": "Missing concurrent-upload guard and unclamped, unordered progress updates",
+   "status": "fixed",
+   "note": "A second upload to a path under way is refused; progress is clamped and only moves forward."
+  },
+  {
+   "id": "NR-P7-048",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Files/Views/iOSDeviceFilesView.swift",
+   "title": "Swipe-to-delete bypasses confirmation and can instantly destroy irreversible local-only files",
+   "status": "by-design",
+   "note": "Plan 48: \"Swipe: Delete. A swipe is itself the confirmation ... no second question for a single file.\""
+  },
+  {
+   "id": "NR-P7-049",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Files/Views/iOSDeviceFilesView.swift",
+   "title": "Edit mode can trap user with hidden Done button and shows mismatched selection counts when filtering",
+   "status": "fixed",
+   "note": "Delete leaves Edit mode, so does an empty list, leaving clears the selection, and the button counts and deletes only what is listed."
+  },
+  {
+   "id": "NR-P7-050",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Files/Views/iOSStorageFolderView.swift",
+   "title": "Your Storage hides all non-FITS files by default via shared Open-sheet fitsOnly preference",
+   "status": "by-design",
+   "note": "Plan 48 gives Open and Your Storage one folder list, differing only in row actions; the filter is visible in the toolbar. A separate default for Your Storage is the owner's choice."
+  },
+  {
+   "id": "NR-P7-051",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Files/Views/iOSStorageFolderView.swift",
+   "title": "Untracked askToDelete Task allows out-of-order delete confirmation dialogs",
+   "status": "fixed",
+   "note": "A later ask cancels the earlier count."
+  },
+  {
+   "id": "NR-P7-052",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Files/Views/iOSStorageFolderView.swift",
+   "title": "Stale username in StorageActions, leaking/masking manage.problem, and flawed fileImporter collision/error handling",
+   "status": "partial",
+   "note": "Storage problem and listing problem are shown apart and the former cleared on a fresh look; importer errors are said; a folder of the same name is refused instead of offering Replace. The username cannot change while the menu sheet lives: that takes a sign-out."
+  },
+  {
+   "id": "NR-P7-053",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Open/Models/FileRef.swift",
+   "title": "FileRef.id collides for all device files sharing a filename because modified is always nil",
+   "status": "fixed",
+   "note": "A device file's id is a digest of its bookmark; Recent also matches by where the bookmark leads.",
+   "tests": [
+    "DeviceFilesTests.testTwoDeviceFilesOfOneNameAreTwoRecents"
+   ]
+  },
+  {
+   "id": "NR-P7-054",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Open/Models/FileRef.swift",
+   "title": "Stale security-scoped bookmarks are ignored and encode errors wipe iOSRecentFiles",
+   "status": "fixed",
+   "note": "A stale bookmark is made again when the file is added to Recent. Encoding FileRefs cannot fail, so save() is unchanged."
+  },
+  {
+   "id": "NR-P7-055",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Open/Services/FileInspection.swift",
+   "title": "FileInspection.inspect() silently returns empty HDUs for unresolvable device files",
+   "status": "fixed",
+   "note": "A device file that cannot be found is now an error, not an empty header list."
+  },
+  {
+   "id": "NR-P7-056",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Open/Views/iOSFileView.swift",
+   "title": "Fatal Range crash or OOM in iOSFileView.shape(of:) on negative or huge NAXIS",
+   "status": "fixed",
+   "note": "NAXIS is clamped to 0...999 (FITSCube lets a negative one through when BITPIX is 0)."
+  },
+  {
+   "id": "NR-P7-057",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Open/Views/iOSFileView.swift",
+   "title": "Stale wantsToView flag triggers unexpected viewer launch after cancelled download",
+   "status": "fixed",
+   "note": "Cancel and a plain Download forget the earlier \"and View\"."
+  },
+  {
+   "id": "NR-P7-058",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Open/Views/iOSFileView.swift",
+   "title": "iOSFileView renders dead Download buttons for missing local device files",
+   "status": "fixed",
+   "note": "No view or download buttons for a missing device file; it says the file is no longer there."
+  },
+  {
+   "id": "NR-P7-097",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/iOS/Files/Services/DeviceLibrary.swift",
+   "title": "Unsynchronized capGB trim/reload races and eviction of open viewer files",
+   "status": "partial",
+   "note": "An older listing that finishes late is dropped. A lower cap trimming without closing viewers is recorded (plan 48)."
+  },
+  {
+   "id": "NR-P7-098",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/iOS/Files/Services/DeviceLibrary.swift",
+   "title": "DeviceLibrary.keep and unkeep execute synchronous disk I/O and full cache trim on @MainActor",
+   "status": "fixed",
+   "note": "keep and unkeep run off the main actor."
+  },
+  {
+   "id": "NR-P7-099",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/iOS/Files/Services/RemoteFileCache.swift",
+   "title": "Unsynchronized cache store/trim races and inaccurate total decrement on failed removal",
+   "status": "fixed",
+   "note": "The origin is written on the temporary before the move, a replace keeps the old file if the move fails, and the total falls only when a removal succeeds. No lock: paths are per file and version.",
+   "tests": [
+    "DeviceFilesTests.testDownloadingAVersionAgainReplacesItAndKeepsItsOrigin"
+   ]
+  },
+  {
+   "id": "NR-P7-100",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/iOS/Files/Services/StorageActions.swift",
+   "title": "Synchronous MainActor disk I/O in download(_:keep:) and mishandled cancellation / partial recursive delete",
+   "status": "fixed",
+   "note": "The copy lookup and keep run off the main actor; a deletion that stops part way forgets the paths it did remove and the folder is read again. Nothing cancels these tasks, so no CancellationError case was added."
+  },
+  {
+   "id": "NR-P7-101",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/iOS/Open/Services/FileInspection.swift",
+   "title": "FileInspection leaks running download tasks, races progress updates, skips library reload, and blocks @MainActor in init",
+   "status": "partial",
+   "note": "Progress only moves forward and only while the download runs. A replaced inspection's download still finishes into the cache (the person asked for it; screens reload the library when shown); the small lookup in init is left."
+  },
+  {
+   "id": "NR-P7-111",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/iOS/Files/Services/iOSFileShare.swift",
+   "title": "iOSFileShare.readable() permanently leaks temporary copies of large shared files",
+   "status": "fixed",
+   "note": "A failed copy removes its folder, and copies over an hour old are removed at the next share."
+  },
+  {
+   "id": "NR-P7-115",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "Verbinal/iOS/Files/Services/RemoteFileCache.swift",
+   "title": "Unsanitized file.name in RemoteFileCache.location(of:) allows path traversal",
+   "status": "fixed",
+   "note": "The cache keeps only the last path component, and \"file\" for \".\", \"..\" or empty.",
+   "tests": [
+    "DeviceFilesTests.testANameThatIsNoNameStaysInItsOwnFolder"
+   ]
+  },
+  {
+   "id": "NR-P7-123",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/iOS/Files/Services/DeviceLibrary.swift",
+   "title": "DeviceLibrary hardcodes UserDefaults.standard despite injecting DeviceFiles",
+   "status": "fixed",
+   "note": "DeviceLibrary takes the defaults it reads and writes."
+  },
+  {
+   "id": "NR-P7-139",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Files/Models/FilesWording.swift",
+   "title": "Folder delete copy contradicts VOSpace recursiveDeleteCap and duplicates listing limit",
+   "status": "fixed",
+   "note": "A folder with 100 items or more now says one deletion removes at most 100 (the view passes recursiveDeleteCap), and one-of-several not in storage is singular. The old test expected \"all deleted\" at 500, which was false; it now expects the new sentence at 700 and at 100.",
+   "tests": [
+    "FilesRulesTests.testDeletingFromStorageSaysWhatGoesAndThatItCannotBeUndone",
+    "FilesRulesTests.testOneOfSeveralNotInStorageIsSaidInTheSingular"
+   ]
+  },
+  {
+   "id": "NR-P7-140",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Files/Services/DeviceFiles.swift",
+   "title": "forgetStorage fails on trailing slashes and silently swallows xattr write errors",
+   "status": "fixed",
+   "note": "Listing paths have no trailing slash, so that half is not reachable; a failed note is now logged."
+  },
+  {
+   "id": "NR-P7-141",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Files/Services/FileOriginAttribute.swift",
+   "title": "FileOrigin.write discards POSIX errno from setxattr",
+   "status": "fixed",
+   "note": "Throws POSIXError with errno."
+  },
+  {
+   "id": "NR-P7-172",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/iOS/FITS/Views/iOSFITSViewer.swift",
+   "title": "Duplicated FITS viewport rendering pipeline and 16 pt caption width mismatch in PNG export",
+   "status": "fixed",
+   "note": "One iOSFITSImageLayer for screen and picture; the caption is padded inside the image width."
+  },
+  {
+   "id": "NR-P7-173",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/iOS/Files/Models/FilesRules.swift",
+   "title": "FilesRules.isValidName duplicates and diverges from StorageName.problem",
+   "status": "by-design",
+   "note": "Plan 48 F2: the New Folder name is checked for slash and dots; the storage client refuses the rest with a message naming why, which a disabled Create button could not give."
+  },
+  {
+   "id": "NR-P7-184",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/iOS/Files/Services/DeviceFiles.swift",
+   "title": "Missing enumerator key prefetch and O(K) Kept directory rescan on every has(_:) lookup",
+   "status": "partial",
+   "note": "Sizes and dates are prefetched. has(_:) still lists Kept (a handful of files, at most 8 recent rows); an index is not worth state."
+  },
+  {
+   "id": "NR-P7-185",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/iOS/Files/Views/iOSDeviceFilesView.swift",
+   "title": "iOSDeviceFilesView recomputes and re-sorts shown list 5-6 times per render",
+   "status": "fixed",
+   "note": "The list is filtered and sorted once per body. Usage sums are a few passes over a small list."
+  },
+  {
+   "id": "NR-P7-186",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/iOS/Files/Views/iOSStorageFolderView.swift",
+   "title": "O(N×M) local-copy lookup per storage row with missing version check and duplicate sorting",
+   "status": "fixed",
+   "note": "The badge needs the same size and date; folders and files are computed once. The lookup stays linear: few local files."
+  },
+  {
+   "id": "NR-P7-187",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/iOS/Open/Services/FileInspection.swift",
+   "title": "Redundant network fetch of first 2880-byte FITS header block when size is unknown",
+   "status": "fixed",
+   "note": "The first block read for the size is reused."
+  },
+  {
+   "id": "NR-P7-219",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/iOS/Files/Services/RemoteFileCache.swift",
+   "title": "Unused RemoteFileCache.cached(_:) method",
+   "status": "fixed",
+   "note": "Removed; it had no callers."
+  }
+ ]
+}

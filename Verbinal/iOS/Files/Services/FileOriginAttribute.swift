@@ -29,17 +29,29 @@ extension FileOrigin {
     /// Notes this origin on the file at `url`.
     func write(to url: URL) throws {
         let data = try JSONEncoder().encode(self)
-        let result = url.withUnsafeFileSystemRepresentation { path -> Int32 in
-            guard let path else { return -1 }
-            return data.withUnsafeBytes { setxattr(path, Self.attribute, $0.baseAddress, data.count, 0, 0) }
+        let failure = url.withUnsafeFileSystemRepresentation { path -> Int32 in
+            guard let path else { return ENOENT }
+            let result = data.withUnsafeBytes { setxattr(path, Self.attribute, $0.baseAddress, data.count, 0, 0) }
+            return result == 0 ? 0 : errno
         }
-        guard result == 0 else { throw CocoaError(.fileWriteUnknown, userInfo: [NSURLErrorKey: url]) }
+        guard failure == 0 else { throw POSIXError(POSIXErrorCode(rawValue: failure) ?? .EIO) }
+    }
+
+    /// Held while an origin is read, changed and written back, so one change
+    /// does not undo another made meanwhile.
+    private static let changing = NSLock()
+
+    /// Changes the origin noted on the file at `url`, or notes a first one.
+    static func update(_ url: URL, _ change: (inout FileOrigin) -> Void) throws {
+        try changing.withLock {
+            var origin = read(from: url) ?? FileOrigin()
+            change(&origin)
+            try origin.write(to: url)
+        }
     }
 
     /// Notes that the file at `url` was opened now.
     static func markOpened(_ url: URL, at date: Date = Date()) {
-        var origin = read(from: url) ?? FileOrigin()
-        origin.opened = date
-        try? origin.write(to: url)
+        try? update(url) { $0.opened = date }
     }
 }

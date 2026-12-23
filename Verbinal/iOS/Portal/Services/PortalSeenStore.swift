@@ -25,7 +25,9 @@ final class PortalSeenStore {
     /// These failed jobs are seen. Only jobs still failed are kept, so the
     /// list never outgrows what the platform still lists.
     func markSeen(_ jobIDs: some Sequence<String>, stillFailed: Set<String>) {
-        seenFailedJobs = seenFailedJobs.union(jobIDs).intersection(stillFailed)
+        let updated = seenFailedJobs.union(jobIDs).intersection(stillFailed)
+        guard updated != seenFailedJobs else { return }
+        seenFailedJobs = updated
         defaults.set(Array(seenFailedJobs).sorted(), forKey: Self.key)
     }
 }

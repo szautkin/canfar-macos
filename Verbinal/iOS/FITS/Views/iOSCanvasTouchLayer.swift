@@ -78,6 +78,9 @@ struct iOSCanvasTouchLayer: UIViewRepresentable {
         weak var press: UILongPressGestureRecognizer?
         /// A pinch or a turn is under way (the two share one manipulation).
         private var manipulating = false
+        /// The last of each: one recognizer can end before the other, and what it did stays.
+        private var scale: CGFloat = 1
+        private var turn: CGFloat = 0
 
         init(_ layer: iOSCanvasTouchLayer) { self.layer = layer }
 
@@ -92,11 +95,14 @@ struct iOSCanvasTouchLayer: UIViewRepresentable {
             switch recognizer.state {
             case .began where !manipulating:
                 manipulating = true
+                (scale, turn) = (1, 0)
                 layer.onManipulate(.began(centroid: recognizer.location(in: view)))
                 fallthrough
             case .began, .changed:
-                layer.onManipulate(.changed(scale: pinching ? pinch?.scale ?? 1 : 1,
-                                            rotation: turning ? rotation?.rotation ?? 0 : 0,
+                if pinching, let pinch { scale = pinch.scale }
+                if turning, let rotation { turn = rotation.rotation }
+                layer.onManipulate(.changed(scale: scale,
+                                            rotation: turn,
                                             centroid: recognizer.location(in: view)))
             case .ended, .cancelled, .failed:
                 guard manipulating, !pinching, !turning else { return }

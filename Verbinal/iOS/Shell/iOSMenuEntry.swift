@@ -40,7 +40,4 @@ enum iOSMenuEntry: String, CaseIterable, Identifiable, Sendable {
         case .onThisDevice, .downloadsCap, .language, .help, .welcome, .about, .terms, .signIn: return false
         }
     }
-
-    /// Verbinal's manual, online.
-    static let helpURL = URL(string: "https://docs.verbinal.com/")!
 }

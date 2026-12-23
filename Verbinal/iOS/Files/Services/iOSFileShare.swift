@@ -30,11 +30,31 @@ struct iOSFileShare: Transferable {
     func readable() throws -> URL {
         guard url.startAccessingSecurityScopedResource() else { return url }
         defer { url.stopAccessingSecurityScopedResource() }
-        let copy = FileManager.default.temporaryDirectory
-            .appendingPathComponent("Shared-\(UUID().uuidString)", isDirectory: true)
-            .appendingPathComponent(url.lastPathComponent)
-        try FileManager.default.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try FileManager.default.copyItem(at: url, to: copy)
+        Self.removeOldCopies()
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("\(Self.copyPrefix)\(UUID().uuidString)", isDirectory: true)
+        let copy = folder.appendingPathComponent(url.lastPathComponent)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: url, to: copy)
+        } catch {
+            try? FileManager.default.removeItem(at: folder)
+            throw error
+        }
         return copy
+    }
+
+    private static let copyPrefix = "Shared-"
+
+    /// The copies made for shares over an hour ago: long enough for the app
+    /// each went to.
+    private static func removeOldCopies(now: Date = Date()) {
+        let folders = (try? FileManager.default.contentsOfDirectory(
+            at: FileManager.default.temporaryDirectory, includingPropertiesForKeys: [.creationDateKey])) ?? []
+        for folder in folders where folder.lastPathComponent.hasPrefix(copyPrefix) {
+            guard let made = try? folder.resourceValues(forKeys: [.creationDateKey]).creationDate,
+                  now.timeIntervalSince(made) > 3600 else { continue }
+            try? FileManager.default.removeItem(at: folder)
+        }
     }
 }

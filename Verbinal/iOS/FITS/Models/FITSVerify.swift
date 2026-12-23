@@ -15,24 +15,16 @@ enum FITSVerify {
     enum Integrity: Equatable, Sendable {
         /// DATASUM and CHECKSUM both match the bytes.
         case intact
+        /// The HDU carries only DATASUM, and it matches.
+        case dataIntact
+        /// The HDU carries only CHECKSUM, and it matches.
+        case sumIntact
         /// What does not match.
         case damaged(String)
         /// The HDU carries neither.
         case noChecksum
         /// Not checked here, and why.
         case notChecked(String)
-    }
-
-    /// Where each HDU's header starts: the file's start, then the end of the
-    /// HDU before it, its data padded to a whole 2880-byte block.
-    static func headerStarts(_ hdus: [FITSHDUnit]) -> [Int] {
-        var starts: [Int] = []
-        var next = 0
-        for hdu in hdus {
-            starts.append(next)
-            next = hdu.dataOffset + (hdu.dataLength + 2879) / 2880 * 2880
-        }
-        return starts
     }
 
     /// Checks an HDU's DATASUM (its data's ones' complement sum) and
@@ -44,23 +36,28 @@ enum FITSVerify {
         }
         let datasum = header.string("DATASUM").flatMap { UInt32($0.trimmingCharacters(in: .whitespaces)) }
         let hasChecksum = header.contains("CHECKSUM")
+        if header.contains("DATASUM"), datasum == nil {
+            return .notChecked(String(localized: "DATASUM is not a number."))
+        }
         guard datasum != nil || hasChecksum else { return .noChecksum }
         let dataEnd = hdu.dataOffset + hdu.dataLength
         guard headerStart >= 0, headerStart <= hdu.dataOffset, dataEnd <= bytes.count else {
             return .notChecked(String(localized: "The file is shorter than its headers say."))
         }
         // The padding is zeros: it adds nothing to a sum.
-        let dataSum = FITSChecksum.sum(bytes.subdata(in: hdu.dataOffset..<dataEnd))
+        // Slices, not copies: the file is mapped, and an HDU can be larger than memory should hold.
+        let dataSum = FITSChecksum.sum(bytes[hdu.dataOffset..<dataEnd])
         if let datasum, datasum != dataSum {
             return .damaged(String(localized: "DATASUM is \(String(datasum)), the data sum to \(String(dataSum))."))
         }
         if hasChecksum {
-            let headerSum = FITSChecksum.sum(bytes.subdata(in: headerStart..<hdu.dataOffset))
+            let headerSum = FITSChecksum.sum(bytes[headerStart..<hdu.dataOffset])
             if FITSChecksum.add(headerSum, dataSum) != 0xFFFF_FFFF {
                 return .damaged(String(localized: "CHECKSUM does not match the HDU."))
             }
         }
-        return .intact
+        guard datasum != nil else { return .sumIntact }
+        return hasChecksum ? .intact : .dataIntact
     }
 
     // MARK: - Values
@@ -86,26 +83,29 @@ enum FITSVerify {
     static func stats(_ pixels: [Float], saturate: Float? = nil) -> Stats {
         var stats = Stats(count: pixels.count)
         var lo = Float.infinity, hi = -Float.infinity
-        var sum = 0.0, squares = 0.0, finite = 0, saturated = 0
+        // Welford's running mean and spread: a sum of squares loses the spread
+        // of values far from zero.
+        var mean = 0.0, spread = 0.0, finite = 0, saturated = 0
         for value in pixels {
             guard value.isFinite else { stats.blank += 1; continue }
             finite += 1
             if value < lo { lo = value }
             if value > hi { hi = value }
             let double = Double(value)
-            sum += double
-            squares += double * double
+            let delta = double - mean
+            mean += delta / Double(finite)
+            spread += delta * (double - mean)
             if let saturate, value >= saturate { saturated += 1 }
         }
         guard finite > 0 else { return stats }
         stats.min = lo
         stats.max = hi
-        stats.mean = sum / Double(finite)
-        stats.sigma = (Swift.max(0, squares / Double(finite) - stats.mean * stats.mean)).squareRoot()
+        stats.mean = mean
+        stats.sigma = (spread / Double(finite)).squareRoot()
         stats.saturated = saturate == nil ? nil : saturated
         let sample = evenSample(pixels, limit: medianSample).sorted()
         stats.median = sample.isEmpty ? .nan : sample[sample.count / 2]
-        stats.medianSampled = finite > medianSample
+        stats.medianSampled = pixels.count > medianSample
         return stats
     }
 
@@ -123,20 +123,23 @@ enum FITSVerify {
     /// How many values fall in each of `bins` equal steps from `lo` to `hi`,
     /// from an even sample.
     static func histogram(_ pixels: [Float], lo: Float, hi: Float, bins: Int) -> [Int] {
-        guard bins > 0, hi > lo else { return [] }
+        guard bins > 0, hi > lo, lo.isFinite, hi.isFinite else { return [] }
         var counts = [Int](repeating: 0, count: bins)
-        let scale = Float(bins) / (hi - lo)
+        // In Double: the span of two Floats can be past Float's range.
+        let scale = Double(bins) / (Double(hi) - Double(lo))
         for value in evenSample(pixels, limit: medianSample) where value >= lo && value <= hi {
-            counts[Swift.min(bins - 1, Int((value - lo) * scale))] += 1
+            counts[Swift.min(bins - 1, Int((Double(value) - Double(lo)) * scale))] += 1
         }
         return counts
     }
 
     /// Finite values, every n-th, at most `limit` of them.
     static func evenSample(_ pixels: [Float], limit: Int) -> [Float] {
-        let step = Swift.max(1, pixels.count / Swift.max(1, limit))
+        let limit = Swift.max(1, limit)
+        // Rounded up, so there are never more than `limit`.
+        let step = Swift.max(1, (pixels.count + limit - 1) / limit)
         var sample: [Float] = []
-        sample.reserveCapacity(Swift.min(pixels.count, limit) + 1)
+        sample.reserveCapacity(Swift.min(pixels.count, limit))
         var index = 0
         while index < pixels.count {
             let value = pixels[index]

@@ -38,11 +38,6 @@ struct iOSRunCodeSheet: View {
                 Text("It runs as you, on your session — the same way run_code runs your assistant's code.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                if !model.isConfigured {
-                    Label("Set an image in the menu's AI Compute first.", systemImage: "exclamationmark.triangle")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                }
             }
             .padding()
             .navigationTitle("Run Code")

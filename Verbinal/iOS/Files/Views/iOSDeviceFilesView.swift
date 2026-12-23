@@ -59,7 +59,9 @@ struct iOSDeviceFilesView: View {
     }
 
     var body: some View {
-        List(selection: $selection) {
+        // Filtered and sorted once for the whole screen.
+        let shown = self.shown
+        return List(selection: $selection) {
             if !staleOnly && query.isEmpty && !library.files.isEmpty {
                 usage
                 if !library.stale.isEmpty { suggestion }
@@ -86,8 +88,11 @@ struct iOSDeviceFilesView: View {
         .navigationTitle(staleOnly ? Text("Not Opened in \(FilesRules.staleDays) Days") : Text(Self.deviceTitle))
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, prompt: Text("File name"))
-        .toolbar { toolbar }
+        .toolbar { toolbar(shown) }
         .environment(\.editMode, $editMode)
+        // Edit has no Done button with nothing listed.
+        .onChange(of: shown.isEmpty) { _, empty in if empty { editMode = .inactive } }
+        .onChange(of: editMode) { _, mode in if !mode.isEditing { selection = [] } }
         .confirmationDialog(FilesWording.deleteTitle(confirming), isPresented: confirmingShown, titleVisibility: .visible) {
             Button("Delete", role: .destructive) { delete(confirming) }
         } message: {
@@ -193,7 +198,7 @@ struct iOSDeviceFilesView: View {
 
     private func delete(_ files: [LocalFile]) {
         selection.subtract(files.map(\.url))
-        if files.count > 1 { editMode = .inactive }
+        editMode = .inactive
         Task { await library.delete(files, closing: onClose) }
     }
 
@@ -204,7 +209,7 @@ struct iOSDeviceFilesView: View {
     // MARK: - Chrome
 
     @ToolbarContentBuilder
-    private var toolbar: some SwiftUI.ToolbarContent {
+    private func toolbar(_ shown: [LocalFile]) -> some SwiftUI.ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
                 Picker("Sort By", selection: $order) {
@@ -218,13 +223,15 @@ struct iOSDeviceFilesView: View {
             if !shown.isEmpty { EditButton() }
         }
         if editMode.isEditing {
+            // What a search hides stays selected, and is not deleted unseen.
+            let chosen = shown.filter { selection.contains($0.url) }
             ToolbarItem(placement: .bottomBar) {
                 Button(role: .destructive) {
-                    confirming = shown.filter { selection.contains($0.url) }
+                    confirming = chosen
                 } label: {
-                    Text("Delete (\(selection.count))")
+                    Text("Delete (\(chosen.count))")
                 }
-                .disabled(selection.isEmpty)
+                .disabled(chosen.isEmpty)
             }
         } else if staleOnly && !shown.isEmpty {
             ToolbarItem(placement: .bottomBar) {

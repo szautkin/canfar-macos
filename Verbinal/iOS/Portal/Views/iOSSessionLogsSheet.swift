@@ -14,35 +14,51 @@ struct iOSSessionLogsSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var selectedTab = 0
-    @State private var events: String?
-    @State private var logs: String?
+    @State private var events: Result<String, Error>?
+    @State private var logs: Result<String, Error>?
 
-    private var isLoading: Bool { events == nil || logs == nil }
-    private var currentContent: String { (selectedTab == 0 ? events : logs) ?? "" }
+    /// What the tab shown has had back; nil while it loads.
+    private var fetched: Result<String, Error>? { selectedTab == 0 ? events : logs }
+
+    private var currentContent: String {
+        let empty = selectedTab == 0 ? String(localized: "No events available") : String(localized: "No logs available")
+        return fetched.map { SessionDisplay.logResultText($0, emptyFallback: empty) } ?? ""
+    }
+
+    /// There is text of the session's own, not a note that there is none.
+    private var canCopy: Bool {
+        guard case .success(let text) = fetched else { return false }
+        return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Picker("", selection: $selectedTab) {
+                Picker("Events or logs", selection: $selectedTab) {
                     Text("Events").tag(0)
                     Text("Logs").tag(1)
                 }
                 .pickerStyle(.segmented)
+                .labelsHidden()
                 .padding()
 
-                if isLoading {
+                if fetched == nil {
                     Spacer()
                     ProgressView("Loading...")
                     Spacer()
                 } else {
                     ScrollView {
-                        Text(currentContent.isEmpty ? String(localized: "No data available") : currentContent)
+                        Text(currentContent)
                             .font(.system(.caption, design: .monospaced))
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding()
                     }
                     .background(Color.textFieldBackground)
+                    // Pulled down, the tab is asked for again.
+                    .refreshable {
+                        if selectedTab == 0 { await loadEvents() } else { await loadLogs() }
+                    }
                 }
             }
             .navigationTitle(session.sessionName)
@@ -58,16 +74,16 @@ struct iOSSessionLogsSheet: View {
                         Image(systemName: "doc.on.doc")
                     }
                     .accessibilityLabel(Text("Copy"))
-                    .disabled(isLoading || currentContent.isEmpty)
+                    .disabled(!canCopy)
                 }
             }
         }
-        .task {
-            async let e = model.getSessionEvents(id: session.id)
-            async let l = model.getSessionLogs(id: session.id)
-            events = SessionDisplay.logResultText(await e, emptyFallback: String(localized: "No events available"))
-            logs = SessionDisplay.logResultText(await l, emptyFallback: String(localized: "No logs available"))
-        }
+        // Apart, so the one that answers first is shown first.
+        .task(id: session.id) { await loadEvents() }
+        .task(id: session.id) { await loadLogs() }
         .iosSheetChrome()
     }
+
+    private func loadEvents() async { events = await model.getSessionEvents(id: session.id) }
+    private func loadLogs() async { logs = await model.getSessionLogs(id: session.id) }
 }

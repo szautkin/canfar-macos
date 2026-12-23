@@ -5,6 +5,7 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import Foundation
+import os
 
 /// The folders where Verbinal keeps files on this device, and what can be
 /// done with them (plan 48): list, delete, keep, give back to the cache. The
@@ -42,7 +43,7 @@ struct DeviceFiles: Sendable {
     }
 
     func list(_ kind: LocalFileKind) -> [LocalFile] {
-        let keys: [URLResourceKey] = [.isRegularFileKey]
+        let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey]
         guard let walker = FileManager.default.enumerator(at: folder(of: kind), includingPropertiesForKeys: keys,
                                                           options: [.skipsHiddenFiles]) else { return [] }
         return walker.compactMap { item in (item as? URL).flatMap { file(at: $0, kind: kind) } }
@@ -142,10 +143,7 @@ struct DeviceFiles: Sendable {
         }
         let destination = cache.location(of: ref)
         try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if FileManager.default.fileExists(atPath: destination.path) {
-            try FileManager.default.removeItem(at: destination)
-        }
-        try FileManager.default.moveItem(at: file.url, to: destination)
+        try RemoteFileCache.replace(destination, with: file.url)
         cache.trim(keeping: destination)
         return LocalFile(url: destination, kind: .downloads, size: file.size, lastOpened: file.lastOpened, origin: file.origin)
     }
@@ -154,10 +152,13 @@ struct DeviceFiles: Sendable {
     /// or under it, are no longer in storage — and say so when deleted.
     func forgetStorage(under path: String) {
         for file in list(.kept) + list(.downloads) {
-            guard var origin = file.origin, let stored = origin.storagePath,
-                  stored == path || stored.hasPrefix(path + "/") else { continue }
-            origin.storagePath = nil
-            try? origin.write(to: file.url)
+            guard let stored = file.origin?.storagePath, stored == path || stored.hasPrefix(path + "/") else { continue }
+            do {
+                try FileOrigin.update(file.url) { $0.storagePath = nil }
+            } catch {
+                Logger(subsystem: "com.codebg.Verbinal", category: "Files")
+                    .error("Could not note that a file left storage: \(error.localizedDescription, privacy: .public)")
+            }
         }
     }
 

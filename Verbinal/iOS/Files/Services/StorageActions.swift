@@ -6,6 +6,7 @@
 
 import Foundation
 import Observation
+import os
 
 /// What Your Storage does to the person's files (plan 48 F2): download one,
 /// keep one on this device, delete, make a folder, upload (F3). Each change
@@ -38,8 +39,10 @@ final class StorageActions {
             username: username, path: path, expectedTotal: file.size ?? 0,
             onProgress: { done, total in
                 guard total > 0 else { return }
-                onProgress(Double(done) / Double(total))
+                onProgress(min(Double(done) / Double(total), 1))
             })
+        // The download's own folder, empty once the file is moved; the file too if it is not.
+        defer { VOSpaceBrowserService.discard(temporary) }
         return try files.cache.store(temporary, as: file)
     }
 
@@ -56,15 +59,19 @@ final class StorageActions {
         defer { downloads[path] = nil }
         do {
             let url: URL
-            if let local = files.localCopy(of: file) {
+            // Off the main thread: finding a copy reads every kept file.
+            if let local = await Task.detached(priority: .userInitiated, operation: { files.localCopy(of: file) }).value {
                 url = local
             } else {
                 url = try await Self.download(file, storage: storage, username: username, into: files) { fraction in
-                    Task { @MainActor in if self.downloads[path] != nil { self.downloads[path] = fraction } }
+                    // Forward only: these arrive in no set order.
+                    Task { @MainActor in if let was = self.downloads[path] { self.downloads[path] = max(was, fraction) } }
                 }
             }
-            if keep, let local = files.file(at: url), local.kind != .kept {
-                try files.keep(local)
+            if keep {
+                try await Task.detached(priority: .userInitiated) {
+                    if let local = files.file(at: url), local.kind != .kept { try files.keep(local) }
+                }.value
             }
             problem = nil
         } catch {
@@ -75,13 +82,17 @@ final class StorageActions {
 
     /// Deletes a file, or a folder and all it holds, from storage.
     func delete(_ node: VOSpaceNode) async -> Bool {
+        let gone = OSAllocatedUnfairLock(initialState: [String]())
         do {
-            _ = try await storage.deleteNode(username: username, path: node.path, recursive: node.isContainer)
+            _ = try await storage.deleteNode(username: username, path: node.path, recursive: node.isContainer,
+                                             onProgress: { _, path in gone.withLock { $0.append(path) } })
             problem = nil
-            await library.forgetStorage(under: node.path)
+            await library.forgetStorage(under: [node.path])
             return true
         } catch {
             problem = error.localizedDescription
+            // A folder's deletion can stop part way: what went is no longer in storage.
+            await library.forgetStorage(under: gone.withLock { $0 })
             return false
         }
     }
@@ -102,6 +113,7 @@ final class StorageActions {
     /// Uploads a file the person picked on this device into `folder`.
     func upload(_ url: URL, to folder: String) async -> Bool {
         let remote = folder.isEmpty ? url.lastPathComponent : folder + "/" + url.lastPathComponent
+        guard uploads[remote] == nil else { return false }
         uploads[remote] = 0
         defer { uploads[remote] = nil }
         let scoped = url.startAccessingSecurityScopedResource()
@@ -109,8 +121,8 @@ final class StorageActions {
         do {
             try await storage.uploadFile(username: username, remotePath: remote, fileURL: url, onProgress: { done, total in
                 guard total > 0 else { return }
-                let fraction = Double(done) / Double(total)
-                Task { @MainActor in if self.uploads[remote] != nil { self.uploads[remote] = fraction } }
+                let fraction = min(Double(done) / Double(total), 1)
+                Task { @MainActor in if let was = self.uploads[remote] { self.uploads[remote] = max(was, fraction) } }
             })
             problem = nil
             return true

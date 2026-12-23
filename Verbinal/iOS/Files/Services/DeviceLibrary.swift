@@ -19,12 +19,15 @@ final class DeviceLibrary {
     private(set) var problem: String?
     /// Free space on the device, shown beside what Verbinal uses (85F4.1).
     private(set) var available: Int64?
+    /// The newest listing asked for: an older one that finishes later is dropped.
+    @ObservationIgnored private var listings = 0
+    private let defaults: UserDefaults
 
     /// The cap on Downloads, in GB (D5); a lower one trims at once.
     var capGB: Int {
         didSet {
             guard capGB != oldValue else { return }
-            UserDefaults.standard.set(capGB, forKey: FilesRules.capKey)
+            defaults.set(capGB, forKey: FilesRules.capKey)
             let cache = store.cache
             Task {
                 await Task.detached { cache.trim() }.value
@@ -33,9 +36,10 @@ final class DeviceLibrary {
         }
     }
 
-    init(store: DeviceFiles = DeviceFiles()) {
+    init(store: DeviceFiles = DeviceFiles(), defaults: UserDefaults = .standard) {
         self.store = store
-        capGB = FilesRules.capGB()
+        self.defaults = defaults
+        capGB = FilesRules.capGB(defaults)
     }
 
     func files(_ kind: LocalFileKind) -> [LocalFile] {
@@ -52,9 +56,12 @@ final class DeviceLibrary {
 
     func reload() async {
         let store = store
+        listings += 1
+        let asked = listings
         let (listed, free) = await Task.detached(priority: .userInitiated) {
             (store.list(), Self.availableSpace())
         }.value
+        guard asked == listings else { return }
         files = listed
         available = free
     }
@@ -77,30 +84,28 @@ final class DeviceLibrary {
 
     /// Keep on This Device: by the person's tap, never on its own.
     func keep(_ file: LocalFile) async {
-        change { try $0.keep(file) }
-        await reload()
+        await change { try $0.keep(file) }
     }
 
     /// Don't Keep: back to Downloads, under the cap.
     func unkeep(_ file: LocalFile) async {
-        change { try $0.unkeep(file) }
-        await reload()
+        await change { try $0.unkeep(file) }
     }
 
     /// After a deletion in storage: the copies here say they are not there.
-    func forgetStorage(under path: String) async {
+    func forgetStorage(under paths: [String]) async {
         let store = store
-        await Task.detached { store.forgetStorage(under: path) }.value
+        await Task.detached { for path in paths { store.forgetStorage(under: path) } }.value
         await reload()
     }
 
-    private func change(_ work: (DeviceFiles) throws -> LocalFile) {
-        do {
-            _ = try work(store)
-            problem = nil
-        } catch {
-            problem = error.localizedDescription
-        }
+    /// Off the main thread: giving a file back to Downloads trims the cache.
+    private func change(_ work: @escaping @Sendable (DeviceFiles) throws -> LocalFile) async {
+        let store = store
+        problem = await Task.detached(priority: .userInitiated) { () -> String? in
+            do { _ = try work(store); return nil } catch { return error.localizedDescription }
+        }.value
+        await reload()
     }
 
     /// Space free for what the person asks to keep (Apple's "important usage").

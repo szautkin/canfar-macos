@@ -35,6 +35,8 @@ enum FilesWording {
         case files.count:
             return one ? String(localized: "It is not in your storage, so Verbinal cannot download it again.")
                 : String(localized: "They are not in your storage, so Verbinal cannot download them again.")
+        case 1:
+            return String(localized: "1 of them is not in your storage, so Verbinal cannot download it again; the rest stay there.")
         default:
             return String(localized: "\(notInStorage) of them are not in your storage, so Verbinal cannot download them again; the rest stay there.")
         }
@@ -58,8 +60,9 @@ enum FilesWording {
 
     /// What deleting from storage means: what a folder holds goes with it,
     /// and storage has no trash. `items` is nil when a folder could not be
-    /// counted; `limit` is how many a listing returns at most.
-    static func storageDeleteMeaning(isFolder: Bool, items: Int?, limit: Int = 500) -> String {
+    /// counted; `limit` is how many a listing returns at most, `atOnce` how
+    /// many one deletion removes before it stops.
+    static func storageDeleteMeaning(isFolder: Bool, items: Int?, limit: Int = 500, atOnce: Int = 100) -> String {
         let undo = String(localized: "This cannot be undone: storage has no trash.")
         guard isFolder else { return String(localized: "It is deleted from your storage.") + " " + undo }
         let holds: String
@@ -67,8 +70,8 @@ enum FilesWording {
         case .none: holds = String(localized: "Everything in it is deleted with it.")
         case .some(0): holds = String(localized: "It is empty.")
         case .some(1): holds = String(localized: "It holds 1 item, deleted with it.")
-        case .some(let count) where count >= limit:
-            holds = String(localized: "It holds \(limit) items or more, all deleted with it.")
+        case .some(let count) where count >= atOnce:
+            holds = String(localized: "It holds \(min(count, limit)) items or more. One deletion removes at most \(atOnce), then stops: delete it again to finish.")
         case .some(let count): holds = String(localized: "It holds \(count) items, all deleted with it.")
         }
         return holds + " " + undo

@@ -45,6 +45,8 @@ struct iOSFITSControls: View {
                 case .header:
                     if let hdu = model.selectedHDU {
                         iOSHeaderView(title: model.displayName, cards: hdu.header.orderedCards)
+                    } else {
+                        Spacer()
                     }
                 case .hdus:
                     List(model.viewableHDUs) { hdu in
@@ -86,14 +88,18 @@ struct iOSFITSDisplayPanel: View {
     @Bindable var model: FITSViewerModel
     @State private var bins: [Int] = []
     @State private var range: (lo: Float, hi: Float)?
+    /// The preset being worked out; a later one takes its place.
+    @State private var presetTask: Task<Void, Never>?
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(spacing: 10) {
-                    preset("Auto") { FITSParser.autoCut(pixels: model.pixels) }
-                    preset("99.5 %") { FITSVerify.percentileCut(model.pixels, kept: 0.995) }
-                    preset("Min–Max") { (model.pixelMin, model.pixelMax) }
+                    preset("Auto") { FITSParser.autoCut(pixels: $0) }
+                    preset("99.5 %") { FITSVerify.percentileCut($0, kept: 0.995) }
+                    let low = model.pixelMin, high = model.pixelMax
+                    preset("Min–Max") { _ in (low, high) }
+                        .disabled(model.pixelRangeDegenerate)
                 }
 
                 if let range, !bins.isEmpty {
@@ -103,10 +109,10 @@ struct iOSFITSDisplayPanel: View {
                     }
                     .frame(height: 96)
                     HStack {
-                        Label("\(Self.cut(model.renderParams.minCut))", systemImage: "circle.fill")
+                        Label("\(iOSNumberText.value(model.renderParams.minCut))", systemImage: "circle.fill")
                             .foregroundStyle(.secondary)
                         Spacer()
-                        Label("\(Self.cut(model.renderParams.maxCut))", systemImage: "circle")
+                        Label("\(iOSNumberText.value(model.renderParams.maxCut))", systemImage: "circle")
                     }
                     .font(.caption.monospacedDigit())
                     .labelStyle(.titleAndIcon)
@@ -137,15 +143,24 @@ struct iOSFITSDisplayPanel: View {
             }
             .padding()
         }
-        .task(id: "\(model.id)-\(model.selectedHDUIndex)-\(model.pixelMin)-\(model.pixelMax)") { await measure() }
+        .task(id: model.pixelsKey) { await measure() }
     }
 
-    private func preset(_ title: LocalizedStringKey, _ cuts: @escaping () -> (min: Float, max: Float)?) -> some View {
+    private func preset(_ title: LocalizedStringKey,
+                        _ cuts: @escaping @Sendable ([Float]) -> (min: Float, max: Float)?) -> some View {
         Button(title) {
-            guard let cut = cuts(), cut.min < cut.max else { return }
-            model.renderParams.minCut = cut.min
-            model.renderParams.maxCut = cut.max
-            model.renderImage()
+            presetTask?.cancel()
+            let pixels = model.pixels, version = model.pixelsVersion
+            presetTask = Task {
+                // Sorting a large image's values takes long enough to stall a touch.
+                let cut = await Task.detached(priority: .userInitiated) { cuts(pixels) }.value
+                guard !Task.isCancelled, version == model.pixelsVersion, let cut, cut.min < cut.max else { return }
+                model.renderParams.minCut = cut.min
+                model.renderParams.maxCut = cut.max
+                model.renderImage()
+                // The histogram's range takes in the new cuts, so their handles can be dragged.
+                await measure()
+            }
         }
         .buttonStyle(.bordered)
         .disabled(model.pixels.isEmpty)
@@ -186,23 +201,20 @@ struct iOSFITSDisplayPanel: View {
         return image
     }
 
-    static func cut(_ value: Float) -> String {
-        Double(value).formatted(.number.precision(.significantDigits(1...5)))
-    }
-
     /// The histogram's range — the values without their extreme tenth of a
     /// percent, widened to the cuts — and its bins, away from the main thread.
     private func measure() async {
-        let pixels = model.pixels
+        let pixels = model.pixels, version = model.pixelsVersion
         let cuts = (model.renderParams.minCut, model.renderParams.maxCut)
         let result = await Task.detached(priority: .userInitiated) { () -> ((Float, Float), [Int])? in
             guard let middle = FITSVerify.percentileCut(pixels, kept: 0.998) else { return nil }
             let lo = min(middle.min, cuts.0), hi = max(middle.max, cuts.1)
             return ((lo, hi), FITSVerify.histogram(pixels, lo: lo, hi: hi, bins: 96))
         }.value
-        guard let result else { return }
-        range = result.0
-        bins = result.1
+        guard !Task.isCancelled, version == model.pixelsVersion else { return }
+        // Nothing to show for a flat or blank image, rather than the last one's.
+        range = result?.0
+        bins = result?.1 ?? []
     }
 }
 
@@ -251,7 +263,7 @@ struct iOSCutHistogram: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("Histogram"))
-        .accessibilityValue(Text(verbatim: "\(iOSFITSDisplayPanel.cut(black)) – \(iOSFITSDisplayPanel.cut(white))"))
+        .accessibilityValue(Text(verbatim: "\(iOSNumberText.value(black)) – \(iOSNumberText.value(white))"))
     }
 
     private func x(_ value: Float, _ width: CGFloat) -> CGFloat {
@@ -291,6 +303,10 @@ struct iOSFITSVerifyPanel: View {
                 switch integrity {
                 case .intact?:
                     Label("Intact: DATASUM and CHECKSUM match", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
+                case .dataIntact?:
+                    Label("Intact: DATASUM matches", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
+                case .sumIntact?:
+                    Label("Intact: CHECKSUM matches", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
                 case .damaged(let why)?:
                     Label(why, systemImage: "xmark.seal.fill").foregroundStyle(.red)
                 case .noChecksum?:
@@ -310,9 +326,9 @@ struct iOSFITSVerifyPanel: View {
                     value("Min", stats.min)
                     value("Max", stats.max)
                     LabeledContent(stats.medianSampled ? LocalizedStringKey("Median (sampled)") : LocalizedStringKey("Median"),
-                                   value: iOSFITSDisplayPanel.cut(stats.median))
-                    LabeledContent("Mean", value: Double(stats.mean).formatted(.number.precision(.significantDigits(1...5))))
-                    LabeledContent("σ", value: stats.sigma.formatted(.number.precision(.significantDigits(1...5))))
+                                   value: iOSNumberText.value(stats.median))
+                    LabeledContent("Mean", value: iOSNumberText.value(stats.mean))
+                    LabeledContent("σ", value: iOSNumberText.value(stats.sigma))
                     LabeledContent("Blank (NaN)", value: stats.blank.formatted())
                     if let saturated = stats.saturated {
                         LabeledContent("At SATURATE or above", value: saturated.formatted())
@@ -346,11 +362,11 @@ struct iOSFITSVerifyPanel: View {
                 }
             }
         }
-        .task(id: "\(model.id)-\(model.selectedHDUIndex)-\(model.pixelMin)") { await check() }
+        .task(id: model.pixelsKey) { await check() }
     }
 
     private func value(_ title: LocalizedStringKey, _ value: Float) -> some View {
-        LabeledContent(title, value: iOSFITSDisplayPanel.cut(value))
+        LabeledContent(title, value: iOSNumberText.value(value))
     }
 
     /// The checksums from the file's bytes, the values from its pixels —
@@ -359,23 +375,33 @@ struct iOSFITSVerifyPanel: View {
         integrity = nil
         stats = nil
         let pixels = model.pixels
-        let saturate = model.selectedHDU?.header.contains("SATURATE") == true
-            ? Float(model.selectedHDU?.header.double("SATURATE") ?? 0) : nil
-        stats = await Task.detached(priority: .userInitiated) { FITSVerify.stats(pixels, saturate: saturate) }.value
+        // A SATURATE that is no number counts nothing.
+        let level = model.selectedHDU?.header.double("SATURATE", fallback: .nan) ?? .nan
+        let saturate = level.isFinite ? Float(level) : nil
+        let measured = await Task.detached(priority: .userInitiated) { FITSVerify.stats(pixels, saturate: saturate) }.value
+        guard !Task.isCancelled else { return }
+        stats = measured
 
         guard let url = model.fileURL, let hdus = model.file?.hdus, model.selectedHDUIndex < hdus.count else {
             integrity = .notChecked(String(localized: "The file is not on this device."))
             return
         }
         let index = model.selectedHDUIndex
-        integrity = await Task.detached(priority: .userInitiated) { () -> FITSVerify.Integrity in
+        let checked = await Task.detached(priority: .userInitiated) { () -> FITSVerify.Integrity in
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             guard let bytes = try? Gzip.mapped(url) else {
                 return .notChecked(String(localized: "The file could not be read."))
             }
-            let starts = FITSVerify.headerStarts(hdus)
-            return FITSVerify.integrity(of: hdus[index], headerStart: starts[index], in: bytes)
+            return FITSVerify.integrity(of: hdus[index], headerStart: hdus[index].headerOffset, in: bytes)
         }.value
+        guard !Task.isCancelled else { return }
+        integrity = checked
     }
+}
+
+private extension FITSViewerModel {
+    /// Changes when other pixels are loaded. The count of loads is not
+    /// observed: reading the picture is what has SwiftUI look at it again.
+    var pixelsKey: String { "\(id)-\(selectedHDUIndex)-\(pixelsVersion)-\(renderedImage != nil)" }
 }

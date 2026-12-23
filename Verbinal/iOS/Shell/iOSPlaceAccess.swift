@@ -25,4 +25,7 @@ enum iOSPlaceAccess: Equatable, Sendable {
     }
 
     var isLocked: Bool { self != .open }
+
+    /// The place's icon carries a lock: not while the sign-in is being checked.
+    var showsLock: Bool { isLocked && self != .checking }
 }

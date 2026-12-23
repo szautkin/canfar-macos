@@ -18,6 +18,11 @@ final class PortalAttentionTests: XCTestCase {
                                      expires: expiresIn.map { now.addingTimeInterval($0) })
     }
 
+    func testAnExpiredSessionListedAsFailedIsNotAFailure() {
+        let expired = session("1", status: "Failed", expiresIn: -60)
+        XCTAssertTrue(items(sessions: [expired]).isEmpty)
+    }
+
     private func items(signedIn: Bool = true, sessions: [PortalAttention.SessionFacts] = [],
                        jobs: [PortalAttention.JobFacts] = [], seen: Set<String> = [],
                        compute: String? = nil, storage: Double? = nil) -> [PortalAttention.Item] {

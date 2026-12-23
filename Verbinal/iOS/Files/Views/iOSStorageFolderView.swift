@@ -38,6 +38,8 @@ struct iOSStorageFolderView: View {
     @State private var newName = ""
     @State private var picking = false
     @State private var replacing: URL?
+    /// A folder's items being counted for the question; a later ask takes its place.
+    @State private var counting: Task<Void, Never>?
     @AppStorage("ios.open.fitsOnly") private var fitsOnly = true
 
     private var nodes: [VOSpaceNode] { listing.value ?? [] }
@@ -61,11 +63,12 @@ struct iOSStorageFolderView: View {
     }
 
     var body: some View {
-        List {
+        // Filtered and sorted once for the whole screen.
+        let folders = self.folders, files = self.files
+        return List {
             if let quota { quotaSection(quota) }
-            if let problem = manage?.problem ?? listing.problem?.message {
-                Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.secondary)
-            }
+            if let problem = manage?.problem { problemRow(problem) }
+            if let problem = listing.problem?.message { problemRow(problem) }
             uploadsSection
             ForEach(folders) { folder in
                 let link = NavigationLink {
@@ -96,18 +99,21 @@ struct iOSStorageFolderView: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
-        .refreshable { await load() }
-        .task { await load() }
+        // An action's problem is said until the folder is looked at again.
+        .refreshable { manage?.problem = nil; await load() }
+        .task { manage?.problem = nil; await load() }
         .confirmationDialog(deleting.map { FilesWording.storageDeleteTitle(name: $0.node.name) } ?? "",
                             isPresented: present($deleting), titleVisibility: .visible, presenting: deleting) { pending in
             Button(pending.node.isContainer ? "Delete Folder" : "Delete File", role: .destructive) {
                 Task {
-                    guard await manage?.delete(pending.node) == true else { return }
+                    // Read again either way: a deletion can stop part way.
+                    _ = await manage?.delete(pending.node)
                     await load()
                 }
             }
         } message: { pending in
-            Text(FilesWording.storageDeleteMeaning(isFolder: pending.node.isContainer, items: pending.items))
+            Text(FilesWording.storageDeleteMeaning(isFolder: pending.node.isContainer, items: pending.items,
+                                                   atOnce: VOSpaceBrowserService.recursiveDeleteCap))
         }
         .alert("New Folder", isPresented: $naming) {
             TextField("Name", text: $newName)
@@ -118,8 +124,17 @@ struct iOSStorageFolderView: View {
             Text("In \(title)")
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.data]) { result in
-            guard case .success(let url) = result else { return }
-            if nodes.contains(where: { $0.name == url.lastPathComponent }) { replacing = url } else { upload(url) }
+            switch result {
+            case .success(let url):
+                switch nodes.first(where: { $0.name == url.lastPathComponent }) {
+                case nil: upload(url)
+                case let node? where node.isContainer:
+                    manage?.problem = String(localized: "A folder here is named “\(node.name)”.")
+                case _?: replacing = url
+                }
+            case .failure(let error):
+                manage?.problem = error.localizedDescription
+            }
         }
         .confirmationDialog(replacing.map { String(localized: "Replace “\($0.lastPathComponent)”?") } ?? "",
                             isPresented: present($replacing), titleVisibility: .visible, presenting: replacing) { url in
@@ -134,6 +149,10 @@ struct iOSStorageFolderView: View {
     }
 
     // MARK: - Rows
+
+    private func problemRow(_ problem: String) -> some View {
+        Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.secondary)
+    }
 
     private func quotaSection(_ quota: ResourceLoad) -> some View {
         Section {
@@ -174,7 +193,10 @@ struct iOSStorageFolderView: View {
             if let manage, case .storage(let path) = file.place {
                 if let fraction = manage.downloads[path] {
                     ProgressView(value: fraction).frame(width: 44)
-                } else if let local = manage.library.files.first(where: { $0.origin?.storagePath == path }) {
+                } else if let local = manage.library.files.first(where: {
+                    // This version of it: an older copy is not the file listed.
+                    $0.origin?.storagePath == path && $0.origin?.size == file.size && $0.origin?.modified == file.modified
+                }) {
                     Image(systemName: local.kind.icon)
                         .foregroundStyle(local.kind.tint)
                         .accessibilityLabel(Text(local.kind.title))
@@ -210,8 +232,10 @@ struct iOSStorageFolderView: View {
 
     /// Storage has no trash: every deletion asks, and a folder's says what it holds.
     private func askToDelete(_ node: VOSpaceNode) {
-        Task {
+        counting?.cancel()
+        counting = Task {
             let items = node.isContainer ? await manage?.count(in: node.path) : nil
+            guard !Task.isCancelled else { return }
             deleting = PendingDelete(node: node, items: items)
         }
     }

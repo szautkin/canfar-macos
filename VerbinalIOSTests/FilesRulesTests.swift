@@ -27,7 +27,9 @@ final class FilesRulesTests: XCTestCase {
     }
 
     func testTheCapIsAChoiceElseTheDefault() throws {
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "FilesRulesTests-\(UUID().uuidString)"))
+        let suite = "FilesRulesTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
         XCTAssertEqual(FilesRules.capGB(defaults), 2)
         defaults.set(5, forKey: FilesRules.capKey)
         XCTAssertEqual(FilesRules.capGB(defaults), 5)
@@ -55,6 +57,12 @@ final class FilesRulesTests: XCTestCase {
                        "2 of them are not in your storage, so Verbinal cannot download them again; the rest stay there.")
     }
 
+    func testOneOfSeveralNotInStorageIsSaidInTheSingular() {
+        let inStorage = file(.downloads, days: 1), notInStorage = file(.received, days: 1, inStorage: false)
+        XCTAssertEqual(FilesWording.deleteMeaning([inStorage, notInStorage]),
+                       "1 of them is not in your storage, so Verbinal cannot download it again; the rest stay there.")
+    }
+
     func testTheTitleNamesHowManyAndHowMuch() {
         let title = FilesWording.deleteTitle([file(.downloads, days: 1, size: 2_000_000), file(.kept, days: 1, size: 1_000_000)])
         XCTAssertTrue(title.hasPrefix("Delete 2 files ("), title)
@@ -73,8 +81,11 @@ final class FilesRulesTests: XCTestCase {
         XCTAssertEqual(FilesWording.storageDeleteMeaning(isFolder: true, items: 0), "It is empty. " + undo)
         XCTAssertEqual(FilesWording.storageDeleteMeaning(isFolder: true, items: nil),
                        "Everything in it is deleted with it. " + undo)
-        XCTAssertEqual(FilesWording.storageDeleteMeaning(isFolder: true, items: 500),
-                       "It holds 500 items or more, all deleted with it. " + undo, "a listing stops at its limit")
+        let again = " items or more. One deletion removes at most 100, then stops: delete it again to finish. "
+        XCTAssertEqual(FilesWording.storageDeleteMeaning(isFolder: true, items: 700),
+                       "It holds 500" + again + undo, "a listing stops at its limit")
+        XCTAssertEqual(FilesWording.storageDeleteMeaning(isFolder: true, items: 100),
+                       "It holds 100" + again + undo, "the folder itself is one more than one deletion removes")
         XCTAssertEqual(FilesWording.storageDeleteTitle(name: "raw"), "Delete “raw”?")
     }
 

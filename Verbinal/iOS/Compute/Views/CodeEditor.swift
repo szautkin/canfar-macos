@@ -15,8 +15,9 @@ struct CodeEditor: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UITextView {
         let view = UITextView()
-        view.font = UIFont.monospacedSystemFont(ofSize: UIFont.preferredFont(forTextStyle: .callout).pointSize,
-                                                weight: .regular)
+        // Scaled through the metrics, so it follows the text size while open (16 is callout's own).
+        view.font = UIFontMetrics(forTextStyle: .callout)
+            .scaledFont(for: .monospacedSystemFont(ofSize: 16, weight: .regular))
         view.adjustsFontForContentSizeCategory = true
         view.autocorrectionType = .no
         view.autocapitalizationType = .none

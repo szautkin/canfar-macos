@@ -52,9 +52,10 @@ struct iOSOpenSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                if !recents.items.isEmpty {
+                let recent = recents.items.filter { opening.opens(name: $0.name) }
+                if !recent.isEmpty {
                     Section("Recent") {
-                        ForEach(recents.items.filter { opening.opens(name: $0.name) }.prefix(8)) { file in
+                        ForEach(recent.prefix(8)) { file in
                             let locked = file.isRemote && !appState.isAuthenticated && !files.has(file)
                             Button { locked ? onSignIn() : open(file) } label: {
                                 HStack {
@@ -118,9 +119,13 @@ struct iOSOpenSheet: View {
                     let scoped = url.startAccessingSecurityScopedResource()
                     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                     // A .fits.gz opens, read uncompressed (QA 76 V2).
-                    guard opening.opens(name: url.lastPathComponent),
-                          let file = FileRef.device(url) else {
+                    guard opening.opens(name: url.lastPathComponent) else {
                         importProblem = opening.refusal(url.lastPathComponent)
+                        return
+                    }
+                    // A FITS file that cannot be bookmarked is not "not a FITS file".
+                    guard let file = FileRef.device(url) else {
+                        importProblem = String(localized: "Verbinal could not open “\(url.lastPathComponent)” from where it is.")
                         return
                     }
                     open(file)
@@ -185,7 +190,7 @@ struct iOSFileRow: View {
                     .truncationMode(.middle)
                 HStack(spacing: 6) {
                     if let size = file.size {
-                        Text(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))
+                        Text(verbatim: SharedFormatters.bytes(size))
                     }
                     if let modified = file.modified {
                         Text(modified.formatted(date: .abbreviated, time: .shortened))

@@ -39,7 +39,8 @@ APIs NOT used (grep of the iOS file list, 2026-10-23):
   NSPrivacyAccessedAPICategoryActiveKeyboard  — no activeInputModes
 
 Data collection: as the Mac app. The person's CADC username and password go to CADC, over TLS, to
-sign in to their own account; linked to that identity, for the app's function, never for tracking.
+sign in to their own account; declared as the User ID, linked to that identity, for the app's
+function, never for tracking. Apple's list has no data type of its own for a password.
 No tracking, analytics or ad frameworks.
 -->
 <plist version="1.0">
@@ -54,18 +55,6 @@ No tracking, analytics or ad frameworks.
         <dict>
             <key>NSPrivacyCollectedDataType</key>
             <string>NSPrivacyCollectedDataTypeUserID</string>
-            <key>NSPrivacyCollectedDataTypeLinked</key>
-            <true/>
-            <key>NSPrivacyCollectedDataTypeTracking</key>
-            <false/>
-            <key>NSPrivacyCollectedDataTypePurposes</key>
-            <array>
-                <string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
-            </array>
-        </dict>
-        <dict>
-            <key>NSPrivacyCollectedDataType</key>
-            <string>NSPrivacyCollectedDataTypeCredentials</string>
             <key>NSPrivacyCollectedDataTypeLinked</key>
             <true/>
             <key>NSPrivacyCollectedDataTypeTracking</key>

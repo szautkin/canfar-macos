@@ -174,7 +174,8 @@ final class DeviceFilesTests: XCTestCase {
         XCTAssertEqual(FileOrigin.read(from: url)?.opened, Date(timeIntervalSince1970: 1))
 
         XCTAssertEqual(files.localCopy(of: ref("out/m31.fits", size: 8))?.lastPathComponent, "m31.fits")
-        XCTAssertNotEqual(FileOrigin.read(from: url)?.opened, Date(timeIntervalSince1970: 1))
+        let opened = try XCTUnwrap(FileOrigin.read(from: url)?.opened)
+        XCTAssertGreaterThan(opened, Date(timeIntervalSince1970: 1))
     }
 
     func testAKeptNameThatIsTakenGetsANumber() throws {
@@ -185,6 +186,44 @@ final class DeviceFilesTests: XCTestCase {
         XCTAssertEqual(DeviceFiles.unique("x.fits.fz", in: folder).lastPathComponent, "x 2.fits.fz")
         try Data().write(to: folder.appendingPathComponent("x 2.fits.fz"))
         XCTAssertEqual(DeviceFiles.unique("x.fits.fz", in: folder).lastPathComponent, "x 3.fits.fz")
+    }
+
+    func testDownloadingAVersionAgainReplacesItAndKeepsItsOrigin() throws {
+        let files = files()
+        let first = try download("out/m31.fits", into: files)
+        let second = try download("out/m31.fits", into: files)
+        XCTAssertEqual(first, second)
+        XCTAssertEqual(files.list(.downloads).count, 1)
+        XCTAssertEqual(FileOrigin.read(from: second)?.storagePath, "out/m31.fits")
+    }
+
+    func testANameThatIsNoNameStaysInItsOwnFolder() throws {
+        let files = files()
+        for name in ["..", ".", "", "a/.."] {
+            let url = files.cache.location(of: FileRef(place: .storage(path: "out/x"), name: name, size: 1, modified: nil))
+            XCTAssertEqual(url.lastPathComponent, "file", name)
+            XCTAssertEqual(url.deletingLastPathComponent().deletingLastPathComponent().path, files.cache.directory.path, name)
+        }
+    }
+
+    @MainActor
+    func testTwoDeviceFilesOfOneNameAreTwoRecents() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "DeviceFilesTests-\(UUID().uuidString)"))
+        let recents = iOSRecentFiles(defaults: defaults)
+        var refs: [FileRef] = []
+        for folder in ["a", "b"] {
+            let url = root.appendingPathComponent("\(folder)/same.fits")
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(count: 4).write(to: url)
+            refs.append(try XCTUnwrap(FileRef.device(url)))
+        }
+        XCTAssertNotEqual(refs[0].id, refs[1].id)
+        recents.add(refs[0])
+        recents.add(refs[1])
+        recents.add(refs[0])
+        XCTAssertEqual(recents.items.count, 2)
+        recents.remove(refs[0])
+        XCTAssertEqual(recents.items.map(\.id), [refs[1].id])
     }
 
     func testAnOriginRoundTripsOnTheFile() throws {

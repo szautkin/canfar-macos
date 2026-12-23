@@ -1,0 +1,299 @@
+{
+ "batch": "P7-B04",
+ "findings": [
+  {
+   "id": "NR-P7-007",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/iOS/PrivacyInfo.xcprivacy",
+   "title": "Invalid non-existent Apple key NSPrivacyCollectedDataTypeCredentials in PrivacyInfo.xcprivacy",
+   "status": "fixed",
+   "note": "The invalid Credentials entry is removed, as P7-B01 did in the Mac manifest; User ID stays."
+  },
+  {
+   "id": "NR-P7-059",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Portal/Models/PortalAttention.swift",
+   "title": "Expired CANFAR sessions falsely reported as failed under Needs attention",
+   "status": "fixed",
+   "note": "An expired session listed as Failed is not under Needs attention.",
+   "tests": [
+    "PortalAttentionTests.testAnExpiredSessionListedAsFailedIsNotAFailure"
+   ]
+  },
+  {
+   "id": "NR-P7-060",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Portal/Services/ExpiryReminderScheduler.swift",
+   "title": "Notification permission state drifts permanently from iOS Settings",
+   "status": "fixed",
+   "note": "Every reschedule reads the system's authorization; the menu reschedules on appear and on becoming active."
+  },
+  {
+   "id": "NR-P7-061",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Portal/Views/iOSLaunchSheet.swift",
+   "title": "No retry path when session image catalogue fails to load on iOS",
+   "status": "fixed",
+   "note": "Try Again beside the images' problem, and they are asked for again when the sheet appears."
+  },
+  {
+   "id": "NR-P7-062",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Portal/Views/iOSLaunchSheet.swift",
+   "title": "Recent-launch conflict alert is swallowed by premature sheet dismissal and swipe-down skips finish()",
+   "status": "fixed",
+   "note": "Saving to Recent and closing happen when the progress sheet has gone (Done or swipe); the launch sheet waits for the Replace question, then closes."
+  },
+  {
+   "id": "NR-P7-063",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Portal/Views/iOSPortalView.swift",
+   "title": "Geometry-to-scroll-offset feedback loop re-collapses expanded rings on tap",
+   "status": "fixed",
+   "note": "The large height is measured only at the top of the list."
+  },
+  {
+   "id": "NR-P7-064",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Portal/Views/iOSSessionRow.swift",
+   "title": "iOSSessionRow bypasses SessionDisplay.resources(of:), omitting CPU/RAM on flexible sessions and units on fixed sessions",
+   "status": "fixed",
+   "note": "SessionDisplay.resources, as the Mac card."
+  },
+  {
+   "id": "NR-P7-102",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/iOS/Portal/Services/ExpiryReminderScheduler.swift",
+   "title": "Async re-entrancy race in ExpiryReminderScheduler.reschedule and setEnabled",
+   "status": "fixed",
+   "note": "The scheduler takes changes in turn and stops adding once turned off. The portal's extra reschedule call is harmless and left."
+  },
+  {
+   "id": "NR-P7-103",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/iOS/Portal/Views/iOSPortalView.swift",
+   "title": "Scalar busyID clobbering, racy success-toast check, and redundant reminder rescheduling in iOSPortalView",
+   "status": "fixed",
+   "note": "A set of busy sessions, one action each, swipes disabled; success comes from the action's own answer (renew/delete already return it)."
+  },
+  {
+   "id": "NR-P7-142",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Open/Views/iOSOpenSheet.swift",
+   "title": "Bookmark creation failure misreported as unsupported file type in fileImporter",
+   "status": "fixed",
+   "note": "Name check and bookmark failure are told apart, with their own message."
+  },
+  {
+   "id": "NR-P7-143",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Open/Views/iOSOpenSheet.swift",
+   "title": "Empty Recent section rendered when recent files belong only to another viewer type",
+   "status": "fixed",
+   "note": "Recent is shown only when something in it opens here."
+  },
+  {
+   "id": "NR-P7-144",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Portal/Services/ExpiryReminderScheduler.swift",
+   "title": "Expiry notification trigger uses floating local wall-clock time instead of absolute UTC instant and swallows errors",
+   "status": "fixed",
+   "note": "Time-interval trigger; scheduling and permission errors are logged."
+  },
+  {
+   "id": "NR-P7-145",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Portal/Views/iOSLaunchSheet.swift",
+   "title": "Session type Picker uses type.capitalized instead of localized SessionDisplay.typeName(_:)",
+   "status": "fixed",
+   "note": "SessionDisplay.typeName."
+  },
+  {
+   "id": "NR-P7-146",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Portal/Views/iOSLaunchSheet.swift",
+   "title": "LaunchProgressSheet opens synchronously while stale launchSuccess from previous launch is still true",
+   "status": "fixed",
+   "note": "clearLaunchOutcome before showing progress and when the sheet appears."
+  },
+  {
+   "id": "NR-P7-147",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Portal/Views/iOSPortalView.swift",
+   "title": "Platform load and storage quota errors are silently ignored in iOSPortalView",
+   "status": "fixed",
+   "note": "Platform load and storage problems are said, with Try Again."
+  },
+  {
+   "id": "NR-P7-148",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Portal/Views/iOSSessionLogsSheet.swift",
+   "title": "Logs fetch blocks Events tab rendering and sheet lacks refresh/retry affordance",
+   "status": "fixed",
+   "note": "Events and logs load apart and show as each arrives; pull to refresh asks for the shown tab again."
+  },
+  {
+   "id": "NR-P7-149",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Shell/iOSLockedPlace.swift",
+   "title": "iOSLockedSymbol caches trait-baked dynamic systemGray bitmaps keyed only by symbol name",
+   "status": "partial",
+   "note": "The picture is kept per contrast and drawn with the resolved grey. systemGray does not differ between light and dark, and iOS has one screen scale."
+  },
+  {
+   "id": "NR-P7-150",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Shell/iOSMenuSheet.swift",
+   "title": "Menu sheet never refreshes notification permission state and dispatches unguarded toggle Tasks",
+   "status": "fixed",
+   "note": "The menu re-reads permission on appear and on becoming active; the switch waits while iOS is asked; changes are taken in turn."
+  },
+  {
+   "id": "NR-P7-151",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Shell/iOSMenuSheet.swift",
+   "title": "Empty/whitespace UserInfo fields break profile formatting and initials lack uppercasing",
+   "status": "fixed",
+   "note": "Blank fields are dropped and initials are upper case."
+  },
+  {
+   "id": "NR-P7-152",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Shell/iOSPlaceAccess.swift",
+   "title": "iOSPlaceAccess.isLocked returns true during .checking, flashing lock icons on launch",
+   "status": "fixed",
+   "note": "showsLock leaves the icons unlocked while checking; content still waits (isLocked). Waiting for the network keeps the lock.",
+   "tests": [
+    "PlaceAccessTests"
+   ]
+  },
+  {
+   "id": "NR-P7-164",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/iOS/Portal/Views/iOSPortalView.swift",
+   "title": "Uncancelled toast Task ignores Reduce Motion and minute-tick loop mutates state after cancellation",
+   "status": "fixed",
+   "note": "One notice task, cancelled on a newer notice and on disappear, honouring Reduce Motion; the minute loop ends on cancel."
+  },
+  {
+   "id": "NR-P7-174",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/iOS/Shell/iOSMenuEntry.swift",
+   "title": "Hardcoded non-localized helpURL duplicates AppLinks.help()",
+   "status": "fixed",
+   "note": "AppLinks.help(), in the app's language."
+  },
+  {
+   "id": "NR-P7-188",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/iOS/Portal/Models/SessionTimes.swift",
+   "title": "Per-call ISO8601DateFormatter and DateComponentsFormatter allocations and duplicated ISO-8601 parsing",
+   "status": "partial",
+   "note": "Parsing goes through SharedFormatters.isoDate, trimmed. DateComponentsFormatter stays per call: cheap, and another style would change the words."
+  },
+  {
+   "id": "NR-P7-189",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/iOS/Portal/Views/iOSSessionRow.swift",
+   "title": "Duplicate timestamp parsing per minute tick and status badge outside TimelineView",
+   "status": "partial",
+   "note": "The parsed end date is formatted directly. The status badge stays outside the minute timeline: it is redrawn at each poll."
+  },
+  {
+   "id": "NR-P7-204",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "Verbinal/iOS/Portal/Views/iOSPortalView.swift",
+   "title": "Domain projection Session.attentionFacts is placed inside iOSPortalView view file",
+   "status": "by-design",
+   "note": "project.yml: VerbinalIOSTests compiles iOS/Portal/Models without Models/Session.swift, so a Session extension there would not build in the tests."
+  },
+  {
+   "id": "NR-P7-206",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Portal/Views/iOSPlatformDonuts.swift",
+   "title": "iOSDonut VoiceOver value announces em-dash instead of Refreshing while loading",
+   "status": "fixed",
+   "note": "VoiceOver says Refreshing."
+  },
+  {
+   "id": "NR-P7-208",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "Verbinal/iOS/Portal/Models/PortalAttention.swift",
+   "title": "Duplicated status-string predicates in PortalAttention.SessionFacts and JobFacts",
+   "status": "partial",
+   "note": "The two failed checks are one function. SessionLife stays in Models/Session.swift, which the iOS test bundle does not compile; \"terminating\" is left out of stuck-pending on purpose."
+  },
+  {
+   "id": "NR-P7-209",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "Verbinal/iOS/Portal/Services/ExpiryReminderScheduler.swift",
+   "title": "Notification title and settings footer hardcode 30-minute lead time instead of reading ExpiryReminderPlan.lead",
+   "status": "partial",
+   "note": "The notification title reads ExpiryReminderPlan.lead. The menu footer says \"thirty minutes\" in words and is left: rewording it is not worth a new string."
+  },
+  {
+   "id": "NR-P7-213",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "Verbinal/iOS/Open/Views/iOSOpenSheet.swift",
+   "title": "iOSFileRow allocates ByteCountFormatter per cell render instead of reusing SharedFormatters",
+   "status": "fixed",
+   "note": "SharedFormatters.bytes, the cached formatter."
+  },
+  {
+   "id": "NR-P7-214",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "Verbinal/iOS/Portal/Services/PortalSeenStore.swift",
+   "title": "PortalSeenStore.markSeen writes to UserDefaults and triggers Observation updates on no-op calls",
+   "status": "fixed",
+   "note": "No write when nothing changes."
+  },
+  {
+   "id": "NR-P7-220",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/iOS/Portal/Views/iOSSessionLogsSheet.swift",
+   "title": "Dead empty-content fallback, Copy enabled on placeholders/errors, and unlabeled Picker in iOSSessionLogsSheet",
+   "status": "fixed",
+   "note": "Copy only for real text, the unreachable fallback is gone, the picker has a label."
+  },
+  {
+   "id": "NR-P7-221",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/iOS/Shell/iOSMenuSheet.swift",
+   "title": "Unreachable case .signOut in iOSMenuSheet.label(_:)",
+   "status": "by-design",
+   "note": "iOSMenuSheet.label(_:) is the exhaustive table of every entry's name and symbol (its doc comment); Sign Out is a text-only destructive row on purpose."
+  }
+ ]
+}

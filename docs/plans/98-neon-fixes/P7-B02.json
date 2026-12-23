@@ -1,0 +1,449 @@
+{
+ "batch": "P7-B02",
+ "findings": [
+  {
+   "id": "NR-P7-004",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Cube/Views/iOSCubeCanvas.swift",
+   "title": "iOSCubeVolumeView leaks gestures to old tab and skips volume upload for same-dimension cubes",
+   "status": "fixed",
+   "note": "The texture upload is keyed on id and loadID (as the Mac), the volume view is per cube (.id), so gestures and picks reach the cube shown, and volumeRenderError is set after the update. Nothing on iOS changes transferFunction (no editor, no assistant)."
+  },
+  {
+   "id": "NR-P7-005",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/iOS/FITS/Models/FITSVerify.swift",
+   "title": "Unpadded dataEnd causes FITSChecksum.sum to drop trailing 1-3 bytes and falsely flag valid BITPIX=8/16 files as damaged",
+   "status": "already-ok",
+   "note": "FITSChecksum.sum pads a short last word with zeros (FITSChecksum.swift), and FITSParser clamps axes, so dataLength is never negative."
+  },
+  {
+   "id": "NR-P7-006",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/iOS/FITS/Views/iOSCanvasTouchLayer.swift",
+   "title": "Pinch-and-rotate gesture snaps zoom to 1x or rotation to 0 when one recognizer ends first",
+   "status": "fixed",
+   "note": "The last scale and rotation are kept while one recognizer has ended and the other goes on."
+  },
+  {
+   "id": "NR-P7-017",
+   "severity": "S1",
+   "category": "CONC",
+   "file": "Verbinal/iOS/Cube/Views/iOSCubeViewer.swift",
+   "title": "Moment 0 summation blocks @MainActor and detached render ignores cancellation",
+   "status": "fixed",
+   "note": "CubeMoment0.map sums off the main thread and stops with its task; the drawing checks cancellation before it sets the picture.",
+   "tests": [
+    "CubeMomentTests.testTheMapOfACubesChannels"
+   ]
+  },
+  {
+   "id": "NR-P7-020",
+   "severity": "S1",
+   "category": "OPT",
+   "file": "Verbinal/iOS/FITS/Models/FITSVerify.swift",
+   "title": "bytes.subdata(in:) copies entire memory-mapped HDU into heap RAM during checksum verification",
+   "status": "fixed",
+   "note": "Slices of the mapped file instead of subdata copies."
+  },
+  {
+   "id": "NR-P7-021",
+   "severity": "S1",
+   "category": "OPT",
+   "file": "Verbinal/iOS/FITS/Views/iOSFITSControls.swift",
+   "title": "Auto and 99.5% cut presets scan/sort up to 2M pixels synchronously on @MainActor",
+   "status": "fixed",
+   "note": "Presets are worked out off the main actor, the earlier one cancelled and a stale HDU ignored; Min–Max is off for a degenerate range."
+  },
+  {
+   "id": "NR-P7-030",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Compute/Views/iOSComputeView.swift",
+   "title": "iOSAIComputeSettingsView silently drops username/image edits on Done and cannot clear saved secret",
+   "status": "fixed",
+   "note": "Image and username are saved when the sheet goes (Done or swipe), and a saved secret has a Remove Secret button."
+  },
+  {
+   "id": "NR-P7-031",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Cube/Models/CubeMoment.swift",
+   "title": "Float32 accumulation drift, unsafe channelWidth cast, and wasted 4-byte counts array in CubeMoment0",
+   "status": "fixed",
+   "note": "Sums in Double with NaN for blank (same memory, no counts array); a non-finite channel width counts as 1. spaxels cannot be negative.",
+   "tests": [
+    "CubeMomentTests"
+   ]
+  },
+  {
+   "id": "NR-P7-032",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Cube/Views/iOSCubeControls.swift",
+   "title": "Spectrum chart drag gesture passes full-chart X instead of plot-area-relative X to ChartProxy",
+   "status": "fixed",
+   "note": "The drag subtracts the plot frame's origin."
+  },
+  {
+   "id": "NR-P7-033",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Cube/Views/iOSCubeViewer.swift",
+   "title": "ShareLink can export previous cube's Moment 0 image under active cube's filename",
+   "status": "fixed",
+   "note": "Share uses the same moment(of:) as the canvas, which checks cube and load."
+  },
+  {
+   "id": "NR-P7-034",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Cube/Views/iOSCubeViewer.swift",
+   "title": "Moment 0 ignores display changes; mode desyncs on streamed cubes and tab switches",
+   "status": "fixed",
+   "note": "The summed map is kept and redrawn when stretch or colormap change; Volume is offered only for a cube with volume data; viewMode follows the mode on screen after a tab switch too."
+  },
+  {
+   "id": "NR-P7-035",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Cube/Views/iOSCubeViewer.swift",
+   "title": "Moment 0 errors or nil renders leave progress view stuck indefinitely",
+   "status": "fixed",
+   "note": "A plane that cannot be read, a wrong size or an undrawable map is said in place of the progress bar.",
+   "tests": [
+    "CubeMomentTests.testAPlaneOfTheWrongSizeIsThrownAndNotSummed"
+   ]
+  },
+  {
+   "id": "NR-P7-036",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/iOS/FITS/Models/FITSVerify.swift",
+   "title": "evenSample returns up to ~2x limit and stats.medianSampled reports wrong status",
+   "status": "fixed",
+   "note": "The step is rounded up, so at most `limit`; medianSampled means pixels were skipped.",
+   "tests": [
+    "FITSVerifyTests.testASampleHoldsNoMoreThanTheLimit"
+   ]
+  },
+  {
+   "id": "NR-P7-037",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/iOS/FITS/Models/FITSVerify.swift",
+   "title": "Malformed DATASUM silently ignored and .intact overclaims partial checksum verification",
+   "status": "fixed",
+   "note": "An unreadable DATASUM is reported as not checked; a file with only one of the two sums says which matched (.dataIntact / .sumIntact).",
+   "tests": [
+    "FITSVerifyTests.testOneSumAloneIsNamed"
+   ]
+  },
+  {
+   "id": "NR-P7-038",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/iOS/FITS/Models/FITSVerify.swift",
+   "title": "Catastrophic cancellation in naive one-pass variance calculation for sigma",
+   "status": "fixed",
+   "note": "Welford in the same pass.",
+   "tests": [
+    "FITSVerifyTests.testTheSpreadOfValuesFarFromZero"
+   ]
+  },
+  {
+   "id": "NR-P7-039",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/iOS/FITS/Views/iOSFITSCanvas.swift",
+   "title": "Initial fitToWindow skipped when renderedImage is already loaded or when switching tabs",
+   "status": "fixed",
+   "note": "On appear, on a size change and on a tab switch, an image fitted to the old canvas is fitted to the new one."
+  },
+  {
+   "id": "NR-P7-040",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/iOS/FITS/Views/iOSFITSControls.swift",
+   "title": "Verify task ID misses load completion when pixelMin == 0 and renders literal NaN for blank images",
+   "status": "fixed",
+   "note": "Both panels key their task on pixelsVersion (seen through renderedImage); NaN shows as a dash."
+  },
+  {
+   "id": "NR-P7-041",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/iOS/FITS/Views/iOSFITSControls.swift",
+   "title": "Unparseable SATURATE FITS keyword silently falls back to 0.0",
+   "status": "fixed",
+   "note": "An unreadable SATURATE counts nothing."
+  },
+  {
+   "id": "NR-P7-092",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/iOS/Compute/Services/ComputeRunHistory.swift",
+   "title": "arcRuns mutated inside PhaseOwner.run before stale-attempt check",
+   "status": "fixed",
+   "note": "arcRuns is now assigned only when PhaseOwner.run accepts the try. No test: ComputeRunHistory is in no test target."
+  },
+  {
+   "id": "NR-P7-093",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/iOS/Compute/Views/iOSComputeRunView.swift",
+   "title": "Swallowed CancellationError in run polling loop triggers post-dismissal network call",
+   "status": "fixed",
+   "note": "A cancelled sleep now ends the loop. Errors while waiting are still retried every 5 s, which is what waiting is."
+  },
+  {
+   "id": "NR-P7-094",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/iOS/Compute/Views/iOSComputeView.swift",
+   "title": "Swallowed CancellationError in 10s polling task invokes model.tick() on disappear",
+   "status": "fixed",
+   "note": "A cancelled sleep ends the 10 s loop."
+  },
+  {
+   "id": "NR-P7-095",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/iOS/Cube/Views/iOSCubeCanvas.swift",
+   "title": "Uncancelled high-frequency cursor/probe Tasks race out-of-order in iOSCubeSliceCanvas",
+   "status": "already-ok",
+   "note": "CubeViewerModel.updateCursor, clearCursor and probe drop an older ask's answer (cursorAsk/probeAsk)."
+  },
+  {
+   "id": "NR-P7-096",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/iOS/FITS/Views/iOSFITSControls.swift",
+   "title": "Task.detached inside .task breaks cancellation propagation and allows stale histogram/verify results",
+   "status": "fixed",
+   "note": "Cancellation is checked before each state write and before the checksum pass; a blank image clears the old histogram."
+  },
+  {
+   "id": "NR-P7-109",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/iOS/Cube/Views/iOSChannelScrubber.swift",
+   "title": "Per-tick O(N) Set allocations and full waveform Path rebuilds in iOSChannelScrubber",
+   "status": "fixed",
+   "note": "isPeak looks at three values; the waveform is its own Equatable view."
+  },
+  {
+   "id": "NR-P7-110",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/iOS/Cube/Views/iOSCubeCanvas.swift",
+   "title": "Unconditional 60 FPS ray-marching loop burns battery and never observes thermal state changes",
+   "status": "fixed",
+   "note": "Drawn on demand as the Mac: setNeedsDisplay after each update and gesture. Thermal state is read at the next draw, which no longer needs observers."
+  },
+  {
+   "id": "NR-P7-114",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "Verbinal/iOS/Compute/Services/ComputeRunHistory.swift",
+   "title": "ComputeRunHistory retains previous user's runs across sign-out or account switch",
+   "status": "already-ok",
+   "note": "iOSShell.followSignIn drops computeHistory on sign-out or expiry and builds a new one at the next sign-in (iOSShell.swift:405-417); there is no account switch without signing out."
+  },
+  {
+   "id": "NR-P7-122",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/iOS/Cube/Views/iOSCubeViewer.swift",
+   "title": "iOSCubeViewer.close() bypasses CubeTabHostModel and drops loading tabs",
+   "status": "fixed",
+   "note": "close() goes through CubeTabHostModel.closeTab and keeps a tab still opening."
+  },
+  {
+   "id": "NR-P7-130",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Compute/Services/ComputeRunHistory.swift",
+   "title": "Per-file JSONDecoder allocation and blanket try? swallowing in ComputeRunHistory.read",
+   "status": "by-design",
+   "note": "Each file is best-effort (\"nil when it is missing or not whole yet\"): one unreadable file must not fail the other 24; expired auth still fails at the folder listing, and a run page re-reads its own result. A decoder per file costs nothing measurable."
+  },
+  {
+   "id": "NR-P7-131",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Compute/Views/CodeEditor.swift",
+   "title": "adjustsFontForContentSizeCategory has no effect on unscaled monospacedSystemFont",
+   "status": "fixed",
+   "note": "The font is now scaled through UIFontMetrics, so it follows the text size."
+  },
+  {
+   "id": "NR-P7-132",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Compute/Views/CodeEditor.swift",
+   "title": "CodeEditor Coordinator keeps stale Binding across SwiftUI updates",
+   "status": "already-ok",
+   "note": "The one caller binds $model.code of the app-lived RemoteComputeModel (iOSRunCodeSheet), so the binding never changes target; UITextView.text is never nil."
+  },
+  {
+   "id": "NR-P7-133",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Compute/Views/iOSComputeRunView.swift",
+   "title": "runAgain() clobbers user's code draft and hides submission outcome/errors",
+   "status": "fixed",
+   "note": "Run Again submits the run's own code through RemoteComputeModel.submit (now internal) without touching the Run Code box, and returns to the list, where the new run and any problem show."
+  },
+  {
+   "id": "NR-P7-134",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Cube/Views/iOSChannelScrubber.swift",
+   "title": "Continuous haptics fire during playback and scrubber thumb overhangs compact landscape bounds",
+   "status": "partial",
+   "note": "Haptics are off while playing. The thumb stays centred on its channel, so at the ends it overhangs by up to 13 pt into the padding: insetting it would misalign it with the waveform and the drag."
+  },
+  {
+   "id": "NR-P7-135",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/iOS/Cube/Views/iOSCubeCanvas.swift",
+   "title": "Potential division by zero in iOSCubeVolumeView pinch handler",
+   "status": "already-ok",
+   "note": "lastScale is reset to 1 at .began and a UIPinchGestureRecognizer scale is a positive ratio of finger distances."
+  },
+  {
+   "id": "NR-P7-136",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/iOS/FITS/Models/FITSVerify.swift",
+   "title": "Potential Int(NaN)/Int(Inf) crash in histogram and unvalidated kept range in percentileCut",
+   "status": "fixed",
+   "note": "The histogram computes bins in Double and refuses non-finite bounds. kept is only ever a constant (0.995, 0.998), so no guard was added."
+  },
+  {
+   "id": "NR-P7-137",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/iOS/FITS/Views/iOSFITSCanvas.swift",
+   "title": "iOSLoupe NaN-to-Int crash risk and iOSScaleBar Inf/tiny-width edge cases",
+   "status": "already-ok",
+   "note": "The canvas transform is finite (zoom is clamped above 0), FITSWCSTransform requires an invertible CD matrix, the lengths table is a non-empty constant, and a bar below 60 pt only happens past 36000 arcsec, where it is still correct."
+  },
+  {
+   "id": "NR-P7-138",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/iOS/FITS/Views/iOSFITSControls.swift",
+   "title": "iOSCutHistogram lacks div-by-zero guards and stale range handling after presets",
+   "status": "fixed",
+   "note": "A preset measures again, so the range takes in the new cuts. hi > lo and width > 0 already hold where the histogram is drawn."
+  },
+  {
+   "id": "NR-P7-169",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/iOS/Compute/Views/iOSComputeView.swift",
+   "title": "Shadow @State for cores/ram fires spurious onChange setters on appear",
+   "status": "fixed",
+   "note": "The steppers bind to the settings; the copies are gone (the onAppear calls were no-ops, the setters guard equal values)."
+  },
+  {
+   "id": "NR-P7-170",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/iOS/FITS/Models/FITSVerify.swift",
+   "title": "FITSVerify.headerStarts duplicates FITSHDUnit.headerOffset",
+   "status": "fixed",
+   "note": "headerStarts is gone; the caller passes hdu.headerOffset (FITSParser sets it). The test now asserts headerOffset.",
+   "tests": [
+    "FITSVerifyTests.testAWholeFileIsIntact"
+   ]
+  },
+  {
+   "id": "NR-P7-171",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/iOS/FITS/Views/iOSFITSCanvas.swift",
+   "title": "blinkOverlay duplicates macOS FITSImageView transform logic and drifts on interpolation",
+   "status": "partial",
+   "note": "The iOS overlay now interpolates like the iOS picture. Sharing one FITSBlinkOverlay view with FITSImageView (Mac, outside this batch) is left: a new file in Verbinal/FITSViewer taking image, size, canvas, viewport, transform, opacity."
+  },
+  {
+   "id": "NR-P7-180",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/iOS/Compute/Views/iOSComputeRunView.swift",
+   "title": "Regex compilation and full stdout scan run on every SwiftUI body evaluation",
+   "status": "fixed",
+   "note": "The paths are found once per output (onChange of stdout), not on every body."
+  },
+  {
+   "id": "NR-P7-181",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/iOS/Compute/Views/iOSComputeView.swift",
+   "title": "Per-body run list merge/sort and fragile finished-count onChange trigger",
+   "status": "fixed",
+   "note": "History reloads on the ids of finished runs (the list is capped at 50, so a count could stay the same), and the merge runs once per section. Caching the merge of at most 50 rows is not worth state."
+  },
+  {
+   "id": "NR-P7-182",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/iOS/Cube/Views/iOSCubeControls.swift",
+   "title": "iOSCubeSpectrum rebuilds entire LineMark points array on every channel change",
+   "status": "fixed",
+   "note": "The curve is its own view; the channel line (now drawn in the overlay, not a RuleMark) and the readout are what a channel step redraws."
+  },
+  {
+   "id": "NR-P7-183",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/iOS/FITS/Views/iOSFITSCanvas.swift",
+   "title": "iOSCompassRose recomputes 3 WCS projections on every pan frame and vanishes at Dec = +90°",
+   "status": "by-design",
+   "note": "Three projections of one point are microseconds; an image centred exactly on the pole has no North direction, so no compass is right there."
+  },
+  {
+   "id": "NR-P7-203",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "Verbinal/iOS/Cube/Views/iOSCubeControls.swift",
+   "title": "iOSCubeVerify couples directly to iOSFITSDisplayPanel.cut for number formatting",
+   "status": "fixed",
+   "note": "The formatter is iOSNumberText.value, used by both viewers."
+  },
+  {
+   "id": "NR-P7-205",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/iOS/FITS/Views/iOSFITSControls.swift",
+   "title": "Header tab collapses layout when selectedHDU is nil",
+   "status": "fixed",
+   "note": "The Header tab keeps its space with no HDU."
+  },
+  {
+   "id": "NR-P7-217",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/iOS/Compute/Views/iOSRunCodeSheet.swift",
+   "title": "Unreachable !model.isConfigured warning branch in iOSRunCodeSheet",
+   "status": "fixed",
+   "note": "Removed: the sheet only opens when canRun, which needs a configured image."
+  },
+  {
+   "id": "NR-P7-218",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/iOS/Cube/Views/iOSCubeCanvas.swift",
+   "title": "Unused @State var pressing in iOSCubeSliceCanvas",
+   "status": "fixed",
+   "note": "Removed."
+  }
+ ]
+}

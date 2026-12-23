@@ -36,15 +36,18 @@ final class ComputeRunHistory: PhaseOwner {
     func reload() async {
         let user = username()
         guard !user.isEmpty else { return }
-        await run(\.load) {
+        var fetched: [ComputeRunItem]?
+        let kept = await run(\.load) {
             async let out = folder(RunCodeContract.outDir, user)
             async let done = folder(RunCodeContract.execDir + "/done", user)
             async let inbox = folder(RunCodeContract.inboxDir, user)
             let listings = ComputeRunItems.listings(out: try await out, done: try await done,
                                                     inbox: try await inbox, limit: Self.limit)
-            arcRuns = await items(listings, user)
+            fetched = await items(listings, user)
             return Date()
         }
+        // Only the newest try's runs: an older, slower read must not replace them.
+        if kept, let fetched { arcRuns = fetched }
     }
 
     /// A folder's files; none when the folder is not there yet (no run ever).

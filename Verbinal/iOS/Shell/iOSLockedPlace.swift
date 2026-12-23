@@ -95,11 +95,15 @@ enum iOSLockedSymbol {
     @MainActor private static var made: [String: UIImage] = [:]
 
     @MainActor static func image(_ symbol: String) -> UIImage {
-        if let image = made[symbol] { return image }
+        // The grey is drawn in, so each contrast has its own picture.
+        let traits = UITraitCollection.current
+        let key = "\(symbol) \(traits.accessibilityContrast.rawValue)"
+        if let image = made[key] { return image }
+        let gray = UIColor.systemGray.resolvedColor(with: traits)
         let base = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 19, weight: .regular))
         let lock = UIImage(systemName: "lock.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 10, weight: .bold))
-        guard let base = base?.withTintColor(.systemGray, renderingMode: .alwaysOriginal),
-              let lock = lock?.withTintColor(.systemGray, renderingMode: .alwaysOriginal) else { return UIImage() }
+        guard let base = base?.withTintColor(gray, renderingMode: .alwaysOriginal),
+              let lock = lock?.withTintColor(gray, renderingMode: .alwaysOriginal) else { return UIImage() }
         let size = CGSize(width: base.size.width + lock.size.width / 2, height: base.size.height + lock.size.height / 3)
         let image = UIGraphicsImageRenderer(size: size).image { context in
             base.draw(at: CGPoint(x: 0, y: 0))
@@ -111,7 +115,7 @@ enum iOSLockedSymbol {
             context.cgContext.setBlendMode(.normal)
             lock.draw(in: corner)
         }.withRenderingMode(.alwaysOriginal)
-        made[symbol] = image
+        made[key] = image
         return image
     }
 }

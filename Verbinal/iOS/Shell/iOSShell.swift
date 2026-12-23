@@ -255,7 +255,7 @@ struct iOSShell: View {
                 ForEach(AppState.iOSDashboardTab.allCases) { place in
                     NavigationLink(value: place) {
                         placeLabel(place)
-                            .foregroundStyle(access(place).isLocked ? .secondary : .primary)
+                            .foregroundStyle(access(place).showsLock ? .secondary : .primary)
                     }
                 }
             }
@@ -279,7 +279,7 @@ struct iOSShell: View {
     /// VoiceOver says so. A tab item takes a plain label: the spoken words
     /// ride on its Text, whose accessibilityLabel is a Text too.
     private func placeLabel(_ place: AppState.iOSDashboardTab) -> some View {
-        let locked = access(place).isLocked
+        let locked = access(place).showsLock
         let title = locked
             ? Text(place.title).accessibilityLabel(Text(place.title) + Text(verbatim: ", ") + Text("Locked: sign in to use it"))
             : Text(place.title)

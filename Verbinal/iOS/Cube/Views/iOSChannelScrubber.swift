@@ -17,12 +17,10 @@ struct iOSChannelScrubber: View {
 
     private var lastChannel: Int { max(model.nz - 1, 0) }
 
-    /// Channels whose mean is higher than both neighbours'.
-    private var peaks: Set<Int> {
-        guard let profile = model.channelProfile, profile.count > 2 else { return [] }
-        return Set((1..<(profile.count - 1)).filter {
-            profile[$0].isFinite && profile[$0] > profile[$0 - 1] && profile[$0] > profile[$0 + 1]
-        })
+    /// A channel whose mean is higher than both neighbours'.
+    private func isPeak(_ channel: Int) -> Bool {
+        guard let profile = model.channelProfile, channel > 0, channel < profile.count - 1 else { return false }
+        return profile[channel].isFinite && profile[channel] > profile[channel - 1] && profile[channel] > profile[channel + 1]
     }
 
     /// iPhone on its side: one row, so the cube keeps the height (2026-11-29).
@@ -83,7 +81,9 @@ struct iOSChannelScrubber: View {
             let width = geometry.size.width, height = geometry.size.height
             ZStack(alignment: .leading) {
                 RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.12))
-                waveform(width: width, height: height)
+                if let profile = model.channelProfile {
+                    iOSScrubberWaveform(profile: profile).equatable()
+                }
                 Rectangle()
                     .fill(Color.accentColor)
                     .frame(width: 3, height: height)
@@ -106,8 +106,9 @@ struct iOSChannelScrubber: View {
             )
         }
         .frame(height: stripHeight)
-        .sensoryFeedback(.selection, trigger: model.channel) { _, channel in !peaks.contains(channel) }
-        .sensoryFeedback(.impact(weight: .medium), trigger: model.channel) { _, channel in peaks.contains(channel) }
+        // Not while playing, which would tap on every frame.
+        .sensoryFeedback(.selection, trigger: model.channel) { _, channel in !model.isPlaying && !isPeak(channel) }
+        .sensoryFeedback(.impact(weight: .medium), trigger: model.channel) { _, channel in !model.isPlaying && isPeak(channel) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("Channel"))
         .accessibilityValue(Text(verbatim: model.spectralReadout?.primary ?? "\(model.channel)"))
@@ -123,13 +124,18 @@ struct iOSChannelScrubber: View {
     private func x(of channel: Int, _ width: CGFloat) -> CGFloat {
         lastChannel > 0 ? CGFloat(channel) / CGFloat(lastChannel) * width : 0
     }
+}
 
-    /// The cube's mean spectrum, scaled to the strip; blank channels leave gaps.
-    @ViewBuilder
-    private func waveform(width: CGFloat, height: CGFloat) -> some View {
-        if let profile = model.channelProfile, profile.count > 1 {
+/// The cube's mean spectrum, scaled to the strip; blank channels leave gaps.
+/// Its own view: it does not change with the channel.
+private struct iOSScrubberWaveform: View, Equatable {
+    let profile: [Float]
+
+    var body: some View {
+        GeometryReader { geometry in
+            let width = geometry.size.width, height = geometry.size.height
             let finite = profile.filter(\.isFinite)
-            if let lo = finite.min(), let hi = finite.max(), hi > lo {
+            if profile.count > 1, let lo = finite.min(), let hi = finite.max(), hi > lo {
                 Path { path in
                     var drawing = false
                     for (index, value) in profile.enumerated() {

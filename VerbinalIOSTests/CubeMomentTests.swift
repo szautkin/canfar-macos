@@ -20,6 +20,21 @@ final class CubeMomentTests: XCTestCase {
         XCTAssertEqual(map[2], 3)
     }
 
+    func testAPlaneOfTheWrongSizeIsThrownAndNotSummed() async {
+        do {
+            _ = try await CubeMoment0.map(channels: 2, spaxels: 2, channelWidth: 1,
+                                          plane: { $0 == 0 ? [1, 2] : [3] }, progress: { _ in })
+            XCTFail("a short plane must not pass")
+        } catch {}
+    }
+
+    func testTheMapOfACubesChannels() async throws {
+        let map = try await CubeMoment0.map(channels: 3, spaxels: 2, channelWidth: 2,
+                                            plane: { [Float($0), .nan] }, progress: { _ in })
+        XCTAssertEqual(map[0], 6)
+        XCTAssertTrue(map[1].isNaN)
+    }
+
     func testAnUnknownWidthCountsAsOne() {
         var moment = CubeMoment0(spaxels: 1)
         moment.add([5])

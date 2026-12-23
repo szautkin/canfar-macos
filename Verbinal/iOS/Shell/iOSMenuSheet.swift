@@ -16,6 +16,7 @@ struct iOSMenuSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
 
     var reminders: ExpiryReminderScheduler
     var sessions: [PortalAttention.SessionFacts]
@@ -80,6 +81,10 @@ struct iOSMenuSheet: View {
                 Text("FITS, Cube, Spec and the files on this device stay. Downloads are copies of files in your storage; kept files stay either way.")
             }
             .task { await library.reload() }
+            // Notifications may have been turned off or on in Settings.
+            .task(id: scenePhase) {
+                if scenePhase == .active { await reminders.reschedule(sessions) }
+            }
         }
         .iosSheetChrome()
     }
@@ -90,9 +95,9 @@ struct iOSMenuSheet: View {
         Section {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: displayName).font(.headline)
-                Text(verbatim: [appState.username, appState.userInfo?.institute].compactMap { $0 }.joined(separator: " · "))
+                Text(verbatim: [appState.username, appState.userInfo?.institute].filled.joined(separator: " · "))
                     .font(.subheadline).foregroundStyle(.secondary)
-                if let email = appState.userInfo?.email {
+                if let email = [appState.userInfo?.email].filled.first {
                     Text(verbatim: email).font(.subheadline).foregroundStyle(.secondary)
                 }
             }
@@ -101,7 +106,7 @@ struct iOSMenuSheet: View {
     }
 
     private var displayName: String {
-        let name = [appState.userInfo?.firstName, appState.userInfo?.lastName].compactMap { $0 }.joined(separator: " ")
+        let name = [appState.userInfo?.firstName, appState.userInfo?.lastName].filled.joined(separator: " ")
         return name.isEmpty ? appState.username : name
     }
 
@@ -134,6 +139,7 @@ struct iOSMenuSheet: View {
             }
         case .reminders:
             Toggle(isOn: remindersOn) { label(entry) }
+                .disabled(reminders.isChanging)
         case .downloadsCap:
             Picker(selection: Bindable(library).capGB) {
                 ForEach(FilesRules.capChoices, id: \.self) { Text(verbatim: "\($0) GB").tag($0) }
@@ -164,7 +170,7 @@ struct iOSMenuSheet: View {
                 label(entry)
             }
         case .help:
-            Link(destination: iOSMenuEntry.helpURL) { label(entry) }
+            Link(destination: AppLinks.help()) { label(entry) }
                 .accessibilityHint(Text("Opens the user manual in Safari"))
         case .welcome:
             Button { onShowWelcome() } label: { label(entry) }
@@ -280,9 +286,16 @@ struct iOSMenuButton: View {
 
     private var initials: String? {
         guard appState.isAuthenticated else { return nil }
-        if let info = appState.userInfo, let first = info.firstName?.first {
-            return String(first) + (info.lastName?.first.map(String.init) ?? "")
-        }
-        return appState.username.first.map { String($0).uppercased() }
+        var names = [appState.userInfo?.firstName, appState.userInfo?.lastName].filled
+        if names.isEmpty { names = [appState.username].filled }
+        let letters = names.compactMap(\.first).map(String.init).joined()
+        return letters.isEmpty ? nil : letters.uppercased()
+    }
+}
+
+private extension [String?] {
+    /// Those that say something, without the spaces round them.
+    var filled: [String] {
+        compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     }
 }

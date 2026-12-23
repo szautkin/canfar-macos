@@ -126,7 +126,10 @@ struct iOSDonut: View {
 
     /// "39%, 1,836 of 3,000 cores free", or "Not reported".
     private var spokenValue: String {
-        guard let load else { return known ? String(localized: "Not reported") : "—" }
+        guard let load else {
+            if refreshing { return String(localized: "Refreshing") }
+            return known ? String(localized: "Not reported") : "—"
+        }
         return "\(LoadDonutView.percentText(load)), \(numbers ?? "") \(unit)"
     }
 }

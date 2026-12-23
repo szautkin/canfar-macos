@@ -11,6 +11,9 @@ import SwiftUI
 struct iOSComputeRunView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.iOSOpenFile) private var openFile
+    @Environment(\.dismiss) private var dismiss
+    /// The FITS files the output names, found once for each output.
+    @State private var named: [String] = []
     @State var run: ComputeRunItem
     var onRanAgain: () -> Void
 
@@ -59,7 +62,6 @@ struct iOSComputeRunView: View {
                 if let err = run.stderr, !err.isEmpty {
                     Section("Errors") { monospaced(err).foregroundStyle(.red) }
                 }
-                let named = ComputeRunItems.homeFITSPaths(in: run.stdout ?? "", username: appState.username)
                 if !named.isEmpty {
                     Section {
                         ForEach(named, id: \.self) { path in
@@ -88,6 +90,9 @@ struct iOSComputeRunView: View {
         }
         .navigationTitle(run.firstLine.isEmpty ? String(localized: "Run") : run.firstLine)
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: run.stdout, initial: true) { _, output in
+            named = ComputeRunItems.homeFITSPaths(in: output ?? "", username: appState.username)
+        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Run Again", systemImage: "arrow.clockwise") { runAgain() }
@@ -98,7 +103,7 @@ struct iOSComputeRunView: View {
         .task(id: run.isFinished) {
             guard !run.isFinished else { return }
             while !Task.isCancelled && !run.isFinished {
-                try? await Task.sleep(for: .seconds(5))
+                do { try await Task.sleep(for: .seconds(5)) } catch { return }
                 guard case .done(let result)? = try? await appState.remoteCompute.fetchOut(run.id) else { continue }
                 let listing = ComputeRunItems.Listing(id: run.id, hasResult: true, hasRequest: true,
                                                       isWaiting: false, modified: run.date)
@@ -122,12 +127,16 @@ struct iOSComputeRunView: View {
     private func runAgain() {
         guard let code = run.code else { return }
         let model = appState.remoteComputeModel
-        model.setSnippet(code: code, language: run.language ?? RunCodeContract.supportedLanguages[0],
-                         timeoutSeconds: run.timeoutSeconds ?? RunCodeContract.defaultTimeoutSeconds)
+        let language = run.language.flatMap { RunCodeContract.supportedLanguages.contains($0) ? $0 : nil }
+            ?? RunCodeContract.supportedLanguages[0]
+        let timeout = run.timeoutSeconds ?? RunCodeContract.defaultTimeoutSeconds
+        // Sent as it ran: the Run Code box keeps what is being written there.
         Task {
-            await model.runSnippet()
+            await model.submit(language: language, code: code, timeout: timeout)
             onRanAgain()
         }
+        // Back to the list, where the new run and any problem show.
+        dismiss()
     }
 }
 

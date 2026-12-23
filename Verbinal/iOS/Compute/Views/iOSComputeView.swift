@@ -69,12 +69,13 @@ struct iOSComputeView: View {
         // While on screen, and only while something is changing.
         .task {
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(10))
+                do { try await Task.sleep(for: .seconds(10)) } catch { return }
                 await model.tick()
             }
         }
         // A run this device sent has finished: /arc has its result now.
-        .onChange(of: model.runs.filter(\.isFinished).count) { _, _ in
+        // By id: the list is capped, so the count of finished runs can stay the same.
+        .onChange(of: model.runs.filter(\.isFinished).map(\.id)) { _, _ in
             Task { await history.reload() }
         }
     }
@@ -162,7 +163,8 @@ struct iOSComputeView: View {
     // MARK: - Runs
 
     private var runsSection: some View {
-        Section {
+        let runs = runs
+        return Section {
             if runs.isEmpty {
                 if history.load.isWorking {
                     HStack { Spacer(); ProgressView(); Spacer() }
@@ -228,8 +230,6 @@ struct iOSAIComputeSettingsView: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var image = ""
-    @State private var cores = 1
-    @State private var ram = 1
     @State private var registryUser = ""
     @State private var secret = ""
     @State private var problem: String?
@@ -259,10 +259,12 @@ struct iOSAIComputeSettingsView: View {
             }
 
             Section("Size") {
-                Stepper("Cores: \(cores)", value: $cores, in: 1...RunCodeContract.maxCores)
-                    .onChange(of: cores) { _, value in settings.setCores(value) }
-                Stepper("RAM: \(ram) GB", value: $ram, in: 1...RunCodeContract.maxRam)
-                    .onChange(of: ram) { _, value in settings.setRam(value) }
+                Stepper("Cores: \(settings.settings.cores)",
+                        value: Binding(get: { settings.settings.cores }, set: { settings.setCores($0) }),
+                        in: 1...RunCodeContract.maxCores)
+                Stepper("RAM: \(settings.settings.ram) GB",
+                        value: Binding(get: { settings.settings.ram }, set: { settings.setRam($0) }),
+                        in: 1...RunCodeContract.maxRam)
             }
 
             Section {
@@ -283,6 +285,16 @@ struct iOSAIComputeSettingsView: View {
                     }
                 }
                 .disabled(secret.isEmpty)
+                if settings.settings.hasSecret {
+                    Button("Remove Secret", role: .destructive) {
+                        do {
+                            try settings.clearSecret()
+                            problem = nil
+                        } catch {
+                            problem = error.localizedDescription
+                        }
+                    }
+                }
                 if let problem {
                     Text(problem).font(.caption).foregroundStyle(.red)
                 }
@@ -299,9 +311,12 @@ struct iOSAIComputeSettingsView: View {
         }
         .onAppear {
             image = settings.settings.image
-            cores = settings.settings.cores
-            ram = settings.settings.ram
             registryUser = settings.settings.username
+        }
+        // Done, or a swipe down: what was typed is kept without Return or Save.
+        .onDisappear {
+            settings.setImage(image)
+            settings.setUsername(registryUser)
         }
     }
 }

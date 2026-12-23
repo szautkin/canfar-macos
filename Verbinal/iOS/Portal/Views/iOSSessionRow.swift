@@ -105,7 +105,7 @@ struct iOSSessionRow: View {
     private func timeLine(now: Date) -> some View {
         if session.isRunning, let end = SessionTimes.date(session.expiresTime) {
             if let left = SessionTimes.remaining(until: end, now: now) {
-                Label("Expires in \(left) · \(SessionDisplay.formatTime(session.expiresTime))", systemImage: "timer")
+                Label("Expires in \(left) · \(SharedFormatters.monthDayShortTime.string(from: end))", systemImage: "timer")
             } else {
                 Label("Expired", systemImage: "timer")
             }
@@ -115,15 +115,16 @@ struct iOSSessionRow: View {
     }
 
     private var resourcesLine: some View {
-        HStack(spacing: 12) {
-            if !session.cpuAllocated.isEmpty {
-                Label("CPU: \(session.cpuAllocated)", systemImage: "cpu")
+        // Given, or in use for a flexible session, as the Mac's card says it.
+        let resources = SessionDisplay.resources(of: session)
+        return HStack(spacing: 12) {
+            Label("CPU: \(resources.cpu)", systemImage: "cpu")
+            Label("RAM: \(resources.ram)", systemImage: "memorychip")
+            if let gpu = resources.gpu {
+                Label("GPU: \(gpu)", systemImage: "square.stack.3d.up")
             }
-            if !session.memoryAllocated.isEmpty {
-                Label("RAM: \(session.memoryAllocated)", systemImage: "memorychip")
-            }
-            if !session.gpuAllocated.isEmpty, session.gpuAllocated != "0" {
-                Label("GPU: \(session.gpuAllocated)", systemImage: "square.stack.3d.up")
+            if resources.inUse {
+                Text("in use")
             }
             if !session.isFixedResources {
                 Text("FLEX")

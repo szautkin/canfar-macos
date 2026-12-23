@@ -38,6 +38,8 @@ final class PlaceAccessTests: XCTestCase {
         XCTAssertEqual(access(checking: true, waiting: true), .waitingForNetwork, "the network is the reason to say")
         XCTAssertTrue(access().isLocked)
         XCTAssertTrue(access(checking: true).isLocked)
+        XCTAssertFalse(access(checking: true).showsLock, "no lock flashes while a stored session is checked")
+        XCTAssertTrue(access().showsLock)
         XCTAssertFalse(access(signedIn: true).isLocked)
     }
 }

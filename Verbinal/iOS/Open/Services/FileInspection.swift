@@ -59,9 +59,11 @@ final class FileInspection: PhaseOwner, Identifiable {
                     return try await FITSCube.parseStructure(source: try LocalFileCubeSource(url: localURL))
                 }.value
             }
-            guard case .storage(let path) = file.place else { return [] }
-            let size = try await Self.size(of: file, path: path, storage: storage, user: user)
+            // A device file whose bookmark no longer leads anywhere.
+            guard case .storage(let path) = file.place else { throw CocoaError(.fileReadNoSuchFile) }
+            let (size, first) = try await Self.size(of: file, path: path, storage: storage, user: user)
             let source = RemoteCubeDataSource(name: file.name, size: size) { offset, length in
+                if offset == 0, let first, length <= first.count { return first.prefix(length) }
                 let read = try await storage.readRange(username: user, path: path, offset: offset, length: length)
                 guard read.honoredRange || offset == 0 else { throw RangeNotSupported() }
                 return read.data
@@ -70,13 +72,14 @@ final class FileInspection: PhaseOwner, Identifiable {
         }
     }
 
-    /// The file's size: from the listing, else from storage's answer to a first range.
+    /// The file's size: from the listing, else from storage's answer to a first
+    /// range, whose bytes come with it so they are not asked for again.
     private nonisolated static func size(of file: FileRef, path: String, storage: VOSpaceBrowserService,
-                                         user: String) async throws -> Int {
-        if let size = file.size, size > 0 { return Int(size) }
+                                         user: String) async throws -> (Int, first: Data?) {
+        if let size = file.size, size > 0 { return (Int(size), nil) }
         let first = try await storage.readRange(username: user, path: path, offset: 0, length: 2880)
         guard let total = first.totalBytes else { throw RangeNotSupported() }
-        return total
+        return (total, first.data)
     }
 
     /// Downloads the file from storage into the cache, with progress; Cancel stops it.
@@ -87,7 +90,8 @@ final class FileInspection: PhaseOwner, Identifiable {
         downloadTask = Task {
             await run(\.local) {
                 try await StorageActions.download(file, storage: storage, username: user, into: files) { fraction in
-                    Task { @MainActor in self.progress = fraction }
+                    // Late, or out of order: forward only, and only while this download runs.
+                    Task { @MainActor in if self.local.isWorking { self.progress = max(self.progress, fraction) } }
                 }
             }
         }

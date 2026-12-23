@@ -23,25 +23,15 @@ struct RemoteFileCache: Sendable {
         self.cap = cap
     }
 
-    /// The copy of `file` here, if there is one; opening it makes it recent.
-    func cached(_ file: FileRef) -> URL? {
-        let url = location(of: file)
-        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-        FileOrigin.markOpened(url)
-        return url
-    }
-
     /// Keeps a downloaded file, then trims the cache to its cap.
     func store(_ temporary: URL, as file: FileRef) throws -> URL {
         let destination = location(of: file)
         try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if FileManager.default.fileExists(atPath: destination.path) {
-            try FileManager.default.removeItem(at: destination)
-        }
-        try FileManager.default.moveItem(at: temporary, to: destination)
+        // Noted before the move, so a trim never finds it here without its date.
         if case .storage(let path) = file.place {
-            try? FileOrigin(storagePath: path, size: file.size, modified: file.modified, opened: Date()).write(to: destination)
+            try? FileOrigin(storagePath: path, size: file.size, modified: file.modified, opened: Date()).write(to: temporary)
         }
+        try Self.replace(destination, with: temporary)
         trim(keeping: destination)
         return destination
     }
@@ -50,7 +40,19 @@ struct RemoteFileCache: Sendable {
     func location(of file: FileRef) -> URL {
         let identity = "\(file.id)|\(file.size ?? -1)|\(file.modified?.timeIntervalSince1970 ?? 0)"
         let digest = SHA256.hash(data: Data(identity.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
-        return directory.appendingPathComponent(digest, isDirectory: true).appendingPathComponent(file.name)
+        var name = (file.name as NSString).lastPathComponent
+        // Anything but a single name would leave the file's own folder.
+        if ["", ".", "..", "/"].contains(name) { name = "file" }
+        return directory.appendingPathComponent(digest, isDirectory: true).appendingPathComponent(name)
+    }
+
+    /// Moves `source` to `destination`; what was there is kept if the move fails.
+    static func replace(_ destination: URL, with source: URL) throws {
+        if FileManager.default.fileExists(atPath: destination.path) {
+            _ = try FileManager.default.replaceItemAt(destination, withItemAt: source, options: .usingNewMetadataOnly)
+        } else {
+            try FileManager.default.moveItem(at: source, to: destination)
+        }
     }
 
     /// Removes a file and its folder.
@@ -75,7 +77,7 @@ struct RemoteFileCache: Sendable {
         let cap = cap()
         for file in files.sorted(by: { $0.used < $1.used }) where total > cap {
             guard file.url.resolvingSymlinksInPath() != kept?.resolvingSymlinksInPath() else { continue }
-            try? remove(file.url)
+            do { try remove(file.url) } catch { continue }
             total -= file.size
         }
     }

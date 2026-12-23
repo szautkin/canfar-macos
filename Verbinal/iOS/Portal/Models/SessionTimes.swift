@@ -10,12 +10,7 @@ import Foundation
 enum SessionTimes {
     /// An ISO 8601 time from Skaha, with or without fractional seconds.
     static func date(_ iso: String) -> Date? {
-        guard !iso.isEmpty else { return nil }
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = formatter.date(from: iso) { return date }
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter.date(from: iso)
+        SharedFormatters.isoDate(iso.trimmingCharacters(in: .whitespaces))
     }
 
     /// "38 min", "2 hr, 10 min": the time from `now` to `end`, to the minute;

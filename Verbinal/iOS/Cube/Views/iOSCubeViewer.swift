@@ -35,7 +35,11 @@ struct iOSCubeViewer: View {
     @State private var chromeHidden = false
     @State private var showControls = false
     @State private var controlsSection: iOSCubeControls.Section = .display
-    @State private var moment: (cube: UUID, image: CGImage)?
+    /// Moment 0 of one load of one cube: its summed map, the picture of that
+    /// map in the slice's stretch and colours, or why there is none.
+    @State private var momentMap: (cube: String, values: [Float])?
+    @State private var momentImage: (cube: String, image: CGImage)?
+    @State private var momentFailure: (cube: String, message: String)?
     @State private var momentProgress: Double?
     /// The viewer's width, for the title in the bar.
     @State private var barWidth: CGFloat = 390
@@ -45,23 +49,40 @@ struct iOSCubeViewer: View {
         UIDevice.current.userInterfaceIdiom == .pad || ProcessInfo.processInfo.physicalMemory >= 5_500_000_000
     }
 
-    private var modes: [Mode] { Self.volumeAllowed ? Mode.allCases : [.slice, .moment] }
+    /// Volume only for a cube with one to draw: not a streamed one.
+    private func modes(for model: CubeViewerModel) -> [Mode] {
+        Self.volumeAllowed && model.volumeData != nil ? Mode.allCases : [.slice, .moment]
+    }
+
+    /// The mode on screen: a cube with no volume shows its slice.
+    private func shownMode(_ model: CubeViewerModel) -> Mode {
+        mode == .volume && model.volumeData == nil ? .slice : mode
+    }
+
+    private func cubeKey(_ model: CubeViewerModel) -> String { "\(model.id) \(model.loadID)" }
+
+    private func moment(of model: CubeViewerModel) -> CGImage? {
+        momentImage.flatMap { $0.cube == cubeKey(model) ? $0.image : nil }
+    }
 
     var body: some View {
         let model = host.activeTab
+        let shown = shownMode(model)
         VStack(spacing: 0) {
             if !chromeHidden && model.hasData {
-                Picker("", selection: $mode) {
-                    ForEach(modes) { Text($0.title).tag($0) }
+                Picker("", selection: Binding(get: { shown }, set: { mode = $0 })) {
+                    ForEach(modes(for: model)) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 .padding(.horizontal)
                 .padding(.vertical, 6)
             }
             ZStack {
-                switch mode {
-                case .volume where model.volumeData != nil:
+                switch shown {
+                case .volume:
                     iOSCubeVolumeView(model: model)
+                        // A view of each cube's own: its renderer and gestures.
+                        .id(model.id)
                         .overlay(alignment: .top) {
                             if let error = model.volumeRenderError {
                                 Text(verbatim: error).font(.caption).padding(8).background(.regularMaterial, in: Capsule()).padding()
@@ -69,13 +90,13 @@ struct iOSCubeViewer: View {
                         }
                 default:
                     iOSCubeSliceCanvas(model: model,
-                                       moment: mode == .moment ? moment.flatMap { $0.cube == model.id ? $0.image : nil } : nil,
+                                       moment: shown == .moment ? moment(of: model) : nil,
                                        chromeHidden: $chromeHidden) {
                         controlsSection = .spectrum
                         showControls = true
                     }
-                    if mode == .moment, moment?.cube != model.id {
-                        momentStatus
+                    if shown == .moment, moment(of: model) == nil {
+                        momentStatus(model)
                     }
                 }
             }
@@ -85,7 +106,7 @@ struct iOSCubeViewer: View {
                 if model.hasData { barsButton }
             }
             .overlay(alignment: .bottom) {
-                if !chromeHidden, mode == .slice, let readout = model.skyReadout {
+                if !chromeHidden, shown == .slice, let readout = model.skyReadout {
                     Text(verbatim: "\(readout.lon) \(readout.lat)  \(model.cursorValue)")
                         .font(.footnote.monospacedDigit())
                         .padding(.horizontal, 12).padding(.vertical, 6)
@@ -93,7 +114,7 @@ struct iOSCubeViewer: View {
                         .padding(.bottom, 8)
                 }
             }
-            if !chromeHidden && model.hasData && mode != .moment {
+            if !chromeHidden && model.hasData && shown != .moment {
                 iOSChannelScrubber(model: model)
                     .padding(.horizontal)
                     .padding(.vertical, 8)
@@ -111,7 +132,7 @@ struct iOSCubeViewer: View {
             ToolbarItem(placement: .topBarTrailing) {
                 // A picture of the slice or the moment map, or the file as it is (plan 49).
                 Menu {
-                    ShareLink(item: iOSCubePicture(model: model, moment: mode == .moment ? moment?.image : nil),
+                    ShareLink(item: iOSCubePicture(model: model, moment: shown == .moment ? moment(of: model) : nil),
                               preview: SharePreview(model.fileName, image: Image(systemName: "cube"))) {
                         Label("Picture of the View", systemImage: "photo")
                     }
@@ -143,13 +164,17 @@ struct iOSCubeViewer: View {
                 .presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.45)))
                 .presentationDragIndicator(.visible)
         }
-        .onChange(of: mode) { _, newMode in
-            model.viewMode = newMode == .volume ? .volume : .slice
-            if newMode == .slice { model.requestSliceRender() }
+        // The cube on screen is told the mode on screen, after a tab switch too.
+        .onChange(of: "\(model.id)-\(shown)", initial: true) { _, _ in
+            model.viewMode = shown == .volume ? .volume : .slice
+            if shown == .slice { model.requestSliceRender() }
         }
-        .task(id: "\(model.id)-\(mode)-\(model.hasData)") {
-            guard mode == .moment, model.hasData, moment?.cube != model.id else { return }
-            await makeMoment(model)
+        .task(id: "\(cubeKey(model))-\(shown)-\(model.hasData)") {
+            guard shown == .moment, model.hasData, momentMap?.cube != cubeKey(model) else { return }
+            await sumMoment(model)
+        }
+        .task(id: "\(momentMap?.cube ?? "")-\(model.stretch)-\(model.colormap)") {
+            await drawMoment(model)
         }
     }
 
@@ -174,35 +199,55 @@ struct iOSCubeViewer: View {
 
     // MARK: - Moment 0
 
-    private var momentStatus: some View {
-        VStack(spacing: 8) {
-            ProgressView(value: momentProgress ?? 0).frame(width: 180).tint(.white)
-            Text("Summing the channels…").font(.caption).foregroundStyle(.white.opacity(0.8))
+    @ViewBuilder
+    private func momentStatus(_ model: CubeViewerModel) -> some View {
+        if let failure = momentFailure, failure.cube == cubeKey(model) {
+            Label(failure.message, systemImage: "exclamationmark.triangle")
+                .foregroundStyle(.white)
+                .padding()
+        } else {
+            VStack(spacing: 8) {
+                ProgressView(value: momentProgress ?? 0).frame(width: 180).tint(.white)
+                Text("Summing the channels…").font(.caption).foregroundStyle(.white.opacity(0.8))
+            }
         }
     }
 
-    /// Sums the channels a plane at a time, then draws the map with the
-    /// slice's colormap and a first-look cut.
-    private func makeMoment(_ model: CubeViewerModel) async {
+    /// Sums the channels a plane at a time.
+    private func sumMoment(_ model: CubeViewerModel) async {
         guard let cube = model.cube else { return }
-        let nz = model.nz, spaxels = model.nx * model.ny, width = model.nx, height = model.ny
-        let step = model.wcs?.spectral.cdelt ?? 1
-        var sum = CubeMoment0(spaxels: spaxels)
+        let key = cubeKey(model)
+        momentFailure = nil
         momentProgress = 0
-        for channel in 0..<nz {
-            guard !Task.isCancelled, let plane = try? await cube.plane(channel), plane.count == spaxels else { return }
-            sum.add(plane)
-            if channel % 8 == 0 { momentProgress = Double(channel + 1) / Double(nz) }
+        do {
+            let values = try await CubeMoment0.map(
+                channels: model.nz, spaxels: model.nx * model.ny, channelWidth: model.wcs?.spectral.cdelt ?? 1,
+                plane: { try await cube.plane($0) }, progress: { momentProgress = $0 })
+            momentMap = (key, values)
+        } catch {
+            guard !Task.isCancelled else { return }
+            momentFailure = (key, error.localizedDescription)
         }
-        let map = sum.map(channelWidth: step)
+        momentProgress = nil
+    }
+
+    /// Draws the summed map with the slice's stretch and colormap and a first-look cut.
+    private func drawMoment(_ model: CubeViewerModel) async {
+        let key = cubeKey(model)
+        guard let map = momentMap, map.cube == key else { return }
+        let values = map.values, width = model.nx, height = model.ny
         let colormap = model.colormap, stretch = model.stretch
         let image = await Task.detached(priority: .userInitiated) { () -> CGImage? in
-            let cut = LinearCut.firstLook(samples: FITSVerify.evenSample(map, limit: 1_000_000))
-            return FITSRenderEngine.render(pixels: map, width: width, height: height,
+            let cut = LinearCut.firstLook(samples: values)
+            return FITSRenderEngine.render(pixels: values, width: width, height: height,
                                            params: FITSRenderParams(minCut: cut.lo, maxCut: cut.hi, stretch: stretch, colormap: colormap))
         }.value
-        momentProgress = nil
-        if let image { moment = (model.id, image) }
+        guard !Task.isCancelled else { return }
+        if let image {
+            momentImage = (key, image)
+        } else {
+            momentFailure = (key, String(localized: "The image could not be drawn"))
+        }
     }
 
     // MARK: - Files
@@ -229,11 +274,15 @@ struct iOSCubeViewer: View {
     private func close() {
         let model = host.activeTab
         model.stopPlayback()
-        moment = nil
+        momentMap = nil
+        momentImage = nil
+        momentFailure = nil
         mode = .slice
-        if host.tabs.filter(\.hasData).count > 1, host.tabs.count > 1 {
-            host.closeTab(at: host.activeTabIndex)
-            if let index = host.tabs.firstIndex(where: \.hasData) { host.activeTabIndex = index }
+        host.closeTab(at: host.activeTabIndex)
+        // A cube still opening keeps its tab.
+        if let index = host.tabs.firstIndex(where: \.hasData)
+            ?? host.tabs.firstIndex(where: { $0.document.state.isOpening }) {
+            host.activeTabIndex = index
         } else {
             host.tabs = [CubeViewerModel()]
             host.activeTabIndex = 0

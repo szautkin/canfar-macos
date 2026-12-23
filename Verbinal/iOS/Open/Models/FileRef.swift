@@ -4,6 +4,7 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
+import CryptoKit
 import Foundation
 import Observation
 
@@ -27,7 +28,9 @@ struct FileRef: Codable, Hashable, Identifiable, Sendable {
     var id: String {
         switch place {
         case .storage(let path): return "storage:" + path
-        case .device: return "device:" + name + "\(modified?.timeIntervalSince1970 ?? 0)"
+        // By its bookmark: two files on the device can share a name.
+        case .device(let bookmark):
+            return "device:" + SHA256.hash(data: bookmark).prefix(12).map { String(format: "%02x", $0) }.joined()
         }
     }
 
@@ -50,6 +53,17 @@ struct FileRef: Codable, Hashable, Identifiable, Sendable {
         var stale = false
         return try? URL(resolvingBookmarkData: bookmark, options: [], relativeTo: nil, bookmarkDataIsStale: &stale)
     }
+
+    /// This reference, its bookmark made again when the system says it is stale.
+    func refreshed() -> FileRef {
+        guard case .device(let bookmark) = place else { return self }
+        var stale = false
+        guard let url = try? URL(resolvingBookmarkData: bookmark, options: [], relativeTo: nil,
+                                 bookmarkDataIsStale: &stale), stale else { return self }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        return FileRef.device(url) ?? self
+    }
 }
 
 /// The files the person opened on this device, newest first: what Open lists
@@ -69,7 +83,10 @@ final class iOSRecentFiles {
     }
 
     func add(_ file: FileRef) {
-        items.removeAll { $0.place == file.place || ($0.id == file.id) }
+        let file = file.refreshed()
+        // Two bookmarks of one file may differ: compared by where they lead too.
+        let url = file.deviceURL()?.standardizedFileURL
+        items.removeAll { $0.place == file.place || (url != nil && $0.deviceURL()?.standardizedFileURL == url) }
         items.insert(file, at: 0)
         items = Array(items.prefix(Self.limit))
         save()
