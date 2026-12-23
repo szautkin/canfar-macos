@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+import os
 import XCTest
 @testable import MCPCore
 
@@ -8,13 +9,14 @@ final class BridgeStreamsTests: BridgeTestCase {
 
     // MARK: - Harness
 
-    private func start(_ app: BridgeFakeApp, heartbeats: ClosedRange<Int> = EventsWire.heartbeats)
+    private func start(_ app: BridgeFakeApp, heartbeats: ClosedRange<Int> = EventsWire.heartbeats,
+                       link wrapped: @escaping @Sendable (any MCPTransport) -> any MCPTransport = { $0 })
         -> (bridge: ResilientBridge, client: InMemoryTransport, inbox: BridgeInbox, task: Task<Void, Never>) {
         let cache = ToolManifestCache(url: cacheURL)
         cache.save([])
         let (clientEnd, bridgeEnd) = InMemoryTransport.pair()
         let bridge = ResilientBridge(
-            client: bridgeEnd, connect: { await app.connect() }, manifest: cache,
+            client: bridgeEnd, connect: { await app.connect().map(wrapped) }, manifest: cache,
             configuration: ResilientBridge.Configuration(
                 serverName: "Verbinal", serverVersion: "1.4.4", notRunningMessage: "Verbinal is not running.",
                 reconnectInterval: .milliseconds(20), patientReconnectInterval: .milliseconds(20),
@@ -98,6 +100,42 @@ final class BridgeStreamsTests: BridgeTestCase {
         try await request(client, "list", "events/list")
         let refused = try await inbox.take(id("list"))["error"] as? [String: Any]
         XCTAssertEqual(refused?["code"] as? Int, JSONRPCErrorCode.serviceUnavailable)
+    }
+
+    /// A link that takes no stream asked for `refusing` times in all, and stays open.
+    private final class NoStreams: MCPTransport {
+        private let inner: any MCPTransport
+        private let left: OSAllocatedUnfairLock<Int>
+
+        init(_ inner: any MCPTransport, _ left: OSAllocatedUnfairLock<Int>) { (self.inner, self.left) = (inner, left) }
+
+        var incoming: AsyncThrowingStream<Data, Error> { inner.incoming }
+        func send(_ payload: Data) async throws {
+            if String(decoding: payload, as: UTF8.self).contains("stream"), left.withLock({ $0 -= 1; return $0 >= 0 }) {
+                throw MCPTransportError.closed
+            }
+            try await inner.send(payload)
+        }
+        func close() async { await inner.close() }
+    }
+
+    /// Verbinal lost again as its streams are asked for again: the bridge goes on looking, and leaves
+    /// no link of it open.
+    func testVerbinalLostAsItsStreamsAreAskedForAgainIsLookedForStill() async throws {
+        let app = BridgeFakeApp()
+        let failures = OSAllocatedUnfairLock(initialState: 0)
+        let (_, client, inbox, _) = start(app) { NoStreams($0, failures) }
+        try await request(client, "s", "events/stream", ["name": "request.finished"])
+        _ = try await inbox.take(method("notifications/events/active"))
+
+        failures.withLock { $0 = 1 }
+        app.setRunning(true)
+        let failed = try await app.link(after: 0)
+        let next = try await app.link(after: 1)
+        _ = try await next.inbox.take(id("s"))
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !failed.inbox.hasEnded, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(failed.inbox.hasEnded, "the link that failed is closed")
     }
 
     /// Asked again when Verbinal is back, a stream it refuses — its event gone — ends as streams end, saying why.

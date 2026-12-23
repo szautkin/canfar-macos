@@ -384,6 +384,8 @@ ORACLES = {
                 (r'^            stream\.resuming = false$', r'stream\.heartbeatMs = params'),
                 # A timestamp's precision: ISO 8601 either way.
                 (r'"timestamp": \.string\(Date\(\)\.formatted', r'"data": \.object'),
+                # Timers only, as in ResilientBridge below: a beat of a stream cancelled finds none, and ends.
+                (r'func stop\(_ id: JSONRPCID\)', r'^    \}$'),
             ],
             'shared/VerbinalKit/Sources/MCPCore/ResilientBridge.swift': [
                 # Stopping, the streams are answered and forgotten first: a beat finds none, and ends.
@@ -397,6 +399,7 @@ ORACLES = {
                 # tick or at the next return or stop; until then it sends nothing.
                 (r'beats\.start\(id, every: milliseconds\)', r'^    \}$'),
                 (r'guard app == nil, let frame = streams\.heartbeat\(id\) else', r'await sendToClient\(frame\)'),
+                (r'^            beats\.stop\(id\)$', r'if let app \{'),
             ],
         },
         'reports': [],

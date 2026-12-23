@@ -325,6 +325,7 @@ public actor ResilientBridge {
         lostGeneration = gen
         guard app != nil || handshake != nil else { return }
         log("app connection closed")
+        let lost = app
         app = nil
         abandonHandshake()
         let closed = configuration.closedMessage
@@ -333,6 +334,8 @@ public actor ResilientBridge {
         for frame in streams.appClosed() { await sendToClient(frame) }
         for (id, every) in streams.beating { startBeating(id, every: every) }
         startReconnecting()
+        // One send failed, and it may still be open: Verbinal would count it as an assistant connected.
+        await lost?.close()
     }
 
     /// Answers every request the app was holding, each with what `message`

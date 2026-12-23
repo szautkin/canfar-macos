@@ -11,11 +11,13 @@ final class BridgeInbox: @unchecked Sendable {
     private let lock = NSLock()
     private var frames: [[String: Any]] = []
     private var notJSON = 0
+    private var ended = false
     private var reader: Task<Void, Error>?
 
     init(_ transport: InMemoryTransport) {
         // A stream that ends in an error ends the inbox: nothing more arrives.
         reader = Task { [weak self] in
+            defer { self?.end() }
             for try await frame in transport.incoming { self?.add(frame) }
         }
     }
@@ -28,6 +30,11 @@ final class BridgeInbox: @unchecked Sendable {
             if let object { frames.append(object) } else { notJSON += 1 }
         }
     }
+
+    private func end() { lock.withLock { ended = true } }
+
+    /// The other end hung up: nothing more arrives.
+    var hasEnded: Bool { lock.withLock { ended } }
 
     /// Frames that arrived holding no JSON object.
     var unreadable: Int { lock.withLock { notJSON } }
