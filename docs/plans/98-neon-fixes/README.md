@@ -35,6 +35,7 @@ and 23.
 | `ReplayTests` | one wrong assertion had been hidden behind an expected failure: another history is as small |
 | `SyncOracleTests`, three race orders | written for one storage call fewer: a sync now also asks whether the collection's folder is public |
 | `EventLogEntriesTests` | removed with the unused buffer it tested |
+| `EventSubscriptionsTests`, a stream that cannot be written | cancelled the stream itself, so it passed whether or not the stream stopped |
 
 ## What a person or an assistant will notice
 
@@ -61,6 +62,7 @@ For the change log of the release that carries it.
 **Storage and the sync**
 - An item a store refuses, or fails to remove, keeps its place in the sync: no removal and no older copy is
   sent to the other devices. A listing failure after sending keeps what went. Retries wait at most 30 minutes.
+- "Brought to this Mac at the last sync" counts an item once, and none that was refused.
 - A collection whose folder is public is not synced, and says so. A clear is asked about once.
 - Move To never removes the storage copy of a file missing on this Mac. The home folder cannot be deleted by a
   tool. Empty files are refused by upload. Upload progress is in bytes and never steps back.
@@ -90,7 +92,8 @@ For the change log of the release that carries it.
 - `search_observations` refuses ADQL together with a cone; a `cursor` that is no `next` is refused;
   `delete_sessions_bulk` fails when none was deleted; `get_data_links` can answer empty after 20 s;
   `launch_headless_job` refuses bad environment names; `set_vospace_acl` refuses blank group names.
-- The bridge looks again at once when it is told Verbinal is back.
+- The bridge looks again at once when it is told Verbinal is back. When Verbinal goes as its streams are asked for
+  again, the bridge goes on looking, and closes the link that failed.
 - Two controls with one name keep their ids (`…#2`) when the window moves.
 - An `mcpServers` in Claude Desktop's configuration that is not a JSON object is refused, not replaced.
 
@@ -157,8 +160,8 @@ On 2026-12-23, on macOS 27.2.1 with the screen unlocked:
 - The Release build worked for Apple silicon and Intel, with Xcode 27.3, before the audit's four fixes. CI builds with 16.4: it has not run on this
   branch, which is not pushed.
 - Errors older than this plan were fixed on the way, each with a test that failed before: Copy to Storage, Claude
-  Desktop's configuration, the order of what an assistant reads, and downloads of one name (above). The gap check
-  found the last one.
+  Desktop's configuration, the order of what an assistant reads, downloads of one name, an item counted twice by a
+  sync, and a failed link left open by the bridge (above). The gap check found the last three.
 
 ## Not checked here
 

@@ -94,6 +94,16 @@ final class BridgeStreamsTests: BridgeTestCase {
         XCTAssertEqual(refused?["message"] as? String, "Verbinal is not running.")
     }
 
+    /// The first list is kept though its folder is not there yet.
+    func testAListIsKeptInAFolderNotThereYet() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("mcp-lists-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let cache = ToolManifestCache(url: folder.appendingPathComponent("mcp-tools.json"))
+        XCTAssertNil(cache.loadEvents())
+        cache.saveEvents(.array([.string("request.finished")]))
+        XCTAssertEqual(cache.loadEvents(), .array([.string("request.finished")]))
+    }
+
     /// Never listed, nothing to list while closed: the bridge says Verbinal is not running.
     func testWhileClosedWithNoListSeenTheListSaysVerbinalIsNotRunning() async throws {
         let (_, client, inbox, _) = start(BridgeFakeApp())

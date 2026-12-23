@@ -388,6 +388,11 @@ ORACLES = {
                 # Timers only, as in ResilientBridge below: a beat of a stream cancelled finds none, and ends.
                 (r'func stop\(_ id: JSONRPCID\)', r'^    \}$'),
             ],
+            # What the log says of a list that cannot be read or kept.
+            'shared/VerbinalKit/Sources/MCPCore/ToolManifestCache.swift': [
+                (r'error\("cannot read ', r'return nil'),
+                (r'error\("cannot write ', r'^        \}'),
+            ],
             'shared/VerbinalKit/Sources/MCPCore/ResilientBridge.swift': [
                 # Stopping, the streams are answered and forgotten first: a beat finds none, and ends.
                 (r'^        beats\.stopAll\(\)$', r'for frame in streams\.endAll'),
