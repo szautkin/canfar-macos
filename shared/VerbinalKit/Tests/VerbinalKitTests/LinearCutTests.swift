@@ -11,11 +11,8 @@ final class LinearCutTests: XCTestCase {
     /// A deterministic deep field: sky N(100, 5) for most pixels, faint
     /// galaxy wings 110–200, a few bright cores up to 5000.
     private func deepField(count: Int = 60_000, border: Double = 0) -> [Float] {
-        var state: UInt64 = 42
-        func uniform() -> Double {
-            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
-            return Double(state >> 11) / Double(1 << 53)
-        }
+        var generator = SeededGenerator(seed: 42)
+        func uniform() -> Double { generator.uniform() }
         return (0..<count).map { _ in
             let u = uniform()
             if u < border { return 0 }
@@ -60,9 +57,9 @@ final class LinearCutTests: XCTestCase {
         XCTAssertTrue(LinearCut.firstLook(samples: []) == (0, 1))
         XCTAssertTrue(LinearCut.firstLook(samples: [.nan, .infinity]) == (0, 1))
         let one = LinearCut.firstLook(samples: [42])
-        XCTAssertLessThanOrEqual(one.lo, one.hi)
+        XCTAssertTrue(one == (42, 42), "the value itself: \(one)")
         let flat = LinearCut.firstLook(samples: [Float](repeating: 7, count: 100))
-        XCTAssertLessThanOrEqual(flat.lo, flat.hi)
+        XCTAssertTrue(flat == (7, 7), "the value itself: \(flat)")
     }
 
     /// The FITS viewer's Auto and first look are this cut.
@@ -72,5 +69,18 @@ final class LinearCutTests: XCTestCase {
         let look = LinearCut.firstLook(samples: field)
         XCTAssertEqual(auto.min, look.lo)
         XCTAssertEqual(auto.max, look.hi)
+    }
+
+    /// A flat image's cut has no width, and nothing is drawn between two equal cuts: opened, its one
+    /// value is black.
+    func testAFlatImagesCutIsOpened() throws {
+        for value: Float in [42, 0, -3, 1e-30] {
+            let look = LinearCut.firstLook(samples: Array(repeating: value, count: 64))
+            let cut = LinearCut.opened(lo: look.lo, hi: look.hi)
+            XCTAssertEqual(cut.lo, value)
+            XCTAssertNotNil(FITSRenderEngine.render(pixels: Array(repeating: value, count: 64), width: 8, height: 8,
+                                                    params: FITSRenderParams(minCut: cut.lo, maxCut: cut.hi)), "\(value)")
+        }
+        XCTAssertTrue(LinearCut.opened(lo: 1, hi: 2) == (1, 2), "a cut with a width is left alone")
     }
 }

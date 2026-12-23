@@ -46,7 +46,7 @@ extension AppState {
 
     func storageLookup(_ path: String) async -> StorageLookup {
         guard !username.isEmpty else { return .unknown }
-        let storage = VOSpaceBrowserService(network: network, endpoints: liveEndpoints)
+        let storage = makeVOSpaceBrowser()
         do {
             return try await storage.node(username: username, path: path).map(StorageLookup.node) ?? .nothing
         } catch is CancellationError {

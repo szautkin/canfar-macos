@@ -214,8 +214,8 @@
    "category": "BUG",
    "file": "Verbinal/Research/Services/ResearchRecords.swift",
    "title": "Same-second backup collision, swallowed persistence failures, and duplicated stamp/migration helpers",
-   "status": "partial",
-   "note": "Backup names, the stamp and logged write failures are fixed; the meta-flag helper stays duplicated (its shared home is AppDatabase)."
+   "status": "fixed",
+   "note": "Backup names, the stamp and logged write failures are fixed; the flag of a finished migration is read, set and cleared in one place (AppDatabase), for the notes and for Research's records."
   },
   {
    "id": "NR-P4-176",

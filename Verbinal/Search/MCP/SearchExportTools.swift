@@ -209,10 +209,6 @@ struct ExportSearchResultsApplier: ResultReportingApplier {
     let run: @Sendable (_ request: ExportSearchResultsTool.Payload) async throws -> SearchExport
     let activity: AgentActivityStore
 
-    func apply(_ proposal: PendingProposal) async throws {
-        _ = try await applyReturningResult(proposal)
-    }
-
     func applyReturningResult(_ proposal: PendingProposal) async throws -> Data {
         let payload = try JSONDecoder().decode(ExportSearchResultsTool.Payload.self, from: proposal.payload)
         let export: SearchExport

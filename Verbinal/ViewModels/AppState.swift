@@ -272,7 +272,7 @@ final class AppState {
         // Under unit tests the app keeps its own keychain items: a test never
         // reads the person's CADC token — macOS would stop the test run to
         // ask them — and never saves or clears it, signing them out.
-        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+        if AppSupport.isTestHost {
             KeychainStorage.configure(service: "com.codebg.Verbinal.unit-tests")
         }
 
@@ -342,7 +342,7 @@ final class AppState {
         // can wait on the person's reading (plan 27).
         let events = agentsService.eventLog
         _ = uiHints.dismissed.observe { dismissed in
-            Task { _ = await events.append(.hintsDismissed(set: dismissed.set, how: dismissed.how.rawValue)) }
+            events.append(.hintsDismissed(set: dismissed.set, how: dismissed.how.rawValue))
         }
         #endif
 
@@ -356,6 +356,7 @@ final class AppState {
         #if os(macOS)
         let agentTools = makeAgentTools()
         agentsService.register(tools: agentTools)
+        registerWriteAppliers()
         // The AI Guide validates new guide-tool names against the live tool
         // table so a user guide can't shadow a built-in tool.
         aiGuideService.knownToolNames = Set(agentTools.map(\.name))
@@ -598,7 +599,7 @@ final class AppState {
     /// Remote Analysis (plan 69): its own workspace, its project, its screen.
     @ObservationIgnored private(set) lazy var remoteAnalysis = RemoteAnalysisModel()
     /// The analyses (plan 55 tier 2): the one runner, its engines, what is known of compute.
-    @ObservationIgnored private(set) lazy var analyses = makeAnalyses()
+    @ObservationIgnored lazy var analyses = makeAnalyses()
     #endif
     /// Where downloads go: the person's choice (plan 34 F).
     let downloadFolder = DownloadFolderSetting()
@@ -688,7 +689,7 @@ final class AppState {
     /// one sheet per view hierarchy — using a single item-based sheet with this
     /// enum prevents silent sheet drops when two triggers fire in the same tick
     /// (e.g. token-expiry login prompt while export is open).
-    enum ActiveSheet: String, Identifiable {
+    enum ActiveSheet: String, Identifiable, CaseIterable {
         // `features`, `welcome`, and `mcpSetupWizard` are discovery / onboarding
         // surfaces; their views are macOS-only (#if os(macOS)) and the iOS
         // ContentView switch routes them to EmptyView, mirroring `export` /

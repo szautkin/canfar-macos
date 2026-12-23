@@ -11,7 +11,7 @@ extension AppState {
     func startStorageSync() {
         // Research's files to and from the person's storage, while signed in.
         researchModel.transfer.storage = VOSpaceResearchStorage(
-            vospace: VOSpaceBrowserService(network: network, endpoints: liveEndpoints), username: username)
+            vospace: makeVOSpaceBrowser(), username: username)
         let quotas = storageService, user = username
         researchModel.storageFree = {
             guard let quota = try? await quotas.getQuota(username: user), quota.quotaBytes > 0 else { return nil }
@@ -19,7 +19,7 @@ extension AppState {
         }
         let remoteCompute = remoteCompute
         storageSync.signedIn(username: username, .init(
-            vospace: VOSpaceBrowserService(network: network, endpoints: liveEndpoints),
+            vospace: makeVOSpaceBrowser(),
             work: workCollections(username: username),
             importManifest: { @MainActor [weak self] data in
                 guard let coordinator = self?.imageDiscoveryCoordinator else { return false }
@@ -29,7 +29,7 @@ extension AppState {
         storageSync.watchNetwork(networkPath)
         // Spec Viewer's projects go to the same storage (plan 55 tier 1.3).
         specProjectsSignedIn(RetryingStorageRemote(base: VOSpaceStorageRemote(
-            vospace: VOSpaceBrowserService(network: network, endpoints: liveEndpoints), username: username)))
+            vospace: makeVOSpaceBrowser(), username: username)))
     }
 
     /// The person's work, each collection from its area (plan 36 3.1–3.6),

@@ -92,6 +92,8 @@ final class ProposalExpiryTests: XCTestCase {
         XCTAssertEqual(PendingProposal.lifetime, 3 * 60 * 60, "the person chose three hours")
         let clock = Clock(start)
         let log = EventLog()
+        let told = Locked([AgentEvent]())
+        log.observers.observe { told.value.append($0.event) }
         let store = InMemoryProposalStore(eventLog: log, now: { clock.now })
         let waiting = await store.enqueue(proposal(at: start))
 
@@ -106,8 +108,7 @@ final class ProposalExpiryTests: XCTestCase {
         XCTAssertTrue(listed.isEmpty)
         XCTAssertEqual(state, .expired)
         XCTAssertFalse(applies, "an expired proposal cannot be applied")
-        let events = await log.snapshot().map(\.event)
-        XCTAssertEqual(events.last, .proposalExpired(id: waiting.id, kind: "save_query"))
+        XCTAssertEqual(told.value.last, .proposalExpired(id: waiting.id, kind: "save_query"))
 
         clock.advance(60 * 60)
         let anHourLater = await store.state(waiting.id)

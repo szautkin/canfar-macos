@@ -39,8 +39,7 @@ final class ResultDestination {
     nonisolated static let folder = "Verbinal-Results"
 
     /// A test host keeps its own, in memory.
-    static let shared = ResultDestination(persistence: ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
-                                          ? productionPersistence : nil)
+    static let shared = ResultDestination(persistence: AppSupport.isTestHost ? nil : productionPersistence)
 
     /// Whether the person keeps their results in storage: set from the manifest.
     var keeping = false

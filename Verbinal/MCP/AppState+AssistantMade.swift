@@ -17,7 +17,7 @@ extension AppState {
     func wireAssistantMade(_ given: AssistantMadeStore? = nil) {
         let made = given ?? AssistantMadeStore()
         made.watchStorage()
-        let files = VOSpaceBrowserService(network: network, endpoints: liveEndpoints)
+        let files = makeVOSpaceBrowser()
         agentsService.kindResolver = { [weak self] proposal in
             await Self.kindResolver(username: self?.username ?? "", made: made, files: files).kind(of: proposal)
         }

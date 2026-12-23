@@ -156,10 +156,7 @@
    "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/AgentAttribution.swift",
    "title": "AgentAttribution.forLiveTool fabricates a phantom proposal UUID and drops client OperationOrigin",
    "status": "partial",
-   "note": "The phantom random id is gone: a live op now carries AgentAttribution.noProposal (all zeros). NOT made optional: older versions could not decode a saved row without it. Left: hide the 'From proposal' row in AgentAttributionBadge.swift:64 when it is noProposal, and pass the OperationOrigin into forLiveTool from AppState+SearchFormTools.swift / AppState+SearchQueryTools.swift (app files outside the batch).",
-   "tests": [
-    "AgentDispatchTests.testALiveOpNamesNoProposal"
-   ]
+   "note": "The phantom random id is gone (AgentAttribution.noProposal), and the badge no longer shows a From proposal row for it. NOT made optional: older versions could not decode a saved row without it. The origin stays the tool's name, as every live operation in the activity log has it."
   },
   {
    "id": "NR-P1-271",

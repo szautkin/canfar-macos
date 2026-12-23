@@ -154,9 +154,8 @@ struct iOSFITSDisplayPanel: View {
             presetTask = Task {
                 // Sorting a large image's values takes long enough to stall a touch.
                 let cut = await Task.detached(priority: .userInitiated) { cuts(pixels) }.value
-                guard !Task.isCancelled, version == model.pixelsVersion, let cut, cut.min < cut.max else { return }
-                model.renderParams.minCut = cut.min
-                model.renderParams.maxCut = cut.max
+                guard !Task.isCancelled, version == model.pixelsVersion, let cut else { return }
+                model.setCuts(cut)
                 model.renderImage()
                 // The histogram's range takes in the new cuts, so their handles can be dragged.
                 await measure()

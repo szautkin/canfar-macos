@@ -51,6 +51,9 @@ public actor ResilientBridge {
     private var awaySince: ContinuousClock.Instant?
     /// Ends the wait before the next look for the app (`appMayBeBack`).
     private var waker: ResumeOnce?
+    /// Told the app may be back while a look was under way: that look may have
+    /// been too early, so the next does not wait.
+    private var looksAgain = false
     /// Why the relay is ending; nil while it relays (plan 52 A4).
     private var stopReason: String?
     /// `run()`, waiting for the client to hang up or `stop`.
@@ -133,7 +136,7 @@ public actor ResilientBridge {
     /// Something changed where the app announces itself: look now rather
     /// than at the next try (plan 52 A2).
     public func appMayBeBack() {
-        waker?.resume()
+        if let waker { waker.resume() } else if app == nil { looksAgain = true }
     }
 
     /// A client that hung up ends the relay as `stop` does: an attach still under way drops its link.
@@ -462,6 +465,7 @@ public actor ResilientBridge {
 
     /// Waits until the next look for the app, or until `appMayBeBack`.
     private func pauseBeforeLooking() async {
+        if looksAgain { return looksAgain = false }
         let interval = Self.retryInterval(away: awaySince.map { ContinuousClock.now - $0 } ?? .zero, configuration)
         var timer: Task<Void, Never>?
         await withCheckedContinuation { (next: CheckedContinuation<Void, Never>) in

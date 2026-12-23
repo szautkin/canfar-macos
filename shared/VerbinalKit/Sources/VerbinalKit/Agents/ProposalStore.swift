@@ -183,39 +183,37 @@ public actor InMemoryProposalStore: ProposalStore {
     }
 
     public func enqueue(_ proposal: PendingProposal) async -> PendingProposal {
-        await expireStale()
+        expireStale()
         pending[proposal.id] = proposal
         pendingOrder.append(proposal.id)
         failedIDs.remove(proposal.id)
         failureReasons.removeValue(forKey: proposal.id)
         persist()
-        if let eventLog {
-            await eventLog.append(.proposalArrived(
-                id: proposal.id,
-                kind: proposal.kind,
-                originKind: AuditOrigin.from(proposal.origin).tag
-            ), session: proposal.session)
-        }
+        eventLog?.append(.proposalArrived(
+            id: proposal.id,
+            kind: proposal.kind,
+            originKind: AuditOrigin.from(proposal.origin).tag
+        ), session: proposal.session)
         return proposal
     }
 
     // `list`, `state` and `beginApply` first let go of what has waited too
     // long, so no answer — and no apply — sees a proposal past its time.
     public func list(origin: OperationOrigin? = nil) async -> [PendingProposal] {
-        await expireStale()
+        expireStale()
         let all = pendingOrder.compactMap { pending[$0] }
         guard let origin else { return all }
         return all.filter { $0.origin == origin }
     }
 
     public func state(_ id: UUID) async -> ProposalState {
-        await expireStale()
+        expireStale()
         gcTombstones()
         return current(id)
     }
 
     public func status(_ id: UUID) async -> ProposalStatus {
-        await expireStale()
+        expireStale()
         gcTombstones()
         return ProposalStatus(state: current(id), failureReason: failureReason(id), applyingSince: applyingSince(id))
     }
@@ -230,16 +228,16 @@ public actor InMemoryProposalStore: ProposalStore {
     }
 
     @discardableResult
-    public func markApplied(_ id: UUID, by actor: ApplyActor) async -> Bool { await resolve(id, as: .applied, by: actor) }
+    public func markApplied(_ id: UUID, by actor: ApplyActor) async -> Bool { resolve(id, as: .applied, by: actor) }
 
     @discardableResult
-    public func markRejected(_ id: UUID) async -> Bool { await resolve(id, as: .rejected) }
+    public func markRejected(_ id: UUID) async -> Bool { resolve(id, as: .rejected) }
 
     @discardableResult
-    public func withdraw(_ id: UUID) async -> Bool { await resolve(id, as: .withdrawn) }
+    public func withdraw(_ id: UUID) async -> Bool { resolve(id, as: .withdrawn) }
 
     public func beginApply(_ id: UUID) async -> Bool {
-        await expireStale()
+        expireStale()
         guard pending[id] != nil, applyingStarts[id] == nil else { return false }
         applyingStarts[id] = now()
         // A new attempt: the last one's failure is no longer the news.
@@ -256,9 +254,7 @@ public actor InMemoryProposalStore: ProposalStore {
         failedIDs.insert(id)
         failureReasons[id] = reason.flatMap { $0.isEmpty ? nil : $0 }
         persist()
-        if let eventLog {
-            await eventLog.append(.proposalFailed(id: id, kind: proposal.kind), session: proposal.session)
-        }
+        eventLog?.append(.proposalFailed(id: id, kind: proposal.kind), session: proposal.session)
         return true
     }
 
@@ -272,10 +268,10 @@ public actor InMemoryProposalStore: ProposalStore {
 
     // MARK: - Internals
 
-    private func resolve(_ id: UUID, as state: ProposalState, by actor: ApplyActor = .person) async -> Bool {
+    private func resolve(_ id: UUID, as state: ProposalState, by actor: ApplyActor = .person) -> Bool {
         guard let proposal = take(id, as: state) else { return false }
         persist()
-        await announce(proposal, as: state, by: actor)
+        announce(proposal, as: state, by: actor)
         return true
     }
 
@@ -299,7 +295,7 @@ public actor InMemoryProposalStore: ProposalStore {
         return proposal
     }
 
-    private func announce(_ proposal: PendingProposal, as state: ProposalState, by actor: ApplyActor) async {
+    private func announce(_ proposal: PendingProposal, as state: ProposalState, by actor: ApplyActor) {
         guard let eventLog else { return }
         let id = proposal.id, kind = proposal.kind
         let event: AgentEvent
@@ -311,7 +307,7 @@ public actor InMemoryProposalStore: ProposalStore {
         case .expired:    event = .proposalExpired(id: id, kind: kind)
         case .pending, .applying, .unknown: return  // never a resolution
         }
-        await eventLog.append(event, session: proposal.session)
+        eventLog.append(event, session: proposal.session)
     }
 
     private func gcTombstones() {
@@ -323,7 +319,7 @@ public actor InMemoryProposalStore: ProposalStore {
 
     /// Resolves as `expired` every proposal that has waited out
     /// `PendingProposal.lifetime`; one being applied is left to finish.
-    private func expireStale() async {
+    private func expireStale() {
         let current = now()
         let stale = pendingOrder.filter { id in
             guard let proposal = pending[id], applyingStarts[id] == nil else { return false }
@@ -333,7 +329,7 @@ public actor InMemoryProposalStore: ProposalStore {
         let expired = stale.compactMap { take($0, as: .expired) }
         guard !expired.isEmpty else { return }
         persist()
-        for proposal in expired { await announce(proposal, as: .expired, by: .person) }
+        for proposal in expired { announce(proposal, as: .expired, by: .person) }
     }
 
     private func persist() {

@@ -378,7 +378,7 @@ public actor CubeModel {
         var lo = q(0.001)
         var hi = q(0.999)
         if hi <= lo { lo = finite[0]; hi = finite[n - 1] }
-        if hi <= lo { hi = lo + (abs(lo) == 0 ? 1 : abs(lo)) }   // constant cube
+        (lo, hi) = LinearCut.opened(lo: lo, hi: hi)   // constant cube
         let look = LinearCut.firstLook(sorted: finite)
         return CubeStats(lo: lo, hi: hi, min: finite[0], max: finite[n - 1],
                          median: q(0.5), nanFrac: Float(nan) / Float(seen),

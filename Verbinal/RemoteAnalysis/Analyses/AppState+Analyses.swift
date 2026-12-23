@@ -92,7 +92,7 @@ extension AppState {
     }
 
     func makeAnalyses() -> Analyses {
-        let files = VOSpaceBrowserService(network: network, endpoints: liveEndpoints)
+        let files = makeVOSpaceBrowser()
         let environment = ComputeEnvironment()
         let canfar = CanfarEngine(
             compute: remoteCompute, files: files,

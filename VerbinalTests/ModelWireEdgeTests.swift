@@ -4,6 +4,7 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
+import VerbinalKit
 import XCTest
 @testable import Verbinal
 

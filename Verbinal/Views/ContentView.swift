@@ -392,8 +392,7 @@ struct ContentView: View {
             availableModules: ExportDialogView.selections(appState.exportModules(ExportAll.ids)),
             exportService: researchModel.exportService,
             onVOSpaceUpload: { bundleURL in
-                let vospace = VOSpaceBrowserService(
-                    network: appState.network, endpoints: appState.liveEndpoints)
+                let vospace = appState.makeVOSpaceBrowser()
                 return try await researchModel.exportService.uploadBundleToVOSpace(
                     bundleURL: bundleURL,
                     vospace: vospace,
@@ -580,7 +579,7 @@ struct ContentView: View {
         guard !appState.username.isEmpty else { return }
         let model = Self.storageBrowser(storageBrowserModel, for: appState.username) {
             StorageBrowserModel(
-                service: VOSpaceBrowserService(network: appState.network, endpoints: appState.liveEndpoints),
+                service: appState.makeVOSpaceBrowser(),
                 username: appState.username)
         }
         model.onOpenFile = { [weak appState] url, viewer in

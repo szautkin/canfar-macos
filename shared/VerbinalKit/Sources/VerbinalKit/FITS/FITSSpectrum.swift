@@ -132,18 +132,12 @@ public struct FITSSpectrum: Sendable, Equatable {
     public func binned(maxPoints: Int) -> [[Point]] {
         switch layout(maxPoints) {
         case .perSegment(let shares):
-            return zip(segments, shares).map { segment, share in
-                BinLayout.runs(0..<segment.wavelength.count, bins: share).map { run in Self.point(run.map { (segment, $0) }) }
+            return zip(segments.indices, shares).map { segment, share in
+                BinLayout.runs(segments[segment].wavelength.indices, bins: share).map { run in point(run.map { (segment, $0) }) }
             }
         case .merged(let count):
-            let points = segments.flatMap { segment in segment.wavelength.indices.map { (segment, $0) } }
-            guard let range = wavelengthRange else { return [] }
-            var stretches = Array(repeating: [(Segment, Int)](), count: count)
-            for point in points {
-                let at = BinLayout.stretch(of: point.0.wavelength[point.1], low: range.lowerBound, high: range.upperBound, bins: count)
-                stretches[at].append(point)
-            }
-            return [stretches.filter { !$0.isEmpty }.map(Self.point)]
+            let stretches = BinLayout.stretches(of: segments.map(\.wavelength.indices), bins: count) { segments[$0].wavelength[$1] }
+            return stretches.isEmpty ? [] : [stretches.map(point)]
         }
     }
 
@@ -155,12 +149,12 @@ public struct FITSSpectrum: Sendable, Equatable {
         BinLayout(counts: segments.map(\.wavelength.count), maxPoints: maxPoints)
     }
 
-    /// The mean of these points, and its error from theirs.
-    private static func point(_ points: [(Segment, Int)]) -> Point {
+    /// The mean of these points (segment, index), and its error from theirs.
+    private func point(_ points: [(Int, Int)]) -> Point {
         let n = Double(points.count)
-        let errors = points.compactMap { segment, index in segment.error?[index] }.filter(\.isFinite)
-        return Point(wavelength: points.reduce(0) { $0 + $1.0.wavelength[$1.1] } / n,
-                     flux: points.reduce(0) { $0 + $1.0.flux[$1.1] } / n,
+        let errors = points.compactMap { segments[$0.0].error?[$0.1] }.filter(\.isFinite)
+        return Point(wavelength: points.reduce(0) { $0 + segments[$1.0].wavelength[$1.1] } / n,
+                     flux: points.reduce(0) { $0 + segments[$1.0].flux[$1.1] } / n,
                      error: !errors.isEmpty ? errors.reduce(0) { $0 + $1 * $1 }.squareRoot() / Double(errors.count) : nil)
     }
 

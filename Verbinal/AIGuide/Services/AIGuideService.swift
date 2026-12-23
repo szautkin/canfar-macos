@@ -54,7 +54,7 @@ final class AIGuideService {
     init(database: AppDatabase = .shared, changes: ChangeLog = .shared) {
         self.db = database
         self.changes = changes
-        self.deviceID = Self.installDeviceID()
+        self.deviceID = AppDatabase.installDeviceID()
         reload()
     }
 
@@ -318,14 +318,4 @@ final class AIGuideService {
     static let isoFormatter = ISO8601DateFormatter()
 
     private static func iso(_ date: Date) -> String { isoFormatter.string(from: date) }
-
-    /// Stable per-install device id (shared with the other stores via the same
-    /// UserDefaults key) for the sync-readiness `lastWriterDeviceID` column.
-    private static func installDeviceID() -> String {
-        let key = "verbinal.deviceID"
-        if let existing = UserDefaults.standard.string(forKey: key) { return existing }
-        let new = UUID().uuidString
-        UserDefaults.standard.set(new, forKey: key)
-        return new
-    }
 }

@@ -118,8 +118,11 @@
    "category": "BUG",
    "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/LateAnswers.swift",
    "title": "LateAnswers serves unconsumed, cross-session, uninvalidated stale read snapshots for 10 minutes with unbounded memory growth",
-   "status": "needs-lead",
-   "note": "The 10 minutes, by tool and arguments, is plan 58 E1. Still real: a kept read can predate an applied write or an account change. Owner's call; proposal: LateAnswers.forget() plus a `kept` flag, AIToolRouter.forgetLateAnswers() called after an applied proposal (AgentsService apply path) and on sign-in/out (AppState auth events). Memory is small: only reads over 45 s, pruned at each end."
+   "status": "fixed",
+   "note": "A kept answer is its caller's and session's own (the key), and all are dropped when a proposal is applied and on sign-in and sign-out (forgetLateAnswers); one read before the change and ending after it is not kept.",
+   "tests": [
+    "AnswerWaitTests"
+   ]
   },
   {
    "id": "NR-P1-198",
@@ -209,8 +212,8 @@
    "category": "ARCH",
    "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/MCPBridgeService+Services.swift",
    "title": "PerConnectionServices allows silently ignored half-configured eventStream/eventCatalogue/eventTiming combinations",
-   "status": "needs-lead",
-   "note": "No caller is half-configured (AgentsService passes both). Grouping changes the init used by MCPBridgeService.swift, AgentsService.swift and four test worlds, two of them oracle worlds. Proposal: `events: EventsOffer?` (catalogue, timing) beside eventStream, or a precondition that a catalogue has a stream."
+   "status": "fixed",
+   "note": "The catalogue and its timing are one EventsOffer, beside the stream (commit 1d968eac)."
   },
   {
    "id": "NR-P1-276",
@@ -300,8 +303,12 @@
    "category": "REDUND",
    "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/EventLog.swift",
    "title": "EventLog retains a dead 500-entry polling buffer superseded by AgentEventStream",
-   "status": "needs-lead",
-   "note": "True: only tests call entries/currentToken/snapshot. Removing it means deleting EventLogTests/EventLogEntriesTests assertions and changing ProposalStoreTests. Proposal: make EventLog a Sendable hub like ChangeLog (observers, append notifying under an OSAllocatedUnfairLock for token order), drop the buffer; ProposalStore.swift drops three `await`s; rewrite those tests to listen through observers. AppState.swift:333 and AgentsService stay."
+   "status": "fixed",
+   "note": "EventLog is a Sendable hub: append tells its observers, in order, and keeps nothing (only tests read the buffer). ProposalStore appends without awaiting. Its tests listen through the observers; EventLogEntriesTests went with the buffer it tested.",
+   "tests": [
+    "EventLogTests",
+    "ProposalStoreTests"
+   ]
   },
   {
    "id": "NR-P1-404",

@@ -337,10 +337,6 @@ struct DiscoverImagePackagesApplier: ProposalApplier, ResultReportingApplier {
     let resolveCoordinator: @Sendable () async -> ImageDiscoveryCoordinator?
     let activity: AgentActivityStore
 
-    func apply(_ proposal: PendingProposal) async throws {
-        _ = try await applyReturningResult(proposal)
-    }
-
     /// Says whether it probed or answered from the cache, and when the
     /// manifest was taken (plan 19 K1, QA N4).
     func applyReturningResult(_ proposal: PendingProposal) async throws -> Data {

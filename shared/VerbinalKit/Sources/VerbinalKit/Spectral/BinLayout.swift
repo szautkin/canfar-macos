@@ -59,6 +59,28 @@ public enum BinLayout: Equatable, Sendable {
         return stride(from: indices.lowerBound, to: indices.upperBound, by: size).map { $0..<min($0 + size, indices.upperBound) }
     }
 
+    /// The merged layout's bins: the points, as (part, index), in each of `bins` equal stretches of the
+    /// axis all the parts lie on, those with none left out. `place` says where a point is on it.
+    static func stretches(of parts: [Range<Int>], bins: Int, place: (_ part: Int, _ index: Int) -> Double) -> [[(Int, Int)]] {
+        var low = Double.infinity, high = -Double.infinity
+        for part in parts.indices {
+            for index in parts[part] {
+                let at = place(part, index)
+                guard at.isFinite else { continue }
+                low = min(low, at)
+                high = max(high, at)
+            }
+        }
+        guard low <= high else { return [] }
+        var stretches = Array(repeating: [(Int, Int)](), count: bins)
+        for part in parts.indices {
+            for index in parts[part] {
+                stretches[stretch(of: place(part, index), low: low, high: high, bins: bins)].append((part, index))
+            }
+        }
+        return stretches.filter { !$0.isEmpty }
+    }
+
     /// Which of `bins` equal stretches of `low…high` each value falls in:
     /// the merged layout's bins, by place on the axis.
     static func stretch(of value: Double, low: Double, high: Double, bins: Int) -> Int {

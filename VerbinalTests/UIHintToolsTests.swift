@@ -20,24 +20,25 @@ final class UIHintToolsTests: XCTestCase {
 
     override func tearDown() async throws {
         state?.uiHints.clearAll()
-        window?.close()
+        window.map(ShownWindow.close)
         window = nil
         state = nil
+        MockURLProtocol.requestHandler = nil
     }
 
     private func search() async throws -> AppState {
         try await AXReadable.require()
-        let state = AppState()
+        // CADC does not answer: the data train stays empty, so the controls are the same every run.
+        MockURLProtocol.requestHandler = { _ in throw URLError(.notConnectedToInternet) }
+        try? FileManager.default.removeItem(at: AppSupport.directory.appendingPathComponent("Verbinal/datatrain_cache.json"))
+        let state = AppState(searchModel: SearchFormModel(tapClient: TAPClient(session: MockURLProtocol.mockSession())))
         state.currentMode = .search
-        let window = NSWindow(contentRect: NSRect(x: 60, y: 60, width: 1200, height: 800),
-                              styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: TermsForTests.agreed(removedAfter: self).uiWindowPlace(.main).environment(state))
-        window.orderFrontRegardless()
+        let window = ShownWindow.open(TermsForTests.agreed(removedAfter: self).uiWindowPlace(.main).environment(state),
+                                      size: CGSize(width: 1200, height: 800))
         self.window = window
         self.state = state
         await state.uiHintPresenter.ready()
-        try await Task.sleep(for: .milliseconds(500))
+        _ = try await ShownWindow.settled(window, by: AXElementSource(screenName: { _, _, _ in "search" }))
         return state
     }
 
@@ -45,8 +46,7 @@ final class UIHintToolsTests: XCTestCase {
                                          budget: ProposalBudget())
 
     /// More controls than this is every control, not a hand-picked few. Search's
-    /// form alone has 36; the data train's seven columns join them only once CADC
-    /// answers, which a test cannot wait on (CI counted 38 one day, over 40 another).
+    /// form alone has 36, and the data train's columns are empty here.
     private let everyControl = 30
 
     private func call<T: AITool>(_ tool: T, _ json: String) async throws -> [String: Any] {
@@ -89,7 +89,9 @@ final class UIHintToolsTests: XCTestCase {
         // With hints up, the screen is still the screen: their overlay shares
         // the window's frame and must never read as it (the running app's QA
         // pass found the bubbles listed as the controls).
-        try await Task.sleep(for: .milliseconds(200))
+        try await waitUntil("both bubbles to be drawn") {
+            self.window.flatMap { state.uiHintPresenter.scene(on: $0.windowNumber)?.bubbles.count } == 2
+        }
         let listed = try await call(state.makeListUITargetsTool(), "{}")
         XCTAssertGreaterThan(listed["count"] as? Int ?? 0, everyControl)
         let names = Set((listed["targets"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String })
@@ -170,10 +172,15 @@ final class UIHintToolsTests: XCTestCase {
     func testADismissedSetIsInTheEvents() async throws {
         let state = try await search()
         _ = try await call(state.makePointAtUITool(), #"{"target":"search.run","message":"Here."}"#)
+        // Heard as it is told: whatever else the app says meanwhile does not matter.
+        let heard = Locked<[String]>([])
+        let events = state.agentsService.eventLog
+        let listening = events.observers.observe { entry in
+            if case .hintsDismissed(_, let how) = entry.event { heard.withValue { $0.append(how) } }
+        }
+        defer { events.observers.stopObserving(listening) }
         state.uiHints.clearAll(.closed)
-        try await Task.sleep(for: .milliseconds(200))
-        let entries = await state.agentsService.eventLog.entries(since: 0).entries
-        guard case .hintsDismissed(_, let how) = entries.last?.event else { return XCTFail("\(entries)") }
-        XCTAssertEqual(how, "closed")
+        try await waitUntil("the set's dismissal to be told") { !heard.value.isEmpty }
+        XCTAssertEqual(heard.value, ["closed"])
     }
 }

@@ -42,19 +42,7 @@ extension Spectrum1D {
             }
             return Binned(segments: bins, merged: false)
         case .merged(let count):
-            let points = parts.indices.flatMap { segment in parts[segment].map { (segment, $0) } }
-            var low = Double.infinity, high = -Double.infinity
-            for (segment, index) in points {
-                low = min(low, segments[segment].spectral[index])
-                high = max(high, segments[segment].spectral[index])
-            }
-            guard low <= high else { return Binned(segments: [], merged: true) }
-            var stretches = Array(repeating: [(Int, Int)](), count: count)
-            for point in points {
-                let x = segments[point.0].spectral[point.1]
-                stretches[BinLayout.stretch(of: x, low: low, high: high, bins: count)].append(point)
-            }
-            let bins = stretches.compactMap { bin($0) }
+            let bins = BinLayout.stretches(of: parts, bins: count) { segments[$0].spectral[$1] }.compactMap { bin($0) }
             return Binned(segments: bins.isEmpty ? [] : [bins], merged: true)
         }
     }

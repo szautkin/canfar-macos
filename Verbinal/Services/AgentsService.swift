@@ -350,7 +350,7 @@ final class AgentsService {
     /// A unit-test host never serves (plan 36 1.1): it is Verbinal itself,
     /// unsandboxed, with its own preferences, and its server rewrote the real
     /// app's sidecar, so a running Verbinal answered "not running".
-    nonisolated static var isTestHost: Bool { ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil }
+    nonisolated static var isTestHost: Bool { AppSupport.isTestHost }
 
     private func applyToggle() {
         if isEnabled {

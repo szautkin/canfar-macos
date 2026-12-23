@@ -63,18 +63,8 @@ final class ResearchRecords {
     init(database: AppDatabase, legacy: DiskPersistence<[DownloadedObservation]>) {
         self.db = database
         self.legacy = legacy
-        self.deviceID = Self.installDeviceID()
+        self.deviceID = AppDatabase.installDeviceID()
         place = movedFlagSet() ? .database : .file
-    }
-
-    /// Stable per-install device id (for `lastWriterDeviceID`, used by future sync),
-    /// made by whichever store asks first.
-    static func installDeviceID() -> String {
-        let key = "verbinal.deviceID"
-        if let existing = UserDefaults.standard.string(forKey: key) { return existing }
-        let new = UUID().uuidString
-        UserDefaults.standard.set(new, forKey: key)
-        return new
     }
 
     /// Every record kept, newest first; nil when they cannot be read — which
@@ -152,7 +142,7 @@ final class ResearchRecords {
                 let back = try Self.everyRecord(in: d)
                 let mismatched = records.filter { back[$0.id] != $0 }.count + max(0, back.count - records.count)
                 guard mismatched == 0 else { throw MoveError.mismatch(mismatched) }
-                try d.execute(sql: "INSERT OR REPLACE INTO meta (key, value) VALUES (?, '1')", arguments: [Self.movedFlag])
+                try AppDatabase.set(Self.movedFlag, in: d)
             }
         } catch let error as MoveError {
             throw error
@@ -189,7 +179,7 @@ final class ResearchRecords {
             throw MoveError.mismatch(max(mismatched, abs(back.count - records.count)))
         }
         do {
-            try db.writer.write { d in try d.execute(sql: "DELETE FROM meta WHERE key = ?", arguments: [Self.movedFlag]) }
+            try db.writer.write { d in try AppDatabase.clear(Self.movedFlag, in: d) }
         } catch {
             throw MoveError.failed(error.localizedDescription)
         }
@@ -201,9 +191,7 @@ final class ResearchRecords {
     // MARK: - The database
 
     private func movedFlagSet() -> Bool {
-        (try? db.reader.read { d in
-            try Bool.fetchOne(d, sql: "SELECT 1 FROM meta WHERE key = ?", arguments: [Self.movedFlag])
-        }) ?? false
+        (try? db.reader.read { d in try AppDatabase.isSet(Self.movedFlag, in: d) }) ?? false
     }
 
     private func fromDatabase() -> [DownloadedObservation]? {

@@ -238,7 +238,8 @@ struct iOSCubeViewer: View {
         let values = map.values, width = model.nx, height = model.ny
         let colormap = model.colormap, stretch = model.stretch
         let image = await Task.detached(priority: .userInitiated) { () -> CGImage? in
-            let cut = LinearCut.firstLook(samples: values)
+            let look = LinearCut.firstLook(samples: values)
+            let cut = LinearCut.opened(lo: look.lo, hi: look.hi)
             return FITSRenderEngine.render(pixels: values, width: width, height: height,
                                            params: FITSRenderParams(minCut: cut.lo, maxCut: cut.hi, stretch: stretch, colormap: colormap))
         }.value

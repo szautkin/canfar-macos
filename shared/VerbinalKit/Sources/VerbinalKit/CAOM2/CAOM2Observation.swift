@@ -350,52 +350,18 @@ extension CAOM2Observation {
     /// pipelining `search_observations` rows into `get_observation_caom2`
     /// shouldn't trip on the Plane / mirror id shape.)
     public static func observationURI(fromPublisherID publisherID: String) -> String? {
+        if let id = PublisherID(publisherID) { return "caom:\(id.collection)/\(id.observationID)" }
         let trimmed = publisherID.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        // Already-canonical `caom:Collection/ObservationID` form. Some
-        // TAP query rows (PublisherID column on the older endpoints)
-        // and `search_observations` return this directly, so accept
-        // it as a fast path and validate shape.
-        if trimmed.lowercased().hasPrefix("caom:") {
-            let body = String(trimmed.dropFirst("caom:".count))
-            // A trailing /productID (the plane-level form) is left out, the
-            // same way the ivo:// branch does.
-            let parts = body.split(separator: "/", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
-            guard parts.count >= 2,
-                  !parts[0].isEmpty,
-                  !parts[1].isEmpty else { return nil }
-            let observationID = parts[1]
-            return "caom:\(parts[0])/\(observationID)"
-        }
-
-        guard let url = URL(string: trimmed),
-              let scheme = url.scheme?.lowercased(), scheme == "ivo" else {
+        guard let url = URL(string: trimmed), url.scheme?.lowercased() == "ivo" else {
             return observationURI(fromBarePublisher: trimmed)
         }
-        // Path may carry a `/mirror` segment for HST / JWST mirror
-        // entries — strip it so the collection comes out right.
-        let pieces = url.path
-            .split(separator: "/", omittingEmptySubsequences: true)
-            .map(String.init)
-            .filter { $0.lowercased() != "mirror" }
-        guard let collection = pieces.first, !collection.isEmpty else { return nil }
-
-        // observationID is the URL "query" part of the publisher URI
-        // (`ivo://cadc.nrc.ca/CFHT?22803`). Some TAP rows and agent
-        // transcripts emit a slash form instead (`ivo://cadc.nrc.ca/CFHT/22803`
-        // or even `CFHT?22803` with no scheme). Accept all three so
-        // `search_observations` → `get_preview_image` / `get_data_links`
-        // chaining doesn't 400 on the publisher form the search tool itself
-        // returns.
-        if let queryPart = url.query, !queryPart.isEmpty {
-            guard let observationID = observationID(ofPlane: queryPart) else { return nil }
-            return "caom:\(collection)/\(observationID)"
-        }
-        // Slash form: `ivo://cadc.nrc.ca/COLLECTION/observationID`.
-        if pieces.count >= 2, !pieces[1].isEmpty {
-            return "caom:\(collection)/\(pieces[1])"
-        }
-        return nil
+        // With a query it named no observation. Without one: the slash form
+        // some tables print, `ivo://cadc.nrc.ca/COLLECTION/observationID`,
+        // taken so that a row of `search_observations` can be handed on.
+        guard url.query?.isEmpty ?? true else { return nil }
+        let pieces = url.path.split(separator: "/").filter { $0.lowercased() != "mirror" }
+        guard pieces.count >= 2 else { return nil }
+        return "caom:\(pieces[0])/\(pieces[1])"
     }
 
     /// Bare `COLLECTION?observationID` (no scheme) — a form agents paste

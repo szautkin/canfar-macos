@@ -45,6 +45,29 @@ struct AppDatabase {
         return try AppDatabase(pool)
     }
 
+    /// Stable per-install device id (for `lastWriterDeviceID`, used by future sync),
+    /// made by whichever store asks first.
+    static func installDeviceID() -> String {
+        let key = "verbinal.deviceID"
+        if let existing = UserDefaults.standard.string(forKey: key) { return existing }
+        let new = UUID().uuidString
+        UserDefaults.standard.set(new, forKey: key)
+        return new
+    }
+
+    /// Whether `flag` is set: something done once in this database, such as records moved into it.
+    static func isSet(_ flag: String, in db: Database) throws -> Bool {
+        try Bool.fetchOne(db, sql: "SELECT 1 FROM meta WHERE key = ?", arguments: [flag]) ?? false
+    }
+
+    static func set(_ flag: String, in db: Database) throws {
+        try db.execute(sql: "INSERT OR REPLACE INTO meta (key, value) VALUES (?, '1')", arguments: [flag])
+    }
+
+    static func clear(_ flag: String, in db: Database) throws {
+        try db.execute(sql: "DELETE FROM meta WHERE key = ?", arguments: [flag])
+    }
+
     /// In-memory queue for tests.
     static func makeInMemory() throws -> AppDatabase {
         try AppDatabase(try DatabaseQueue())

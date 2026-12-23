@@ -244,8 +244,7 @@ struct DownloadedFilesView: View {
                 availableModules: buildAvailableModules(),
                 exportService: model.exportService,
                 onVOSpaceUpload: { bundleURL in
-                    let vospace = VOSpaceBrowserService(
-                        network: appState.network, endpoints: appState.liveEndpoints)
+                    let vospace = appState.makeVOSpaceBrowser()
                     return try await model.exportService.uploadBundleToVOSpace(
                         bundleURL: bundleURL,
                         vospace: vospace,

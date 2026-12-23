@@ -240,8 +240,12 @@
    "category": "DRY",
    "file": "shared/VerbinalKit/Sources/VerbinalKit/Agents/ProposalApplier.swift",
    "title": "ResultReportingApplier omits default apply(_:) (duplicated 21x) and ProposalApplyError lacks LocalizedError",
-   "status": "partial",
-   "note": "Default apply(_:) and LocalizedError added. The 21 identical wrappers in Verbinal/ remain (they still compile and behave the same); deleting them is a mechanical app-side follow-up."
+   "status": "fixed",
+   "note": "ProposalApplier's default apply(_:) stands for all; the last seven wrappers that only called applyReturningResult are gone.",
+   "tests": [
+    "GateOracleTests",
+    "ChangeRecordingTests"
+   ]
   },
   {
    "id": "NR-P1-355",

@@ -338,14 +338,14 @@ extension AppState {
             return await MainActor.run {
                 // Another tab or HDU by now: these cuts are not its.
                 guard self.fitsTabHost.activeTab === shown.tab, shown.tab.pixelsVersion == shown.version else { return nil }
-                shown.tab.renderParams.minCut = cuts.min
-                shown.tab.renderParams.maxCut = cuts.max
+                shown.tab.setCuts(cuts)
                 shown.tab.renderImage()
                 activity.append(.live(
                     kind: "fits_auto_cut",
                     summary: "Auto-computed display cuts",
                     origin: .external(clientID: "fits_auto_cut")))
-                return FITSAutoCutTool.Cuts(min: Double(cuts.min), max: Double(cuts.max))
+                let set = shown.tab.renderParams
+                return FITSAutoCutTool.Cuts(min: Double(set.minCut), max: Double(set.maxCut))
             }
         })
     }

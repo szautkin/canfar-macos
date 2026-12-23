@@ -329,8 +329,7 @@ final class FITSViewerModel: Identifiable {
         pixelMin = image.range.min
         pixelMax = image.range.max
         pixelRangeDegenerate = image.range.degenerate
-        renderParams.minCut = image.cuts.min
-        renderParams.maxCut = image.cuts.max
+        setCuts(image.cuts)
     }
 
     // MARK: - Rendering
@@ -343,9 +342,13 @@ final class FITSViewerModel: Identifiable {
         let cuts = await Task.detached(priority: .userInitiated) { FITSParser.autoCut(pixels: pixels) }.value
         // Another HDU or file by now: these cuts are not its.
         guard version == pixelsVersion else { return }
-        renderParams.minCut = cuts.min
-        renderParams.maxCut = cuts.max
+        setCuts(cuts)
         renderImage()
+    }
+
+    /// Shows the image between these cuts, a flat image's opened (`LinearCut.opened`).
+    func setCuts(_ cuts: (min: Float, max: Float)) {
+        (renderParams.minCut, renderParams.maxCut) = LinearCut.opened(lo: cuts.min, hi: cuts.max)
     }
 
     /// Current render task — cancelled when a new render is requested.

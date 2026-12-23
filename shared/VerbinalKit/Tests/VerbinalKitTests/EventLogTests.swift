@@ -5,101 +5,74 @@ import XCTest
 
 final class EventLogTests: XCTestCase {
 
-    func testAppendIncrementsToken() async {
+    /// What `log` tells from here on, in order.
+    private func heard(from log: EventLog) -> Locked<[AgentEventEntry]> {
+        let told = Locked([AgentEventEntry]())
+        log.observers.observe { told.value.append($0) }
+        return told
+    }
+
+    private func proposal(kind: String = "k", session: UUID? = nil) -> PendingProposal {
+        PendingProposal(toolName: "test_tool", kind: kind, summary: "s", payload: Data("{}".utf8), origin: .user,
+                        session: session)
+    }
+
+    func testAnEventIsToldBeforeAppendReturnsAsItHappened() {
         let log = EventLog()
-        let id = UUID()
-        let t1 = await log.append(.proposalArrived(id: id, kind: "x", originKind: "user"))
-        let t2 = await log.append(.proposalApplied(id: id, kind: "x", by: .person))
-        XCTAssertEqual(t1, 1)
-        XCTAssertEqual(t2, 2)
+        let told = heard(from: log)
+        let session = UUID(), at = Date(timeIntervalSince1970: 1_790_000_000)
+        log.append(.hintsDismissed(set: "tour", how: "closed"), session: session, at: at)
+        XCTAssertEqual(told.value, [AgentEventEntry(occurredAt: at, event: .hintsDismissed(set: "tour", how: "closed"), session: session)])
+        log.append(.hintsDismissed(set: "tour", how: "escape"), at: at)
+        XCTAssertEqual(told.value.map(\.session), [session, nil])
     }
 
-    func testEntriesSinceFiltersByToken() async {
+    /// Every outcome a proposal can have is told once, after its arrival, with the session whose it is.
+    func testTheStoreTellsEachTurnOfAProposalsLifeInOrder() async {
         let log = EventLog()
-        let id = UUID()
-        _ = await log.append(.proposalArrived(id: id, kind: "x", originKind: "user")) // 1
-        _ = await log.append(.proposalApplied(id: id, kind: "x", by: .person)) // 2
-        _ = await log.append(.proposalRejected(id: UUID(), kind: "y")) // 3
-        let result = await log.entries(since: 1)
-        XCTAssertEqual(result.entries.map(\.token), [2, 3])
-        XCTAssertFalse(result.expired)
-    }
-
-    func testEntriesSinceZeroReturnsAll() async {
-        let log = EventLog()
-        _ = await log.append(.proposalArrived(id: UUID(), kind: "k", originKind: "ext"))
-        let result = await log.entries(since: 0)
-        XCTAssertEqual(result.entries.count, 1)
-        XCTAssertFalse(result.expired)
-    }
-
-    func testRingTrimsAtCapacity() async {
-        let log = EventLog(capacity: 3)
-        for _ in 0..<5 {
-            _ = await log.append(.proposalArrived(id: UUID(), kind: "k", originKind: "u"))
-        }
-        let snap = await log.snapshot()
-        XCTAssertEqual(snap.count, 3)
-        XCTAssertEqual(snap.map(\.token), [3, 4, 5])
-    }
-
-    func testExpiredFlagWhenTokenBelowEarliest() async {
-        let log = EventLog(capacity: 2)
-        for _ in 0..<5 {
-            _ = await log.append(.proposalArrived(id: UUID(), kind: "k", originKind: "u"))
-        }
-        // Earliest retained is token=4. Asking since=1 should mark expired.
-        let result = await log.entries(since: 1)
-        XCTAssertTrue(result.expired)
-    }
-
-    func testCurrentTokenAwaitedFromOutsideActor() async {
-        let log = EventLog()
-        // Empty log reports 0 (no entries yet).
-        let empty = await log.currentToken()
-        XCTAssertEqual(empty, 0)
-
-        _ = await log.append(.proposalArrived(id: UUID(), kind: "k", originKind: "u"))
-        _ = await log.append(.proposalApplied(id: UUID(), kind: "k", by: .person))
-        let current = await log.currentToken()
-        XCTAssertEqual(current, 2)
-    }
-
-    func testStoreFanOutOnLifecycle() async {
-        let log = EventLog()
+        let told = heard(from: log)
         let store = InMemoryProposalStore(eventLog: log)
-        let proposal = PendingProposal(
-            toolName: "test_tool",
-            kind: "k",
-            summary: "s",
-            payload: Data("{}".utf8),
-            origin: .user
-        )
-        _ = await store.enqueue(proposal)
-        let didApply = await store.markApplied(proposal.id, by: .person)
-        XCTAssertTrue(didApply)
-        let snap = await log.snapshot()
-        XCTAssertEqual(snap.count, 2)
-        if case .proposalArrived(_, let k, _) = snap[0].event {
-            XCTAssertEqual(k, "k")
-        } else { XCTFail("expected proposalArrived first") }
-        if case .proposalApplied = snap[1].event {} else {
-            XCTFail("expected proposalApplied second")
+        let session = UUID()
+        var expected: [AgentEvent] = []
+        for kind in ["applied", "rejected", "withdrawn", "failed"] {
+            let one = proposal(kind: kind, session: session)
+            _ = await store.enqueue(one)
+            expected.append(.proposalArrived(id: one.id, kind: kind, originKind: AuditOrigin.from(.user).tag))
+            switch kind {
+            case "applied":
+                let done = await store.markApplied(one.id, by: .person)
+                XCTAssertTrue(done)
+                expected.append(.proposalApplied(id: one.id, kind: kind, by: .person))
+            case "rejected":
+                let done = await store.markRejected(one.id)
+                XCTAssertTrue(done)
+                expected.append(.proposalRejected(id: one.id, kind: kind))
+            case "withdrawn":
+                let done = await store.withdraw(one.id)
+                XCTAssertTrue(done)
+                expected.append(.proposalWithdrawn(id: one.id, kind: kind))
+            default:
+                let done = await store.markApplyFailed(one.id, reason: "no")
+                XCTAssertTrue(done)
+                expected.append(.proposalFailed(id: one.id, kind: kind))
+            }
         }
+        XCTAssertEqual(told.value.map(\.event), expected)
+        XCTAssertEqual(Set(told.value.map(\.session)), [session])
     }
 
     /// Plan 15 S2 (QA H7): the applied event says who applied it, so a
     /// person's click and auto-apply are told apart without timing.
     func testTheAppliedEventSaysWhoAppliedIt() async {
         let log = EventLog()
+        let told = heard(from: log)
         let store = InMemoryProposalStore(eventLog: log)
         for actor in ApplyActor.allCases {
-            let proposal = PendingProposal(toolName: "t", kind: actor.rawValue, summary: "s",
-                                           payload: Data("{}".utf8), origin: .user)
-            _ = await store.enqueue(proposal)
-            _ = await store.markApplied(proposal.id, by: actor)
+            let one = proposal(kind: actor.rawValue)
+            _ = await store.enqueue(one)
+            _ = await store.markApplied(one.id, by: actor)
         }
-        let applied = await log.snapshot().compactMap { entry -> ApplyActor? in
+        let applied = told.value.compactMap { entry -> ApplyActor? in
             if case .proposalApplied(_, _, let actor) = entry.event { return actor }
             return nil
         }

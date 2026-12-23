@@ -59,7 +59,9 @@ private struct AgentAttributionPopover: View {
             row("Agent",   attribution.originLabel,         monospaced: true)
             row("Client",  attribution.originFingerprint,   monospaced: true)
             row("Applied", absoluteAndRelative(attribution.appliedAt))
-            row("From proposal", attribution.proposalID.uuidString.prefix(8) + "…", monospaced: true)
+            if attribution.proposalID != AgentAttribution.noProposal {
+                row("From proposal", attribution.proposalID.uuidString.prefix(8) + "…", monospaced: true)
+            }
             Divider()
             Text("Summary")
                 .font(.caption.bold())
@@ -72,7 +74,7 @@ private struct AgentAttributionPopover: View {
         .frame(minWidth: 320, idealWidth: 360)
     }
 
-    private func row(_ label: String, _ value: some StringProtocol, monospaced: Bool = false) -> some View {
+    private func row(_ label: LocalizedStringKey, _ value: some StringProtocol, monospaced: Bool = false) -> some View {
         HStack(alignment: .firstTextBaseline) {
             Text(label)
                 .font(.caption2)

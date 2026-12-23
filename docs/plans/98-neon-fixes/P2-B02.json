@@ -193,8 +193,8 @@
    "category": "DRY",
    "file": "Verbinal/Helpers/FileOrigins.swift",
    "title": "XCTestConfigurationFilePath environment check is duplicated across 5+ files",
-   "status": "partial",
-   "note": "FileOrigins and NotificationService use the kit's AppSupport.isTestHost. ResultDestination:42, AppState:283 and AgentsService.isTestHost are other batches' files: each can use the same property (one line each)."
+   "status": "fixed",
+   "note": "Every check for a test host reads the kit's AppSupport.isTestHost: FileOrigins, NotificationService, ResultDestination, AppState and AgentsService."
   },
   {
    "id": "NR-P2-258",

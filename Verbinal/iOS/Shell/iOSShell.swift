@@ -115,7 +115,7 @@ struct iOSShell: View {
     }
 
     private func browser() -> VOSpaceBrowserService {
-        VOSpaceBrowserService(network: appState.network, endpoints: appState.liveEndpoints)
+        appState.makeVOSpaceBrowser()
     }
 
     /// Opens `file` in a place, header first, and shows that place. Spec, and

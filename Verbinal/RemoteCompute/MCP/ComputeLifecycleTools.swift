@@ -97,10 +97,6 @@ struct StartComputeApplier: ProposalApplier, ResultReportingApplier {
     let ensure: @Sendable (RemoteComputeService.Configuration) async throws -> ComputeStart
     let activity: AgentActivityStore
 
-    func apply(_ proposal: PendingProposal) async throws {
-        _ = try await applyReturningResult(proposal)
-    }
-
     func applyReturningResult(_ proposal: PendingProposal) async throws -> Data {
         let payload = try JSONDecoder().decode(StartComputeTool.Payload.self, from: proposal.payload)
         let launch = RemoteComputeService.Configuration(image: payload.image, cores: payload.cores, ram: payload.ram)

@@ -30,6 +30,12 @@ public enum LinearCut {
         return firstLook(sorted: finite)
     }
 
+    /// A cut something can be drawn between: one with no width, as a flat image's is, opened upward so
+    /// that its one value is black.
+    public static func opened(lo: Float, hi: Float) -> (lo: Float, hi: Float) {
+        hi > lo ? (lo, hi) : (lo, lo + (lo == 0 ? 1 : abs(lo)))
+    }
+
     /// How far apart the looked-at samples are, so that at most `maxSamples`
     /// are: a prime, since a step that divides an image's width would look at
     /// the same few columns of every row.

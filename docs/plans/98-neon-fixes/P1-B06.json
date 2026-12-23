@@ -361,8 +361,14 @@
    "category": "DRY",
    "file": "shared/VerbinalKit/Sources/VerbinalKit/CAOM2/CAOM2Observation.swift",
    "title": "Duplicated and diverged CAOM2 publisher ID parsing between CAOM2Observation and Verbinal/Models/PublisherID.swift",
-   "status": "needs-lead",
-   "note": "Real: PublisherID (app, batch P2-B04's file) reads .../JWST/mirror?x as collection 'mirror'. Proposal: move PublisherID into VerbinalKit/CAOM2 as public, have it drop a trailing 'mirror' path segment, and build CAOM2Observation.observationURI(fromPublisherID:) on it (keeping its slash and bare forms); run PublisherIDResultsTests, ResearchRecordDetailsTests, CAOM2ParserTests."
+   "status": "fixed",
+   "note": "PublisherID is in the package and is the one reader: observationURI is built on it, keeping its slash and bare forms. A mirror's trailing /mirror is no longer read as the collection.",
+   "tests": [
+    "PublisherIDTests",
+    "CAOM2ParserTests",
+    "PublisherIDResultsTests",
+    "ResearchRecordDetailsTests"
+   ]
   },
   {
    "id": "NR-P1-357",

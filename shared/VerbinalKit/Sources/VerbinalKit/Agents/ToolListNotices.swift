@@ -28,6 +28,8 @@ actor ToolListNotices {
     /// The fingerprint of the last list the client got or was told of; nil before it had one.
     private var known: String?
     private var work: Task<Void, Never>?
+    /// How many looks have been asked for and put in line: a test waits for the second.
+    private(set) var looksAsked = 0
     /// The connection is over: nothing more is computed or sent.
     private var closed = false
 
@@ -52,6 +54,7 @@ actor ToolListNotices {
 
     /// Something the list is made from changed: whether the list did.
     func mayHaveChanged() async {
+        looksAsked += 1
         await inOrder { await self.compare(against: nil, fromLast: true) }
     }
 

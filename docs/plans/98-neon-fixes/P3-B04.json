@@ -82,8 +82,13 @@
    "category": "ARCH",
    "file": "Verbinal/MCP/AppState+AgentTools.swift",
    "title": "405-line God factory makeAgentTools() has hidden registerWriteAppliers side effect and duplicate VOSpaceBrowserService creation",
-   "status": "needs-lead",
-   "note": "Split makeAgentTools into per-domain builders (new AppState+AgentTools+<Domain>.swift files), call registerWriteAppliers from AppState.initialize (tests that call makeAgentTools for appliers, e.g. ChangeRecordingTests, need it too), and keep one VOSpaceBrowserService on AppState."
+   "status": "fixed",
+   "note": "makeAgentTools puts together sixteen builders, one a part of the app, in the order assistants had them; the appliers are registered once, as the app starts, not each time tools are made; one maker for the storage client (it keeps no state, so separate ones never disagreed).",
+   "tests": [
+    "StartupRegistrationTests",
+    "ChangeRecordingTests",
+    "AgentToolCatalogParityTests"
+   ]
   },
   {
    "id": "NR-P3-117",

@@ -20,8 +20,11 @@
    "category": "DRY",
    "file": "shared/VerbinalKit/Sources/VerbinalKit/XML/XMLTree.swift",
    "title": "Duplicated cross-platform XMLParser SAX-to-DOM tree builder across VerbinalKit",
-   "status": "needs-lead",
-   "note": "SimpleXML's platform split is gone (P1-B12). Left: CAOM2Parser.swift (batch P1-B06) has its own Node/TreeBuilder. Proposal, after P1-B06 lands: delete them, parse with XMLTreeElement.parse, map .notWellFormed to CAOM2ParserError.malformedXML, rename localName to name. SimpleXML needs interleaved text, which XMLTreeElement does not keep, so it stays apart."
+   "status": "fixed",
+   "note": "CAOM2Parser reads the shared XMLTreeElement; its own node and builder are gone. SimpleXML stays apart: it needs text between elements, which the tree does not keep.",
+   "tests": [
+    "CAOM2ParserTests"
+   ]
   },
   {
    "id": "NR-P1-413",

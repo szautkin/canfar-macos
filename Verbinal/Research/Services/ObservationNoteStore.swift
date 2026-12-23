@@ -46,7 +46,7 @@ final class ObservationNoteStore {
          changes: ChangeLog = .shared) {
         self.db = database
         self.changes = changes
-        self.deviceID = ResearchRecords.installDeviceID()
+        self.deviceID = AppDatabase.installDeviceID()
         if let legacyNotesSource {
             migrateLegacyJSONIfNeeded(from: legacyNotesSource)
         }
@@ -262,10 +262,7 @@ final class ObservationNoteStore {
     private func migrateLegacyJSONIfNeeded(from legacy: DiskPersistence<[String: ObservationNote]>) {
         let flagKey = "notesMigrated"
         do {
-            let already = try db.reader.read { d in
-                try Bool.fetchOne(d, sql: "SELECT 1 FROM meta WHERE key = ?", arguments: [flagKey]) ?? false
-            }
-            if already { return }
+            if try db.reader.read({ d in try AppDatabase.isSet(flagKey, in: d) }) { return }
         } catch {
             Self.logger.error("Migration flag check failed: \(error.localizedDescription, privacy: .public)")
             return
@@ -289,8 +286,7 @@ final class ObservationNoteStore {
                     for (_, n) in legacyNotes where !n.isEmpty {
                         try Self.upsert(n, deviceID: deviceID, in: d)
                     }
-                    try d.execute(sql: "INSERT OR REPLACE INTO meta (key, value) VALUES (?, '1')",
-                                  arguments: [flagKey])
+                    try AppDatabase.set(flagKey, in: d)
                 }
                 let imported = legacyNotes.values.filter { !$0.isEmpty }.count
                 Self.logger.info("Migrated \(imported) notes JSON→DB")
@@ -307,8 +303,6 @@ final class ObservationNoteStore {
     }
 
     private func markMigrated(_ flagKey: String) {
-        try? db.writer.write { d in
-            try d.execute(sql: "INSERT OR REPLACE INTO meta (key, value) VALUES (?, '1')", arguments: [flagKey])
-        }
+        try? db.writer.write { d in try AppDatabase.set(flagKey, in: d) }
     }
 }

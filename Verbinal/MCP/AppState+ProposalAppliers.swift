@@ -11,12 +11,13 @@ import VerbinalKit
 /// proposal is applied (by the user, or at once under auto-apply).
 extension AppState {
     /// Build and register the appliers that the proposal strip dispatches
-    /// to. Stores are passed in so the same instance the read tools see
-    /// is what the appliers mutate.
-    func registerWriteAppliers(savedQueryStore: SavedQueryStore,
-                                       noteStore: ObservationNoteStore,
-                                       observationStore: ObservationStore,
-                                       vospace: VOSpaceBrowserService) {
+    /// to, once, as the app starts. They change the live stores the screens
+    /// and the read tools show.
+    func registerWriteAppliers() {
+        let savedQueryStore = searchModel.savedQueryStore
+        let noteStore = researchModel.noteStore
+        let observationStore = researchModel.observationStore
+        let vospace = makeVOSpaceBrowser()
         // One archive client for the downloads and the details they keep, so
         // a plane looked up for one is not fetched again for the other.
         let caom2 = self.caom2

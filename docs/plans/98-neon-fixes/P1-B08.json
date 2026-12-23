@@ -165,8 +165,12 @@
    "category": "BUG",
    "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/LinearCut.swift",
    "title": "LinearCut returns lo == hi for flat images, causing FITSRenderEngine.render to fail with nil",
-   "status": "needs-lead",
-   "note": "Real (a flat image renders nothing), but both halves are pinned by VerbinalTests: testAutoCutAllSame expects (42,42) and testRenderZeroRangeReturnsNil expects nil. Proposal: widen a degenerate cut where it is applied (FITSViewerModel.apply, the Auto button in FITSRenderControlsView, iOSFITSControls, the fits_auto_cut closure in AppState+FITSTools): maxCut = lo + (lo == 0 ? 1 : abs(lo)) when !(hi > lo), as CubeModel does for a constant cube."
+   "status": "fixed",
+   "note": "A cut with no width is opened where it is applied (LinearCut.opened): on opening, Auto, fits_auto_cut, the iPhone's presets and its moment map, and a constant cube. autoCut still answers the value itself.",
+   "tests": [
+    "LinearCutTests.testAFlatImagesCutIsOpened",
+    "FITSFlatImageTests"
+   ]
   },
   {
    "id": "NR-P1-116",
@@ -379,8 +383,12 @@
    "category": "DRY",
    "file": "shared/VerbinalKit/Sources/VerbinalKit/FITS/FITSSpectrum.swift",
    "title": "Duplicated BinLayout dispatch and error-propagation binning between FITSSpectrum and Spectrum1D",
-   "status": "needs-lead",
-   "note": "Real duplication, but the shared home is BinLayout.swift (batch B11) and Spectrum1D+Binning.swift (B12). Proposal: BinLayout gets a static grouping helper (parts: [Range<Int>], x: (segment,index)->Double) returning [[(segment,index)]] per bin for both layouts; both binned() call it and keep their own reduction (their sigma rules differ: FITSSpectrum ignores unknown sigmas, Spectrum1D says unknown)."
+   "status": "fixed",
+   "note": "BinLayout.stretches does the merged grouping for both; each keeps its own mean and σ rule, which differ.",
+   "tests": [
+    "SpectrumBinningTests",
+    "FITSSpectrumTests"
+   ]
   },
   {
    "id": "NR-P1-361",

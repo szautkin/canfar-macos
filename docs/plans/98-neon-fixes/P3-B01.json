@@ -106,8 +106,12 @@
    "category": "ARCH",
    "file": "Verbinal/AIGuide/Services/AIGuideService.swift",
    "title": "Hardcoded UserDefaults.standard deviceID logic duplicated across stores",
-   "status": "needs-lead",
-   "note": "Real duplicate. Proposal: add `enum DeviceIdentity { static func id(_ defaults: UserDefaults = .standard) -> String }` (Verbinal/Helpers), and use it in AIGuideService.installDeviceID, Research/Services/ObservationNoteStore.swift:219 and ResearchRecords.swift:66 (the last reads without creating today: decide whether it should)."
+   "status": "fixed",
+   "note": "One AppDatabase.installDeviceID() for the three stores.",
+   "tests": [
+    "ObservationNoteStoreTests",
+    "ObservationStoreTests"
+   ]
   },
   {
    "id": "NR-P3-099",

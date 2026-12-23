@@ -134,10 +134,6 @@ struct RunCodeApplier: ProposalApplier, ResultReportingApplier {
     let submit: @Sendable (RunCodeContract.Request, RemoteComputeService.Configuration) async throws -> ComputeDrift?
     let activity: AgentActivityStore
 
-    func apply(_ proposal: PendingProposal) async throws {
-        _ = try await applyReturningResult(proposal)
-    }
-
     /// The execution id, and — when the code went to a session older than
     /// the settings — a note saying so.
     func applyReturningResult(_ proposal: PendingProposal) async throws -> Data {

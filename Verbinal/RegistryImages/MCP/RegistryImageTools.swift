@@ -168,10 +168,6 @@ struct AddRegistryImageApplier: ResultReportingApplier {
     let add: @Sendable (RegistryImage) async -> Bool
     let activity: AgentActivityStore
 
-    func apply(_ proposal: PendingProposal) async throws {
-        _ = try await applyReturningResult(proposal)
-    }
-
     func applyReturningResult(_ proposal: PendingProposal) async throws -> Data {
         let payload = try JSONDecoder().decode(AddRegistryImageTool.Payload.self, from: proposal.payload)
         let added = await add(RegistryImage(id: payload.imageID, types: payload.types))

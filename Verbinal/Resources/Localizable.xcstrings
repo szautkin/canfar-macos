@@ -361,6 +361,16 @@
         }
       }
     },
+    "Agent" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agent"
+          }
+        }
+      }
+    },
     "Another project was opened or closed before this one had loaded." : {
       "localizations" : {
         "fr" : {
@@ -755,6 +765,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "FITS, Cube, Spec et les fichiers de cet appareil restent. Les téléchargements sont des copies de fichiers de votre stockage ; les fichiers conservés restent dans tous les cas."
+          }
+        }
+      }
+    },
+    "From proposal" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De la proposition"
           }
         }
       }

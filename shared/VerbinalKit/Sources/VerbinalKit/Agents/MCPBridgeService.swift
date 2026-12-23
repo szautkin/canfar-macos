@@ -226,6 +226,7 @@ public actor MCPBridgeService {
     /// tool, a description): the connection looks whether its list did, and
     /// says so when it did (plan 96 E2).
     public func toolsMayHaveChanged() async { await toolList.mayHaveChanged() }
+    var toolListLooksAsked: Int { get async { await toolList.looksAsked } }
 
     /// Ends this connection's own subscriptions, each with its answer: the
     /// person is closing it. A relay ends its client's itself; its streams of

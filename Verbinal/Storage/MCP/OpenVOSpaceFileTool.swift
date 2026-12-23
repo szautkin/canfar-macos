@@ -81,10 +81,6 @@ struct OpenVOSpaceFileApplier: ProposalApplier, ResultReportingApplier {
     let openFile: @Sendable (_ path: String, _ viewer: String?) async throws -> String?
     let activity: AgentActivityStore
 
-    func apply(_ proposal: PendingProposal) async throws {
-        _ = try await applyReturningResult(proposal)
-    }
-
     func applyReturningResult(_ proposal: PendingProposal) async throws -> Data {
         let payload = try JSONDecoder().decode(OpenVOSpaceFileTool.Payload.self, from: proposal.payload)
         let note = try await openFile(payload.path, payload.viewer)
