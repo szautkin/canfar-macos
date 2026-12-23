@@ -32,7 +32,7 @@ struct VizierClient: Sendable {
     let mirrors: @Sendable () -> [CatalogueMirror]
     /// How each has been answering, from the request ledger.
     var state: @Sendable (CatalogueMirror) -> MirrorState = { VizierClient.ledgerState($0) }
-    var session: URLSession = .shared
+    var session: URLSession = TAPClient.boundedSession
 
     static func ledgerState(_ mirror: CatalogueMirror,
                             in stats: [RequestLedger.ServiceStats] = RequestLedger.shared.stats()) -> MirrorState {
@@ -70,6 +70,8 @@ struct VizierClient: Sendable {
                     throw SearchError.networkError("\(label) refused the query: \(refusal.localizedDescription)")
                 }
             } catch {
+                // Stopped: no other mirror is asked, and no mirror refused.
+                if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled { throw error }
                 guard TAPClient.isHostFailoverWorthy(error) else {
                     let reason = error.localizedDescription
                     let missing = [cone.raColumn, cone.decColumn].filter { reason.contains("\"\($0)\"") }
@@ -97,7 +99,8 @@ struct VizierClient: Sendable {
 
     /// Settings ▸ Endpoints ▸ Catalogues ▸ Check Now, and check_catalogue_mirrors:
     /// Vega in the Bright Star Catalogue from each mirror switched on, at once.
-    static func check(_ mirrors: [CatalogueMirror], tap: TAPClient = TAPClient(), session: URLSession = .shared) async -> [Check] {
+    static func check(_ mirrors: [CatalogueMirror], tap: TAPClient = TAPClient(),
+                      session: URLSession = TAPClient.boundedSession) async -> [Check] {
         let asked = mirrors.filter { $0.enabled && ($0.tapSyncURL != nil || $0.asu != nil) }
         let vega = VizierASU.Cone(catalogue: "V/50/catalog", raDeg: 279.2347, decDeg: 38.7837, radiusDeg: 60.0 / 3600,
                                   raColumn: "RAJ2000", decColumn: "DEJ2000", columns: ["HR", "Name"], maxRec: 5)
@@ -106,10 +109,10 @@ struct VizierClient: Sendable {
                 group.addTask {
                     var client = VizierClient(tap: tap, mirrors: { [mirror] })
                     client.session = session
-                    let start = Date()
+                    let start = ContinuousClock.now
                     do {
                         let answer = try await client.cone(vega)
-                        let seconds = Date().timeIntervalSince(start)
+                        let seconds = (ContinuousClock.now - start) / .seconds(1)
                         return Check(id: mirror.id, name: mirror.name, answered: !answer.rows.isEmpty, seconds: seconds,
                                      problem: answer.rows.isEmpty ? "answered, but without Vega" : nil)
                     } catch {

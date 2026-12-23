@@ -7,6 +7,7 @@
 import CryptoKit
 import Foundation
 import MCPCore
+import os
 
 /// One item of a collection kept in VOSpace (plan 36 3.1): one JSON file,
 /// named by its key the same on every device. The rule that brings devices
@@ -48,13 +49,28 @@ extension SyncItem {
         plain.changedAt = Date(timeIntervalSince1970: 0)
         plain.removedAt = removedAt.map { _ in Date(timeIntervalSince1970: 0) }
         plain.stored = nil
-        let data = (try? SyncCoding.encoder(pretty: false).encode(plain)) ?? Data()
+        let data: Data
+        do {
+            data = try SyncCoding.encoder(pretty: false).encode(plain)
+        } catch {
+            // Never the hash of nothing: two items that cannot be written are not one.
+            SyncCoding.logger.error("an item cannot be written: \(error.localizedDescription, privacy: .public)")
+            data = Data(String(reflecting: plain).utf8)
+        }
         return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
+    /// Empty when it cannot be written, which is logged: what writes it
+    /// somewhere checks for that.
     func encoded() -> Data {
         let encoder = SyncCoding.encoder(pretty: true)
-        guard let known = try? encoder.encode(self) else { return Data() }
+        let known: Data
+        do {
+            known = try encoder.encode(self)
+        } catch {
+            SyncCoding.logger.error("an item cannot be written: \(error.localizedDescription, privacy: .public)")
+            return Data()
+        }
         guard let stored, case .object(let object)? = try? JSONDecoder().decode(JSONValue.self, from: known) else { return known }
         return (try? encoder.encode(JSONValue.object(SyncCoding.adding(unknownOf: stored, to: object, known: self)))) ?? known
     }
@@ -69,9 +85,16 @@ extension SyncItem {
 /// How items are written: dates as storage writes them, whole seconds, so
 /// an item read back says what it said.
 enum SyncCoding {
+    static let logger = Logger(subsystem: "com.codebg.Verbinal", category: "StorageSync")
+
+    /// A number that is not finite is written as these words: it failed the whole item.
+    private static let positive = "Infinity", negative = "-Infinity", notANumber = "NaN"
+
     static func encoder(pretty: Bool) -> JSONEncoder {
         let encoder = JSONEncoder()
         encoder.outputFormatting = pretty ? [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes] : [.sortedKeys]
+        encoder.nonConformingFloatEncodingStrategy = .convertToString(positiveInfinity: positive,
+                                                                      negativeInfinity: negative, nan: notANumber)
         encoder.dateEncodingStrategy = .custom { date, encoder in
             var container = encoder.singleValueContainer()
             try container.encode(StorageDates.format(date))
@@ -81,6 +104,8 @@ enum SyncCoding {
 
     static func decoder() -> JSONDecoder {
         let decoder = JSONDecoder()
+        decoder.nonConformingFloatDecodingStrategy = .convertFromString(positiveInfinity: positive,
+                                                                        negativeInfinity: negative, nan: notANumber)
         decoder.dateDecodingStrategy = .custom { decoder in
             let text = try decoder.singleValueContainer().decode(String.self)
             guard let date = StorageDates.parse(text) else {

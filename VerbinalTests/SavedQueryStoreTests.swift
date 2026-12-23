@@ -143,6 +143,14 @@ final class SavedQueryStoreTests: XCTestCase {
         XCTAssertEqual(store.queries[0].tags, ["stis"])
     }
 
+    func testAQueryFromBeforeDescriptionsAndTagsStillReads() throws {
+        let json = #"[{"id":"\#(UUID().uuidString)","name":"Probe","adql":"SELECT 1","savedAt":700000000}]"#
+        let rows = try JSONDecoder().decode([SavedQuery].self, from: Data(json.utf8))
+        XCTAssertEqual(rows.map(\.name), ["Probe"])
+        XCTAssertEqual(rows.first?.description, "")
+        XCTAssertEqual(rows.first?.tags, [])
+    }
+
     func testAnOlderFileKeepsTheNewestRowPerQueryAndItsAmpersands() throws {
         let fileName = "test_saved_queries_legacy_\(UUID().uuidString).json"
         let id = UUID()

@@ -41,22 +41,24 @@ enum ClientExporter {
         var data = Data()
         data.reserveCapacity(max(1024, rows.count * visible.count * 16))
 
+        let delimiter = String(format.delimiter)
+
         // Header row
         let headerLine = visible
             .map { encode($0.label, format: format) }
-            .joined(separator: String(format.delimiter))
-        data.append(Data(headerLine.utf8))
+            .joined(separator: delimiter)
+        data.append(contentsOf: headerLine.utf8)
         data.append(0x0A) // LF
 
         // Data rows
         for row in rows {
             let line = visible
                 .map { col -> String in
-                    let raw = columns.value(in: row, forID: col.id)
+                    let raw = row.rawValues.indices.contains(col.index) ? row.rawValues[col.index] : ""
                     return encode(raw, format: format)
                 }
-                .joined(separator: String(format.delimiter))
-            data.append(Data(line.utf8))
+                .joined(separator: delimiter)
+            data.append(contentsOf: line.utf8)
             data.append(0x0A)
         }
 

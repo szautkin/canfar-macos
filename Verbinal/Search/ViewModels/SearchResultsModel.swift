@@ -46,6 +46,7 @@ final class SearchResultsModel {
     /// Persistence backend for unit selections. Extracted as a protocol so
     /// tests inject an in-memory store instead of leaking to UserDefaults.
     private let unitStore: any ColumnUnitStore
+    private let visibilityStore: any ColumnVisibilityStore
     /// Total number of rows loaded (= `results.count`; retained for test compat).
     private(set) var totalRows: Int = 0
     /// True when the server capped the response at `maxRec`.
@@ -126,6 +127,9 @@ final class SearchResultsModel {
     /// triggering the standalone rebuild path.
     private var suppressPageDidSet = false
 
+    /// Filtered and sorted, as `refresh` left them: pages are cut from this.
+    @ObservationIgnored private var sortedRows: [SearchResult] = []
+
     /// Set while `changeTogether` runs: what the refresh it owes must reset.
     @ObservationIgnored private var owedRefresh: (holding: Bool, reset: Bool?) = (false, nil)
 
@@ -147,8 +151,10 @@ final class SearchResultsModel {
 
     // MARK: - Init
 
-    init(unitStore: any ColumnUnitStore = UserDefaultsColumnUnitStore()) {
+    init(unitStore: any ColumnUnitStore = UserDefaultsColumnUnitStore(),
+         visibilityStore: any ColumnVisibilityStore = UserDefaultsColumnVisibilityStore()) {
         self.unitStore = unitStore
+        self.visibilityStore = visibilityStore
     }
 
     // MARK: - Loading
@@ -156,44 +162,46 @@ final class SearchResultsModel {
     /// Replace the loaded rows. Resets sort, filter, and pagination state.
     func loadResults(headers: [String], rows: [[String]], query: String, maxRec: Int,
                      gap: ADQLIdentifier.Gap? = nil) {
-        adqlQuery = query
-        identifierGap = gap
-        columnFilters = [:]          // didSet triggers refresh — we'll rebuild everything below
-        sortColumnID = nil
-        currentPage = 0
+        changeTogether {
+            adqlQuery = query
+            identifierGap = gap
+            columnFilters = [:]          // didSet triggers refresh — we'll rebuild everything below
+            sortColumnID = nil
+            currentPage = 0
 
-        columns = SearchResultColumns(headers: headers, sampleRows: rows)
-        columns.applyPersistedVisibility()
+            columns = SearchResultColumns(headers: headers, sampleRows: rows)
+            columns.applyPersistedVisibility(store: visibilityStore)
 
-        // Hydrate per-column unit selections from persistence — only for the
-        // columns the current result set actually contains. Keeps `selectedUnits`
-        // from leaking stale entries across searches with different schemas.
-        selectedUnits = [:]
-        for col in columns.list {
-            if CellFormatterRegistry.availableUnits(for: col.id) == nil { continue }
-            if let stored = unitStore.selectedUnit(forColumnID: col.id) {
-                selectedUnits[col.id] = stored
+            // Hydrate per-column unit selections from persistence — only for the
+            // columns the current result set actually contains. Keeps `selectedUnits`
+            // from leaking stale entries across searches with different schemas.
+            selectedUnits = [:]
+            for col in columns.list {
+                if CellFormatterRegistry.availableUnits(for: col.id) == nil { continue }
+                if let stored = unitStore.selectedUnit(forColumnID: col.id) {
+                    selectedUnits[col.id] = stored
+                }
             }
+
+            // Each row its own id: a second row with the same one is numbered.
+            var taken: [String: Int] = [:]
+            results = rows.enumerated().map { rowIndex, row in
+                let base = Self.rowID(row, columns: columns, rowIndex: rowIndex)
+                let seen = (taken[base] ?? 0) + 1
+                taken[base] = seen
+                return Self.buildResult(
+                    row: row,
+                    id: seen == 1 ? base : "\(base)#\(seen)",
+                    columns: columns,
+                    selectedUnits: selectedUnits
+                )
+            }
+
+            totalRows = results.count
+            maxRecordReached = totalRows >= maxRec
+
+            refresh(resettingPage: true)
         }
-
-        // Each row its own id: a second row with the same one is numbered.
-        var taken: [String: Int] = [:]
-        results = rows.enumerated().map { rowIndex, row in
-            let base = Self.rowID(row, columns: columns, rowIndex: rowIndex)
-            let seen = (taken[base] ?? 0) + 1
-            taken[base] = seen
-            return Self.buildResult(
-                row: row,
-                id: seen == 1 ? base : "\(base)#\(seen)",
-                columns: columns,
-                selectedUnits: selectedUnits
-            )
-        }
-
-        totalRows = results.count
-        maxRecordReached = totalRows >= maxRec
-
-        refresh(resettingPage: true)
     }
 
     /// A row's id: its plane's publisher ID, which names one calibration
@@ -202,11 +210,9 @@ final class SearchResultsModel {
     /// results of observations, its URI (plan 54); else the observation ID,
     /// else its place.
     static func rowID(_ row: [String], columns: SearchResultColumns, rowIndex: Int) -> String {
-        var raw = row
-        while raw.count < columns.count { raw.append("") }
-        let pub = columns.identifier.map { obtain(rawValue: raw, id: $0.id, columns: columns) } ?? ""
+        let pub = columns.identifier.map { obtain(rawValue: row, id: $0.id, columns: columns) } ?? ""
         if !pub.isEmpty { return pub }
-        let obsid = obtain(rawValue: raw, id: "obsid", columns: columns)
+        let obsid = obtain(rawValue: row, id: "obsid", columns: columns)
         return obsid.isEmpty ? "row_\(rowIndex)" : obsid
     }
 
@@ -234,14 +240,16 @@ final class SearchResultsModel {
                 raw: rawCell,
                 unitID: selectedUnits[col.id]
             )
-            if rawCell == formatted {
-                searchIndex.append(rawCell.lowercased())
-            } else {
-                searchIndex.append(rawCell.lowercased() + "\u{1F} " + formatted.lowercased())
-            }
+            searchIndex.append(Self.haystack(raw: rawCell, formatted: formatted))
         }
 
         return SearchResult(id: id, rawValues: raw, searchIndex: searchIndex)
+    }
+
+    /// What a filter is matched against: the raw cell, and what is shown when
+    /// it differs.
+    private static func haystack(raw: String, formatted: String) -> String {
+        raw == formatted ? raw.lowercased() : raw.lowercased() + "\u{1F} " + formatted.lowercased()
     }
 
     private static func obtain(rawValue: [String], id: String, columns: SearchResultColumns) -> String {
@@ -263,11 +271,13 @@ final class SearchResultsModel {
 
     /// Toggle sort. Same column flips direction; different column starts ascending.
     func toggleSort(_ columnID: String) {
-        if sortColumnID == columnID {
-            sortAscending.toggle()
-        } else {
-            sortAscending = true
-            sortColumnID = columnID
+        changeTogether {
+            if sortColumnID == columnID {
+                sortAscending.toggle()
+            } else {
+                sortAscending = true
+                sortColumnID = columnID
+            }
         }
     }
 
@@ -275,7 +285,7 @@ final class SearchResultsModel {
     /// search haystack so filter matching stays consistent with what the
     /// user sees, persists the selection, and re-runs the refresh pipeline.
     ///
-    /// No-op (and logs) when:
+    /// No-op when:
     ///  • the column doesn't exist in the current result set,
     ///  • the column doesn't have a multi-unit `ColumnFormatSet`, or
     ///  • `unitID` isn't one of the choices registered on that set.
@@ -313,11 +323,7 @@ final class SearchResultsModel {
             let rawCell = row.rawValues[col.index]
             let formatted = CellFormatterRegistry.format(id: col.id, raw: rawCell, unitID: unit)
             var updated = row.searchIndex
-            if rawCell == formatted {
-                updated[col.index] = rawCell.lowercased()
-            } else {
-                updated[col.index] = rawCell.lowercased() + "\u{1F} " + formatted.lowercased()
-            }
+            updated[col.index] = Self.haystack(raw: rawCell, formatted: formatted)
             return SearchResult(id: row.id, rawValues: row.rawValues, searchIndex: updated)
         }
     }
@@ -325,14 +331,22 @@ final class SearchResultsModel {
     /// Toggle visibility of a column by id. Persists across sessions.
     func toggleColumnVisibility(_ columnID: String) {
         columns.toggleVisibility(id: columnID)
-        columns.persistVisibility()
+        columns.persistVisibility(store: visibilityStore)
     }
 
     /// Reset column visibility to the default-visible policy and clear any
     /// stored overrides so the default policy applies on next session too.
     func resetColumnVisibility() {
         columns.resetVisibilityToDefault()
-        SearchResultColumns.clearPersistedVisibility()
+        SearchResultColumns.clearPersistedVisibility(store: visibilityStore)
+    }
+
+    /// Show these columns and hide the others. Persists across sessions.
+    func showOnlyColumns(_ ids: Set<String>) {
+        for col in columns.list {
+            columns.setVisibility(id: col.id, visible: ids.contains(col.id))
+        }
+        columns.persistVisibility(store: visibilityStore)
     }
 
     /// Show or hide every column in one pass. Persists across sessions.
@@ -340,7 +354,7 @@ final class SearchResultsModel {
         for col in columns.list {
             columns.setVisibility(id: col.id, visible: visible)
         }
-        columns.persistVisibility()
+        columns.persistVisibility(store: visibilityStore)
     }
 
     // MARK: - Refresh pipeline
@@ -360,6 +374,7 @@ final class SearchResultsModel {
 
         let filtered = applyFilter(results)
         let sorted = applySort(filtered)
+        sortedRows = sorted
 
         filteredCount = sorted.count
         totalPages = computeTotalPages(rowCount: sorted.count)
@@ -373,17 +388,9 @@ final class SearchResultsModel {
         displayedRows = paginate(sorted)
     }
 
-    /// Recompute just the paginated slice from the last filter+sort result.
-    /// Used when only `currentPage` changed — skips the full pipeline.
-    ///
-    /// We intentionally keep this lean: it re-derives filter+sort because we
-    /// don't cache the sorted array. For the row sizes this app sees
-    /// (typically ≤ MAXREC 30k) this is fast enough in practice; if that
-    /// becomes a bottleneck we can cache `sorted` under a dependency hash.
+    /// Only the page changed: no filtering or sorting again.
     private func rebuildDisplayedRows() {
-        let filtered = applyFilter(results)
-        let sorted = applySort(filtered)
-        displayedRows = paginate(sorted)
+        displayedRows = paginate(sortedRows)
     }
 
     /// A resolved filter predicate bound to a concrete column index.
@@ -451,84 +458,67 @@ final class SearchResultsModel {
         let kind = col.kind
         let idx = col.index
 
-        return rows.sorted { a, b in
-            guard a.rawValues.indices.contains(idx), b.rawValues.indices.contains(idx) else {
-                return a.id < b.id
-            }
-            let order = Self.compare(a.rawValues[idx], b.rawValues[idx], kind: kind)
+        // Each cell is read once, not at every comparison.
+        let keyed = rows.map { row in
+            (row: row, key: Self.sortKey(row.rawValues.indices.contains(idx) ? row.rawValues[idx] : "", kind: kind))
+        }
+        return keyed.sorted { a, b in
+            // Unread cells go last whichever way the column is sorted.
+            if a.key.isUnread != b.key.isUnread { return b.key.isUnread }
+            let order = Self.compare(a.key, b.key)
             if order != .orderedSame {
                 return ascending ? (order == .orderedAscending) : (order == .orderedDescending)
             }
             // Deterministic tiebreaker on stable id — keeps sort stable across toggles.
-            return a.id < b.id
+            return a.row.id < b.row.id
+        }.map(\.row)
+    }
+
+    /// A cell as its column sorts it.
+    enum SortKey {
+        case text(String)
+        case integer(Int)
+        case number(Double)
+        /// Missing, non-finite or not of the column's kind.
+        case unread(String)
+
+        var isUnread: Bool { if case .unread = self { true } else { false } }
+    }
+
+    private static func sortKey(_ raw: String, kind: ColumnKind) -> SortKey {
+        let key: SortKey? = switch kind {
+        case .text: .text(raw)
+        case .integer: Int(raw).map(SortKey.integer)
+        // `finiteDouble` is the single canonical numeric guard used
+        // across formatters and the comparator.
+        case .number, .mjdDate: finiteDouble(raw).map(SortKey.number)
+        case .isoDate: SharedFormatters.isoDate(raw).map { .number($0.timeIntervalSince1970) }
+        case .boolean: BooleanValue.parse(raw).map { .integer($0 ? 1 : 0) }
         }
+        return key ?? .unread(raw)
     }
 
     /// Core comparator — pure, testable. Non-finite numbers (NaN/Inf) and
     /// missing parses sort *after* valid values.
     static func compare(_ a: String, _ b: String, kind: ColumnKind) -> ComparisonResult {
-        switch kind {
-        case .text:
-            return a.localizedCaseInsensitiveCompare(b)
-
-        case .integer:
-            let pa = Int(a)
-            let pb = Int(b)
-            return compareOptionals(pa, pb, stringA: a, stringB: b)
-
-        case .number, .mjdDate:
-            // `finiteDouble` is the single canonical numeric guard used
-            // across formatters and the comparator — non-finite sorts last.
-            let pa = finiteDouble(a)
-            let pb = finiteDouble(b)
-            return compareOptionals(pa, pb, stringA: a, stringB: b)
-
-        case .isoDate:
-            let pa = Self.iso8601.date(from: a) ?? Self.iso8601Fractional.date(from: a)
-            let pb = Self.iso8601.date(from: b) ?? Self.iso8601Fractional.date(from: b)
-            return compareOptionals(pa.map(\.timeIntervalSince1970),
-                                    pb.map(\.timeIntervalSince1970),
-                                    stringA: a, stringB: b)
-
-        case .boolean:
-            let pa = BooleanValue.parse(a)
-            let pb = BooleanValue.parse(b)
-            return compareOptionals(pa.map { $0 ? 1 : 0 },
-                                    pb.map { $0 ? 1 : 0 },
-                                    stringA: a, stringB: b)
-        }
+        compare(sortKey(a, kind: kind), sortKey(b, kind: kind))
     }
 
-    private static func compareOptionals<T: Comparable>(
-        _ a: T?,
-        _ b: T?,
-        stringA: String,
-        stringB: String
-    ) -> ComparisonResult {
-        switch (a, b) {
-        case let (x?, y?):
-            if x == y { return .orderedSame }
-            return x < y ? .orderedAscending : .orderedDescending
-        case (nil, _?):
-            return .orderedDescending  // nulls last
-        case (_?, nil):
-            return .orderedAscending
-        case (nil, nil):
-            return stringA.compare(stringB)
+    private static func compare(_ a: SortKey, _ b: SortKey) -> ComparisonResult {
+        func order<T: Comparable>(_ x: T, _ y: T) -> ComparisonResult {
+            x == y ? .orderedSame : x < y ? .orderedAscending : .orderedDescending
+        }
+        return switch (a, b) {
+        case let (.text(x), .text(y)): x.localizedCaseInsensitiveCompare(y)
+        case let (.integer(x), .integer(y)): order(x, y)
+        case let (.number(x), .number(y)): order(x, y)
+        case let (.unread(x), .unread(y)): x.compare(y)
+        case (.unread, _): .orderedDescending
+        case (_, .unread): .orderedAscending
+        // One column's cells are one kind.
+        default: .orderedSame
         }
     }
-
-    private static let iso8601: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime]
-        return f
-    }()
-
-    private static let iso8601Fractional: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f
-    }()
 
     private func computeTotalPages(rowCount: Int) -> Int {
         guard rowCount > 0 else { return 1 }
@@ -561,6 +551,7 @@ final class SearchResultsModel {
     nonisolated static func tapExportURL(format: String, adql: String, maxRecords: Int) -> URL? {
         var components = URLComponents(string: TAPConfig.syncURL)
         components?.setQueryItemsEncodingPlus([
+            URLQueryItem(name: "REQUEST", value: "doQuery"),
             URLQueryItem(name: "LANG", value: "ADQL"),
             URLQueryItem(name: "FORMAT", value: format),
             URLQueryItem(name: "QUERY", value: adql),
@@ -575,6 +566,6 @@ final class SearchResultsModel {
     /// Used by the client-side exporter so export is consistent whether the
     /// user is on page 1 or page 17.
     var fullFilteredSortedResults: [SearchResult] {
-        applySort(applyFilter(results))
+        sortedRows
     }
 }

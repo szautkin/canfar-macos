@@ -23,34 +23,27 @@ enum VOSpaceRelativePath {
     /// Strip home prefixes and `..` segments. Empty string is the
     /// user's VOSpace root.
     static func normalize(_ path: String, username: String) throws -> String {
-        var trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.hasPrefix("/") {
-            trimmed = String(trimmed.dropFirst())
-        }
+        var trimmed = String(path.trimmingCharacters(in: .whitespacesAndNewlines).drop { $0 == "/" })
         let user = username.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !user.isEmpty {
-            // Slash-terminated hasPrefix only — a bare `home/user` prefix
-            // would also match `home/user2/…`.
-            let roots = ["home/\(user)", "arc/home/\(user)"]
-            let lower = trimmed.lowercased()
-            for root in roots {
-                let rootLower = root.lowercased()
-                if lower == rootLower {
-                    return ""
-                }
-                if lower.hasPrefix(rootLower + "/") {
-                    trimmed = String(trimmed.dropFirst(root.count + 1))
-                    break
-                }
-            }
-        }
-        if trimmed.hasPrefix("/") {
-            trimmed = String(trimmed.dropFirst())
+        if !user.isEmpty, let inHome = dropping(["home/\(user)", "arc/home/\(user)"], from: trimmed) {
+            trimmed = inHome
         }
         let parts = trimmed.split(separator: "/").map(String.init).filter { $0 != "." }
         guard !parts.contains("..") else {
             throw Error.traversal
         }
         return parts.joined(separator: "/")
+    }
+
+    /// `path` without the one of `roots` it starts with, case-insensitively and
+    /// by whole names (`home/user` is no prefix of `home/user2`); nil when it
+    /// starts with none.
+    static func dropping(_ roots: [String], from path: String) -> String? {
+        for root in roots {
+            guard let found = path.range(of: root, options: [.anchored, .caseInsensitive]) else { continue }
+            let rest = path[found.upperBound...]
+            if rest.isEmpty || rest.hasPrefix("/") { return String(rest.drop { $0 == "/" }) }
+        }
+        return nil
     }
 }

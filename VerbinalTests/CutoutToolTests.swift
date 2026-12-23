@@ -139,6 +139,9 @@ final class CutoutToolTests: XCTestCase {
         let spectral = SearchCutout(hints: hints, spectral: true).spec(for: cube.file)
         XCTAssertNil(spectral?.region)
         XCTAssertEqual(spectral?.bandMin, 5e-7)
+        XCTAssertFalse(SearchCutout(hints: CutoutHints(ra: 10.7, dec: 41.3, radius: 0.02), spectral: true).isRequested,
+                       "a circle gives a spectral cutout nothing")
+        XCTAssertFalse(SearchCutout(hints: CutoutHints(bandMin: 5e-7), spatial: true).isRequested)
         XCTAssertNil(SearchCutout(hints: CutoutHints(ra: 50, dec: 0, radius: 0.1), spatial: true).spec(for: cube.file),
                      "the search's circle is not on this file")
     }

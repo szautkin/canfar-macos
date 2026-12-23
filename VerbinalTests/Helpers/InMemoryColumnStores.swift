@@ -26,8 +26,7 @@ final class InMemoryColumnVisibilityStore: ColumnVisibilityStore, @unchecked Sen
 
     init() {}
 
-    func isVisibilitySet(forID id: String) -> Bool { storage[id] != nil }
-    func visibility(forID id: String) -> Bool { storage[id] ?? false }
+    func visibility(forID id: String) -> Bool? { storage[id] }
     func setVisible(_ visible: Bool, forID id: String) { storage[id] = visible }
     func clearAll() { storage.removeAll() }
 }

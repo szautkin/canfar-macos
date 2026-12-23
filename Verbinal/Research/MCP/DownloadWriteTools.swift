@@ -62,21 +62,21 @@ struct DownloadObservationTool: JSONWriteTool {
 
     /// The payload for one request, or why its publisher ID is refused.
     static func payload(_ args: Args) throws -> Payload {
-        guard PublisherID(args.publisher_id) != nil else {
+        // Kept trimmed: the record and its notes are found by the exact text.
+        let publisherID = args.publisher_id.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard PublisherID(publisherID) != nil else {
             throw ToolFailureReason.invalidArgument(PublisherID.malformed(args.publisher_id))
         }
-        let file = args.file?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return Payload(publisherID: args.publisher_id, file: file?.isEmpty == false ? file : nil,
+        return Payload(publisherID: publisherID, file: try ResearchFileTransferTools.namedFile(args.file),
                        collection: args.collection ?? "", observationID: args.observationID ?? "",
                        targetName: args.targetName ?? "", instrument: args.instrument ?? "", filter: args.filter ?? "",
                        ra: args.ra ?? "", dec: args.dec ?? "", startDate: args.startDate ?? "",
                        calLevel: args.calLevel ?? "", thumbnailURL: args.thumbnailURL, previewURL: args.previewURL)
     }
 
-    let definition = AIToolDefinition.withStaticSchema(
-        name: "download_observation",
-        description: "Download a single observation FITS to the person's download folder (Downloads unless they chose another; the answer's path says where). `publisher_id` is `ivo://cadc.nrc.ca/COLLECTION?OBSERVATION/PRODUCT` (a malformed one is refused). Uses DataLink #this when available — for a collection CADC catalogues but does not keep (SDSS, TESS, NOAO) that address is on the collection's own archive, and the file comes from there — else the plane's CAOM-2 science file when CADC keeps it, else `/caom2ops/pkg`; `file` fetches one of the plane's files by name instead — a filename from `get_data_links` (`files[].filename` or `caom2Artifacts[].filename`), e.g. the STIS `_x1d.fits` spectrum rather than the `_flt` image — and keeps it beside the record's main file, among its `files` (get_downloaded_observation lists them; remove_downloaded_file with `file` removes one). The record's details (target, instrument, filter, position, calibration level, preview) are the archive's for that plane; the ones you pass fill only what the archive lacks. Requires CADC sign-in for proprietary collections (NEOSSAT, embargoed JWST, …). Synchronous with a 10-min applier deadline. Returns the `downloaded_observation_id` (UUID) — an observation already in Research (kept without its file, or downloaded before) keeps its id — which you pass to `get_fits_header`/`get_fits_wcs`/`open_fits_file`/`upload_to_vospace`/`delete_downloaded_observation`.",
-        schema: #"""
+    /// The arguments of one download: this tool's, and each item of
+    /// `download_observations_bulk`.
+    static let itemSchema = #"""
         {
           "type": "object",
           "required": ["publisher_id"],
@@ -98,6 +98,11 @@ struct DownloadObservationTool: JSONWriteTool {
           "additionalProperties": false
         }
         """#
+
+    let definition = AIToolDefinition.withStaticSchema(
+        name: "download_observation",
+        description: "Download a single observation FITS to the person's download folder (Downloads unless they chose another; the answer's path says where). `publisher_id` is `ivo://cadc.nrc.ca/COLLECTION?OBSERVATION/PRODUCT` (a malformed one is refused). Uses DataLink #this when available — for a collection CADC catalogues but does not keep (SDSS, TESS, NOAO) that address is on the collection's own archive, and the file comes from there — else the plane's CAOM-2 science file when CADC keeps it, else `/caom2ops/pkg`; `file` fetches one of the plane's files by name instead — a filename from `get_data_links` (`files[].filename` or `caom2Artifacts[].filename`), e.g. the STIS `_x1d.fits` spectrum rather than the `_flt` image — and keeps it beside the record's main file, among its `files` (get_downloaded_observation lists them; remove_downloaded_file with `file` removes one). The record's details (target, instrument, filter, position, calibration level, preview) are the archive's for that plane; the ones you pass fill only what the archive lacks. Requires CADC sign-in for proprietary collections (NEOSSAT, embargoed JWST, …). Synchronous with a 10-min applier deadline. Returns the `downloaded_observation_id` (UUID) — an observation already in Research (kept without its file, or downloaded before) keeps its id — which you pass to `get_fits_header`/`get_fits_wcs`/`open_fits_file`/`upload_to_vospace`/`delete_downloaded_observation`.",
+        schema: itemSchema
     )
 
     func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
@@ -109,8 +114,8 @@ struct DownloadObservationTool: JSONWriteTool {
             .compactMap { $0?.isEmpty == false ? $0 : nil }
             .joined(separator: " · ")
         let summary = label.isEmpty
-            ? "Download \(args.publisher_id)"
-            : "Download \(label) (\(args.publisher_id))"
+            ? "Download \(payload.publisherID)"
+            : "Download \(label) (\(payload.publisherID))"
         return try ProposalPlan.encoding(kind: "download_observation", summary: summary, payload: payload)
     }
 }
@@ -147,7 +152,7 @@ struct DownloadObservationsBulkTool: JSONWriteTool {
               "type": "array",
               "minItems": 1,
               "maxItems": 50,
-              "items": { "type": "object" }
+              "items": \#(DownloadObservationTool.itemSchema)
             }
           },
           "additionalProperties": false
@@ -194,10 +199,6 @@ struct DownloadObservationApplier: ProposalApplier, ResultReportingApplier {
     var describe: ResearchRecordDescriber = { ResearchRecordDetails.completing($0, from: nil) }
     let activity: AgentActivityStore
 
-    func apply(_ proposal: PendingProposal) async throws {
-        _ = try await applyReturningResult(proposal)
-    }
-
     func applyReturningResult(_ proposal: PendingProposal) async throws -> Data {
         let payload = try JSONDecoder().decode(DownloadObservationTool.Payload.self, from: proposal.payload)
         let attribution = AgentAttribution.from(proposal: proposal)
@@ -222,8 +223,15 @@ struct DownloadObservationApplier: ProposalApplier, ResultReportingApplier {
     /// record, which stays its maker's — the person's perhaps (plan 95 O2).
     @MainActor
     static func keep(_ observation: DownloadedObservation, in store: ObservationStore) -> (id: UUID, found: Bool) {
-        let found = store.observations.contains { $0.recordKey == observation.recordKey }
-        return (store.save(observation).id, found)
+        var kept = observation
+        let live = store.observations.first { $0.recordKey == observation.recordKey }
+        // The record as it is now: its other files and its copy in storage may
+        // have changed while this file came down.
+        if let live {
+            kept.files = live.files
+            kept.storagePath = live.storagePath
+        }
+        return (store.save(kept).id, live != nil)
     }
 
     static func runOne(
@@ -239,37 +247,20 @@ struct DownloadObservationApplier: ProposalApplier, ResultReportingApplier {
         if let file = payload.file {
             let details = await describe(payload.described)
             let found = await MainActor.run { observationStore.whole(publisherID: details.publisherID) != nil }
-            do {
-                let kept = try await withApplierTimeout(seconds: 600, label: "download_observation") {
-                    try await files.download(.named(file), for: details, attribution: attribution)
-                }
-                downloadLogger.notice("agent download of one file applied: \(payload.publisherID, privacy: .public)")
-                return (kept.record.id, found)
-            } catch let pa as ProposalApplyError {
-                throw pa
-            } catch {
-                throw ProposalApplyError.backendError("download failed: \(error.localizedDescription)")
+            let described = details
+            let kept = try await researchApplierWork("download_observation", seconds: 600, failed: "download failed: ") {
+                try await files.download(.named(file), for: described, attribution: attribution)
             }
+            downloadLogger.notice("agent download of one file applied: \(payload.publisherID, privacy: .public)")
+            return (kept.record.id, found)
         }
         // The details are looked up while the file comes down.
         async let details = describe(payload.described)
-        let result: (tempURL: URL, suggestedFilename: String)
-        do {
-            // 10-minute wall-clock deadline. A genuinely large FITS
-            // can take longer over slow links, but bounding the
-            // worst-case hang (URLSession stuck without a server
-            // response) matters more than rare legitimate
-            // long-tail completes — the applier always emits a
-            // terminal lifecycle event. Same rationale as the
-            // VOSpace upload watchdog, per F-2026-05-13-A.
-            let publisherID = payload.publisherID
-            result = try await withApplierTimeout(seconds: 600, label: "download_observation") {
-                try await downloadService.downloadToTemp(publisherID: publisherID)
-            }
-        } catch let pa as ProposalApplyError {
-            throw pa
-        } catch {
-            throw ProposalApplyError.backendError("download failed: \(error.localizedDescription)")
+        // Ten minutes of wall clock: a slow link may need it, and a server that
+        // never answers must still end the apply (F-2026-05-13-A).
+        let publisherID = payload.publisherID
+        let result = try await researchApplierWork("download_observation", seconds: 600, failed: "download failed: ") {
+            try await downloadService.downloadToTemp(publisherID: publisherID)
         }
         let placed = try await DownloadPlacement.place(result.tempURL, named: result.suggestedFilename,
                                                        downloads: downloadService)
@@ -298,10 +289,6 @@ struct DownloadObservationsBulkApplier: ProposalApplier, ResultReportingApplier 
     var describe: ResearchRecordDescriber = { ResearchRecordDetails.completing($0, from: nil) }
     let activity: AgentActivityStore
 
-    func apply(_ proposal: PendingProposal) async throws {
-        _ = try await applyReturningResult(proposal)
-    }
-
     func applyReturningResult(_ proposal: PendingProposal) async throws -> Data {
         let payload = try JSONDecoder().decode(DownloadObservationsBulkTool.Payload.self, from: proposal.payload)
         let attribution = AgentAttribution.from(proposal: proposal)
@@ -309,6 +296,7 @@ struct DownloadObservationsBulkApplier: ProposalApplier, ResultReportingApplier 
         var found: [String] = []
         var failed: [AutoAppliedAck.FailedItem] = []
         for item in payload.items {
+            try Task.checkCancellation()
             do {
                 let kept = try await DownloadObservationApplier.runOne(
                     item,
@@ -321,16 +309,18 @@ struct DownloadObservationsBulkApplier: ProposalApplier, ResultReportingApplier 
                 succeeded.append(kept.id.uuidString)
                 if kept.found { found.append(kept.id.uuidString) }
             } catch {
+                // Called off: the rest are not tried.
+                try Task.checkCancellation()
                 failed.append(.init(id: item.publisherID, error: error.localizedDescription))
             }
-        }
-        await MainActor.run {
-            activity.append(.applied(proposal: proposal, kind: kind))
         }
         if succeeded.isEmpty, !failed.isEmpty {
             throw ProposalApplyError.backendError(
                 "all \(failed.count) bulk downloads failed: \(failed.map(\.error).joined(separator: "; "))"
             )
+        }
+        await MainActor.run {
+            activity.append(.applied(proposal: proposal, kind: kind))
         }
         let extra = AutoAppliedAck.Extra(succeeded: succeeded, failed: failed.isEmpty ? nil : failed,
                                          found: found.isEmpty ? nil : found)
@@ -361,7 +351,7 @@ struct DeleteDownloadedObservationTool: JSONWriteTool {
           "type": "object",
           "required": ["id"],
           "properties": {
-            "id":         { "type": "string" },
+            "id":         { "type": "string", "description": "The record's full downloaded_observation_id (a UUID)." },
             "deleteFile": { "type": "boolean", "default": false }
           },
           "additionalProperties": false
@@ -370,17 +360,18 @@ struct DeleteDownloadedObservationTool: JSONWriteTool {
     )
 
     func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
-        guard UUID(uuidString: args.id) != nil else {
+        let id = args.id.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard UUID(uuidString: id) != nil else {
             throw ToolFailureReason.invalidArgument("id is not a UUID")
         }
         let alsoFile = args.deleteFile ?? false
         let summary = alsoFile
-            ? "Delete observation \(args.id) AND its local file"
-            : "Delete observation \(args.id) metadata only"
+            ? "Delete observation \(id) AND its local file"
+            : "Delete observation \(id) metadata only"
         return try ProposalPlan.encoding(
             kind: "delete_downloaded_observation",
             summary: summary,
-            payload: Payload(id: args.id, deleteFile: alsoFile)
+            payload: Payload(id: id, deleteFile: alsoFile)
         )
     }
 }
@@ -402,12 +393,26 @@ struct DeleteDownloadedObservationApplier: ProposalApplier {
         }
         if payload.deleteFile {
             // Its files, the main one and the others (plan 34 F).
-            for url in observation.localFiles.compactMap(\.readableURL) {
+            var gone: [String] = []
+            var failure: (any Error)?
+            for file in observation.openableFiles {
+                // Outside Verbinal's own folders, only the bookmark's scope lets it go.
+                guard let url = file.local.bookmarked()?.url ?? file.local.readableURL else { continue }
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                 do {
                     try await downloadService.deleteFile(at: url)
+                    gone.append(file.name)
                 } catch {
-                    throw ProposalApplyError.backendError("file delete failed: \(error.localizedDescription)")
+                    failure = failure ?? error
                 }
+            }
+            if let failure {
+                // The record stays, and no longer claims what was deleted.
+                let deleted = gone
+                await MainActor.run { for name in deleted { store.forgetFile(named: name, of: id) } }
+                throw ProposalApplyError.backendError("file delete failed: \(failure.localizedDescription)"
+                    + (deleted.isEmpty ? "" : " — already deleted: \(deleted.joined(separator: ", "))"))
             }
         }
         await MainActor.run {

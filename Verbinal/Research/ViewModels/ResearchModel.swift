@@ -65,8 +65,10 @@ final class ResearchModel {
 
     /// Opens Move To for `record`, the active one (plan 46).
     @discardableResult
-    func openMoveTo(_ record: DownloadedObservation, to: MoveToPlan.Place? = nil, keepCopy: Bool = true) -> MoveToModel {
-        let sheet = MoveToModel(record: record, transfer: transfer, store: observationStore, to: to, keepCopy: keepCopy)
+    func openMoveTo(_ record: DownloadedObservation, to: MoveToPlan.Place? = nil, keepCopy: Bool = true,
+                    keepOnly: Bool? = nil) -> MoveToModel {
+        let sheet = MoveToModel(record: record, transfer: transfer, store: observationStore, to: to, keepCopy: keepCopy,
+                                keepOnly: keepOnly)
         sheet.onChange = { [weak self] updated in
             if self?.selectedObservation?.id == updated.id { self?.selectedObservation = updated }
         }
@@ -156,23 +158,27 @@ final class ResearchModel {
 
     // MARK: - Download
 
+    /// What one download came to, for whoever asked for it.
+    typealias DownloadOutcome = (message: String, isError: Bool)
+
     /// Download an observation from Search: fetch to temp, let the person
     /// choose where it goes, keep it in Research. With the search's cutout
     /// boxes ticked, only the part they ask for of the first file CADC can
     /// cut that way — or the whole file when none can.
+    @discardableResult
     func downloadObservation(
         from result: SearchResult,
         columns: SearchResultColumns,
         dataLink: DataLinkResult?,
         searchCutout: SearchCutout = SearchCutout()
-    ) async {
+    ) async -> DownloadOutcome {
         let record = DownloadedObservation.from(result: result, columns: columns, localPath: "", dataLink: dataLink)
         if searchCutout.isRequested,
            let spec = await cutoutService.options(publisherID: record.publisherID).sources.lazy
                .compactMap({ searchCutout.spec(for: $0.file) }).first {
-            await downloadCutout(of: record, spec)
+            return await downloadCutout(of: record, spec)
         } else {
-            await download(record)
+            return await download(record)
         }
     }
 
@@ -180,7 +186,8 @@ final class ResearchModel {
     /// with it — the same record (id, notes) when Research already has the
     /// observation, as for one kept without its file. No question: the
     /// person sees and chooses the folder (plan 34 F).
-    func download(_ record: DownloadedObservation) async {
+    @discardableResult
+    func download(_ record: DownloadedObservation) async -> DownloadOutcome {
         let downloadID = UUID()
         activeDownloads[downloadID] = DownloadProgress(id: downloadID, observation: record)
         let attempt = lastDownload.begin()
@@ -205,10 +212,10 @@ final class ResearchModel {
             do {
                 placed = try await DownloadPlacement.place(tempURL, named: suggestedFilename, downloads: downloadService)
             } catch {
-                for companion in companions { await downloadService.deleteFileLoggingFailure(at: companion) }
+                await discardCompanions(companions)
                 throw error
             }
-            let companionNote = placeCompanions(companions, beside: URL(fileURLWithPath: placed.localPath))
+            let companionNote = Self.words(placeCompanions(companions, beside: URL(fileURLWithPath: placed.localPath)))
 
             // Step 3: keep it, with the bookmark that opens it again.
             var observation = record
@@ -220,17 +227,19 @@ final class ResearchModel {
             let stored = observationStore.save(observation)
             if selectedObservation?.recordKey == stored.recordKey { selectedObservation = stored }
             completeFromArchive(stored)
-            lastDownload.finish(attempt, with: .success(
-                String(localized: "Saved in \(DownloadsFolder.url.lastPathComponent): \((placed.localPath as NSString).lastPathComponent)") + (companionNote.map { " — \($0)" } ?? "")))
+            let saved = String(localized: "Saved in \(DownloadsFolder.url.lastPathComponent): \((placed.localPath as NSString).lastPathComponent)") + (companionNote.map { " — \($0)" } ?? "")
+            lastDownload.finish(attempt, with: .success(saved))
 
             // Clean up active download indicator
             scheduleStatusDismiss(of: downloadID, after: 2)
+            return (saved, false)
 
         } catch {
             activeDownloads[downloadID]?.state = .failed(error.localizedDescription)
             lastDownload.finish(attempt, with: .failure(error))
             // Auto-remove failed entry after a short delay
             scheduleStatusDismiss(of: downloadID, after: 6)
+            return (Problem(error).message, true)
         }
     }
 
@@ -280,19 +289,25 @@ final class ResearchModel {
 
     /// Cut part of `details`' file on CADC's side and keep it in Research as
     /// a cutout of the observation, beside the complete one.
-    func downloadCutout(of details: DownloadedObservation, _ spec: CutoutSpec) async {
+    @discardableResult
+    func downloadCutout(of details: DownloadedObservation, _ spec: CutoutSpec) async -> DownloadOutcome {
         var record = details.withoutFile()
         record.id = UUID()
         record.cutout = spec
         record.agentAttribution = nil
-        await download(record)
+        return await download(record)
+    }
+
+    /// Where a cutout's companions went, when that is not beside it.
+    struct CompanionPlaces: Equatable {
+        var elsewhere: [String] = []
+        var lost: [String] = []
     }
 
     /// A cutout's companions, beside it — or in Downloads when the sandbox
-    /// grants only the file the person chose. Says where they went when
-    /// that is not beside it.
-    private func placeCompanions(_ companions: [URL], beside cutout: URL) -> String? {
-        var elsewhere: [String] = [], lost: [String] = []
+    /// grants only the file the person chose.
+    func placeCompanions(_ companions: [URL], beside cutout: URL) -> CompanionPlaces {
+        var places = CompanionPlaces()
         for companion in companions {
             let name = companion.lastPathComponent
             if let placed = try? DownloadsFolder.move(companion, named: name, into: cutout.deletingLastPathComponent()) {
@@ -302,16 +317,27 @@ final class ResearchModel {
             do {
                 let placed = try DownloadsFolder.move(companion, named: name)
                 ResultDestination.shared.kept(placed, area: .research)
-                elsewhere.append(placed.lastPathComponent)
+                places.elsewhere.append(placed.lastPathComponent)
             } catch {
                 Self.logger.error("Companion \(name, privacy: .public) not saved: \(error.localizedDescription, privacy: .public)")
                 try? FileManager.default.removeItem(at: companion)
-                lost.append(name)
+                places.lost.append(name)
             }
         }
+        companions.first.map(DownloadService.discardStaging)
+        return places
+    }
+
+    /// The companions of a cutout that could not be kept.
+    func discardCompanions(_ companions: [URL]) async {
+        for companion in companions { await downloadService.deleteFileLoggingFailure(at: companion) }
+        companions.first.map(DownloadService.discardStaging)
+    }
+
+    private static func words(_ places: CompanionPlaces) -> String? {
         var notes: [String] = []
-        if !elsewhere.isEmpty { notes.append(String(localized: "\(elsewhere.joined(separator: ", ")) saved in Downloads")) }
-        if !lost.isEmpty { notes.append(String(localized: "\(lost.joined(separator: ", ")) could not be saved")) }
+        if !places.elsewhere.isEmpty { notes.append(String(localized: "\(places.elsewhere.joined(separator: ", ")) saved in Downloads")) }
+        if !places.lost.isEmpty { notes.append(String(localized: "\(places.lost.joined(separator: ", ")) could not be saved")) }
         return notes.isEmpty ? nil : notes.joined(separator: " — ")
     }
 

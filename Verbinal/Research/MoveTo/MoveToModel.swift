@@ -21,7 +21,14 @@ final class MoveToModel: Identifiable {
     let recordID: UUID
     /// The record as the person knows it: "Cutout of 745234p.fits.fz · D2".
     let title: String
-    var plan: MoveToPlan
+    var plan: MoveToPlan {
+        didSet {
+            // Another choice is another try: what was refused may go this way.
+            guard plan.to != oldValue.to || plan.keepCopy != oldValue.keepCopy else { return }
+            plan.refused = [:]
+            moving = [:]
+        }
+    }
     private(set) var moving: [String: Moving] = [:]
     private(set) var running = false
     /// Keeping one copy removes the other: asked once more.
@@ -29,16 +36,18 @@ final class MoveToModel: Identifiable {
 
     @ObservationIgnored private let transfer: ResearchFileTransfer
     @ObservationIgnored private let store: ObservationStore
+    @ObservationIgnored private var freeSpace: (@Sendable () async -> Int64?)?
     /// The record after a move, for the screen that shows it.
     @ObservationIgnored var onChange: ((DownloadedObservation) -> Void)?
 
     init(record: DownloadedObservation, transfer: ResearchFileTransfer, store: ObservationStore,
-         to: MoveToPlan.Place? = nil, keepCopy: Bool = true) {
+         to: MoveToPlan.Place? = nil, keepCopy: Bool = true, keepOnly: Bool? = nil) {
         recordID = record.id
         title = Self.title(of: record)
         self.transfer = transfer
         self.store = store
-        plan = MoveToPlan(files: MoveToPlan.files(of: record), signedIn: transfer.storage != nil, to: to, keepCopy: keepCopy)
+        plan = MoveToPlan(files: MoveToPlan.files(of: record), signedIn: transfer.storage != nil, to: to, keepCopy: keepCopy,
+                          keepOnly: keepOnly)
     }
 
     static func title(of record: DownloadedObservation) -> String {
@@ -50,6 +59,7 @@ final class MoveToModel: Identifiable {
     /// Storage's free space, when it can be told.
     func load(free: (@Sendable () async -> Int64?)?) async {
         guard let free else { return }
+        freeSpace = free
         plan.free = await free()
     }
 
@@ -68,6 +78,7 @@ final class MoveToModel: Identifiable {
         guard plan.canRun, !running else { return false }
         running = true
         defer { running = false }
+        moving = [:]
         for row in plan.active {
             guard let step = row.step else { continue }
             moving[row.name] = .moving
@@ -79,6 +90,8 @@ final class MoveToModel: Identifiable {
                 moving[row.name] = nil
                 plan.refused[row.name] = error.localizedDescription
                 refresh()
+                // What went before this one has taken room.
+                await load(free: freeSpace)
                 return false
             }
         }

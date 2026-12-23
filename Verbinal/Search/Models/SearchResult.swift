@@ -97,19 +97,18 @@ struct SearchResultColumns {
     init(headers: [String], sampleRows: [[String]]) {
         var list: [SearchResultColumn] = []
         var indexByID: [String: Int] = [:]
-        var usedKeys: [String: Int] = [:]
 
         for (i, header) in headers.enumerated() {
             let base = CSVParser.cleanHeader(header)
-            let id: String
-            if let count = usedKeys[base] {
-                let suffixed = "\(base)_\(count + 1)"
-                id = suffixed
-                usedKeys[base] = count + 1
-                Self.logger.warning("Duplicate header id after cleanHeader: \(base, privacy: .public) → disambiguated as \(suffixed, privacy: .public)")
-            } else {
-                id = base
-                usedKeys[base] = 1
+            // A suffixed id can itself be a header ("foo_2"): count until one is free.
+            var id = base
+            var n = 1
+            while indexByID[id] != nil {
+                n += 1
+                id = "\(base)_\(n)"
+            }
+            if id != base {
+                Self.logger.warning("Duplicate header id after cleanHeader: \(base, privacy: .public) → disambiguated as \(id, privacy: .public)")
             }
 
             let label = header
@@ -207,18 +206,14 @@ struct SearchResultColumns {
     /// Apply saved visibility overrides from `store`. Columns without a stored
     /// override are left at their default-computed visibility, so newly-added
     /// columns respect the default policy.
-    mutating func applyPersistedVisibility(
-        store: any ColumnVisibilityStore = UserDefaultsColumnVisibilityStore()
-    ) {
-        for i in list.indices where store.isVisibilitySet(forID: list[i].id) {
-            list[i].visible = store.visibility(forID: list[i].id)
+    mutating func applyPersistedVisibility(store: any ColumnVisibilityStore) {
+        for i in list.indices {
+            if let visible = store.visibility(forID: list[i].id) { list[i].visible = visible }
         }
     }
 
     /// Persist the current visibility state for each known column id.
-    func persistVisibility(
-        store: any ColumnVisibilityStore = UserDefaultsColumnVisibilityStore()
-    ) {
+    func persistVisibility(store: any ColumnVisibilityStore) {
         for col in list {
             store.setVisible(col.visible, forID: col.id)
         }
@@ -226,9 +221,7 @@ struct SearchResultColumns {
 
     /// Clear all saved visibility overrides — restores default-visible policy
     /// on next load.
-    static func clearPersistedVisibility(
-        store: any ColumnVisibilityStore = UserDefaultsColumnVisibilityStore()
-    ) {
+    static func clearPersistedVisibility(store: any ColumnVisibilityStore) {
         store.clearAll()
     }
 
@@ -270,17 +263,13 @@ struct SearchResultColumns {
     private static let sampleLimit = 25
 
     /// Predicates used to decide whether a sample "looks like" a given kind.
-    /// Evaluated in ``priorityOrder`` — first kind where *every* non-empty
+    /// Evaluated in ``inferencePriority`` — first kind where *every* non-empty
     /// sample matches wins. Adding a kind is one entry here + one in the
     /// priority list + the new `ColumnKind` case.
     ///
     /// Integer ⊂ Number and Boolean ⊂ Integer (for "0"/"1"), so priority
     /// decides which win when samples are ambiguous — narrower / semantically
     /// richer kinds come first.
-    // `[ColumnKind: (String) -> Bool]` would carry function values
-    // without `@Sendable`, which strict-concurrency mode flags on a
-    // static. Closures captured here are pure (no state) so
-    // marking them `@Sendable` is correct.
     // `[ColumnKind: (String) -> Bool]` would carry non-`@Sendable`
     // function values, which strict-concurrency mode flags on a
     // static. The underlying predicates are pure (capture nothing),
@@ -303,10 +292,12 @@ struct SearchResultColumns {
         if let forced = kindOverrides[id] { return forced }
 
         var samples: [String] = []
-        for row in sampleRows.prefix(sampleLimit) {
-            guard row.indices.contains(columnIndex) else { continue }
+        // Past the empty cells: rows come grouped, so a column can start with many.
+        for row in sampleRows where row.indices.contains(columnIndex) {
             let raw = row[columnIndex].trimmingCharacters(in: .whitespaces)
-            if !raw.isEmpty { samples.append(raw) }
+            guard !raw.isEmpty else { continue }
+            samples.append(raw)
+            if samples.count == sampleLimit { break }
         }
         guard !samples.isEmpty else { return .text }
 
@@ -317,16 +308,22 @@ struct SearchResultColumns {
         return .text
     }
 
-    /// Minimal ISO-8601 "looks like a date" check — YYYY-MM-DD prefix.
-    /// Strict parsing happens later, only if the column actually sorts; this
-    /// is just classification.
+    /// Minimal ISO-8601 "looks like a date" check: YYYY-MM-DD, alone or with
+    /// a time after `T` or a space. Strict parsing happens later, only if the
+    /// column actually sorts; this is just classification.
     private static func looksLikeISO8601(_ s: String) -> Bool {
-        guard s.count >= 10 else { return false }
-        let chars = Array(s)
-        return chars[0].isNumber && chars[1].isNumber && chars[2].isNumber
-            && chars[3].isNumber && chars[4] == "-"
-            && chars[5].isNumber && chars[6].isNumber && chars[7] == "-"
-            && chars[8].isNumber && chars[9].isNumber
+        let bytes = Array(s.utf8.prefix(11))
+        guard bytes.count >= 10, bytes[4] == UInt8(ascii: "-"), bytes[7] == UInt8(ascii: "-") else { return false }
+        func number(_ range: Range<Int>) -> Int? {
+            range.reduce(Optional(0)) { sum, i in
+                guard let sum, (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(bytes[i]) else { return nil }
+                return sum * 10 + Int(bytes[i] - UInt8(ascii: "0"))
+            }
+        }
+        guard number(0..<4) != nil,
+              let month = number(5..<7), (1...12).contains(month),
+              let day = number(8..<10), (1...31).contains(day) else { return false }
+        return bytes.count == 10 || "Tt ".utf8.contains(bytes[10])
     }
 
     // MARK: - Ideal width

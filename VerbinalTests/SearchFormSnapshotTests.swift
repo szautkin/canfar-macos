@@ -238,6 +238,30 @@ final class SearchFormSnapshotTests: XCTestCase {
         XCTAssertFalse(snapshot.filterSummary().isEmpty)
     }
 
+    func testFilterSummaryNamesEveryKindOfFilter() {
+        var snapshot = SearchFormSnapshot()
+        snapshot.proposalID = "11095"
+        snapshot.spectralCoverage = "400..700nm"
+        snapshot.selectedCalLevels = ["2"]
+        let summary = snapshot.filterSummary()
+        for value in ["11095", "400..700nm", ": 2"] {
+            XCTAssertTrue(summary.contains(value), "\(value) missing from \(summary)")
+        }
+
+        var intent = SearchFormSnapshot()
+        intent.intent = IntentValue.science.rawValue
+        XCTAssertTrue(intent.filterSummary().contains(IntentValue.science.displayName))
+    }
+
+    func testLoadingASnapshotUnticksTheCutoutBoxes() {
+        let state = SearchFormState()
+        state.spatialCutout = true
+        state.spectralCutout = true
+        state.loadFromSnapshot(SearchFormSnapshot())
+        XCTAssertFalse(state.spatialCutout)
+        XCTAssertFalse(state.spectralCutout)
+    }
+
     // MARK: - Resolver names
 
     /// Plan 36 2.1: `simbad` is SIMBAD, not "all".

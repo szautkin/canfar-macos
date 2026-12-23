@@ -10,45 +10,45 @@ import XCTest
 final class LocalFileNodeTests: XCTestCase {
 
     func testIsFITS() {
-        let node = LocalFileNode(id: "/a.fits", name: "a.fits", url: URL(fileURLWithPath: "/a.fits"), isDirectory: false, fileSize: 100, modifiedDate: nil)
+        let node = LocalFileNode(id: "/a.fits", name: "a.fits", url: URL(fileURLWithPath: "/a.fits"), isDirectory: false, fileSize: 100)
         XCTAssertTrue(node.isFITS)
     }
 
     func testIsFITSVariants() {
         for ext in ["fit", "fts", "fz"] {
-            let node = LocalFileNode(id: "/a.\(ext)", name: "a.\(ext)", url: URL(fileURLWithPath: "/a.\(ext)"), isDirectory: false, fileSize: nil, modifiedDate: nil)
+            let node = LocalFileNode(id: "/a.\(ext)", name: "a.\(ext)", url: URL(fileURLWithPath: "/a.\(ext)"), isDirectory: false, fileSize: nil)
             XCTAssertTrue(node.isFITS, "\(ext) should be detected as FITS")
         }
     }
 
     func testNotebookIcon() {
-        let node = LocalFileNode(id: "/nb.ipynb", name: "nb.ipynb", url: URL(fileURLWithPath: "/nb.ipynb"), isDirectory: false, fileSize: nil, modifiedDate: nil)
+        let node = LocalFileNode(id: "/nb.ipynb", name: "nb.ipynb", url: URL(fileURLWithPath: "/nb.ipynb"), isDirectory: false, fileSize: nil)
         XCTAssertEqual(node.icon, "doc.text")
     }
 
     func testPythonIcon() {
-        let node = LocalFileNode(id: "/s.py", name: "s.py", url: URL(fileURLWithPath: "/s.py"), isDirectory: false, fileSize: nil, modifiedDate: nil)
+        let node = LocalFileNode(id: "/s.py", name: "s.py", url: URL(fileURLWithPath: "/s.py"), isDirectory: false, fileSize: nil)
         XCTAssertEqual(node.icon, "chevron.left.forwardslash.chevron.right")
     }
 
     func testMarkdownIcon() {
-        let node = LocalFileNode(id: "/r.md", name: "r.md", url: URL(fileURLWithPath: "/r.md"), isDirectory: false, fileSize: nil, modifiedDate: nil)
+        let node = LocalFileNode(id: "/r.md", name: "r.md", url: URL(fileURLWithPath: "/r.md"), isDirectory: false, fileSize: nil)
         XCTAssertEqual(node.icon, "doc.richtext")
     }
 
     func testDefaultIcon() {
-        let node = LocalFileNode(id: "/f.txt", name: "f.txt", url: URL(fileURLWithPath: "/f.txt"), isDirectory: false, fileSize: nil, modifiedDate: nil)
+        let node = LocalFileNode(id: "/f.txt", name: "f.txt", url: URL(fileURLWithPath: "/f.txt"), isDirectory: false, fileSize: nil)
         XCTAssertEqual(node.icon, "doc")
     }
 
     func testDirectoryIcon() {
-        let node = LocalFileNode(id: "/dir", name: "dir", url: URL(fileURLWithPath: "/dir"), isDirectory: true, fileSize: nil, modifiedDate: nil)
+        let node = LocalFileNode(id: "/dir", name: "dir", url: URL(fileURLWithPath: "/dir"), isDirectory: true, fileSize: nil)
         XCTAssertEqual(node.icon, "folder.fill")
         XCTAssertFalse(node.isFITS)
     }
 
     func testFormattedSize() {
-        let node = LocalFileNode(id: "/a", name: "a", url: URL(fileURLWithPath: "/a"), isDirectory: false, fileSize: 1048576, modifiedDate: nil)
+        let node = LocalFileNode(id: "/a", name: "a", url: URL(fileURLWithPath: "/a"), isDirectory: false, fileSize: 1048576)
         XCTAssertTrue(node.formattedSize.contains("MB") || node.formattedSize.contains("1"), "Expected MB format, got: \(node.formattedSize)")
     }
 
@@ -73,7 +73,7 @@ final class FileBrowserModelTests: XCTestCase {
 
     /// The QA pass: "Couldn't load this folder: The file "Downloads" couldn't
     /// be opened" — a link to a folder, listed as itself.
-    func testALinkToAFolderLists() throws {
+    func testALinkToAFolderLists() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("fb-link-\(UUID().uuidString)", isDirectory: true)
         let real = dir.appendingPathComponent("real", isDirectory: true)
         try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
@@ -84,7 +84,7 @@ final class FileBrowserModelTests: XCTestCase {
 
         let model = FileBrowserModel()
         model.currentURL = link
-        model.loadDirectory()
+        await model.loadDirectory().value
         XCTAssertNil(model.listing.problem)
         XCTAssertEqual(model.nodes.map(\.name), ["sample.fits"])
     }
@@ -94,7 +94,7 @@ final class FileBrowserModelTests: XCTestCase {
         XCTAssertFalse(model.canGoUp)
     }
 
-    func testLoadDirectoryPopulatesNodes() throws {
+    func testLoadDirectoryPopulatesNodes() async throws {
         // Use a private temp folder — enumerating the real ~/Downloads can
         // hang on network/iCloud placeholders under xcodebuild.
         let dir = FileManager.default.temporaryDirectory
@@ -105,7 +105,7 @@ final class FileBrowserModelTests: XCTestCase {
 
         let model = FileBrowserModel()
         model.currentURL = dir
-        model.loadDirectory()
+        await model.loadDirectory().value
         XCTAssertNil(model.listing.problem)
         XCTAssertEqual(model.nodes.count, 1)
         XCTAssertEqual(model.nodes.first?.name, "sample.fits")
@@ -114,8 +114,8 @@ final class FileBrowserModelTests: XCTestCase {
     func testFilterTextFilters() {
         let model = FileBrowserModel()
         model.nodes = [
-            LocalFileNode(id: "/a.fits", name: "galaxy.fits", url: URL(fileURLWithPath: "/a.fits"), isDirectory: false, fileSize: nil, modifiedDate: nil),
-            LocalFileNode(id: "/b.py", name: "script.py", url: URL(fileURLWithPath: "/b.py"), isDirectory: false, fileSize: nil, modifiedDate: nil),
+            LocalFileNode(id: "/a.fits", name: "galaxy.fits", url: URL(fileURLWithPath: "/a.fits"), isDirectory: false, fileSize: nil),
+            LocalFileNode(id: "/b.py", name: "script.py", url: URL(fileURLWithPath: "/b.py"), isDirectory: false, fileSize: nil),
         ]
         model.filterText = "galaxy"
         XCTAssertEqual(model.filteredNodes.count, 1)
@@ -126,9 +126,9 @@ final class FileBrowserModelTests: XCTestCase {
         let model = FileBrowserModel()
         model.showOnlySupportedTypes = true
         model.nodes = [
-            LocalFileNode(id: "/a.fits", name: "a.fits", url: URL(fileURLWithPath: "/a.fits"), isDirectory: false, fileSize: nil, modifiedDate: nil),
-            LocalFileNode(id: "/b.txt", name: "b.txt", url: URL(fileURLWithPath: "/b.txt"), isDirectory: false, fileSize: nil, modifiedDate: nil),
-            LocalFileNode(id: "/dir", name: "dir", url: URL(fileURLWithPath: "/dir"), isDirectory: true, fileSize: nil, modifiedDate: nil),
+            LocalFileNode(id: "/a.fits", name: "a.fits", url: URL(fileURLWithPath: "/a.fits"), isDirectory: false, fileSize: nil),
+            LocalFileNode(id: "/b.txt", name: "b.txt", url: URL(fileURLWithPath: "/b.txt"), isDirectory: false, fileSize: nil),
+            LocalFileNode(id: "/dir", name: "dir", url: URL(fileURLWithPath: "/dir"), isDirectory: true, fileSize: nil),
         ]
         let filtered = model.filteredNodes
         XCTAssertEqual(filtered.count, 2, "Should show .fits and directory, hide .txt")
@@ -137,7 +137,7 @@ final class FileBrowserModelTests: XCTestCase {
     /// A gzip of a FITS file is FITS, which Verbinal opens; a gzip of an archive is not (QA 76 V2).
     func testAGzipOfFITSIsFITS() {
         func node(_ name: String) -> LocalFileNode {
-            LocalFileNode(id: "/\(name)", name: name, url: URL(fileURLWithPath: "/\(name)"), isDirectory: false, fileSize: nil, modifiedDate: nil)
+            LocalFileNode(id: "/\(name)", name: name, url: URL(fileURLWithPath: "/\(name)"), isDirectory: false, fileSize: nil)
         }
         XCTAssertTrue(node("1525350i.fits.gz").isFITS)
         XCTAssertEqual(node("1525350i.fits.gz").icon, "star.circle")
@@ -150,15 +150,15 @@ final class FileBrowserModelTests: XCTestCase {
 
     // MARK: - Ticket 011: load error vs. empty folder
 
-    func testUnreadableDirectorySetsLoadError() {
+    func testUnreadableDirectorySetsLoadError() async {
         let model = FileBrowserModel()
         model.currentURL = URL(fileURLWithPath: "/does-not-exist-\(UUID().uuidString)")
-        model.loadDirectory()
+        await model.loadDirectory().value
         XCTAssertNotNil(model.listing.problem, "an un-enumerable directory must say why, not look empty")
         XCTAssertTrue(model.nodes.isEmpty)
     }
 
-    func testCleanLoadHasNoErrorAndListsFiles() throws {
+    func testCleanLoadHasNoErrorAndListsFiles() async throws {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("fb-test-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -168,10 +168,27 @@ final class FileBrowserModelTests: XCTestCase {
 
         let model = FileBrowserModel()
         model.currentURL = dir
-        model.loadDirectory()
+        await model.loadDirectory().value
 
         XCTAssertNil(model.listing.problem)
         XCTAssertEqual(model.loadSkippedCount, 0)
         XCTAssertEqual(model.nodes.count, 2, "both readable files are listed in the raw node set")
+    }
+
+    /// Up never passes where the browser starts, however its path is written.
+    func testUpStopsAtTheRootThroughALink() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("fb-up-\(UUID().uuidString)", isDirectory: true)
+        let real = dir.appendingPathComponent("real", isDirectory: true)
+        try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let link = dir.appendingPathComponent("Downloads")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+
+        let model = FileBrowserModel()
+        model.rootURL = link
+        model.currentURL = real
+        XCTAssertFalse(model.canGoUp)
+        model.currentURL = URL(fileURLWithPath: "/")
+        XCTAssertFalse(model.canGoUp)
     }
 }

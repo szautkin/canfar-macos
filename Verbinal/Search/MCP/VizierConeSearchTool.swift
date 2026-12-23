@@ -74,15 +74,34 @@ struct VizierConeSearchTool: JSONReadTool {
 
     func handle(_ args: Args, context: AIToolContext) async throws -> Output {
         let maxRec = args.maxRec ?? 500
-        let raCol = args.raColumn ?? TAPClient.vizierDefaultPositionColumns(catalogue: args.catalogue).ra
-        let decCol = args.decColumn ?? TAPClient.vizierDefaultPositionColumns(catalogue: args.catalogue).dec
+        let catalogue = args.catalogue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !catalogue.isEmpty, !catalogue.contains(where: { $0 == "\"" || $0.isNewline }) else {
+            throw ToolFailureReason.invalidArgument("catalogue is a VizieR identifier, as B/vsx/vsx, without quotes")
+        }
+        guard args.raDeg.isFinite, (0..<360).contains(args.raDeg) else {
+            throw ToolFailureReason.invalidArgument("raDeg is in degrees from 0 to below 360, not \(args.raDeg)")
+        }
+        guard args.decDeg.isFinite, (-90...90).contains(args.decDeg) else {
+            throw ToolFailureReason.invalidArgument("decDeg is in degrees from −90 to 90, not \(args.decDeg)")
+        }
         let radiusDeg = args.radiusArcsec / 3600.0
+        guard ADQL.isSearchRadius(radiusDeg) else {
+            throw ToolFailureReason.invalidArgument(
+                "radiusArcsec is above 0 and at most \(Int(ADQL.maxSearchRadius * 3600)) arcseconds, not \(args.radiusArcsec)")
+        }
+        let defaults = TAPClient.vizierDefaultPositionColumns(catalogue: catalogue)
+        let raCol = args.raColumn ?? defaults.ra
+        let decCol = args.decColumn ?? defaults.dec
+        // A column's name goes into the query as it is: nothing in it may end the name.
+        for name in [raCol, decCol] where name.isEmpty || name.contains(where: { $0.isWhitespace || "\"',;".contains($0) }) {
+            throw ToolFailureReason.invalidArgument("raColumn and decColumn are column names, as RAJ2000, not \"\(name)\"")
+        }
         do {
             let answer = try await search(VizierASU.Cone(
-                catalogue: args.catalogue, raDeg: args.raDeg, decDeg: args.decDeg, radiusDeg: radiusDeg,
+                catalogue: catalogue, raDeg: args.raDeg, decDeg: args.decDeg, radiusDeg: radiusDeg,
                 raColumn: raCol, decColumn: decCol, columns: args.columns, maxRec: maxRec))
             return Output(
-                catalogue: args.catalogue,
+                catalogue: catalogue,
                 headers: answer.headers,
                 rows: answer.rows,
                 rowCount: answer.rows.count,
@@ -90,6 +109,10 @@ struct VizierConeSearchTool: JSONReadTool {
                 servedBy: answer.servedBy,
                 tried: answer.tried
             )
+        } catch let failure as ToolFailureReason {
+            throw failure
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
             throw ToolFailureReason.backendError("vizier_cone_search: \(error.localizedDescription)")
         }

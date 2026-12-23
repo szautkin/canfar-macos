@@ -16,7 +16,13 @@ struct SearchCutout: Equatable, Sendable {
     var spectral = false
 
     /// A download from the search should be a cutout, when the file allows.
-    var isRequested: Bool { (spatial || spectral) && hints != nil }
+    var isRequested: Bool {
+        guard let hints else { return false }
+        // Each box needs its own hint: a circle alone gives a spectral cutout nothing to cut to.
+        let hasCircle = hints.ra != nil && hints.dec != nil && (hints.radius ?? 0) > 0
+        let hasBand = hints.bandMin != nil || hints.bandMax != nil
+        return (spatial && hasCircle) || (spectral && hasBand)
+    }
 
     /// The cutout of `file` the boxes ask for; nil for the whole file.
     func spec(for file: CutoutFile) -> CutoutSpec? {

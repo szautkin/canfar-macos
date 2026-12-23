@@ -11,9 +11,7 @@ import VerbinalKit
 
 /// Put text into the ADQL editor tab (or regenerate it from the form),
 /// optionally executing it — without saving anything.
-struct SetADQLEditorTool: AITool {
-    static let verbClass: VerbClass = .viewState
-    static let agentSafe: Bool = true
+struct SetADQLEditorTool: LiveStateTool {
 
     struct Args: Decodable, Sendable {
         var adql: String?
@@ -22,11 +20,11 @@ struct SetADQLEditorTool: AITool {
         /// With `execute`, false: answer at once that it has started.
         var wait: Bool?
 
-        init() {}
-        init(adql: String? = nil, generateFromForm: Bool? = nil, execute: Bool? = nil) {
+        init(adql: String? = nil, generateFromForm: Bool? = nil, execute: Bool? = nil, wait: Bool? = nil) {
             self.adql = adql
             self.generateFromForm = generateFromForm
             self.execute = execute
+            self.wait = wait
         }
     }
 
@@ -87,28 +85,15 @@ struct SetADQLEditorTool: AITool {
 
     let apply: @Sendable (Args) async -> Outcome
 
-    func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
-        let args: Args
-        do {
-            args = try JSONDecoder().decode(Args.self, from: arguments)
-        } catch {
-            return .failed(.invalidArgument(ArgumentProblem.said(error)))
-        }
+    func answer(_ args: Args) async throws -> Output {
         if args.adql != nil && args.generateFromForm == true {
-            return .failed(.invalidArgument("Pass `adql` or `generateFromForm`, not both"))
+            throw ToolFailureReason.invalidArgument("Pass `adql` or `generateFromForm`, not both")
         }
         if args.adql == nil && args.generateFromForm != true && args.execute != true {
-            return .failed(.invalidArgument("Nothing to do — pass `adql`, `generateFromForm`, or `execute`"))
+            throw ToolFailureReason.invalidArgument("Nothing to do — pass `adql`, `generateFromForm`, or `execute`")
         }
         let outcome = await apply(args)
-        if let message = outcome.error {
-            return .failed(.invalidArgument(message))
-        }
-        do {
-            let bytes = try JSONEncoder().encode(Output(outcome))
-            return .data(bytes)
-        } catch {
-            return .failed(.backendError(errorWords(error)))
-        }
+        if let message = outcome.error { throw ToolFailureReason.invalidArgument(message) }
+        return Output(outcome)
     }
 }

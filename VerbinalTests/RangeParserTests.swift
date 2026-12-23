@@ -12,42 +12,27 @@ import XCTest
 final class RangeParserTests: XCTestCase {
 
     func testParseEquals() {
-        let result = parseRangeRaw("25")
-        XCTAssertEqual(result?.valueRaw, "25")
-        XCTAssertEqual(result?.operand, .equals)
+        XCTAssertEqual(parseRangeRaw("25"), .equals("25"))
     }
 
     func testParseRange() {
-        let result = parseRangeRaw("20..30")
-        XCTAssertEqual(result?.lowerRaw, "20")
-        XCTAssertEqual(result?.upperRaw, "30")
-        XCTAssertEqual(result?.operand, .range)
+        XCTAssertEqual(parseRangeRaw("20..30"), .range("20", "30"))
     }
 
     func testParseLessThan() {
-        let result = parseRangeRaw("< 25")
-        XCTAssertEqual(result?.upperRaw, "25")
-        XCTAssertEqual(result?.operand, .lessThan)
-        XCTAssertNil(result?.lowerRaw)
+        XCTAssertEqual(parseRangeRaw("< 25"), .lessThan("25"))
     }
 
     func testParseLessThanEquals() {
-        let result = parseRangeRaw("<= 100")
-        XCTAssertEqual(result?.upperRaw, "100")
-        XCTAssertEqual(result?.operand, .lessThanEquals)
+        XCTAssertEqual(parseRangeRaw("<= 100"), .lessThanEquals("100"))
     }
 
     func testParseGreaterThan() {
-        let result = parseRangeRaw("> 50")
-        XCTAssertEqual(result?.lowerRaw, "50")
-        XCTAssertEqual(result?.operand, .greaterThan)
-        XCTAssertNil(result?.upperRaw)
+        XCTAssertEqual(parseRangeRaw("> 50"), .greaterThan("50"))
     }
 
     func testParseGreaterThanEquals() {
-        let result = parseRangeRaw(">= 10")
-        XCTAssertEqual(result?.lowerRaw, "10")
-        XCTAssertEqual(result?.operand, .greaterThanEquals)
+        XCTAssertEqual(parseRangeRaw(">= 10"), .greaterThanEquals("10"))
     }
 
     func testParseEmpty() {
@@ -59,23 +44,15 @@ final class RangeParserTests: XCTestCase {
     }
 
     func testParseRawRange() {
-        let raw = parseRangeRaw("2018-01..2019-06")
-        XCTAssertNotNil(raw)
-        XCTAssertEqual(raw?.lowerRaw, "2018-01")
-        XCTAssertEqual(raw?.upperRaw, "2019-06")
-        XCTAssertEqual(raw?.operand, .range)
+        XCTAssertEqual(parseRangeRaw("2018-01..2019-06"), .range("2018-01", "2019-06"))
     }
 
     func testParseDecimalValue() {
-        let result = parseRangeRaw("3.14")
-        XCTAssertEqual(result?.valueRaw, "3.14")
-        XCTAssertEqual(result?.operand, .equals)
+        XCTAssertEqual(parseRangeRaw("3.14"), .equals("3.14"))
     }
 
     func testParseNegativeValueIsNotARange() {
         // A leading minus must stay a value, not an operator or separator.
-        let result = parseRangeRaw("-12.5")
-        XCTAssertEqual(result?.valueRaw, "-12.5")
-        XCTAssertEqual(result?.operand, .equals)
+        XCTAssertEqual(parseRangeRaw("-12.5"), .equals("-12.5"))
     }
 }

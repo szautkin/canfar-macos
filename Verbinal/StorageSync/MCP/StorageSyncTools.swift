@@ -67,7 +67,7 @@ struct StorageKindsOut: Encodable, Sendable {
         let iso = SharedFormatters.iso8601
         paused = status.paused.map { Paused(by: $0.by, why: $0.why, atISO: iso.string(from: $0.at), kind: $0.kind,
                                             done: $0.done, total: $0.total) }
-        syncing = status.progress.map { Syncing(kind: $0.kind, title: StorageSettingsTab.title($0.kind), done: $0.done, total: $0.total) }
+        syncing = status.progress.map { Syncing(kind: $0.kind, title: StorageKindCatalog.title($0.kind), done: $0.done, total: $0.total) }
         activityTask = status.activityTask
         manifest = StorageManifest.path
         hasStorage = status.hasStorage
@@ -76,7 +76,7 @@ struct StorageKindsOut: Encodable, Sendable {
         lastFailure = status.lastFailure
         running = status.running
         kinds = status.kinds.map { kind in
-            Kind(id: kind.id, title: StorageSettingsTab.title(kind.id), declared: kind.declared, folder: kind.folder,
+            Kind(id: kind.id, title: StorageKindCatalog.title(kind.id), declared: kind.declared, folder: kind.folder,
                  items: kind.items, bytes: kind.bytes, lastSyncISO: kind.lastSync.map { iso.string(from: $0) },
                  imported: kind.imported, sent: kind.sent, note: kind.note, failure: kind.failure, state: kind.state.name,
                  conflicts: status.conflicts.count { $0.kind == kind.id })

@@ -41,8 +41,16 @@ final class LocalFolderAccessStore {
     private var bookmarks: [Data]
     private let defaults: UserDefaults
 
-    init(defaults: UserDefaults = .standard) {
+    /// Starts and stops a folder's security scope.
+    struct Scope {
+        var start: (URL) -> Bool = { $0.startAccessingSecurityScopedResource() }
+        var stop: (URL) -> Void = { $0.stopAccessingSecurityScopedResource() }
+    }
+    private let scope: Scope
+
+    init(defaults: UserDefaults = .standard, scope: Scope = Scope()) {
         self.defaults = defaults
+        self.scope = scope
         self.bookmarks = (defaults.array(forKey: Self.defaultsKey) as? [Data]) ?? []
         resolveAll()
     }
@@ -68,37 +76,42 @@ final class LocalFolderAccessStore {
     }
 
     /// POSIX home from the passwd database — not the container home.
-    nonisolated static func realUserHome() -> URL {
-        if let pw = getpwuid(getuid()), let dir = pw.pointee.pw_dir {
+    nonisolated static func realUserHome() -> URL { cachedRealUserHome }
+
+    /// Read once, with the call that is safe from any thread.
+    nonisolated private static let cachedRealUserHome: URL = {
+        var entry = passwd()
+        var found: UnsafeMutablePointer<passwd>?
+        var buffer = [CChar](repeating: 0, count: 16_384)
+        if getpwuid_r(getuid(), &entry, &buffer, buffer.count, &found) == 0, found != nil, let dir = entry.pw_dir {
             return URL(fileURLWithPath: String(cString: dir), isDirectory: true)
         }
         return FileManager.default.homeDirectoryForCurrentUser
-    }
+    }()
 
     /// True when `url` sits inside Downloads (container *or* user-facing)
     /// or any granted root — i.e. the app can enumerate/read it without
     /// a fresh grant.
     func hasAccess(to url: URL) -> Bool {
-        let target = url.standardizedFileURL.path
-        for root in Self.downloadsRoots {
-            if Self.isDescendant(target, of: root.standardizedFileURL.path) {
-                return true
-            }
+        // Where the path leads, as the sandbox judges it — a link to a folder
+        // lists what it points to. What is not there is judged as written.
+        let there = FileManager.default.fileExists(atPath: url.path)
+        func path(_ url: URL) -> String {
+            (there ? url.resolvingSymlinksInPath() : url).standardizedFileURL.path
         }
-        return grantedRoots.contains { root in
-            Self.isDescendant(target, of: root.standardizedFileURL.path)
-        }
+        let target = path(url)
+        return (Self.downloadsRoots + grantedRoots).contains { Self.isDescendant(target, of: path($0)) }
     }
 
     /// Map a user-facing Downloads path onto the container Downloads
-    /// (the location the sandbox can actually read), and vice versa.
-    /// Other paths pass through unchanged.
+    /// (the location the sandbox can actually read). Other paths pass
+    /// through unchanged; `userFacingPath` maps the other way.
     nonisolated static func resolveSandboxPath(_ url: URL) -> URL {
         let target = url.standardizedFileURL.path
         let user = userFacingDownloadsRoot.standardizedFileURL.path
         let container = downloadsRoot.standardizedFileURL.path
         if user != container {
-            if target == user || target.hasPrefix(user.hasSuffix("/") ? user : user + "/") {
+            if isDescendant(target, of: user) {
                 let rest = String(target.dropFirst(user.count))
                 return URL(fileURLWithPath: container + rest, isDirectory: url.hasDirectoryPath)
             }
@@ -113,7 +126,7 @@ final class LocalFolderAccessStore {
         let target = url.standardizedFileURL.path
         let user = user.standardizedFileURL.path
         let container = container.standardizedFileURL.path
-        if user != container, target == container || target.hasPrefix(container.hasSuffix("/") ? container : container + "/") {
+        if user != container, isDescendant(target, of: container) {
             let rest = String(target.dropFirst(container.count))
             return user + rest
         }
@@ -146,14 +159,16 @@ final class LocalFolderAccessStore {
                 urls.append(standardized)
             }
         }
-        add(URL(fileURLWithPath: expanded, isDirectory: isDirectory))
-        add(resolveSandboxPath(URL(fileURLWithPath: expanded, isDirectory: isDirectory)))
-        add(URL(fileURLWithPath: userFacingPath(for: URL(fileURLWithPath: expanded, isDirectory: isDirectory)), isDirectory: isDirectory))
+        // A relative path (an old record's) is Downloads', before whatever the
+        // working directory happens to hold.
         if !expanded.hasPrefix("/") {
             for root in downloadsRoots {
                 add(root.appendingPathComponent(expanded, isDirectory: isDirectory))
             }
         }
+        add(URL(fileURLWithPath: expanded, isDirectory: isDirectory))
+        add(resolveSandboxPath(URL(fileURLWithPath: expanded, isDirectory: isDirectory)))
+        add(URL(fileURLWithPath: userFacingPath(for: URL(fileURLWithPath: expanded, isDirectory: isDirectory)), isDirectory: isDirectory))
         return urls
     }
 
@@ -187,21 +202,31 @@ final class LocalFolderAccessStore {
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
-        panel.directoryURL = directory ?? FileManager.default.homeDirectoryForCurrentUser
+        panel.directoryURL = directory ?? Self.realUserHome()
         NSApp.activate(ignoringOtherApps: true)
         guard await UIPresentations.shared.runModal(panel, "Grant Folder Access") == .OK, let url = panel.url else {
             throw CancellationError()
         }
+        try remember(url)
+        return url
+    }
+
+    /// Keeps `url`, a folder the person picked, and opens its scope. The
+    /// other folders' scopes are open already and are not started again.
+    func remember(_ url: URL) throws {
         let bookmark = try url.bookmarkData(
             options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
-        // Dedup by resolved path — re-granting a folder replaces its bookmark.
+        let resolved = try Self.resolve(bookmark).url
+        let path = url.standardizedFileURL.path
+        // Dedup by resolved path — re-granting a folder replaces its bookmark
+        // and its scope.
         bookmarks.removeAll { data in
-            (try? Self.resolve(data))?.url.standardizedFileURL.path == url.standardizedFileURL.path
+            (try? Self.resolve(data))?.url.standardizedFileURL.path == path
         }
         bookmarks.append(bookmark)
         persist()
-        resolveAll()
-        return url
+        close(path)
+        if scope.start(resolved) { grantedRoots.append(resolved) }
     }
 
     /// Drop a granted folder (stops its scope on next launch; the held
@@ -212,13 +237,18 @@ final class LocalFolderAccessStore {
             (try? Self.resolve(data))?.url.standardizedFileURL.path == path
         }
         persist()
-        for granted in grantedRoots where granted.standardizedFileURL.path == path {
-            granted.stopAccessingSecurityScopedResource()
-        }
-        grantedRoots.removeAll { $0.standardizedFileURL.path == path }
+        close(path)
     }
 
     // MARK: - Private
+
+    /// Stops the scope held on the folder at `path`, if one is.
+    private func close(_ path: String) {
+        for granted in grantedRoots where granted.standardizedFileURL.path == path {
+            scope.stop(granted)
+        }
+        grantedRoots.removeAll { $0.standardizedFileURL.path == path }
+    }
 
     private func persist() {
         defaults.set(bookmarks, forKey: Self.defaultsKey)
@@ -235,8 +265,8 @@ final class LocalFolderAccessStore {
                 Self.logger.notice("dropping unresolvable folder bookmark")
                 continue
             }
-            _ = resolved.url.startAccessingSecurityScopedResource()
-            roots.append(resolved.url)
+            // Not listed when its scope does not open; its bookmark is kept.
+            if scope.start(resolved.url) { roots.append(resolved.url) }
             if resolved.stale,
                let refreshed = try? resolved.url.bookmarkData(
                    options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil) {
@@ -258,7 +288,7 @@ final class LocalFolderAccessStore {
         return (url, stale)
     }
 
-    private static func isDescendant(_ path: String, of root: String) -> Bool {
+    nonisolated private static func isDescendant(_ path: String, of root: String) -> Bool {
         path == root || path.hasPrefix(root.hasSuffix("/") ? root : root + "/")
     }
 }

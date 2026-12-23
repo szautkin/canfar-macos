@@ -1,0 +1,266 @@
+{
+ "batch": "P4-B07",
+ "findings": [
+  {
+   "id": "NR-P4-009",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/Search/MCP/SearchResultsControlTools.swift",
+   "title": "Unvalidated negative or huge `page` in `GetSearchResultsTool` crashes the app",
+   "status": "already-ok",
+   "note": "The wiring already takes max(0,page), compares before multiplying and clamps maxRows (AppState+SearchResultsTools, tableRows); the router also refuses out-of-range integers."
+  },
+  {
+   "id": "NR-P4-025",
+   "severity": "S1",
+   "category": "SEC",
+   "file": "Verbinal/Search/MCP/VizierConeSearchTool.swift",
+   "title": "ADQL injection and missing input validation in `VizierConeSearchTool`",
+   "status": "fixed",
+   "note": "Catalogue, position, radius (above 0, at most 90 degrees) and column names are checked in the tool; a column name can no longer leave the query. maxRec was already bounded by the router (1...5000).",
+   "tests": [
+    "SearchToolArgumentTests.testAConesColumnCannotChangeTheQuery"
+   ]
+  },
+  {
+   "id": "NR-P4-107",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/MCP/SavedQueryWriteTools.swift",
+   "title": "`UpdateSavedQueryTool` allows wiping `name`/`adql` to empty or whitespace-only strings",
+   "status": "fixed",
+   "note": "save_query and update_saved_query trim newlines too; update refuses a blank name or adql and stores the trimmed name.",
+   "tests": [
+    "SearchToolArgumentTests.testASavedQueryIsNotBlanked"
+   ]
+  },
+  {
+   "id": "NR-P4-108",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/MCP/SearchExportTools.swift",
+   "title": "`SearchExport.written` miscounts quoted CSV/VOTable shapes and allocates full file strings",
+   "status": "fixed",
+   "note": "CSV/TSV rows and columns are counted by one quote-aware pass over the mapped bytes. VOTable counting left: CADC writes <TR> and <FIELD ...> so, and a <TR> inside a cell is escaped in XML.",
+   "tests": [
+    "SearchToolArgumentTests.testAQuotedCellIsOneCell"
+   ]
+  },
+  {
+   "id": "NR-P4-109",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/MCP/SearchObservationsTool.swift",
+   "title": "Whitespace-only ADQL bypass and silent mutual-exclusivity violations in `SearchObservationsTool`",
+   "status": "fixed",
+   "note": "Blank adql, adql with a cone, target with ra/dec, and ra without dec are refused.",
+   "tests": [
+    "SearchToolArgumentTests.testAQueryAndAConeAreNotMixed"
+   ]
+  },
+  {
+   "id": "NR-P4-110",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/MCP/SearchObservationsTool.swift",
+   "title": "`SearchObservationsTool` misclassifies cancellation and network errors as `targetNotResolved`",
+   "status": "already-ok",
+   "note": "The wired resolveTarget (AppState+SearchArchiveTools) maps every error to a ToolFailureReason via resolveFailure, which composeADQL rethrows: transport and cancellation come out as backendError, not targetNotResolved. The catch-all is reached only by a test closure."
+  },
+  {
+   "id": "NR-P4-111",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/MCP/TapSchemaTools.swift",
+   "title": "Per-table cap vs global `truncated` bug in `DescribeTapSchemaTool` search",
+   "status": "fixed",
+   "note": "describe_tap_schema search shows at most 60 columns in all, truncated only when some were left out; table with search is refused; newlines trimmed."
+  },
+  {
+   "id": "NR-P4-112",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/MCP/WindowsWireAliasTools.swift",
+   "title": "`ExecuteADQLQueryTool` fails on empty/null args and clobbers the ADQL editor on empty `adql`",
+   "status": "fixed",
+   "note": "Null/omitted arguments now decode (LiveStateTool). The editor wipe no longer happens: makeSetADQLEditorTool refuses empty text before changing anything.",
+   "tests": [
+    "SearchToolArgumentTests.testOmittedArgumentsReachAToolWhoseArgumentsAreAllOptional"
+   ]
+  },
+  {
+   "id": "NR-P4-113",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/MCP/WindowsWireAliasTools.swift",
+   "title": "Contradictory precedence and wrong error classification in `RunSavedQueryTool` / `LoadRecentSearchTool`",
+   "status": "fixed",
+   "note": "Both identifiers refused; the three apply closures return a ToolFailureReason (unknownTarget for not found, invalidArgument for a refused query).",
+   "tests": [
+    "SearchToolArgumentTests.testOnlyOneRecentSearchOrSavedQueryIsNamed"
+   ]
+  },
+  {
+   "id": "NR-P4-114",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Models/DataLinkResult.swift",
+   "title": "`DataLinkResult.fromVOTable` corrupts `&amp;` URLs and breaks on valid VOTable XML",
+   "status": "fixed",
+   "note": "DataLink is read with XMLParser through the new SimpleXML.tables, from the table that has access_url. A document that is not well formed now gives no links (before: what the patterns found).",
+   "tests": [
+    "DataLinkResultTests.testLinksAreReadAsXML"
+   ]
+  },
+  {
+   "id": "NR-P4-185",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Search/MCP/SearchResultsControlTools.swift",
+   "title": "TOCTOU race between `readiness()` and `snapshot(args)` in `GetSearchResultsTool`",
+   "status": "fixed",
+   "note": "State and rows are now read in one MainActor turn (AppState.searchResults); the separate readiness closure is gone. SearchCancelTests now drives that real function instead of a stub readiness, and also checks totalRows.",
+   "tests": [
+    "SearchCancelTests.testTheResultsSayWhetherTheyAreThere"
+   ]
+  },
+  {
+   "id": "NR-P4-266",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/MCP/ResolveTargetTool.swift",
+   "title": "Unvalidated `service` enum in `ResolveTargetTool` silently falls back to `all`",
+   "status": "fixed",
+   "note": "The router does not check enums, so an unknown service was asked of all. resolve_target now refuses it; case variants still accepted (plan 36 2.1).",
+   "tests": [
+    "SearchToolArgumentTests.testAResolverServiceThatIsNoneOfThemIsRefused"
+   ]
+  },
+  {
+   "id": "NR-P4-267",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/MCP/SavedQueryWriteTools.swift",
+   "title": "`SaveQueryApplier` silently invents a new UUID on malformed `payload.id`",
+   "status": "fixed",
+   "note": "SaveQueryApplier throws \"invalid id\" as its siblings do."
+  },
+  {
+   "id": "NR-P4-268",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/MCP/SearchControlTools.swift",
+   "title": "`RenameRecentSearchTool` trims only `.whitespaces`, allowing newline-only names",
+   "status": "fixed",
+   "note": "rename_recent_search trims newlines."
+  },
+  {
+   "id": "NR-P4-269",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/MCP/SearchExportTools.swift",
+   "title": "Swallowed encode error, blank `vospacePath`, and misclassified errors in `SearchExportTools`",
+   "status": "fixed",
+   "note": "Encoding error thrown; blank vospacePath refused; load_saved_search answers unknownTarget for an id not found (no UUID format check in the tool: the wiring already refuses it as not found)."
+  },
+  {
+   "id": "NR-P4-270",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/MCP/SearchObservationsTool.swift",
+   "title": "`SearchObservationsTool` silently clamps out-of-range `maxRec` instead of rejecting invalid values",
+   "status": "already-ok",
+   "note": "ToolInputSchema.outOfRange refuses an integer outside the schema minimum/maximum before the tool decodes."
+  },
+  {
+   "id": "NR-P4-271",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/MCP/SearchResultsControlTools.swift",
+   "title": "Non-deterministic key collision resolution in `SetResultsViewTool.Args.withColumnIDs()`",
+   "status": "fixed",
+   "note": "Two spellings of one column: the table's own id wins, on every run.",
+   "tests": [
+    "SearchToolArgumentTests.testTheTablesOwnColumnIDWinsOverItsOtherSpelling"
+   ]
+  },
+  {
+   "id": "NR-P4-272",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/MCP/TapSchemaTools.swift",
+   "title": "`ValidateADQLQueryTool` swallows `CancellationError` and schema fetch errors via `try?`",
+   "status": "fixed",
+   "note": "CancellationError rethrown; a failed schema read is said in schemaError. rowCap left as it is: TAPConfig.maxRecords is a constant above maxRec."
+  },
+  {
+   "id": "NR-P4-273",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/MCP/VizierConeSearchTool.swift",
+   "title": "`VizierConeSearchTool` swallows `CancellationError` and duplicates default column lookup",
+   "status": "fixed",
+   "note": "ToolFailureReason and CancellationError rethrown; default columns computed once."
+  },
+  {
+   "id": "NR-P4-274",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/Models/DataLinkResult.swift",
+   "title": "Case-sensitive MIME type, file extension, and boolean checks in `DataLinkResult`",
+   "status": "fixed",
+   "note": "Extension, content type and link_authorized compared without case.",
+   "tests": [
+    "DataLinkResultTests.testLinksAreReadAsXML"
+   ]
+  },
+  {
+   "id": "NR-P4-337",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Search/MCP/SearchControlTools.swift",
+   "title": "Duplicated hand-rolled `AITool.invoke` causes empty/null decode bugs and skipped arg validation across 14 Search tools",
+   "status": "fixed",
+   "note": "New LiveStateTool protocol (decode, empty/null = {}, answer) replaces the hand-written invoke of the fourteen tools; the data-train schema is shared. Unknown keys were already refused by the router (ToolInputSchema.check).",
+   "tests": [
+    "SearchToolArgumentTests.testOmittedArgumentsReachAToolWhoseArgumentsAreAllOptional"
+   ]
+  },
+  {
+   "id": "NR-P4-365",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Search/Models/DataLinkResult.swift",
+   "title": "Per-call `NSRegularExpression` compilation with `try!` in `DataLinkResult.fromVOTable`",
+   "status": "fixed",
+   "note": "The regexes are gone."
+  },
+  {
+   "id": "NR-P4-391",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "Verbinal/Search/MCP/SearchControlTools.swift",
+   "title": "Low cohesion in 704-line `SearchControlTools.swift` mixing form, data-train, tab, and recent-search write tools",
+   "status": "fixed",
+   "note": "Data-train tools moved to DataTrainTools.swift, recent-search writes to RecentSearchWriteTools.swift; SearchControlTools is under 600 and off the ceiling list. No shared applier helper: four short appliers."
+  },
+  {
+   "id": "NR-P4-423",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/Search/MCP/SetADQLEditorTool.swift",
+   "title": "Redundant `init()` and missing `wait` parameter in `SetADQLEditorTool.Args` initializer",
+   "status": "fixed",
+   "note": "init() removed; the one initializer takes wait."
+  },
+  {
+   "id": "NR-P4-424",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/Search/Models/DataTrainRow.swift",
+   "title": "Unused `DataTrainRow.fresh` property hardcoded to `true` and never read",
+   "status": "fixed",
+   "note": "The property and its argument are gone (DataTrainRow, DataTrainService, ViewModelTests). Caches kept with it still decode."
+  }
+ ]
+}

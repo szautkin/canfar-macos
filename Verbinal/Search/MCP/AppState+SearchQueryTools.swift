@@ -16,12 +16,12 @@ extension AppState {
     ) -> LoadSavedSearchTool {
         let activity = agentsService.activityStore
         return LoadSavedSearchTool(apply: { [weak self] savedID, recentID in
-            guard let self else { return "App state unavailable" }
+            guard let self else { return .backendError("App state unavailable") }
             return await MainActor.run {
                 if let savedID {
                     guard let uuid = UUID(uuidString: savedID),
                           let query = savedStore.queries.first(where: { $0.id == uuid }) else {
-                        return "Saved query not found: \(savedID)"
+                        return .unknownTarget("Saved query not found: \(savedID)")
                     }
                     self.pendingSearchLoad = AppState.PendingSearchLoad(kind: .adql(query.adql))
                     self.navigateTo(.search)
@@ -34,33 +34,33 @@ extension AppState {
                 if let recentID {
                     guard let uuid = UUID(uuidString: recentID),
                           let recent = recentStore.searches.first(where: { $0.id == uuid }) else {
-                        return "Recent search not found: \(recentID)"
+                        return .unknownTarget("Recent search not found: \(recentID)")
                     }
                     self.loadRecent(recent, via: "load_saved_search")
                     return nil
                 }
-                return "Pass savedQueryID or recentSearchID"
+                return .invalidArgument("Pass savedQueryID or recentSearchID")
             }
         })
     }
 
     func makeLoadRecentSearchTool(recentStore: RecentSearchStore) -> LoadRecentSearchTool {
         return LoadRecentSearchTool(apply: { [weak self] args in
-            guard let self else { return "App state unavailable" }
+            guard let self else { return .backendError("App state unavailable") }
             return await MainActor.run {
                 let recent: RecentSearch
                 if let id = args.recentSearchID {
                     guard let found = UUID(uuidString: id).flatMap({ uuid in
                         recentStore.searches.first(where: { $0.id == uuid })
-                    }) else { return "Recent search not found: \(id)" }
+                    }) else { return .unknownTarget("Recent search not found: \(id)") }
                     recent = found
                 } else if let index = args.index {
                     guard recentStore.searches.indices.contains(index) else {
-                        return "Recent search index \(index) out of range (count=\(recentStore.searches.count))"
+                        return .unknownTarget("Recent search index \(index) out of range (count=\(recentStore.searches.count))")
                     }
                     recent = recentStore.searches[index]
                 } else {
-                    return "Pass index or recentSearchID"
+                    return .invalidArgument("Pass index or recentSearchID")
                 }
                 self.loadRecent(recent, via: "load_recent_search")
                 return nil
@@ -82,21 +82,21 @@ extension AppState {
     func makeRunSavedQueryTool(savedStore: SavedQueryStore) -> RunSavedQueryTool {
         let activity = agentsService.activityStore
         return RunSavedQueryTool(apply: { [weak self] args in
-            guard let self else { return "App state unavailable" }
+            guard let self else { return .backendError("App state unavailable") }
             return await MainActor.run {
                 let query: SavedQuery
                 if let id = args.savedQueryID {
                     guard let found = UUID(uuidString: id).flatMap({ uuid in
                         savedStore.queries.first(where: { $0.id == uuid })
-                    }) else { return "Saved query not found: \(id)" }
+                    }) else { return .unknownTarget("Saved query not found: \(id)") }
                     query = found
                 } else if let name = args.name {
                     guard let found = savedStore.queries.first(where: { $0.name == name }) else {
-                        return "Saved query not found: \(name)"
+                        return .unknownTarget("Saved query not found: \(name)")
                     }
                     query = found
                 } else {
-                    return "Pass name or savedQueryID"
+                    return .invalidArgument("Pass name or savedQueryID")
                 }
                 self.navigateTo(.search)
                 self.searchModel.selectedTab = .adql
@@ -108,7 +108,8 @@ extension AppState {
                 Task { await self.searchModel.executeRawQuery(query.adql) }
                 // A query the checker refuses is not sent: that is not "applied".
                 let problems = ADQLValidator.problems(in: query.adql, schema: self.searchModel.tapSchema.cached)
-                return problems.isEmpty ? nil : "Not sent: \(problems.map(\.summary).joined(separator: "; "))"
+                return problems.isEmpty ? nil
+                    : .invalidArgument("Not sent: \(problems.map(\.summary).joined(separator: "; "))")
             }
         })
     }

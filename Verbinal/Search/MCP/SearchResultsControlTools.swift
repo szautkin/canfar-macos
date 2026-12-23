@@ -88,18 +88,12 @@ struct GetSearchResultsTool: JSONReadTool {
         """#
     )
 
+    /// The state and the rows, read together: a search starting or ending in
+    /// between would give one search's state with another's rows.
     let snapshot: @Sendable (Args) async -> Output
-    /// The search's readiness and error, read with the snapshot.
-    var readiness: @Sendable () async -> (state: SearchFormModel.Readiness, error: String?) = { (.ready, nil) }
 
     func handle(_ args: Args, context: AIToolContext) async throws -> Output {
-        // Read first: a search ending in between reads as still running,
-        // never its old rows as the new ones.
-        let now = await readiness()
-        var output = await snapshot(args)
-        output.state = now.state.rawValue
-        output.searchError = now.state == .failed ? now.error : nil
-        return output
+        await snapshot(args)
     }
 }
 
@@ -107,9 +101,7 @@ struct GetSearchResultsTool: JSONReadTool {
 
 /// Steer the results table: sort, filters, pagination, column
 /// visibility, display units. Live-applied view state.
-struct SetResultsViewTool: AITool {
-    static let verbClass: VerbClass = .viewState
-    static let agentSafe: Bool = true
+struct SetResultsViewTool: LiveStateTool {
 
     struct Args: Decodable, Sendable {
         var sortColumnID: String?
@@ -174,28 +166,13 @@ struct SetResultsViewTool: AITool {
 
     let apply: @Sendable (Args) async -> ApplyResult
 
-    func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
-        let args: Args
-        do {
-            args = try JSONDecoder().decode(Args.self, from: arguments)
-        } catch {
-            return .failed(.invalidArgument(ArgumentProblem.said(error)))
-        }
+    func answer(_ args: Args) async throws -> Output {
         switch await apply(args.withColumnIDs()) {
         case .rejected(let message):
-            return .failed(.invalidArgument(message))
+            throw ToolFailureReason.invalidArgument(message)
         case .applied(let summary):
-            do {
-                let bytes = try JSONEncoder().encode(Output(
-                    applied: true,
-                    filteredCount: summary.filteredCount,
-                    currentPage: summary.currentPage,
-                    totalPages: summary.totalPages,
-                    note: summary.note))
-                return .data(bytes)
-            } catch {
-                return .failed(.backendError(errorWords(error)))
-            }
+            return Output(applied: true, filteredCount: summary.filteredCount, currentPage: summary.currentPage,
+                          totalPages: summary.totalPages, note: summary.note)
         }
     }
 }
@@ -209,8 +186,13 @@ extension SetResultsViewTool.Args {
         var copy = self
         copy.sortColumnID = sortColumnID.map(own)
         copy.visibleColumns = visibleColumns?.map(own)
-        copy.filters = filters.map { Dictionary($0.map { (own($0.key), $0.value) }, uniquingKeysWith: { _, last in last }) }
-        copy.columnUnits = columnUnits.map { Dictionary($0.map { (own($0.key), $0.value) }, uniquingKeysWith: { _, last in last }) }
+        // Given under both spellings, the table's own id wins, on every run.
+        func keyed(_ given: [String: String]) -> [String: String] {
+            let aliasesFirst = given.sorted { (own($0.key) == $0.key ? 1 : 0, $0.key) < (own($1.key) == $1.key ? 1 : 0, $1.key) }
+            return Dictionary(aliasesFirst.map { (own($0.key), $0.value) }, uniquingKeysWith: { _, last in last })
+        }
+        copy.filters = filters.map(keyed)
+        copy.columnUnits = columnUnits.map(keyed)
         return copy
     }
 }

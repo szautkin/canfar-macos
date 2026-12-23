@@ -60,8 +60,8 @@ enum ResultExportService {
         return URLSession(configuration: config)
     }
 
-    /// Download the full server-side query result and stage it at a stable
-    /// temp URL named `results.<ext>`, returning that URL.
+    /// Download the full server-side query result and stage it as
+    /// `results.<ext>` in a temp folder of its own, returning that URL.
     ///
     /// On a non-200 response (or an invalid one) the downloaded temp file is
     /// removed before throwing, so no stray temp files are left behind.
@@ -87,24 +87,17 @@ enum ResultExportService {
             throw ExportError.httpStatus(http.statusCode)
         }
 
-        let filename = "results.\(ext)"
-        let stableTemp = FileManager.default.temporaryDirectory
-            .appendingPathComponent(filename)
         do {
-            if FileManager.default.fileExists(atPath: stableTemp.path) {
-                try FileManager.default.removeItem(at: stableTemp)
-            }
-            try FileManager.default.moveItem(at: tempURL, to: stableTemp)
+            return try staged(named: "results.\(ext)") { try FileManager.default.moveItem(at: tempURL, to: $0) }
         } catch {
             // Move failed — clean up the original download so we don't leak it.
             try? FileManager.default.removeItem(at: tempURL)
             throw error
         }
-        return stableTemp
     }
 
-    /// Write the supplied rows + visible columns to a temp URL named
-    /// `results.<format.pathExtension>` and return that URL.
+    /// Write the supplied rows + visible columns to
+    /// `results.<format.pathExtension>` in a temp folder of its own and return that URL.
     ///
     /// Throws ``ExportError/noRows`` for an empty input (so the caller surfaces
     /// a clear message instead of writing a header-only file). On any write
@@ -118,24 +111,25 @@ enum ResultExportService {
             throw ExportError.noRows
         }
 
-        let filename = "results.\(format.pathExtension)"
-        let tempURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent(filename)
+        return try staged(named: "results.\(format.pathExtension)") {
+            try ClientExporter.write(rows: rows, columns: columns, format: format, to: $0)
+        }
+    }
 
+    /// Each export has a folder of its own: two at once, the person's and an
+    /// assistant's, would otherwise take each other's file. Removed when
+    /// `write` fails.
+    private static func staged(named name: String, write: (URL) throws -> Void) throws -> URL {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("export-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent(name)
         do {
-            if FileManager.default.fileExists(atPath: tempURL.path) {
-                try FileManager.default.removeItem(at: tempURL)
-            }
-            try ClientExporter.write(
-                rows: rows,
-                columns: columns,
-                format: format,
-                to: tempURL
-            )
+            try write(url)
         } catch {
-            try? FileManager.default.removeItem(at: tempURL)
+            try? FileManager.default.removeItem(at: folder)
             throw error
         }
-        return tempURL
+        return url
     }
 }

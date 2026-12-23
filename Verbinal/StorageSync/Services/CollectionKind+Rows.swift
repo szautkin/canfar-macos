@@ -21,3 +21,9 @@ extension CollectionKind {
                           uniquingKeysWith: { first, _ in first })
     }
 }
+
+extension CollectionKind {
+    func exportedCount() async -> Int {
+        Set(await collection.items().filter { $0.removedAt == nil }.map(\.fileName)).count
+    }
+}

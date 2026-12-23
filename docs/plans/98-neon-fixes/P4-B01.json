@@ -1,0 +1,308 @@
+{
+ "batch": "P4-B01",
+ "findings": [
+  {
+   "id": "NR-P4-001",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/Research/MCP/AppState+MoveToTools.swift",
+   "title": "showMoveTo drops keepOnly, opening destructive removal sheet for keepCopy: true",
+   "status": "fixed",
+   "note": "show_move_to passes the plan's keepOnly to the sheet.",
+   "tests": [
+    "MoveToToolsTests.testShowMoveToKeepingACopyNeverOffersARemoval"
+   ]
+  },
+  {
+   "id": "NR-P4-028",
+   "severity": "S2",
+   "category": "ARCH",
+   "file": "Verbinal/Research/MCP/ClearResearchArchiveTool.swift",
+   "title": "ClearResearchArchiveApplier bypasses ResearchModel and leaves dangling selectedObservation/moveTo state",
+   "status": "fixed",
+   "note": "clear_research_archive also drops the selection and closes Move To."
+  },
+  {
+   "id": "NR-P4-030",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Cutouts/Services/LocalCutouts.swift",
+   "title": "LocalCutoutSource.check accepts unreadable files and band-only specs that fail at cut time",
+   "status": "fixed",
+   "note": "LocalCutoutSource.check refuses an unavailable file and a cut with no region (new CutoutIssue.unavailable/needsRegion); the maker says the same.",
+   "tests": [
+    "LocalCutoutTests.testAFileThatCannotBeReadAndABandAloneAreRefusedBeforeTheCut"
+   ]
+  },
+  {
+   "id": "NR-P4-031",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Cutouts/Services/LocalCutouts.swift",
+   "title": "LocalCutoutSource.open never starts security-scoped resource access",
+   "status": "fixed",
+   "note": "open() reads inside the URL's security scope (paired). Not testable without a sandbox-external file."
+  },
+  {
+   "id": "NR-P4-032",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Cutouts/ViewModels/CutoutEditorModel.swift",
+   "title": "CutoutEditorModel leaks stale region fields on source switch / band-only specs and blocks band-only editing",
+   "status": "fixed",
+   "note": "A spec with no region clears the region fields; blank region fields with a wavelength give a band-only spec.",
+   "tests": [
+    "CutoutEditorTests.testABandAloneIsASpecAndNoRegionClearsTheFields"
+   ]
+  },
+  {
+   "id": "NR-P4-033",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/FileBrowser/Services/LocalFolderAccessStore.swift",
+   "title": "grantAccess/resolveAll leaks security-scoped resources and breaks revoke()",
+   "status": "fixed",
+   "note": "A grant starts only its own folder's scope (the replaced one is stopped); a failed start is not listed; one persist; the panel opens in the real home.",
+   "tests": [
+    "LocalFolderAccessStoreTests.testAGrantStartsOnlyItsOwnFolder"
+   ]
+  },
+  {
+   "id": "NR-P4-034",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/FileBrowser/ViewModels/FileBrowserModel.swift",
+   "title": "FileBrowserModel goUp() escapes rootURL after grantAccess and loops at '/'",
+   "status": "fixed",
+   "note": "Paths are compared resolved, up never passes the root or reaches '/', out of reach above a granted folder goes back to the start; grant errors are shown.",
+   "tests": [
+    "FileBrowserModelTests.testUpStopsAtTheRootThroughALink"
+   ]
+  },
+  {
+   "id": "NR-P4-035",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RecentFiles/Services/RecentFiles.swift",
+   "title": "RecentFiles ignores bookmarkDataIsStale and deduplicates on unnormalized paths",
+   "status": "fixed",
+   "note": "Moved files and stale bookmarks are renewed, one file by two paths is one entry, failures are logged.",
+   "tests": [
+    "RecentFilesTests.testOneFileByTwoPathsIsOneEntry"
+   ]
+  },
+  {
+   "id": "NR-P4-036",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RecentFiles/Services/RecentFiles.swift",
+   "title": "RecentFiles resolves bookmarks on @MainActor without .withoutMounting / .withoutUI",
+   "status": "fixed",
+   "note": "Listing resolves without UI or mounting, and an item on an unmounted volume is kept (not listed) rather than forgotten. A click may still mount."
+  },
+  {
+   "id": "NR-P4-037",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/MCP/AppState+CutoutTools.swift",
+   "title": "show_cutout_editor ignores cutBy alone and drops search hints when artifactId is specified",
+   "status": "fixed",
+   "note": "cutBy opens the editor on that way, and the search's hints are used. cutBy alone with several files is now refused with the names, as download_cutout does."
+  },
+  {
+   "id": "NR-P4-038",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/MCP/AppState+CutoutTools.swift",
+   "title": "DownloadCutoutApplier swallows companion move failures, leaks companion temp files, and duplicates placement logic",
+   "status": "fixed",
+   "note": "Companions go through ResearchModel.placeCompanions, losses are said in the ack's note, temp files are removed on failure, the record is completed from the archive."
+  },
+  {
+   "id": "NR-P4-039",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/MCP/AppState+MoveToTools.swift",
+   "title": "applyMoveResearchFiles throws wrong error type and has incomplete multi-file TOCTOU check",
+   "status": "fixed",
+   "note": "Signed out is a ProposalApplyError and an unknown `to` is refused. Per-file drift from copy to removal is already caught: `removes` is compactMap'ed over all rows, so any new removing step changes it.",
+   "tests": [
+    "MoveToToolsTests.testAMoveApprovedAfterSigningOutFailsAsAProposal"
+   ]
+  },
+  {
+   "id": "NR-P4-040",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/MCP/AppState+ResearchTools.swift",
+   "title": "Stringly-typed switch default silently executes destructive removeFromStorage",
+   "status": "fixed",
+   "note": "A closed enum for the four moves."
+  },
+  {
+   "id": "NR-P4-041",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/MCP/AppState+ResearchTools.swift",
+   "title": "Research file transfer checks mishandle kept-file-only records, missing files, and nil self",
+   "status": "fixed",
+   "note": "No main file lists the names; signed out and a missing Mac file are refused when asked; remove lists only files on this Mac.",
+   "tests": [
+    "MoveToToolsTests.testATransferIsRefusedSignedOutOrWithTheFileGone"
+   ]
+  },
+  {
+   "id": "NR-P4-172",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Cutouts/Services/LocalCutouts.swift",
+   "title": "LocalCutoutMaker uses shared non-unique temp paths and leaks temp files on companion failure",
+   "status": "fixed",
+   "note": "Each local cut writes into its own staging folder, removed on failure and once emptied; two companions can no longer take the cutout's name."
+  },
+  {
+   "id": "NR-P4-173",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/FileBrowser/Services/LocalFolderAccessStore.swift",
+   "title": "nonisolated realUserHome() calls non-thread-safe getpwuid() concurrently",
+   "status": "fixed",
+   "note": "getpwuid_r, read once."
+  },
+  {
+   "id": "NR-P4-220",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/FileBrowser/Views/FileBrowserPanel.swift",
+   "title": "FileBrowserPanel performs late dependency injection of model.access in .task",
+   "status": "partial",
+   "note": "Grant button disabled while granting and the plural uses inflection. The store is still injected in the panel's .task: it is the only first caller of loadDirectory."
+  },
+  {
+   "id": "NR-P4-237",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Cutouts/Services/CutoutService.swift",
+   "title": "CutoutService swallows CancellationError as a DataLink failure and silently drops CAOM2 errors",
+   "status": "fixed",
+   "note": "A cancelled lookup returns no problems; a CAOM2 failure is logged."
+  },
+  {
+   "id": "NR-P4-238",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Cutouts/Views/CutoutEditorView.swift",
+   "title": "CutoutSketch.layout produces negative scale when canvas size <= 2 * margin",
+   "status": "fixed",
+   "note": "Nothing is drawn when the canvas is within its margins."
+  },
+  {
+   "id": "NR-P4-239",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/FileBrowser/Services/LocalFolderAccessStore.swift",
+   "title": "LocalFolderAccessStore candidateURLs prioritizes CWD over Downloads for relative paths and skips symlink normalization in hasAccess",
+   "status": "fixed",
+   "note": "Downloads is tried before the working directory; hasAccess follows links of what exists; isDescendant reused; doc comment corrected.",
+   "tests": [
+    "LocalFolderAccessStoreTests"
+   ]
+  },
+  {
+   "id": "NR-P4-240",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Research/MCP/AppState+CutoutTools.swift",
+   "title": "Cutout MCP tools return misleading empty-options domain errors when AppState is nil",
+   "status": "partial",
+   "note": "noteLive used. self == nil is unreachable (AppState lives as long as the app), so the closures' signatures are left."
+  },
+  {
+   "id": "NR-P4-317",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/Research/MCP/AppState+ResearchTools.swift",
+   "title": "nonisolated flatten uses nonisolated(unsafe) ISO8601DateFormatter and list tool runs sync disk I/O on @MainActor",
+   "status": "partial",
+   "note": "The list's file checks now run off the main actor. No race: ISO8601DateFormatter is thread-safe. original(of:) scans only for a mistyped legacy ID, so no index added."
+  },
+  {
+   "id": "NR-P4-326",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Cutouts/Services/LocalCutouts.swift",
+   "title": "LocalCutoutSource.companions duplicates FITS extension matching and misses .fits.gz files",
+   "status": "fixed",
+   "note": "Companions are picked with FileHelper.isFITS(name:), so gzipped ones are found."
+  },
+  {
+   "id": "NR-P4-327",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Research/MCP/AppState+MoveToTools.swift",
+   "title": "Research record lookup + likelyID hint logic is duplicated across 4 sites with inconsistent trimming",
+   "status": "fixed",
+   "note": "One sentence for a missing record (ObservationStore.missingRecordWords); record(identifiedBy:) already trims."
+  },
+  {
+   "id": "NR-P4-352",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Cutouts/Services/CutoutService.swift",
+   "title": "CutoutService.fetch performs and awaits an unused CAOM2 network fetch on every SODA download",
+   "status": "fixed",
+   "note": "fetch reads DataLink only; the CAOM2 sizes are asked by options() alone."
+  },
+  {
+   "id": "NR-P4-353",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Cutouts/ViewModels/CutoutEditorModel.swift",
+   "title": "CutoutEditorModel + CutoutEditorView recompute spec and FITSCutter.plan 4-7x per keystroke on @MainActor",
+   "status": "fixed",
+   "note": "One Evaluation (spec, check, size) per body pass and per show_cutout_editor. check and size still plan once each."
+  },
+  {
+   "id": "NR-P4-354",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/FileBrowser/ViewModels/FileBrowserModel.swift",
+   "title": "FileBrowserModel.loadDirectory runs synchronous directory enumeration on @MainActor",
+   "status": "fixed",
+   "note": "Listing runs off the main actor; a newer load supersedes it. loadDirectory returns its task, tests await it.",
+   "tests": [
+    "FileBrowserModelTests"
+   ]
+  },
+  {
+   "id": "NR-P4-395",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/Cutouts/Views/CutoutEditorView.swift",
+   "title": "CutoutEditorView uses unkeyed .task and id: \\.self on potentially non-unique lists",
+   "status": "fixed",
+   "note": ".task(id:), problems keyed by index, image names made unique in the model."
+  },
+  {
+   "id": "NR-P4-405",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "Verbinal/Cutouts/Services/CutoutIssueText.swift",
+   "title": "CutoutIssue.localizedMessage duplicates all 21 English strings from CutoutIssue.message",
+   "status": "by-design",
+   "note": "The kit's message is the English an assistant is told (its doc comment); the app's catalogue needs the literals in the app (String(localized:)). A locale-forced LocalizedStringResource would not give either. The compiler holds the two switches together."
+  },
+  {
+   "id": "NR-P4-416",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/FileBrowser/Models/LocalFileNode.swift",
+   "title": "LocalFileNode.modifiedDate is unread dead data and supportedExtensions duplicates FileHelper.isFITS",
+   "status": "fixed",
+   "note": "modifiedDate removed; supportedExtensions is built from FileHelper.fitsExtensions. PrivacyInfo left as it is.",
+   "tests": [
+    "FileBrowserModelTests"
+   ]
+  }
+ ]
+}

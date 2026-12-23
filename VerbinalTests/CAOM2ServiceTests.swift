@@ -133,6 +133,21 @@ final class CAOM2ServiceTests: XCTestCase {
 
     // MARK: - Cache
 
+    func testCallersOfTheSameRecordShareOneRequest() async throws {
+        let counter = Locked(0)
+        let service = makeService { request in
+            counter.increment()
+            return (
+                HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+                Data(Self.validXML.utf8)
+            )
+        }
+        async let first = service.fetch(publisherID: Self.publisherID)
+        async let second = service.fetch(publisherID: Self.publisherID)
+        _ = try await (first, second)
+        XCTAssertEqual(counter.value, 1)
+    }
+
     func testFetchCachesResultsByObservationURI() async throws {
         let counter = Locked(0)
         let service = makeService { request in

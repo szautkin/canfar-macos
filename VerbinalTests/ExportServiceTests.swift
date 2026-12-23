@@ -491,4 +491,14 @@ final class ExportServiceTests: XCTestCase {
         let json = String(decoding: try XCTUnwrap(output.jsonFiles["observations.json"]), as: UTF8.self)
         XCTAssertFalse(json.contains("bookmarkData"))
     }
+    func testSearchExportMarkdownCarriesAnEditorQuery() async throws {
+        let recent = makeRecentSearchStore()
+        recent.save(RecentSearch(name: "q", formSnapshot: SearchFormSnapshot(), adql: "SELECT '```' FROM caom2.Plane"))
+        let exporter = SearchExporter(savedQueryStore: makeSavedQueryStore(), recentSearchStore: recent)
+
+        let output = try await exporter.export(options: ExportOptions(includeSearchHistory: true))
+
+        let markdown = output.markdownFiles["queries.md"] ?? ""
+        XCTAssertTrue(markdown.contains("````sql\nSELECT '```' FROM caom2.Plane\n````"), markdown)
+    }
 }

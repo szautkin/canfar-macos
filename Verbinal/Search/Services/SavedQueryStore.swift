@@ -56,6 +56,7 @@ final class SavedQueryStore {
     }
 
     func remove(_ query: SavedQuery) {
+        guard queries.contains(where: { $0.id == query.id }) else { return }
         queries.removeAll { $0.id == query.id }
         persistence.write(queries)
         changes.done("delete_saved_query", "the saved query \"\(query.name)\"")
@@ -97,6 +98,8 @@ final class SavedQueryStore {
     /// Brings a v1 file to v2: the newest row of each query, its `&amp;`
     /// unescaped once.
     private nonisolated static func migrate(_ rows: [SavedQuery], from version: Int) -> [SavedQuery] {
+        // A later version's rows are not unescaped a second time.
+        guard version < 2 else { return rows }
         var seen = Set<UUID>()
         let newest = rows.sorted { $0.savedAt > $1.savedAt }.filter { seen.insert($0.id).inserted }
         return newest.map { row in

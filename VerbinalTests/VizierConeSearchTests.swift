@@ -222,4 +222,14 @@ final class VizierConeSearchTests: XCTestCase {
             XCTAssertFalse(message.contains("<?xml"), message)
         }
     }
+    func testNamesACallerGivesAreQuoted() {
+        let adql = TAPClient.vizierConeADQL(catalogue: "a\" WHERE 1=1 --", raDeg: 1, decDeg: 2, radiusDeg: 0.1,
+                                            raColumn: "RA(ICRS)", decColumn: "DEJ2000")
+        XCTAssertTrue(adql.contains("FROM \"a\"\" WHERE 1=1 --\""), adql)
+        XCTAssertTrue(adql.contains("POINT('ICRS', \"RA(ICRS)\", DEJ2000)"), adql)
+    }
+
+    func testASingleQuotedReasonIsRead() {
+        XCTAssertEqual(TAPClient.errorReason("<INFO name='QUERY_STATUS' value='ERROR'>no &apos;x&apos;</INFO>"), "no 'x'")
+    }
 }

@@ -175,11 +175,12 @@ struct DownloadedObservation: Codable, Identifiable, Equatable {
     /// said "not downloaded" while the spectrum was on the Mac and in storage
     /// (the person's report, 2026-11-05).
     var places: FilePlaces {
-        FilePlaces(onMac: allFiles.contains { $0.places.onMac }, inStorage: allFiles.contains { $0.places.inStorage })
+        FilePlaces(onMac: hasMainFile || keptFiles.contains { $0.places.onMac },
+                   inStorage: isInStorage || keptFiles.contains { $0.places.inStorage })
     }
 
     /// It keeps a file, anywhere.
-    var hasFiles: Bool { !allFiles.isEmpty }
+    var hasFiles: Bool { hasMainFile || isInStorage || !keptFiles.isEmpty }
 
     /// Its files' sizes together, of those whose size is known.
     var filesSize: Int64? {
@@ -196,7 +197,7 @@ struct DownloadedObservation: Codable, Identifiable, Equatable {
     /// bookmark first, else at its path — what Spec Viewer's projects and
     /// `open_spectrum`'s `file` open (plan 55).
     func readableURL(of file: KeptFile) -> URL? {
-        file.isMain ? (bookmarkedFile()?.url ?? resolvedReadableURL) : (file.local.bookmarked()?.url ?? file.local.readableURL)
+        file.local.grantedURL
     }
 
     /// The file of that name wherever it is, the main one included — by
@@ -204,7 +205,7 @@ struct DownloadedObservation: Codable, Identifiable, Equatable {
     /// folder had one of that name already.
     func anyFile(named name: String) -> KeptFile? {
         if let file = keptFiles.first(where: { $0.name == name }) { return file }
-        guard let main = mainKeptFile else { return nil }
+        guard !name.isEmpty, let main = mainKeptFile else { return nil }
         let names = [localPath, storagePath ?? ""].map { ($0 as NSString).lastPathComponent }
         return names.contains(name) ? main : nil
     }
@@ -229,6 +230,19 @@ struct DownloadedObservation: Codable, Identifiable, Equatable {
         return record
     }
 
+    /// Without the entry of the main file's name kept only in storage: that
+    /// is the main file's copy there, and one name is one file.
+    func mergingStorageTwin() -> DownloadedObservation {
+        guard hasMainFile, let twin = keptFiles.first(where: { $0.name == mainFile.name && $0.localPath.isEmpty }) else {
+            return self
+        }
+        var record = self
+        record.storagePath = storagePath ?? twin.storagePath
+        let list = keptFiles.filter { $0.name != twin.name }
+        record.files = list.isEmpty ? nil : list
+        return record
+    }
+
     /// The same observation without its file `name` on this Mac — the main
     /// one when that is its name. A file also in the person's storage stays
     /// known there.
@@ -250,6 +264,6 @@ struct DownloadedObservation: Codable, Identifiable, Equatable {
 
     /// Display filename extracted from the local path; empty without a file.
     var filename: String {
-        localURL?.lastPathComponent ?? ""
+        mainFile.name
     }
 }

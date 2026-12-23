@@ -152,4 +152,27 @@ final class VizierFallbackTests: XCTestCase {
         struct GenericError: Error {}
         XCTAssertFalse(TAPClient.isHostFailoverWorthy(GenericError()))
     }
+    /// A search that was stopped asks no other host.
+    func testCancelledRequestsAreNotFailoverWorthy() {
+        XCTAssertFalse(TAPClient.isHostFailoverWorthy(URLError(.cancelled)))
+        XCTAssertFalse(TAPClient.isHostFailoverWorthy(URLError(.badURL)))
+    }
+
+    func testACancelledRequestAsksNoOtherMirror() async {
+        let asked = Locked(0)
+        MockURLProtocol.requestHandler = { _ in
+            asked.increment()
+            throw URLError(.cancelled)
+        }
+        defer { MockURLProtocol.requestHandler = nil }
+        var client = VizierClient(tap: TAPClient(session: MockURLProtocol.mockSession()),
+                                  mirrors: { CatalogueMirror.defaults }, state: { _ in .unknown })
+        client.session = MockURLProtocol.mockSession()
+        do {
+            _ = try await client.cone(.init(catalogue: "V/50/catalog", raDeg: 1, decDeg: 2, radiusDeg: 0.1,
+                                            raColumn: "RAJ2000", decColumn: "DEJ2000", columns: nil, maxRec: 5))
+            XCTFail("nothing answered")
+        } catch {}
+        XCTAssertEqual(asked.value, 1)
+    }
 }

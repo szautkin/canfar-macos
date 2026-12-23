@@ -1,0 +1,306 @@
+{
+ "batch": "P4-B11",
+ "findings": [
+  {
+   "id": "NR-P4-136",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Views/SearchResultsView.swift",
+   "title": "Non-macOS export actions silently discard results and leak temporary files",
+   "status": "already-ok",
+   "note": "project.yml excludes Search/** from the iOS target, so the dead iOS branch never ran. The export was rewritten (232) and there removes the file where there is no save panel."
+  },
+  {
+   "id": "NR-P4-137",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Storage/Helpers/VOSpaceRelativePath.swift",
+   "title": "VOSpaceRelativePath misses multiple leading slashes and slices by unaligned lowercased count",
+   "status": "fixed",
+   "note": "All leading slashes dropped; the prefix is cut by the range found, not by count.",
+   "tests": [
+    "StorageEdgeTests.testSlashesAndTraversalInAPath"
+   ]
+  },
+  {
+   "id": "NR-P4-138",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Storage/Helpers/VOSpaceXMLParser.swift",
+   "title": "parseNode merges descendant child-node properties into the root node when children are present",
+   "status": "fixed",
+   "note": "parseNode takes only node/properties/property, via new SimpleXML.elements(path:).",
+   "tests": [
+    "StorageEdgeTests.testANodesTypeAndPropertiesAreItsOwn"
+   ]
+  },
+  {
+   "id": "NR-P4-139",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Storage/Helpers/VOSpaceXMLParser.swift",
+   "title": "parseRootNodeType uses brittle substring matching that misclassifies URIs containing node type names",
+   "status": "fixed",
+   "note": "The root element's type attribute is read with XMLParser (new SimpleXML.root), not the tag text.",
+   "tests": [
+    "StorageEdgeTests.testANodesTypeAndPropertiesAreItsOwn"
+   ]
+  },
+  {
+   "id": "NR-P4-140",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Storage/MCP/AppState+StorageTools.swift",
+   "title": "makeReadVOSpaceFileTool silently drops statedContentType from FetchResult",
+   "status": "fixed",
+   "note": "The wiring returns the service's FetchResult, statedContentType included. No test: the wiring needs a signed-in AppState and a live service."
+  },
+  {
+   "id": "NR-P4-141",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Storage/MCP/OpenVOSpaceFileTool.swift",
+   "title": "OpenVOSpaceFileTool substring check for `..` falsely rejects valid filenames containing `..`",
+   "status": "fixed",
+   "note": "\"..\" refused as a path segment only; newlines trimmed."
+  },
+  {
+   "id": "NR-P4-142",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Storage/MCP/PlatformQuotaReadTools.swift",
+   "title": "Unchecked Int(Double) conversion on gpu.perSession can trap on NaN/Inf/out-of-range values",
+   "status": "fixed",
+   "note": "NaN and infinity were already rejected by GPUStats.read, but a huge maxGPU within a huge total still trapped Int(); now Int(exactly:).",
+   "tests": [
+    "StorageEdgeTests.testAGPUShareTooLargeForAnIntDoesNotStopTheTool"
+   ]
+  },
+  {
+   "id": "NR-P4-143",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Storage/MCP/ReadVOSpaceFileTool.swift",
+   "title": "imageAnswer returns mid-file slices and 0-byte reads as whole images when totalBytes is nil",
+   "status": "fixed",
+   "note": "An image answer needs offset 0, not truncated, at least one byte, and the total when known.",
+   "tests": [
+    "StorageEdgeTests.testASliceOfUnknownSizeIsNoPicture"
+   ]
+  },
+  {
+   "id": "NR-P4-144",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Storage/MCP/ReadVOSpaceFileTool.swift",
+   "title": "Unchecked offset addition can overflow/trap and empty path is not validated in ReadVOSpaceFileTool",
+   "status": "fixed",
+   "note": "Blank path and an offset near Int.max refused.",
+   "tests": [
+    "StorageEdgeTests.testAFarOffsetIsRefused",
+    "StorageEdgeTests.testAReadsFailureKeepsItsReason"
+   ]
+  },
+  {
+   "id": "NR-P4-196",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Storage/Helpers/VOSpaceXMLParser.swift",
+   "title": "Unsound nonisolated(unsafe) shared ISO8601DateFormatter and DateFormatter instances",
+   "status": "already-ok",
+   "note": "Apple documents NSDateFormatter and NSISO8601DateFormatter as thread-safe on the deployment systems, as the comment says; the formatters are never mutated after creation."
+  },
+  {
+   "id": "NR-P4-216",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "Verbinal/Storage/MCP/SetVOSpaceACLTool.swift",
+   "title": "SetVOSpaceACLTool fails to validate group URIs, allowing summary/apply mismatch and space-delimited group injection",
+   "status": "fixed",
+   "note": "Groups trimmed; blank ones and ones with spaces refused; path trims newlines; the normalized arrays go in the payload.",
+   "tests": [
+    "StorageEdgeTests.testABlankGroupDoesNotReadAsARevoke"
+   ]
+  },
+  {
+   "id": "NR-P4-217",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "Verbinal/Storage/MCP/StorageFolderTool.swift",
+   "title": "ShowStorageFolderTool fails open on `..` path traversal and reports shown: true",
+   "status": "fixed",
+   "note": "homeRelative refuses \"..\".",
+   "tests": [
+    "StorageEdgeTests.testSlashesAndTraversalInAPath"
+   ]
+  },
+  {
+   "id": "NR-P4-232",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/Search/Views/SearchResultsView.swift",
+   "title": "SearchResultsView directly instantiates VOSpace/network services and mutates global singletons",
+   "status": "fixed",
+   "note": "Export writing, storage upload and save panel moved to SearchResultsExport (Search/Views); the view keeps progress and error state."
+  },
+  {
+   "id": "NR-P4-302",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/Views/SearchResultsView.swift",
+   "title": "presentExportSavePanel swallows save errors silently and leaks temp files on failure",
+   "status": "fixed",
+   "note": "A failed save now shows the Export failed alert and the temporary file is removed; the upload path removes the un-renamed file too."
+  },
+  {
+   "id": "NR-P4-303",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Storage/Helpers/VOSpaceContentType.swift",
+   "title": "VOSpaceContentType.isText fails on parameterized or mixed-case MIME types",
+   "status": "fixed",
+   "note": "Stated types are reduced to the lower-case essence; isText does the same.",
+   "tests": [
+    "StorageEdgeTests.testAStatedTypeIsReadWithoutItsParameters"
+   ]
+  },
+  {
+   "id": "NR-P4-304",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Storage/Helpers/VOSpaceContentType.swift",
+   "title": "VOSpaceContentType.dotfile classifies `..` as text/plain and byExtension omits `.fz` FITS files",
+   "status": "fixed",
+   "note": "Names of dots only are not dotfiles; fz is application/fits.",
+   "tests": [
+    "StorageEdgeTests.testAStatedTypeIsReadWithoutItsParameters"
+   ]
+  },
+  {
+   "id": "NR-P4-305",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Storage/Helpers/VOSpaceXMLParser.swift",
+   "title": "applyProperties breaks #date > #btime precedence when #btime precedes #date and skips whitespace trimming",
+   "status": "fixed",
+   "note": "mtime, date, btime picked after the loop in that order; property values trimmed.",
+   "tests": [
+    "StorageEdgeTests.testANodesTypeAndPropertiesAreItsOwn"
+   ]
+  },
+  {
+   "id": "NR-P4-306",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Storage/MCP/OpenVOSpaceFileTool.swift",
+   "title": "OpenVOSpaceFileTool rejects non-FITS spectrum tables when viewer is omitted, contradicting its contract and router",
+   "status": "by-design",
+   "note": "SpecEntryPointsTests.testAnAssistantsStorageOpenSaysWhichViewer requires a table without viewer to be refused. The tool and schema descriptions now say so."
+  },
+  {
+   "id": "NR-P4-307",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Storage/MCP/ReadVOSpaceFileTool.swift",
+   "title": "Substring `\"auth\"` error matching misclassifies unrelated errors and re-wraps ToolFailureReason",
+   "status": "fixed",
+   "note": "ToolFailureReason rethrown; authRequired for NetworkError.unauthorized, 401 and 403, not for the word auth.",
+   "tests": [
+    "StorageEdgeTests.testAReadsFailureKeepsItsReason"
+   ]
+  },
+  {
+   "id": "NR-P4-345",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Storage/Helpers/VOSpaceXMLParser.swift",
+   "title": "Duplicated XML escaping and VOSpaceNode construction inside VOSpaceXMLParser",
+   "status": "fixed",
+   "note": "buildContainerNodeXml uses escapeXML; parseNodeList and parseNode share node(attributes:properties:)."
+  },
+  {
+   "id": "NR-P4-346",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Storage/MCP/AppState+StorageTools.swift",
+   "title": "Duplicated listNodes closure in makeListVOSpacePathTool and makeGetVOSpaceNodeTool",
+   "status": "already-ok",
+   "note": "The two closures differ: one calls listNodes(path, limit) and maps a list, the other node(path) and maps an optional."
+  },
+  {
+   "id": "NR-P4-347",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Storage/MCP/StorageFolderTool.swift",
+   "title": "ShowStorageFolderTool.homeRelative duplicates path normalization and rejects /home/<user> paths",
+   "status": "fixed",
+   "note": "homeRelative uses VOSpaceRelativePath: /<user>, /home/<user>, /arc/home/<user>, case-insensitive.",
+   "tests": [
+    "StorageEdgeTests.testSlashesAndTraversalInAPath"
+   ]
+  },
+  {
+   "id": "NR-P4-380",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Search/Views/SearchResultsView.swift",
+   "title": "Row selection invalidates entire results table body and cell contextMenu recomputes visible columns",
+   "status": "partial",
+   "note": "Cells get the computed columns, so the context menu no longer filters again. An Equatable row subview is left: LazyVStack builds only visible rows, and an Equatable row over an observable model and closures risks stale cells without a screen check."
+  },
+  {
+   "id": "NR-P4-381",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Storage/MCP/ReadVOSpaceFileTool.swift",
+   "title": "ReadVOSpaceFileTool base64-encodes whole PNG/JPEG buffers only to immediately base64-decode them in imageAnswer",
+   "status": "fixed",
+   "note": "Output carries the raw bytes (not encoded) and no base64 is made for an image."
+  },
+  {
+   "id": "NR-P4-402",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/Storage/Helpers/StorageName.swift",
+   "title": "StorageName.problem accepts empty string, `.`, `..`, and `/` as valid single names",
+   "status": "already-ok",
+   "note": "Every caller guards these already: vospace_mkdir refuses empty, \"/\", \".\", \"..\"; UploadCheck and checkNames pass split components and refuse \"..\", and \".\" is dropped by VOSpaceRelativePath. Refusing \".\" inside problem() would refuse \"./x\" paths that work today."
+  },
+  {
+   "id": "NR-P4-403",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/Storage/MCP/OpenVOSpaceFileTool.swift",
+   "title": "OpenVOSpaceFileApplier swallows JSONEncoder failure with try? ?? Data()",
+   "status": "fixed",
+   "note": "Encoding error is thrown."
+  },
+  {
+   "id": "NR-P4-410",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "Verbinal/Storage/MCP/SetVOSpaceACLTool.swift",
+   "title": "Duplicate Args and Payload structs in SetVOSpaceACLTool",
+   "status": "fixed",
+   "note": "Payload is a typealias of Args."
+  },
+  {
+   "id": "NR-P4-429",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/Search/Views/SearchResultsView.swift",
+   "title": "Duplicate .accessibilityLabel modifiers on pagination buttons and stale cell-interaction comment",
+   "status": "fixed",
+   "note": "Duplicate accessibility labels and the stale comment removed."
+  },
+  {
+   "id": "NR-P4-430",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/Storage/MCP/AppState+StorageTools.swift",
+   "title": "Unused import AppKit in AppState+StorageTools.swift",
+   "status": "fixed",
+   "note": "import AppKit removed."
+  }
+ ]
+}

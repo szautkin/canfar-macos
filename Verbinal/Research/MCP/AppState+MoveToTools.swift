@@ -45,7 +45,7 @@ extension AppState {
         let plan = try moveToPlan(record, args)
         navigateTo(.research)
         researchModel.selectedObservation = record
-        let sheet = researchModel.openMoveTo(record, to: plan.to, keepCopy: plan.keepCopy)
+        let sheet = researchModel.openMoveTo(record, to: plan.to, keepCopy: plan.keepCopy, keepOnly: plan.isKeepOnly)
         sheet.plan.unchecked = plan.unchecked
         noteLive("show_move_to", "Opened Move To on \(sheet.title): \(sheet.plan.buttonTitle)")
         return MoveToView(sheet)
@@ -75,13 +75,19 @@ extension AppState {
 
     /// Makes the approved moves, if they still do what they did when asked.
     func applyMoveResearchFiles(_ payload: MoveResearchFilesTool.Payload) async throws -> AutoAppliedAck.Extra {
-        try requireSignInFor("Storage")
+        // An applier's failures are ProposalApplyError: signed out since it was asked.
+        guard isAuthenticated, !username.isEmpty else {
+            throw ProposalApplyError.backendError("Storage needs the person signed in to CANFAR")
+        }
+        guard let to = MoveToPlan.Place(rawValue: payload.to) else {
+            throw ProposalApplyError.backendError("\(payload.to) is no place to move to: storage or mac")
+        }
         let research = researchModel
         guard let id = UUID(uuidString: payload.id), let record = research.observationStore.observation(id: id) else {
             throw ProposalApplyError.backendError("the record \(payload.id) is no longer in Research")
         }
         let sheet = MoveToModel(record: record, transfer: research.transfer, store: research.observationStore,
-                                to: MoveToPlan.Place(rawValue: payload.to), keepCopy: payload.keepCopy)
+                                to: to, keepCopy: payload.keepCopy)
         sheet.plan.unchecked = Set(sheet.plan.files.map(\.name)).subtracting(payload.files)
         guard sheet.plan.active.map(\.name) == payload.files,
               sheet.plan.active.compactMap({ $0.step?.removes }).first?.rawValue == payload.removes else {
@@ -103,9 +109,8 @@ extension AppState {
 
     private func moveToRecord(_ raw: String) throws -> DownloadedObservation {
         let store = researchModel.observationStore
-        guard let record = store.record(identifiedBy: raw.trimmingCharacters(in: .whitespacesAndNewlines)) else {
-            let hint = store.likelyID(for: raw).map { " — did you mean \($0.uuidString)?" } ?? ""
-            throw ToolFailureReason.invalidArgument("no observation \"\(raw)\" in Research\(hint) — list_downloaded_observations gives the ids")
+        guard let record = store.record(identifiedBy: raw) else {
+            throw ToolFailureReason.invalidArgument(store.missingRecordWords(raw))
         }
         guard !record.allFiles.isEmpty else {
             throw ToolFailureReason.invalidArgument("\(MoveToModel.title(of: record)) has no file, on this Mac or in your storage — download_observation fetches it")

@@ -114,4 +114,27 @@ final class DataLinkResultTests: XCTestCase {
         XCTAssertEqual(result.firstThumbnail?.absoluteString, "https://example.com/thumb.jpg")
         XCTAssertNil(result.firstPreview)
     }
+
+    /// XML escapes `&` in a link's query, attributes may be quoted either way,
+    /// and another table's columns are not the links'.
+    func testLinksAreReadAsXML() {
+        let xml = """
+        <VOTABLE>
+        <RESOURCE type="results"><TABLE>
+        <FIELD name='access_url' datatype="char"/>
+        <FIELD name='semantics' datatype="char"/>
+        <FIELD name='content_type' datatype="char"/>
+        <FIELD name='link_authorized' datatype="boolean"/>
+        <DATA><TABLEDATA>
+        <TR class="x"><TD>https://example.com/data.FITS.FZ?ID=a&amp;RUNID=b</TD><TD>#this</TD><TD>application/FITS</TD><TD>TRUE</TD></TR>
+        </TABLEDATA></DATA>
+        </TABLE></RESOURCE>
+        <RESOURCE type="meta"><TABLE><FIELD name="other"/><DATA><TABLEDATA><TR><TD>no</TD></TR></TABLEDATA></DATA></TABLE></RESOURCE>
+        </VOTABLE>
+        """
+        let result = DataLinkResult.fromVOTable(xml)
+        XCTAssertEqual(result.directFiles.map(\.url.absoluteString), ["https://example.com/data.FITS.FZ?ID=a&RUNID=b"])
+        XCTAssertEqual(result.directFiles.first?.isUncompressedFITS, false)
+        XCTAssertTrue(result.faults.isEmpty)
+    }
 }

@@ -96,21 +96,45 @@ final class ObservationNoteStore {
     /// Save a note. Empty notes are removed entirely (no blank rows).
     /// - Parameter date: when it was changed, for one that changed elsewhere; else now.
     func save(_ note: ObservationNote, changedAt date: Date? = nil) {
-        var updated = note
-        // The column holds tags joined at commas, so they are kept split at them.
-        updated.tags = ObservationNote.cleaned(note.tags)
-        if updated.isEmpty {
-            remove(publisherID: note.publisherID)
-            return
+        // A failure is logged and recorded by saveAll.
+        try? saveAll([note], changedAt: date)
+    }
+
+    /// Saves every note in one transaction, or none, and throws why not.
+    func saveAll(_ changed: [ObservationNote], changedAt date: Date? = nil) throws {
+        var saved: [ObservationNote] = []
+        var emptied: [String] = []
+        for note in changed {
+            var updated = note
+            // The column holds tags joined at commas, so they are kept split at them.
+            updated.tags = ObservationNote.cleaned(note.tags)
+            updated.modifiedAt = date ?? Date()
+            if !updated.isEmpty { saved.append(updated) }
+            else if notes[note.publisherID] != nil { emptied.append(note.publisherID) }
         }
-        updated.modifiedAt = date ?? Date()
+        guard !saved.isEmpty || !emptied.isEmpty else { return }
         do {
-            try db.writer.write { [deviceID] d in try Self.upsert(updated, deviceID: deviceID, in: d) }
-            notes[updated.publisherID] = updated
-            changes.done("update_observation_note", "the note on \(updated.publisherID)")
+            try db.writer.write { [deviceID, saved, emptied] d in
+                for note in saved { try Self.upsert(note, deviceID: deviceID, in: d) }
+                for publisherID in emptied { try Self.bury(publisherID, deviceID: deviceID, in: d) }
+            }
         } catch {
             Self.logger.error("Save failed: \(error.localizedDescription, privacy: .public)")
-            changes.failed("update_observation_note", "the note on \(updated.publisherID)", because: error.localizedDescription)
+            for id in saved.map(\.publisherID) {
+                changes.failed("update_observation_note", "the note on \(id)", because: error.localizedDescription)
+            }
+            for id in emptied {
+                changes.failed("delete_observation_note", "the note on \(id)", because: error.localizedDescription)
+            }
+            throw error
+        }
+        for note in saved {
+            notes[note.publisherID] = note
+            changes.done("update_observation_note", "the note on \(note.publisherID)")
+        }
+        for id in emptied {
+            notes[id] = nil
+            changes.done("delete_observation_note", "the note on \(id)")
         }
     }
 
@@ -205,7 +229,7 @@ final class ObservationNoteStore {
 
     private static func joinTags(_ tags: [String]) -> String { tags.joined(separator: ", ") }
     private static func parseTags(_ s: String?) -> [String] {
-        (s ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        ObservationNote.cleaned([s ?? ""])
     }
 
     private static let encoder = JSONEncoder()

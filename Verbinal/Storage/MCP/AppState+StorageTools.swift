@@ -4,7 +4,6 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
-import AppKit
 import Foundation
 import VerbinalKit
 
@@ -27,10 +26,6 @@ extension AppState {
     func makeGetVOSpaceNodeTool(service: VOSpaceBrowserService) -> GetVOSpaceNodeTool {
         GetVOSpaceNodeTool(node: { [weak self] path in
             guard let self else { throw ToolFailureReason.backendError("appState gone") }
-            // `self.username` is a @MainActor property; direct
-            // `await` does the actor hop without the redundant
-            // `MainActor.run { self.username }` wrapper that
-            // tripped the strict-concurrency check.
             let username = await self.username
             guard !username.isEmpty else { throw ToolFailureReason.authRequired }
             return try await service.node(username: username, path: path).map(Self.flatten)
@@ -42,13 +37,7 @@ extension AppState {
             guard let self else { throw ToolFailureReason.backendError("appState gone") }
             let username = await self.username
             guard !username.isEmpty else { throw ToolFailureReason.authRequired }
-            let result = try await service.fetchBytes(
-                username: username,
-                path: path,
-                offset: offset,
-                maxBytes: maxBytes
-            )
-            return ReadVOSpaceFetchResult(data: result.data, totalBytes: result.totalBytes)
+            return try await service.fetchBytes(username: username, path: path, offset: offset, maxBytes: maxBytes)
         })
     }
 

@@ -54,7 +54,11 @@ enum TemporalBuilder {
             said: String(localized: "“\(input)” is not a date: write a day as 2020-01-01, a range as 2020..2021, or a bound as > 2019"),
             english: "“\(input)” is not a date: write a day as 2020-01-01, a range as 2020..2021, or a bound as > 2019")
         guard let raw = parseRangeRaw(input) else { return notADate }
-        let parts = [raw.lowerRaw, raw.upperRaw, raw.valueRaw].compactMap { $0 }
+        let parts = switch raw {
+        case .equals(let part), .lessThan(let part), .lessThanEquals(let part),
+             .greaterThan(let part), .greaterThanEquals(let part): [part]
+        case .range(let low, let high): [low, high]
+        }
         do {
             for part in parts { _ = try parseSingleDate(part) }
         } catch let missing as NoSuchDate {
@@ -63,8 +67,7 @@ enum TemporalBuilder {
         } catch {
             return notADate
         }
-        guard parts.count == (raw.operand == .range ? 2 : 1) else { return notADate }
-        if raw.operand == .range, let low = raw.lowerRaw, let high = raw.upperRaw,
+        if case .range(let low, let high) = raw,
            let from = try? dateToMJDValue(low), let to = try? dateToMJDValue(high), from > to {
             return DateProblem(said: String(localized: "“\(input)” runs backwards: give the earlier date first, \(high)..\(low)"),
                                english: "“\(input)” runs backwards: give the earlier date first, \(high)..\(low)")
@@ -108,45 +111,33 @@ enum TemporalBuilder {
         let column = TemporalTAPColumns.timeBoundsSamples
         guard let raw = parseRangeRaw(input) else { return nil }
 
-        var lower: Double
-        var upper: Double
-
-        switch raw.operand {
-        case .range:
-            guard let lowerRaw = raw.lowerRaw, let upperRaw = raw.upperRaw else { return nil }
-            do {
-                // The whole of the last day, month or year is in the range.
-                guard try dateToMJDValue(lowerRaw) <= dateToMJDValue(upperRaw) else { return nil }
-                lower = try expandSingleDateToRange(lowerRaw).lower
-                upper = try expandSingleDateToRange(upperRaw).upper
-            } catch { return nil }
-
-        case .lessThan, .lessThanEquals:
-            guard let upperRaw = raw.upperRaw else { return nil }
-            do {
-                let expanded = try expandSingleDateToRange(upperRaw)
-                upper = raw.operand == .lessThan ? expanded.lower : expanded.upper
-                lower = min(0, upper)
-            } catch { return nil }
-
-        case .greaterThan, .greaterThanEquals:
-            guard let lowerRaw = raw.lowerRaw else { return nil }
-            do {
-                let expanded = try expandSingleDateToRange(lowerRaw)
-                lower = raw.operand == .greaterThan ? expanded.upper : expanded.lower
-                upper = 1e8 // far future MJD
-            } catch { return nil }
-
-        case .equals:
-            guard let valueRaw = raw.valueRaw else { return nil }
-            do {
-                let expanded = try expandSingleDateToRange(valueRaw)
-                lower = expanded.lower
-                upper = expanded.upper
-            } catch { return nil }
-        }
+        guard let (lower, upper) = try? mjdBounds(of: raw) else { return nil }
 
         return "INTERSECTS( INTERVAL( \(lower), \(upper) ), \(column) ) = 1"
+    }
+
+    /// The MJDs a typed date constraint takes in: the whole of each day,
+    /// month or year named. Nil when a range runs backwards.
+    private static func mjdBounds(of raw: ParsedRangeRaw) throws -> (lower: Double, upper: Double)? {
+        let farFuture = 1e8
+        switch raw {
+        case .range(let first, let last):
+            guard try dateToMJDValue(first) <= dateToMJDValue(last) else { return nil }
+            return (try expandSingleDateToRange(first).lower, try expandSingleDateToRange(last).upper)
+        case .lessThan(let bound):
+            let upper = try expandSingleDateToRange(bound).lower
+            return (min(0, upper), upper)
+        case .lessThanEquals(let bound):
+            let upper = try expandSingleDateToRange(bound).upper
+            return (min(0, upper), upper)
+        case .greaterThan(let bound):
+            return (try expandSingleDateToRange(bound).upper, farFuture)
+        case .greaterThanEquals(let bound):
+            return (try expandSingleDateToRange(bound).lower, farFuture)
+        case .equals(let date):
+            let day = try expandSingleDateToRange(date)
+            return (day.lower, day.upper)
+        }
     }
 
     // MARK: - Time Clause

@@ -26,6 +26,7 @@ struct SpectralConstraintsView: View {
                 .help("Observation energy in the rest frame. Units: eV, keV, MeV, GeV")
 
             Toggle("Spectral cutout", isOn: $formState.spectralCutout)
+                .platformCheckboxToggle()
                 .help("Download only the search's wavelengths of each file that has them, cut on CADC's side")
         }
         .padding(12)

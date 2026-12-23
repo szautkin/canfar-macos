@@ -113,7 +113,7 @@ extension GetPlatformLoadTool.Output {
             gpu: stats.gpu.flatMap { gpu in
                 ResourceLoad(used: gpu.used, total: gpu.total).map {
                     .init(used: $0.used, free: $0.free, total: $0.total, percent: ($0.percent * 10).rounded() / 10,
-                          perSession: gpu.perSession.map { Int($0) })
+                          perSession: gpu.perSession.flatMap { Int(exactly: $0.rounded(.towardZero)) })
                 }
             },
             gpuFieldsNotRead: stats.gpuFieldsNotRead)

@@ -129,11 +129,17 @@ struct MoveToPlan: Equatable, Sendable {
         if let why = refused[file.name] { return (nil, .refused(why)) }
         let from = to.other
         let here = file.places.has(to), there = file.places.has(from)
+        if here, to == .mac, !file.onMacReadable {
+            // The record says it is here and it is not: the storage copy is the
+            // only one, and may be copied back but never removed.
+            return there && keepCopy && !isKeepOnly ? (.copy(to: .mac), nil) : (nil, .notOnMac)
+        }
         if here {
             // At the destination: kept in one place when that is asked for.
             return there && (isKeepOnly || !keepCopy) ? (.remove(from: from), nil) : (nil, .alreadyThere)
         }
-        guard there else { return (nil, .alreadyThere) }
+        // In neither place: nothing is at the destination.
+        guard there else { return (nil, .notOnMac) }
         if from == .mac, !file.onMacReadable { return (nil, .notOnMac) }
         return (keepCopy ? .copy(to: to) : .move(to: to), nil)
     }
@@ -176,6 +182,7 @@ struct MoveToPlan: Equatable, Sendable {
     /// What the button says, by what it does: "Copy to Storage", "Move 2
     /// Files to This Mac", "Remove from Storage".
     var buttonTitle: String {
+        let active = self.active
         let count = active.count
         if !active.isEmpty, active.allSatisfy({ if case .remove = $0.step { true } else { false } }) {
             return to == .storage
@@ -218,6 +225,7 @@ struct MoveToPlan: Equatable, Sendable {
     /// What the person is warned of: storage short of room, a copy removed —
     /// by a move once the other is there; keeping one copy, at once.
     var warnings: [String] {
+        let active = self.active
         guard signedIn, !active.isEmpty else { return [] }
         var lines: [String] = []
         if !fits { lines.append(String(localized: "There is not enough room in your storage for it.")) }

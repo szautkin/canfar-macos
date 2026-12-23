@@ -43,8 +43,8 @@ struct SyncConflictsOut: Encodable, Sendable {
     init(_ conflicts: [SyncConflict]) {
         let iso = SharedFormatters.iso8601
         self.conflicts = conflicts.map { conflict in
-            Conflict(id: conflict.id, collection: conflict.kind, collectionTitle: StorageSettingsTab.title(conflict.kind),
-                     item: conflict.title, reason: conflict.reason.rawValue, says: SyncConflictRow.reasonLine(conflict),
+            Conflict(id: conflict.id, collection: conflict.kind, collectionTitle: StorageKindCatalog.title(conflict.kind),
+                     item: conflict.title, reason: conflict.reason.rawValue, says: conflict.reasonLine,
                      fields: conflict.fields.map { Field(field: $0.field, thisMac: $0.mine, storage: $0.theirs) },
                      otherDevice: conflict.otherDevice, otherChangedAtISO: conflict.otherChangedAt.map { iso.string(from: $0) },
                      foundAtISO: iso.string(from: conflict.at),
@@ -131,7 +131,7 @@ struct ResolveSyncConflictTool: JSONWriteTool {
         let does = SyncConflictsOut.does(conflict, choice).components(separatedBy: ":").first ?? choice.rawValue
         return try ProposalPlan.encoding(
             kind: "resolve_sync_conflict",
-            summary: "\(does): \(SyncConflictRow.heading(conflict))",
+            summary: "\(does): \(conflict.heading)",
             payload: Payload(id: conflict.id, choice: choice, collection: conflict.kind,
                              removes: conflict.removes(choosing: choice)))
     }

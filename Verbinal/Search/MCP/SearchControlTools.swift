@@ -8,9 +8,10 @@ import Foundation
 import VerbinalKit
 
 /// Search-form control tools — read and steer the live search form the
-/// user sees: constraint fields, the data-train cascade, the ADQL editor
-/// (`SetADQLEditorTool.swift`), the Search/Results/ADQL sub-tab,
-/// quick-search links, and the recent-searches side panel. Capability
+/// user sees: constraint fields, the data-train cascade (`DataTrainTools.swift`),
+/// the ADQL editor (`SetADQLEditorTool.swift`), the Search/Results/ADQL sub-tab,
+/// quick-search links, and the recent-searches side panel
+/// (`RecentSearchWriteTools.swift`). Capability
 /// closures are injected by the app at wiring time; the tools themselves
 /// stay UI-framework-free.
 
@@ -102,9 +103,7 @@ struct GetSearchFormTool: JSONReadTool {
 /// Fill the live search form's fields (any subset), optionally executing
 /// the search — exactly what the user does by typing and pressing Search.
 /// Live-applied view state; no proposal.
-struct SetSearchFormTool: AITool {
-    static let verbClass: VerbClass = .viewState
-    static let agentSafe: Bool = true
+struct SetSearchFormTool: LiveStateTool {
 
     struct Args: Decodable, Sendable {
         // Observation
@@ -183,6 +182,17 @@ struct SetSearchFormTool: AITool {
         }
     }
 
+    /// The data-train selections, as `set_search_constraints` takes them too.
+    static let dataTrainProperties = #"""
+    "bands":       { "type": "array", "items": { "type": "string" } },
+    "collections": { "type": "array", "items": { "type": "string" } },
+    "instruments": { "type": "array", "items": { "type": "string" } },
+    "filters":     { "type": "array", "items": { "type": "string" } },
+    "calLevels":   { "type": "array", "items": { "type": "string" } },
+    "dataTypes":   { "type": "array", "items": { "type": "string" } },
+    "obsTypes":    { "type": "array", "items": { "type": "string" } }
+    """#
+
     let definition = AIToolDefinition.withStaticSchema(
         name: "set_search_form",
         description: "Fill the live Search form's fields — the same fields the user types into. All fields optional; provide only what should change. Field syntax matches the UI: ranges like `2020..2021`, operators like `> 2019`, wildcards like `ia*`. Data-train arrays (bands, collections, instruments, filters, calLevels, dataTypes, obsTypes) replace the current selection; setting a column unticks, in the columns to its right not given in the same call, what no longer goes with it (the panel's rule). Pass `execute: true` to run the search afterwards (results land in the Results tab, and the search is auto-saved to Recent Searches like a user-run search). Live-applied; no proposal.",
@@ -213,13 +223,7 @@ struct SetSearchFormTool: AITool {
             "bandpassWidth":    { "type": "string" },
             "restFrameEnergy":  { "type": "string" },
             "spectralCutout":   { "type": "boolean", "description": "Downloads from the results take only the search's wavelengths of each file that has them." },
-            "bands":       { "type": "array", "items": { "type": "string" } },
-            "collections": { "type": "array", "items": { "type": "string" } },
-            "instruments": { "type": "array", "items": { "type": "string" } },
-            "filters":     { "type": "array", "items": { "type": "string" } },
-            "calLevels":   { "type": "array", "items": { "type": "string" } },
-            "dataTypes":   { "type": "array", "items": { "type": "string" } },
-            "obsTypes":    { "type": "array", "items": { "type": "string" } },
+            \#(SetSearchFormTool.dataTrainProperties),
             "execute":     { "type": "boolean", "description": "Run the search after applying the fields." },
             "wait":        { "type": "boolean", "description": "With `execute`: false answers at once that it has started (`started: true`) — get_search_results then says `state: searching` until its results are there; cancel_search stops it. Default true: the answer waits for the results." }
           },
@@ -230,32 +234,19 @@ struct SetSearchFormTool: AITool {
 
     let apply: @Sendable (Args) async -> Outcome
 
-    func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
-        let args: Args
-        do {
-            args = try JSONDecoder().decode(Args.self, from: arguments)
-        } catch {
-            return .failed(.invalidArgument(ArgumentProblem.said(error)))
-        }
+    func answer(_ args: Args) async throws -> Output {
         let outcome = await apply(args)
-        if let message = outcome.error {
-            return .failed(.invalidArgument(message))
-        }
-        do {
-            let bytes = try JSONEncoder().encode(Output(outcome))
-            return .data(bytes)
-        } catch {
-            return .failed(.backendError(errorWords(error)))
-        }
+        if let message = outcome.error { throw ToolFailureReason.invalidArgument(message) }
+        return Output(outcome)
     }
 }
 
 // MARK: - reset_search_form
 
 /// Clear every search-form field — the form's Reset button.
-struct ResetSearchFormTool: AITool {
-    static let verbClass: VerbClass = .viewState
-    static let agentSafe: Bool = true
+struct ResetSearchFormTool: LiveStateTool {
+    typealias Args = EmptyArgs
+
 
     struct Output: Encodable, Sendable {
         let applied: Bool
@@ -275,23 +266,18 @@ struct ResetSearchFormTool: AITool {
 
     let reset: @Sendable () async -> Void
 
-    func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
+    func answer(_ args: EmptyArgs) async throws -> Output {
         await reset()
-        do {
-            let bytes = try JSONEncoder().encode(Output(applied: true))
-            return .data(bytes)
-        } catch {
-            return .failed(.backendError(errorWords(error)))
-        }
+        return Output(applied: true)
     }
 }
 
 // MARK: - cancel_search
 
 /// The Cancel button beside the search spinner (form and ADQL editor).
-struct CancelSearchTool: AITool {
-    static let verbClass: VerbClass = .viewState
-    static let agentSafe: Bool = true
+struct CancelSearchTool: LiveStateTool {
+    typealias Args = EmptyArgs
+
 
     struct Output: Encodable, Sendable {
         /// False when no search was running — nothing was stopped.
@@ -312,112 +298,15 @@ struct CancelSearchTool: AITool {
 
     let cancel: @Sendable () async -> Bool
 
-    func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
-        let stopped = await cancel()
-        do {
-            return .data(try JSONEncoder().encode(Output(cancelled: stopped)))
-        } catch {
-            return .failed(.backendError(errorWords(error)))
-        }
-    }
-}
-
-// MARK: - get_data_train_options
-
-/// Read the data-train cascade's available options per column, filtered
-/// by the current upstream selections (what the user sees in the
-/// "Additional Constraints" checkboxes).
-struct GetDataTrainOptionsTool: JSONReadTool {
-    typealias Args = EmptyArgs
-
-    struct Output: Encodable, Sendable {
-        let columns: [Column]
-        let lastRefreshedISO: String?
-        let isRefreshing: Bool
-        let error: String?
-
-        struct Column: Encodable, Sendable {
-            let index: Int
-            let id: String
-            let title: String
-            let options: [String]
-            let selected: [String]
-            let truncated: Bool
-        }
-    }
-
-    let definition = AIToolDefinition.withStaticSchema(
-        name: "get_search_constraints",
-        description: "Read the Search form's Additional Constraints data-train cascade: for each of the 7 columns (band, collection, instrument, filter, calLevel, dataType, obsType) the currently-available options — filtered by upstream selections, exactly what the user sees — plus the current selections and when the facet data was last refreshed from CADC. Long option lists are capped per column (`truncated: true`). Use the values with `set_search_constraints` / `set_search_form`.",
-        schema: #"""
-        {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
-        }
-        """#
-    )
-
-    let snapshot: @Sendable () async -> Output
-
-    func handle(_ args: EmptyArgs, context: AIToolContext) async throws -> Output {
-        await snapshot()
-    }
-}
-
-// MARK: - refresh_data_train
-
-/// Re-fetch the data-train facet data from CADC — the panel's refresh
-/// button.
-struct RefreshDataTrainTool: AITool {
-    static let verbClass: VerbClass = .viewState
-    static let agentSafe: Bool = true
-
-    struct Refreshed: Sendable {
-        let error: String?
-        let lastRefreshedISO: String?
-    }
-
-    struct Output: Encodable, Sendable {
-        let applied: Bool
-        let lastRefreshedISO: String?
-    }
-
-    let definition = AIToolDefinition.withStaticSchema(
-        name: "refresh_data_train",
-        description: "Re-fetch the data-train facet data (bands/collections/instruments/…) from CADC — the \"Additional Constraints\" panel's refresh button. Blocks until the fetch completes. Live-applied; no proposal.",
-        schema: #"""
-        {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
-        }
-        """#
-    )
-
-    let refresh: @Sendable () async -> Refreshed
-
-    func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
-        let result = await refresh()
-        if let message = result.error {
-            return .failed(.backendError(message))
-        }
-        do {
-            let bytes = try JSONEncoder().encode(Output(
-                applied: true, lastRefreshedISO: result.lastRefreshedISO))
-            return .data(bytes)
-        } catch {
-            return .failed(.backendError(errorWords(error)))
-        }
+    func answer(_ args: EmptyArgs) async throws -> Output {
+        Output(cancelled: await cancel())
     }
 }
 
 // MARK: - select_search_tab
 
 /// Switch the Search view's sub-tab (Search form / Results / ADQL).
-struct SelectSearchTabTool: AITool {
-    static let verbClass: VerbClass = .viewState
-    static let agentSafe: Bool = true
+struct SelectSearchTabTool: LiveStateTool {
 
     struct Args: Decodable, Sendable {
         let tab: String
@@ -445,22 +334,9 @@ struct SelectSearchTabTool: AITool {
     /// Returns an error message on failure, or nil when applied.
     let select: @Sendable (String) async -> String?
 
-    func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
-        let args: Args
-        do {
-            args = try JSONDecoder().decode(Args.self, from: arguments)
-        } catch {
-            return .failed(.invalidArgument(ArgumentProblem.said(error)))
-        }
-        if let message = await select(args.tab) {
-            return .failed(.invalidArgument(message))
-        }
-        do {
-            let bytes = try JSONEncoder().encode(Output(applied: true))
-            return .data(bytes)
-        } catch {
-            return .failed(.backendError(errorWords(error)))
-        }
+    func answer(_ args: Args) async throws -> Output {
+        if let message = await select(args.tab) { throw ToolFailureReason.invalidArgument(message) }
+        return Output(applied: true)
     }
 }
 
@@ -468,9 +344,7 @@ struct SelectSearchTabTool: AITool {
 
 /// One-click "narrow by this value" — the results table's quick-search
 /// cell links. Overwrites just that form field and re-runs the search.
-struct QuickSearchTool: AITool {
-    static let verbClass: VerbClass = .viewState
-    static let agentSafe: Bool = true
+struct QuickSearchTool: LiveStateTool {
 
     struct Args: Decodable, Sendable {
         let columnID: String
@@ -507,198 +381,9 @@ struct QuickSearchTool: AITool {
 
     let run: @Sendable (String, String) async -> Outcome
 
-    func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
-        let args: Args
-        do {
-            args = try JSONDecoder().decode(Args.self, from: arguments)
-        } catch {
-            return .failed(.invalidArgument(ArgumentProblem.said(error)))
-        }
+    func answer(_ args: Args) async throws -> Output {
         let outcome = await run(args.columnID, args.value)
-        if let message = outcome.error {
-            return .failed(.invalidArgument(message))
-        }
-        do {
-            let bytes = try JSONEncoder().encode(Output(
-                applied: true,
-                resultCount: outcome.resultCount,
-                searchError: outcome.searchError))
-            return .data(bytes)
-        } catch {
-            return .failed(.backendError(errorWords(error)))
-        }
-    }
-}
-
-// MARK: - rename_recent_search
-
-/// Rename an entry in the Recent Searches panel.
-struct RenameRecentSearchTool: JSONWriteTool {
-    static let verbClass: VerbClass = .semanticWrite
-
-    struct Args: Decodable, Sendable {
-        let id: String
-        let name: String
-    }
-
-    struct Payload: Codable, Sendable {
-        let id: String
-        let name: String
-    }
-
-    let definition = AIToolDefinition.withStaticSchema(
-        name: "rename_recent_search",
-        description: "Rename a Recent Searches entry (by id from `list_recent_searches`) — the panel's inline rename.",
-        schema: #"""
-        {
-          "type": "object",
-          "required": ["id", "name"],
-          "properties": {
-            "id":   { "type": "string", "description": "UUID string of the recent search." },
-            "name": { "type": "string", "minLength": 1 }
-          },
-          "additionalProperties": false
-        }
-        """#
-    )
-
-    func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
-        guard UUID(uuidString: args.id) != nil else {
-            throw ToolFailureReason.invalidArgument("id is not a UUID")
-        }
-        let name = args.name.trimmingCharacters(in: .whitespaces)
-        guard !name.isEmpty else {
-            throw ToolFailureReason.invalidArgument("name is empty")
-        }
-        return try ProposalPlan.encoding(
-            kind: "rename_recent_search",
-            summary: "Rename recent search to '\(name)'",
-            payload: Payload(id: args.id, name: name)
-        )
-    }
-}
-
-// MARK: - remove_recent_search (destructive)
-
-struct RemoveRecentSearchTool: JSONWriteTool {
-    static let verbClass: VerbClass = .destructive
-
-    struct Args: Decodable, Sendable {
-        let id: String
-    }
-
-    struct Payload: Codable, Sendable {
-        let id: String
-    }
-
-    let definition = AIToolDefinition.withStaticSchema(
-        name: "remove_recent_search",
-        description: "Remove one Recent Searches entry by id.",
-        schema: #"""
-        {
-          "type": "object",
-          "required": ["id"],
-          "properties": { "id": { "type": "string", "description": "UUID string of the recent search." } },
-          "additionalProperties": false
-        }
-        """#
-    )
-
-    func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
-        guard UUID(uuidString: args.id) != nil else {
-            throw ToolFailureReason.invalidArgument("id is not a UUID")
-        }
-        return try ProposalPlan.encoding(
-            kind: "remove_recent_search",
-            summary: "Remove recent search \(args.id)",
-            payload: Payload(id: args.id)
-        )
-    }
-}
-
-// MARK: - clear_recent_searches (destructive)
-
-struct ClearRecentSearchesTool: JSONWriteTool {
-    static let verbClass: VerbClass = .destructive
-
-    typealias Args = EmptyArgs
-
-    struct Payload: Codable, Sendable {}
-
-    let definition = AIToolDefinition.withStaticSchema(
-        name: "clear_recent_searches",
-        description: "Remove ALL Recent Searches entries — the panel's Clear All.",
-        schema: #"""
-        {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
-        }
-        """#
-    )
-
-    func plan(_ args: EmptyArgs, context: AIToolContext) async throws -> ProposalPlan {
-        try ProposalPlan.encoding(
-            kind: "clear_recent_searches",
-            summary: "Clear all recent searches",
-            payload: Payload()
-        )
-    }
-}
-
-// MARK: - Appliers
-
-/// Runs when the user clicks Apply on a `rename_recent_search` proposal
-/// (or immediately when auto-apply is on).
-struct RenameRecentSearchApplier: ProposalApplier {
-    let kind = "rename_recent_search"
-    let store: RecentSearchStore
-    let activity: AgentActivityStore
-
-    func apply(_ proposal: PendingProposal) async throws {
-        let payload = try JSONDecoder().decode(RenameRecentSearchTool.Payload.self, from: proposal.payload)
-        guard let id = UUID(uuidString: payload.id) else {
-            throw ProposalApplyError.backendError("invalid id")
-        }
-        try await MainActor.run {
-            guard let existing = store.searches.first(where: { $0.id == id }) else {
-                throw ProposalApplyError.backendError("recent search not found: \(id)")
-            }
-            store.rename(existing, to: payload.name)
-            activity.append(.applied(proposal: proposal, kind: kind))
-        }
-    }
-}
-
-struct RemoveRecentSearchApplier: ProposalApplier {
-    let kind = "remove_recent_search"
-    let store: RecentSearchStore
-    let activity: AgentActivityStore
-
-    func apply(_ proposal: PendingProposal) async throws {
-        let payload = try JSONDecoder().decode(RemoveRecentSearchTool.Payload.self, from: proposal.payload)
-        guard let id = UUID(uuidString: payload.id) else {
-            throw ProposalApplyError.backendError("invalid id")
-        }
-        try await MainActor.run {
-            guard let existing = store.searches.first(where: { $0.id == id }) else {
-                throw ProposalApplyError.backendError("recent search not found: \(id)")
-            }
-            store.remove(existing)
-            activity.append(.applied(proposal: proposal, kind: kind))
-        }
-    }
-}
-
-struct ClearRecentSearchesApplier: ProposalApplier {
-    let kind = "clear_recent_searches"
-    let store: RecentSearchStore
-    let activity: AgentActivityStore
-
-    func apply(_ proposal: PendingProposal) async throws {
-        await MainActor.run {
-            store.clear()
-            activity.append(.applied(proposal: proposal, kind: kind))
-        }
+        if let message = outcome.error { throw ToolFailureReason.invalidArgument(message) }
+        return Output(applied: true, resultCount: outcome.resultCount, searchError: outcome.searchError)
     }
 }

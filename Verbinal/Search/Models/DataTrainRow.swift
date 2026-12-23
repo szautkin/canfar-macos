@@ -7,13 +7,10 @@
 import Foundation
 
 /// One row from the caom2.enumfield data train query.
-/// Contains values for all 7 data train columns plus a freshness flag.
+/// Contains values for all 7 data train columns.
 struct DataTrainRow: Codable {
     /// Values for each of the 7 data train columns, in cascade order.
     let values: [String]
-
-    /// Whether this instrument combination has been used recently.
-    let fresh: Bool
 
     /// Get the value for a specific data train column by index.
     func value(at index: Int) -> String? {

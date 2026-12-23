@@ -77,10 +77,7 @@ final class SearchExporter: ExportableModule {
             for query in saved {
                 md += "### \(query.name)\n\n"
                 md += "Saved \(ExportEncoding.iso8601.string(from: query.savedAt))\n\n"
-                md += "```sql\n"
-                md += query.adql
-                if !query.adql.hasSuffix("\n") { md += "\n" }
-                md += "```\n\n"
+                md += fenced(query.adql)
             }
             md += "---\n\n"
         }
@@ -104,6 +101,8 @@ final class SearchExporter: ExportableModule {
                     md += "- **Bands:** \(snap.selectedBands.joined(separator: ", "))\n"
                 }
                 md += "\n"
+                // An editor query's form is empty: the query is the search.
+                if let adql = search.adql { md += fenced(adql) }
             }
         }
 
@@ -112,5 +111,16 @@ final class SearchExporter: ExportableModule {
         }
 
         return md
+    }
+
+    /// `adql` in a `sql` block, its fence longer than any run of backticks in it.
+    private static func fenced(_ adql: String) -> String {
+        var longest = 0, run = 0
+        for character in adql {
+            run = character == "`" ? run + 1 : 0
+            longest = max(longest, run)
+        }
+        let fence = String(repeating: "`", count: max(3, longest + 1))
+        return "\(fence)sql\n\(adql)\(adql.hasSuffix("\n") ? "" : "\n")\(fence)\n\n"
     }
 }

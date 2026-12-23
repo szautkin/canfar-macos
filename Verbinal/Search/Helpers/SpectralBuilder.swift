@@ -52,23 +52,21 @@ enum SpectralBuilder {
     static func coverageInterval(_ value: String) -> (min: Double?, max: Double?)? {
         let trimmed = value.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty, let parsed = parseRangeRaw(trimmed) else { return nil }
-        let raw = inWavelength(parsed)
 
-        switch raw.operand {
-        case .range:
-            guard let lowerRaw = raw.lowerRaw, let upperRaw = raw.upperRaw else { return nil }
+        switch inWavelength(parsed) {
+        case .range(let lowerRaw, let upperRaw):
             let inherited = extractSpectralSuffix(lowerRaw).suffix ?? extractSpectralSuffix(upperRaw).suffix
             guard let valA = try? normalizeToMetres(lowerRaw, inheritedSuffix: inherited),
                   let valB = try? normalizeToMetres(upperRaw, inheritedSuffix: inherited) else { return nil }
             return (min(valA, valB), max(valA, valB))
-        case .lessThan, .lessThanEquals:
-            guard let upperRaw = raw.upperRaw, let upper = try? normalizeToMetres(upperRaw) else { return nil }
+        case .lessThan(let bound), .lessThanEquals(let bound):
+            guard let upper = try? normalizeToMetres(bound) else { return nil }
             return (nil, upper)
-        case .greaterThan, .greaterThanEquals:
-            guard let lowerRaw = raw.lowerRaw, let lower = try? normalizeToMetres(lowerRaw) else { return nil }
+        case .greaterThan(let bound), .greaterThanEquals(let bound):
+            guard let lower = try? normalizeToMetres(bound) else { return nil }
             return (lower, nil)
-        case .equals:
-            guard let valueRaw = raw.valueRaw, let m = try? normalizeToMetres(valueRaw) else { return nil }
+        case .equals(let text):
+            guard let m = try? normalizeToMetres(text) else { return nil }
             return (m, m)
         }
     }
@@ -87,16 +85,14 @@ enum SpectralBuilder {
     /// A one-sided bound typed as a frequency or an energy, turned to bound
     /// wavelength: above 5 keV is below the wavelength of 5 keV.
     private static func inWavelength(_ raw: ParsedRangeRaw) -> ParsedRangeRaw {
-        guard raw.operand != .range, raw.operand != .equals,
-              let bound = raw.lowerRaw ?? raw.upperRaw,
-              runsAgainstWavelength(extractSpectralSuffix(bound).suffix) else { return raw }
-        let turned: Operand = switch raw.operand {
-        case .lessThan: .greaterThan
-        case .lessThanEquals: .greaterThanEquals
-        case .greaterThan: .lessThan
-        default: .lessThanEquals
+        func turns(_ bound: String) -> Bool { runsAgainstWavelength(extractSpectralSuffix(bound).suffix) }
+        return switch raw {
+        case .lessThan(let bound) where turns(bound): .greaterThan(bound)
+        case .lessThanEquals(let bound) where turns(bound): .greaterThanEquals(bound)
+        case .greaterThan(let bound) where turns(bound): .lessThan(bound)
+        case .greaterThanEquals(let bound) where turns(bound): .lessThanEquals(bound)
+        default: raw
         }
-        return ParsedRangeRaw(lowerRaw: raw.upperRaw, upperRaw: raw.lowerRaw, operand: turned)
     }
 
     // MARK: - Spectral Numeric (Metre Normalization)

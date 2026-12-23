@@ -20,105 +20,6 @@ import VerbinalKit
 actor StorageSync {
     private static let logger = Logger(subsystem: "com.codebg.Verbinal", category: "StorageSync")
 
-    /// Where a collection stands (plan 38): not kept in storage, waiting
-    /// for its first sync, syncing now, synced (when), or why not.
-    enum CollectionState: Equatable, Sendable {
-        case off, waiting, syncing
-        case synced(Date)
-        case failed(String)
-
-        /// Its state as an assistant reads it.
-        var name: String {
-            switch self {
-            case .off: "off"
-            case .waiting: "waiting"
-            case .syncing: "syncing"
-            case .synced: "synced"
-            case .failed: "failed"
-            }
-        }
-
-        /// The one reading of what the sync knows of a kind.
-        static func of(declared: Bool, syncingNow: Bool, failure: String?, lastSync: Date?) -> Self {
-            guard declared else { return .off }
-            if syncingNow { return .syncing }
-            if let failure { return .failed(failure) }
-            return lastSync.map(Self.synced) ?? .waiting
-        }
-    }
-
-    /// What the person and an assistant are told of a kind.
-    struct KindStatus: Equatable, Sendable {
-        let id: String
-        let declared: Bool
-        let folder: String
-        let items: Int
-        let bytes: Int64
-        let lastSync: Date?
-        let imported: Int
-        let sent: Int
-        let note: String?
-        let failure: String?
-        var state: CollectionState = .off
-    }
-
-    struct Status: Equatable, Sendable {
-        /// Whether the account has CANFAR storage; nil until a sync looked.
-        var hasStorage: Bool?
-        var hasManifest: Bool
-        var kinds: [KindStatus]
-        var lastSync: Date?
-        var lastFailure: String?
-        var running: Bool
-        /// Who paused it, why, when, and where it had got to (plan 40).
-        var paused: StorageSyncState.Paused? = nil
-        /// The kind syncing now, and how far it has got.
-        var progress: Progress? = nil
-        /// Its task on the activity bar, when it is there (the app's to say).
-        var activityTask: Int? = nil
-        /// What the person decides (plan 45).
-        var conflicts: [SyncConflict] = []
-    }
-
-    /// How far a kind has got (plan 40).
-    struct Progress: Equatable, Sendable {
-        let kind: String
-        let done: Int
-        let total: Int
-    }
-
-    /// What a sync tells its watcher as it goes (plan 40).
-    enum Event: Equatable, Sendable {
-        /// A run begins: slow work shows on the bar (plan 44 E5).
-        case began
-        /// A kind's count.
-        case progress(Progress)
-        /// The run is over: what moved, and why it failed, if it did; or it
-        /// was paused, and goes on when resumed. `found`: the conflicts it
-        /// found; `toChoose`: all that wait for the person (plan 45).
-        case ended(imported: Int, sent: Int, failure: String?, paused: Bool, found: Int = 0, toChoose: Int = 0)
-        /// Whether the account has CANFAR storage, said as soon as it is
-        /// known — at the run's first request, not its end: Spec Viewer's
-        /// projects wait on it (2026-11-10: a run's project went to the Mac
-        /// while a long sync went on).
-        case storage(Bool)
-    }
-
-    /// Why a sync runs.
-    enum Reason: String, Sendable {
-        case signedIn, cameBack, changed, asked
-        /// Tried again after a failure, its wait over (plan 44 E2).
-        case retry
-        /// An automatic sync does not look again for storage the account has
-        /// not got; one asked for, or tried again, does.
-        var isAutomatic: Bool { self != .asked && self != .retry }
-        /// Waits out failures in a row: a sync after a change, or on coming
-        /// back. A sign-in — each launch — tries once whatever failed before
-        /// (plan 44 F-9): storage set back and Verbinal relaunched waited
-        /// unseen for up to an hour, its results with it.
-        var waitsOutFailures: Bool { self == .changed || self == .cameBack }
-    }
-
     private let remote: any StorageRemote
     /// Its line on the activity bar, which the model shows: what it asks of storage names it (plan 97 F2).
     nonisolated let line = SyncLine()
@@ -128,15 +29,21 @@ actor StorageSync {
     private let stateFile: URL
     private let now: @Sendable () -> Date
     private var state: StorageSyncState
+    /// The pass under way; there until it and what it queued have ended.
     private var running: Task<Void, Never>?
+    /// Whether that pass is of every kind.
+    private var runningAll = false
+    /// Those waiting for the sync under way, and what it queued, to end.
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+    /// What is held, one at a time, and who waits for it: a kind, for its
+    /// sync or a choice on a conflict of its; the manifest, for a write.
+    private var turns: [String: [CheckedContinuation<Void, Never>]] = [:]
     /// The collection a sync is on now.
     private var syncing: String?
     /// What changed while a sync ran: it goes when that sync ends (nil: every kind).
     private var queued: Set<String>? = []
     /// The conflicts this run found (plan 45).
     private var foundThisRun = 0
-    /// The person's last choice of what to keep, still being written.
-    private var declaring: Task<Void, Error>?
     /// Whether the account has CANFAR storage, once a sync looked: without
     /// it nothing is read or written, and only a sync asked for looks again.
     private var hasStorage: Bool?
@@ -165,7 +72,7 @@ actor StorageSync {
         self.state = StorageSyncState.load(from: stateFile)
     }
 
-    /// Signed out: nothing more runs.
+    /// Signed out: nothing more runs, and no manifest is written.
     func stop() {
         stopped = true
         running?.cancel()
@@ -196,23 +103,25 @@ actor StorageSync {
 
     // MARK: - Syncing
 
-    /// Syncs every declared kind, or only `kind`. While a sync is under way,
-    /// a kind — changed, or just turned on — goes when it ends (plan 44: a
-    /// collection turned on then had no first sync), and a whole sync asked
-    /// for waits for it; an automatic sync waits longer after each failure.
+    /// Syncs every declared kind, or only `kind`. While a sync is under way, a
+    /// change goes when it ends (plan 44: a collection turned on then had no
+    /// first sync). Any other reason waits for it to end, then runs what it did
+    /// not cover, as its asker's; an automatic sync waits longer after each failure.
     func sync(_ reason: Reason, only kind: String? = nil) async {
         guard !stopped, state.paused == nil else { return }
         if let running {
-            if let kind {
-                queued?.insert(kind)
+            if reason == .changed {
+                if let kind { queued?.insert(kind) } else { queued = nil }
                 return
             }
-            guard reason == .changed else { return await running.value }
-            queued = nil
+            let covered = kind == nil && runningAll && !running.isCancelled
+            await withCheckedContinuation { waiters.append($0) }
+            if !covered { await sync(reason, only: kind) }
             return
         }
         if reason.isAutomatic, hasStorage == false { return }
-        if reason.waitsOutFailures, let wait = backOff(), now().timeIntervalSince(state.lastSync ?? .distantPast) < wait {
+        if reason.waitsOutFailures, state.failuresInARow > 0, failedBefore(kind),
+           now().timeIntervalSince(state.lastSync ?? .distantPast) < Self.retryWait(after: state.failuresInARow) {
             return
         }
         var only: Set<String>? = kind.map { [$0] }
@@ -220,13 +129,17 @@ actor StorageSync {
         while true {
             let task = Self.attributed(why) { Task(priority: .background) { [only, why] in await self.run(why, only: only) } }
             running = task
+            runningAll = only == nil
             await task.value
-            running = nil
             guard !stopped, state.paused == nil, queued?.isEmpty != true else { break }
             only = queued
             queued = []
             why = .changed
         }
+        running = nil
+        let waited = waiters
+        waiters = []
+        waited.forEach { $0.resume() }
     }
 
     /// Whose work a run is (plan 97 F1, D1). One asked for is its asker's, as the caller's context carries
@@ -238,12 +151,40 @@ actor StorageSync {
         return WorkContext.apps(rule).begin { SyncAsker.$current.withValue(nil) { start() } }
     }
 
-    /// How long an automatic sync waits after failures in a row: 1, 2, 4 …
-    /// minutes, at most an hour; nil after a success.
-    private func backOff() -> TimeInterval? {
-        guard state.failuresInARow > 0 else { return nil }
-        return min(3600, 60 * pow(2, Double(state.failuresInARow - 1)))
+    /// Whether what a sync of `kind` — nil: of all — would do failed last time.
+    /// One collection's failure does not hold back another's changes.
+    private func failedBefore(_ kind: String?) -> Bool {
+        guard state.lastFailure == nil, let kind else { return true }
+        return state.kinds[kind]?.failure != nil
     }
+
+    /// How long to wait after failures in a row: 1, 2, 4 … minutes, at most 30.
+    static func retryWait(after failuresInARow: Int) -> TimeInterval {
+        min(30 * 60, 60 * pow(2, Double(max(0, failuresInARow - 1))))
+    }
+
+    // MARK: - One at a time
+
+    /// Waits for `key`, and holds it until `give`: first come, first served.
+    private func take(_ key: String) async {
+        guard turns[key] != nil else {
+            turns[key] = []
+            return
+        }
+        await withCheckedContinuation { turns[key]?.append($0) }
+    }
+
+    private func give(_ key: String) {
+        guard var waiting = turns[key], !waiting.isEmpty else {
+            turns[key] = nil
+            return
+        }
+        let next = waiting.removeFirst()
+        turns[key] = waiting
+        next.resume()
+    }
+
+    private static let manifestTurn = "manifest"
 
     private func run(_ reason: Reason, only kindIDs: Set<String>?) async {
         Self.logger.info("sync (\(reason.rawValue, privacy: .public)) begins")
@@ -257,24 +198,34 @@ actor StorageSync {
                 guard !Task.isCancelled, !stopped else { break }
                 guard kindIDs?.contains(id) ?? true, let kind = catalog.kind(id),
                       let declared = manifest?.kinds[id] else { continue }
+                // A choice on one of its conflicts is applied first, or after.
+                await take(id)
+                defer { give(id) }
+                guard !Task.isCancelled, !stopped else { break }
                 syncing = id
-                await sync(kind, declared: declared)
+                let moved = await sync(kind, declared: declared)
                 syncing = nil
                 progress = nil
-                let kept = state.kinds[id]
-                imported += kept?.imported ?? 0
-                sent += kept?.sent ?? 0
-                if failure == nil, let kindFailure = kept?.failure { failure = kindFailure }
+                imported += moved.imported
+                sent += moved.sent
+                if failure == nil { failure = moved.failure }
             }
-            state.lastSync = now()
-            state.lastFailure = nil
-            state.failuresInARow = 0
+            // Paused or signed out halfway: neither a sync that went nor one that failed.
+            if !cutShort {
+                state.lastSync = now()
+                state.lastFailure = nil
+                // Another collection's failure, left as it was by a sync of this one, still counts.
+                let failing = state.kinds.contains { $0.value.failure != nil && manifest?.kinds[$0.key] != nil }
+                state.failuresInARow = failure != nil ? state.failuresInARow + 1 : failing ? state.failuresInARow : 0
+            }
         } catch {
-            state.lastSync = now()
-            state.lastFailure = error.localizedDescription
-            state.failuresInARow += 1
-            failure = error.localizedDescription
-            Self.logger.notice("sync failed: \(error.localizedDescription, privacy: .public)")
+            if !cutShort {
+                state.lastSync = now()
+                state.lastFailure = error.localizedDescription
+                state.failuresInARow += 1
+                failure = error.localizedDescription
+                Self.logger.notice("sync failed: \(error.localizedDescription, privacy: .public)")
+            }
         }
         syncing = nil
         progress = nil
@@ -282,6 +233,9 @@ actor StorageSync {
         await watcher?(.ended(imported: imported, sent: sent, failure: failure, paused: state.paused != nil,
                               found: foundThisRun, toChoose: state.conflicts.count))
     }
+
+    /// Whether the run under way was paused, or its sign-in ended.
+    private var cutShort: Bool { Task.isCancelled || stopped || state.paused != nil }
 
     /// A kind's count, for its watcher and its status.
     private func counted(_ kind: String, _ done: Int, _ total: Int) async {
@@ -331,6 +285,10 @@ actor StorageSync {
     /// The person's choice on conflict `id`: the kind applies it — a change
     /// here, which the next sync sends — and it is no longer asked (plan 45).
     func resolve(_ id: String, choosing choice: SyncConflict.Choice) async {
+        guard let kindID = state.conflicts.first(where: { $0.id == id })?.kind else { return }
+        // Not while the kind syncs, nor twice over: the sync, or the choice before, ends first.
+        await take(kindID)
+        defer { give(kindID) }
         guard let conflict = state.conflicts.first(where: { $0.id == id }) else { return }
         await catalog.kind(conflict.kind)?.resolve(conflict, choosing: choice)
         state.conflicts.removeAll { $0.id == id }
@@ -352,12 +310,16 @@ actor StorageSync {
         }
     }
 
-    private func sync(_ kind: any StorageKind, declared: StorageManifest.Kind) async {
+    /// What this run moved of the kind, and why it failed, if it did.
+    private typealias Moved = (imported: Int, sent: Int, failure: String?)
+
+    private func sync(_ kind: any StorageKind, declared: StorageManifest.Kind) async -> Moved {
         var kindState = state.kinds[kind.id] ?? .init()
         guard declared.format <= kind.format else {
-            kindState.note = "written by a newer Verbinal (format \(declared.format)): left as it is"
+            kindState.note = String(localized: "written by a newer Verbinal (format \(declared.format)): left as it is")
+            (kindState.imported, kindState.sent, kindState.failure) = (0, 0, nil)
             state.kinds[kind.id] = kindState
-            return
+            return (0, 0, nil)
         }
         do {
             let folder = kind.itemsFolder(in: declared.folder)
@@ -378,10 +340,24 @@ actor StorageSync {
                 wrote: { name, stamp in await own.wrote(name, stamp) }))
             // Paused or stopped halfway: what it took is kept, item by item;
             // the rest is still to come, not seen.
-            if Task.isCancelled { return }
+            if Task.isCancelled { return (0, 0, nil) }
+            // The kind's conflicts and memory as it keeps them: found now,
+            // waiting still and kept current, or no longer asked (plan 95 F1).
+            // Kept first: what it did stands, whatever the listing below says.
+            state.conflicts.removeAll { $0.kind == id }
+            state.conflicts += outcome.conflicts
+            foundThisRun += outcome.found
             // What it sent changed the folder: look again, so the next sync
             // does not take its own writes for someone else's.
-            let seen = outcome.sent > 0 ? (try await remote.list(folder) ?? items).filter { !$0.isFolder } : items
+            var seen = items
+            if outcome.sent > 0 {
+                do {
+                    seen = (try await remote.list(folder) ?? items).filter { !$0.isFolder }
+                } catch {
+                    // As listed before: what it sent is read once at the next sync.
+                    Self.logger.notice("\(id, privacy: .public): not listed after sending: \(error.localizedDescription, privacy: .public)")
+                }
+            }
             kindState.items = Self.known(listed: items, seen: seen, written: await writes.sizes, own: await own.stamps,
                                          in: folder)
             kindState.bytes = seen.compactMap(\.size).reduce(0, +)
@@ -391,17 +367,14 @@ actor StorageSync {
             kindState.note = outcome.note
             kindState.failure = nil
             if let memory = outcome.memory { kindState.memory = memory }
-            // The kind's conflicts as it keeps them: found now, waiting still
-            // and kept current, or no longer asked (plan 95 F1).
-            state.conflicts.removeAll { $0.kind == id }
-            state.conflicts += outcome.conflicts
-            foundThisRun += outcome.found
         } catch {
-            if Task.isCancelled { return }
+            if Task.isCancelled { return (0, 0, nil) }
             kindState = state.kinds[kind.id] ?? kindState
             kindState.failure = error.localizedDescription
+            (kindState.imported, kindState.sent) = (0, 0)
         }
         state.kinds[kind.id] = kindState
+        return (kindState.imported, kindState.sent, kindState.failure)
     }
 
     /// Whether the account has CANFAR storage: asked until it says yes, and
@@ -423,6 +396,9 @@ actor StorageSync {
     /// and added to when one of them came after it. None for an account
     /// without CANFAR storage.
     private func currentManifest() async throws -> StorageManifest? {
+        // Its reads and writes, and a choice of what to keep, one at a time.
+        await take(Self.manifestTurn)
+        defer { give(Self.manifestTurn) }
         guard try await knowStorage() else { return nil }
         let root = try await remote.list(".verbinal") ?? []
         guard let item = root.first(where: { $0.name == "manifest.json" }) else { return try await firstManifest() }
@@ -452,8 +428,10 @@ actor StorageSync {
             let inVerbinal = kind.defaultFolder.hasPrefix(".verbinal/") ? String(kind.defaultFolder.dropFirst(".verbinal/".count)) : nil
             if let inVerbinal, !inVerbinal.contains("/") {
                 if root.contains(where: { $0.isFolder && $0.name == inVerbinal }) { found.append(kind) }
-            } else if lookedFor.insert(kind.id).inserted, try await remote.list(kind.defaultFolder) != nil {
-                found.append(kind)
+            } else if !lookedFor.contains(kind.id) {
+                // Looked for once it has been listed: a listing that failed is tried again.
+                if try await remote.list(kind.defaultFolder) != nil { found.append(kind) }
+                lookedFor.insert(kind.id)
             }
         }
         guard !found.isEmpty else { return manifest }
@@ -485,6 +463,7 @@ actor StorageSync {
 
     private func write(_ manifest: StorageManifest, why: String) async throws {
         let data = manifest.encoded()
+        guard !stopped else { throw CancellationError() }
         try await Initiator.$current.withValue(.app) {
             try await Cause.$current.withValue(Cause(why: why)) {
                 try await remote.write(data, to: StorageManifest.path)
@@ -501,16 +480,8 @@ actor StorageSync {
     func setDeclared(_ kindIDs: [String], _ declared: Bool) async throws {
         // One at a time (plan 44): two choices made at once each read the
         // manifest before the other wrote, and the second wrote over the first.
-        let before = declaring
-        let mine = Task { [before] in
-            _ = await before?.result
-            try await self.declare(kindIDs, declared)
-        }
-        declaring = mine
-        try await mine.value
-    }
-
-    private func declare(_ kindIDs: [String], _ declared: Bool) async throws {
+        await take(Self.manifestTurn)
+        defer { give(Self.manifestTurn) }
         guard try await knowStorage() else { throw NoStorage() }
         var manifest = try await latestManifest() ?? StorageManifest()
         let changing = kindIDs.compactMap { catalog.kind($0) }.filter { manifest.declares($0.id) != declared }

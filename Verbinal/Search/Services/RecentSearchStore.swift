@@ -36,9 +36,7 @@ final class RecentSearchStore {
     }
 
     func save(_ search: RecentSearch) {
-        if let idx = searches.firstIndex(where: { $0.formSnapshot == search.formSnapshot }) {
-            searches.remove(at: idx)
-        }
+        searches.removeAll { $0.id == search.id || Self.isSameSearch($0, search) }
         var updated = search
         updated.savedAt = Date()
         searches.insert(updated, at: 0)
@@ -48,7 +46,13 @@ final class RecentSearchStore {
         persistence.write(searches)
     }
 
+    /// An editor query's form is empty, so its text tells two apart.
+    private static func isSameSearch(_ a: RecentSearch, _ b: RecentSearch) -> Bool {
+        a.formSnapshot == b.formSnapshot && a.adql == b.adql
+    }
+
     func remove(_ search: RecentSearch) {
+        guard searches.contains(where: { $0.id == search.id }) else { return }
         searches.removeAll { $0.id == search.id }
         persistence.write(searches)
         changes.done("remove_recent_search", "the recent search \"\(search.name)\"")
@@ -56,10 +60,11 @@ final class RecentSearchStore {
 
     func rename(_ search: RecentSearch, to newName: String) {
         if let idx = searches.firstIndex(where: { $0.id == search.id }) {
+            let oldName = searches[idx].name
             searches[idx].name = newName
             searches[idx].changedAt = Date()
             persistence.write(searches)
-            changes.done("rename_recent_search", "the recent search \"\(search.name)\" to \"\(newName)\"")
+            changes.done("rename_recent_search", "the recent search \"\(oldName)\" to \"\(newName)\"")
         }
     }
 
@@ -68,9 +73,13 @@ final class RecentSearchStore {
     /// Keeps `search` as another device has it, in its place among the
     /// newest. The same search run on two devices is one: the newer stays.
     func keep(_ search: RecentSearch) {
+        let count = searches.count
         searches.removeAll { $0.id == search.id }
-        if let same = searches.firstIndex(where: { $0.formSnapshot == search.formSnapshot && $0.adql == search.adql }) {
-            guard searches[same].savedAt < search.savedAt else { return }
+        if let same = searches.firstIndex(where: { Self.isSameSearch($0, search) }) {
+            guard searches[same].savedAt < search.savedAt else {
+                if searches.count != count { persistence.write(searches) }
+                return
+            }
             searches.remove(at: same)
         }
         searches.append(search)
@@ -86,6 +95,7 @@ final class RecentSearchStore {
 
     func clear() {
         let count = searches.count
+        guard count > 0 else { return }
         searches.removeAll()
         persistence.write(searches)
         changes.done("clear_recent_searches", "the recent searches (\(count))")

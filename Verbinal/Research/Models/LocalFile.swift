@@ -25,12 +25,22 @@ struct LocalFile: Equatable, Sendable {
         return readableURL ?? URL(fileURLWithPath: expandedPath)
     }
 
-    /// The file's name; empty without a file.
-    var name: String { url?.lastPathComponent ?? "" }
+    /// The file's name; empty without a file. From the path alone: every
+    /// place it may be found has the same name.
+    var name: String { (path as NSString).lastPathComponent }
 
     /// The file is there — found through its bookmark or at its path.
-    var exists: Bool {
-        withReadable { FileManager.default.fileExists(atPath: $0.path) } ?? false
+    var exists: Bool { withReadable(Self.isFile) ?? false }
+
+    /// `exists` and `problem` from one opening of the file.
+    func inspect() -> (exists: Bool, problem: DownloadedFileCheck.Problem?) {
+        guard !isEmpty else { return (false, nil) }
+        return withReadable { (Self.isFile($0), DownloadedFileCheck.problem(at: $0)) } ?? (false, .missing)
+    }
+
+    private static func isFile(_ url: URL) -> Bool {
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && !isDirectory.boolValue
     }
 
     /// What is wrong with the file — missing, unreadable, empty, an empty
@@ -59,8 +69,9 @@ struct LocalFile: Equatable, Sendable {
     /// nil when neither does.
     var grantedURL: URL? {
         if let url = bookmarked()?.url, url.startAccessingSecurityScopedResource() {
-            url.stopAccessingSecurityScopedResource()
-            return url
+            defer { url.stopAccessingSecurityScopedResource() }
+            // A bookmark that no longer finds a file gives way to one at the path.
+            return Self.isFile(url) ? url : readableURL ?? url
         }
         return readableURL
     }
@@ -72,7 +83,9 @@ struct LocalFile: Equatable, Sendable {
         guard !isEmpty else { return nil }
         if let bookmarked = bookmarked()?.url, bookmarked.startAccessingSecurityScopedResource() {
             defer { bookmarked.stopAccessingSecurityScopedResource() }
-            return try body(bookmarked)
+            // A bookmark that finds no file gives way to one at the path.
+            let other = Self.isFile(bookmarked) ? nil : readableURL
+            return try body(other ?? bookmarked)
         }
         guard let url = readableURL else { return nil }
         return try body(url)

@@ -6,9 +6,7 @@
 
 import SwiftUI
 import VerbinalKit
-#if os(macOS)
-import AppKit
-#endif
+import os.log
 
 /// Rich CAOM2-aware detail viewer — the canonical observation-detail surface.
 /// Renders three layers:
@@ -31,7 +29,8 @@ struct ObservationDetailViewer: View {
     @State private var dataLink: DataLinkResult?
     @State private var isLoadingDataLink = false
     @State private var selectedTab: Tab = .overview
-    @State private var isDownloading = false
+    @State private var downloadsRunning = 0
+    private var isDownloading: Bool { downloadsRunning > 0 }
     /// What the search asked for, for a cutout.
     var searchCutout = SearchCutout()
     /// The cutout editor, open over this detail.
@@ -69,13 +68,15 @@ struct ObservationDetailViewer: View {
         .frame(minWidth: 720, idealWidth: 760, minHeight: 560, idealHeight: 620)
         #endif
         .task {
-            await model.loadCAOM2()
-            await loadDataLink()
+            async let record: Void = model.loadCAOM2()
+            async let links: Void = loadDataLink()
+            _ = await (record, links)
         }
         .uiPresented("Cut Out", .sheet, item: $cutoutEditor)
         .sheet(item: $cutoutEditor) { editor in
             CutoutEditorView(model: editor) { spec in
-                Task { await researchModel?.downloadCutout(of: editor.details, spec) }
+                guard let research = researchModel else { return }
+                run { await research.downloadCutout(of: editor.details, spec) }
             }
         }
     }
@@ -193,7 +194,7 @@ struct ObservationDetailViewer: View {
                     Button {
                         cutoutEditor = CutoutEditorModel(
                             publisherID: model.publisherID,
-                            details: DownloadedObservation.from(result: model.result, columns: model.columns, localPath: "", dataLink: dataLink),
+                            details: model.downloadedObservation(dataLink: dataLink),
                             sources: { [research, pid = model.publisherID] in await research.cutoutSources(publisherID: pid) },
                             hints: searchCutout.hints)
                     } label: {
@@ -208,7 +209,7 @@ struct ObservationDetailViewer: View {
                     if SearchSpectrumButton.isSpectrum(model) {
                         SearchSpectrumButton(
                             model: model, research: research,
-                            details: { DownloadedObservation.from(result: model.result, columns: model.columns, localPath: "", dataLink: dataLink) },
+                            details: { model.downloadedObservation(dataLink: dataLink) },
                             report: { message, isError in
                                 downloadMessage = message
                                 downloadIsError = isError
@@ -271,28 +272,36 @@ struct ObservationDetailViewer: View {
         guard !model.publisherID.isEmpty else { return }
         isLoadingDataLink = true
         defer { isLoadingDataLink = false }
-        dataLink = (try? await tapClient.fetchDataLinks(publisherID: model.publisherID))
-            ?? DataLinkResult(thumbnails: [], previews: [], directFiles: [])
+        do {
+            dataLink = try await tapClient.fetchDataLinks(publisherID: model.publisherID)
+        } catch {
+            Self.logger.info("DataLink of \(model.publisherID, privacy: .public) not read: \(error.localizedDescription, privacy: .public)")
+        }
     }
 
+    private static let logger = Logger(subsystem: "com.codebg.Verbinal", category: "ObservationDetail")
+
     private func startDownload(research: ResearchModel) {
-        isDownloading = true
-        downloadMessage = nil
-        Task {
+        run {
             await research.downloadObservation(
                 from: model.result,
                 columns: model.columns,
                 dataLink: dataLink,
                 searchCutout: searchCutout
             )
-            isDownloading = false
-            if let success = research.lastSuccess {
-                downloadMessage = success
-                downloadIsError = false
-            } else if let problem = research.downloadProblem {
-                downloadMessage = problem.message
-                downloadIsError = true
-            }
+        }
+    }
+
+    /// Says under the buttons what this download came to, not whichever one
+    /// Research finished last.
+    private func run(_ download: @escaping @MainActor () async -> ResearchModel.DownloadOutcome) {
+        downloadsRunning += 1
+        downloadMessage = nil
+        Task {
+            let outcome = await download()
+            downloadMessage = outcome.message
+            downloadIsError = outcome.isError
+            downloadsRunning -= 1
         }
     }
 }

@@ -192,6 +192,13 @@ final class LocalCutoutTests: XCTestCase {
         try JSONDecoder().decode(CutoutArgs.self, from: Data(json.utf8))
     }
 
+    /// CADC's reason stays in sight when only a cut on this computer is left.
+    func testCADCsReasonIsSaidBesideALocalCut() throws {
+        let local = LocalCutoutSource.open(try image(), artifactID: "cadc:X/G.fits")
+        let options = CutoutOptionsOutput.from(publisherId: "p", sources: [local], hints: nil, problems: ["no DataLink"])
+        XCTAssertEqual(options.sodaProblems, ["no DataLink"])
+    }
+
     func testAnAgentGetsThisComputerUnlessItAsksForCADC() throws {
         let url = try image()
         let ways: [any CutoutSource] = [LocalCutoutSource.open(url, artifactID: "cadc:X/G.fits"), soda("cadc:X/G.fits")]
@@ -212,5 +219,24 @@ final class LocalCutoutTests: XCTestCase {
         XCTAssertEqual(editor.source?.method, .local)
         XCTAssertTrue(editor.label(of: editor.sources[0]).hasSuffix("by CADC"))
         XCTAssertEqual(try editor.spec.get().cutBy, .local)
+    }
+
+    /// The editor's button and download_cutout judge by the same check: what
+    /// the cut would refuse, it refuses first.
+    func testAFileThatCannotBeReadAndABandAloneAreRefusedBeforeTheCut() throws {
+        let broken = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString)-broken.fits")
+        try Data("not a FITS file".utf8).write(to: broken)
+        files.append(broken)
+        let unreadable = LocalCutoutSource.open(broken)
+        XCTAssertNotNil(unreadable.unavailable)
+        XCTAssertFalse(unreadable.check(CutoutSpec(artifactID: unreadable.file.artifactID,
+                                                     region: .circle(ra: 150, dec: 2, radius: 0.001),
+                                                     cutBy: .local)).isValid)
+
+        let local = LocalCutoutSource.open(try image(named: "G.fits"))
+        var bandAlone = local.suggest(nil)
+        bandAlone.region = nil
+        bandAlone.bandMin = 5e-7
+        XCTAssertFalse(local.check(bandAlone).isValid)
     }
 }

@@ -10,13 +10,8 @@ import XCTest
 @MainActor
 final class SearchSortFilterTests: XCTestCase {
 
-    override func setUp() {
-        super.setUp()
-        SearchResultColumns.clearPersistedVisibility()
-    }
-
     private func makeModel() -> SearchResultsModel {
-        let model = SearchResultsModel(unitStore: InMemoryColumnUnitStore())
+        let model = SearchResultsModel(unitStore: InMemoryColumnUnitStore(), visibilityStore: InMemoryColumnVisibilityStore())
         let headers = ["\"Collection\"", "\"Target Name\"", "\"Cal. Lev.\""]
         let rows = [
             ["JWST", "M31", "2"],
@@ -77,7 +72,7 @@ final class SearchSortFilterTests: XCTestCase {
     }
 
     func testNaNAndInfSortLast() {
-        let model = SearchResultsModel(unitStore: InMemoryColumnUnitStore())
+        let model = SearchResultsModel(unitStore: InMemoryColumnUnitStore(), visibilityStore: InMemoryColumnVisibilityStore())
         let headers = ["\"Collection\"", "\"Value\""]
         let rows = [
             ["A", "10"],
@@ -143,7 +138,7 @@ final class SearchSortFilterTests: XCTestCase {
     // MARK: - Operator-aware numeric filters
 
     private func makeNumericModel() -> SearchResultsModel {
-        let model = SearchResultsModel(unitStore: InMemoryColumnUnitStore())
+        let model = SearchResultsModel(unitStore: InMemoryColumnUnitStore(), visibilityStore: InMemoryColumnVisibilityStore())
         let headers = ["\"Collection\"", "\"Score\""]
         let rows = [
             ["A", "1"],
@@ -190,7 +185,7 @@ final class SearchSortFilterTests: XCTestCase {
     // MARK: - Unit switching
 
     func testRADefaultsToHMSUnitWhenLoaded() {
-        let model = SearchResultsModel(unitStore: InMemoryColumnUnitStore())
+        let model = SearchResultsModel(unitStore: InMemoryColumnUnitStore(), visibilityStore: InMemoryColumnVisibilityStore())
         let headers = ["\"RA (J2000.0)\"", "\"Dec (J2000.0)\""]
         let rows = [["229.638423456", "12.3456789"]]
         model.loadResults(headers: headers, rows: rows, query: "Q", maxRec: 10)
@@ -325,5 +320,13 @@ final class SearchSortFilterTests: XCTestCase {
             SearchResultsModel.compare("alpha", "Beta", kind: .text),
             .orderedAscending
         )
+    }
+    func testUnreadNumbersStayLastWhenSortedDescending() {
+        let model = SearchResultsModel(unitStore: InMemoryColumnUnitStore(), visibilityStore: InMemoryColumnVisibilityStore())
+        model.loadResults(headers: ["\"Value\""], rows: [["2"], [""], ["10"]], query: "SELECT *", maxRec: 100)
+        model.toggleSort("value")
+        XCTAssertEqual(model.fullFilteredSortedResults.map { $0.rawValues[0] }, ["2", "10", ""])
+        model.toggleSort("value")
+        XCTAssertEqual(model.fullFilteredSortedResults.map { $0.rawValues[0] }, ["10", "2", ""])
     }
 }

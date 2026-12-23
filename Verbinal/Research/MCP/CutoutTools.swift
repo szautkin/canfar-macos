@@ -67,8 +67,10 @@ struct CutoutArgs: Decodable, Sendable {
     /// one that can be cut. A choice left to guess is refused with the names.
     func pickSource(_ sources: [any CutoutSource]) throws -> any CutoutSource {
         guard !sources.isEmpty else { throw ToolFailureReason.invalidArgument(CutoutOptionsOutput.noneCanBeCut) }
-        let files = Array(Set(sources.map(\.file.artifactID))).sorted()
-        let named = (artifactId ?? "").trimmingCharacters(in: .whitespaces)
+        // The files to offer by name: those that can be cut some way, else all.
+        let able = sources.filter { $0.unavailable == nil }
+        let files = Array(Set((able.isEmpty ? sources : able).map(\.file.artifactID))).sorted()
+        let named = (artifactId ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         var candidates = named.isEmpty ? sources : sources.filter { $0.file.artifactID == named || $0.file.fileName == named }
         guard !candidates.isEmpty else {
             throw ToolFailureReason.invalidArgument("no file '\(named)' can be cut from this observation; the ones that can: \(files.joined(separator: ", "))")
@@ -85,8 +87,12 @@ struct CutoutArgs: Decodable, Sendable {
                     : "CADC offers no cutout service for this file; cut it with cutBy 'local' once it is downloaded")
             }
         }
-        guard Set(candidates.map(\.file.artifactID)).count == 1, let chosen = CutoutSources.preferred(candidates) else {
-            throw ToolFailureReason.invalidArgument("this observation has \(files.count) files that can be cut; name one as artifactId: \(files.joined(separator: ", "))")
+        // A file that cannot be cut at all does not make the choice one to guess.
+        let cuttable = candidates.filter { $0.unavailable == nil }
+        let choice = cuttable.isEmpty ? candidates : cuttable
+        let offered = Array(Set(choice.map(\.file.artifactID))).sorted()
+        guard offered.count == 1, let chosen = CutoutSources.preferred(choice) else {
+            throw ToolFailureReason.invalidArgument("this observation has \(offered.count) files that can be cut; name one as artifactId: \(offered.joined(separator: ", "))")
         }
         if let why = chosen.unavailable {
             throw ToolFailureReason.invalidArgument("this file cannot be cut \(chosen.method == .local ? "locally" : "on CADC's side"): \(why)")
@@ -149,7 +155,7 @@ struct CutoutOptionsOutput: Encodable, Sendable {
                         suggestedBytes: source.estimatedBytes(suggested))
         }
         return CutoutOptionsOutput(publisherId: publisherId, files: files, note: files.isEmpty ? noneCanBeCut : nil,
-                                   sodaProblems: files.isEmpty && !problems.isEmpty ? problems : nil)
+                                   sodaProblems: !sources.contains { $0.method == .soda } && !problems.isEmpty ? problems : nil)
     }
 }
 
@@ -216,7 +222,7 @@ struct DownloadCutoutTool: JSONWriteTool {
         let spec = try args.spec(for: source)
         let check = source.check(spec)
         guard check.isValid else { throw ToolFailureReason.invalidArgument(check.errors.map(\.message).joined(separator: " ")) }
-        let size = source.estimatedBytes(spec).map { ", about \(ByteCountFormatter.string(fromByteCount: $0, countStyle: .file))" } ?? ""
+        let size = source.estimatedBytes(spec).map { ", about \(SharedFormatters.bytes($0))" } ?? ""
         let verb = spec.cutBy == .local ? "Cut out locally" : "Download a cutout"
         return try ProposalPlan.encoding(
             kind: "download_cutout",
@@ -228,27 +234,21 @@ struct DownloadCutoutTool: JSONWriteTool {
 struct DownloadCutoutApplier: ResultReportingApplier {
     let kind = "download_cutout"
     /// Makes the cutout and keeps it in Research; returns its record's id,
-    /// and whether Research had that record (plan 95 O2).
-    let download: @Sendable (DownloadCutoutTool.Payload, AgentAttribution?) async throws -> (id: UUID, found: Bool)
+    /// whether Research had that record (plan 95 O2), and what became of
+    /// companions not saved beside it.
+    let download: @Sendable (DownloadCutoutTool.Payload, AgentAttribution?) async throws -> (id: UUID, found: Bool, note: String?)
     let activity: AgentActivityStore
-
-    func apply(_ proposal: PendingProposal) async throws {
-        _ = try await applyReturningResult(proposal)
-    }
 
     func applyReturningResult(_ proposal: PendingProposal) async throws -> Data {
         let payload = try JSONDecoder().decode(DownloadCutoutTool.Payload.self, from: proposal.payload)
-        let kept: (id: UUID, found: Bool)
-        do {
-            kept = try await download(payload, AgentAttribution.from(proposal: proposal))
-        } catch let failure as ProposalApplyError {
-            throw failure
-        } catch {
-            throw ProposalApplyError.backendError("cutout failed: \(error.localizedDescription)")
+        let download = download
+        let attribution = AgentAttribution.from(proposal: proposal)
+        let kept = try await researchApplierWork("download_cutout", seconds: 600, failed: "cutout failed: ") {
+            try await download(payload, attribution)
         }
         await MainActor.run { activity.append(.applied(proposal: proposal, kind: kind)) }
         let id = kept.id.uuidString
-        return (try? JSONEncoder().encode(AutoAppliedAck.Extra(id: id, found: kept.found ? [id] : nil))) ?? Data()
+        return (try? JSONEncoder().encode(AutoAppliedAck.Extra(id: id, note: kept.note, found: kept.found ? [id] : nil))) ?? Data()
     }
 }
 
@@ -287,7 +287,7 @@ struct ShowCutoutEditorTool: JSONReadTool {
     let show: @Sendable (CutoutArgs) async throws -> CutoutEditorShown
 
     func handle(_ args: CutoutArgs, context: AIToolContext) async throws -> CutoutEditorShown {
-        guard !args.publisherId.trimmingCharacters(in: .whitespaces).isEmpty else {
+        guard !args.publisherId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw ToolFailureReason.invalidArgument("publisherId is required")
         }
         return try await show(args)

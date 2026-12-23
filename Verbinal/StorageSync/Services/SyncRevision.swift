@@ -8,6 +8,7 @@
 
 import Foundation
 import MCPCore
+import SystemConfiguration
 
 /// An item's history, as its file in storage says it (plan 45): which
 /// revision it is, which it was made from, which device wrote it, and what
@@ -106,7 +107,9 @@ struct SyncDevice: Codable, Equatable, Sendable {
     static let unknown = SyncDevice(id: "", name: "")
 
     static func new() -> SyncDevice {
-        SyncDevice(id: UUID().uuidString, name: Host.current().localizedName ?? String(localized: "This Mac"))
+        // The computer's name as set, without the name lookups `Host` waits on.
+        let name = SCDynamicStoreCopyComputerName(nil, nil) as String?
+        return SyncDevice(id: UUID().uuidString, name: name ?? String(localized: "This Mac"))
     }
 }
 
@@ -164,9 +167,11 @@ struct SyncBase: Codable, Equatable, Sendable {
     /// This one, with `had` and those before it as what came before.
     func after(_ had: SyncBase) -> SyncBase {
         var copy = self
-        var seen: Set<String> = ["\(rev ?? -1)/\(hash)"]
-        copy.earlier = ([had.asParent] + (had.earlier ?? [])).filter { seen.insert("\($0.rev)/\($0.hash)").inserted }
+        var seen: Set<String> = ["\(rev ?? 0)/\(hash)"]
+        let kept = ([had.asParent] + (had.earlier ?? [])).filter { seen.insert("\($0.rev)/\($0.hash)").inserted }
             .prefix(Self.earlierKept).map { $0 }
+        // None is nil: an empty list would hide the parent from `line`.
+        copy.earlier = kept.isEmpty ? nil : kept
         return copy
     }
 
@@ -208,7 +213,7 @@ struct SyncBase: Codable, Equatable, Sendable {
 
     /// The count of this device's writes it and those before it hold.
     func writesOf(_ device: String) -> Int {
-        ([writes] + (earlier ?? []).map(\.writes)).compactMap { $0?[device] }.max() ?? 0
+        (line.map(\.writes) + [parent?.writes]).compactMap { $0?[device] }.max() ?? 0
     }
 }
 

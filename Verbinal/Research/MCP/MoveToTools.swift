@@ -190,13 +190,10 @@ struct MoveResearchFilesApplier: ResultReportingApplier {
     let run: @Sendable (MoveResearchFilesTool.Payload) async throws -> AutoAppliedAck.Extra
     let activity: AgentActivityStore
 
-    func apply(_ proposal: PendingProposal) async throws {
-        _ = try await applyReturningResult(proposal)
-    }
-
     func applyReturningResult(_ proposal: PendingProposal) async throws -> Data {
         let payload = try JSONDecoder().decode(MoveResearchFilesTool.Payload.self, from: proposal.payload)
-        let extra = try await run(payload)
+        let run = run
+        let extra = try await researchApplierWork(kind, seconds: 3600) { try await run(payload) }
         await MainActor.run { activity.append(.applied(proposal: proposal, kind: kind)) }
         return (try? JSONEncoder().encode(extra)) ?? Data()
     }

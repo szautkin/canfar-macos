@@ -40,17 +40,20 @@ struct DataTrainColumnView: View {
                 .textFieldStyle(.roundedBorder)
                 .font(.caption)
 
+            let options = filteredOptions
+            let selected = Set(selection)
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2) {
-                        ForEach(filteredOptions, id: \.self) { option in
+                        ForEach(options, id: \.self) { option in
+                            let isSelected = selected.contains(option)
                             Button {
                                 onToggle(option)
                             } label: {
                                 HStack(spacing: 4) {
-                                    Image(systemName: selection.contains(option) ? "checkmark.square.fill" : "square")
+                                    Image(systemName: isSelected ? "checkmark.square.fill" : "square")
                                         .font(.caption)
-                                        .foregroundStyle(selection.contains(option) ? Color.accentColor : Color.secondary)
+                                        .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
                                     Text(option)
                                         .font(.caption)
                                         .lineLimit(1)
@@ -59,6 +62,7 @@ struct DataTrainColumnView: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            .accessibilityAddTraits(isSelected ? .isSelected : [])
                             .id(option)
                         }
                     }
@@ -73,15 +77,12 @@ struct DataTrainColumnView: View {
 
     /// Scroll to the first selected option (or top if none). Anchors at top of viewport.
     private func scrollToAnchor(proxy: ScrollViewProxy) {
-        let anchor = firstVisibleSelection ?? filteredOptions.first
+        let options = filteredOptions
+        let selected = Set(selection)
+        let anchor = options.first(where: selected.contains) ?? options.first
         guard let anchor else { return }
         withAppAnimation(AppMotion.quick, reduceMotion: reduceMotion) {
             proxy.scrollTo(anchor, anchor: .top)
         }
-    }
-
-    /// First option in the current filtered list that is also in the selection.
-    private var firstVisibleSelection: String? {
-        filteredOptions.first(where: { selection.contains($0) })
     }
 }

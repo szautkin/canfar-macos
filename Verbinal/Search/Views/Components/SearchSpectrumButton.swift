@@ -65,10 +65,9 @@ struct SearchSpectrumButton: View {
         if let opening { return String(localized: "Opening \(opening)…") }
         // The observation's record did not load (sign-in, say): that, not "finding".
         if let problem = model.load.problem { return problem.message }
-        if found.isWorking || (found.value == nil && found.problem == nil) {
+        if found.value == nil {
             return String(localized: "Finding which of its files is the spectrum, from their headers…")
         }
-        if let problem = found.problem { return problem.message }
         if spectra.isEmpty { return String(localized: "None of its files is a spectrum Spec Viewer reads: their headers say so") }
         return spectra.count == 1
             ? String(localized: "Keeps \(spectra[0].name) in Research, and opens it in Spec Viewer")
@@ -79,7 +78,12 @@ struct SearchSpectrumButton: View {
         guard let caom2 = model.caom2, found.value == nil, !found.isWorking else { return }
         let attempt = found.begin()
         let files = await research.spectrumFiles(of: caom2, publisherID: model.publisherID)
-        found.finish(attempt, with: .success(files))
+        // Cut short by the sheet closing: unread files are not "no spectrum".
+        if Task.isCancelled {
+            found = .idle
+        } else {
+            found.finish(attempt, with: .success(files))
+        }
     }
 
     private func open(_ file: PlaneSpectra.File) {

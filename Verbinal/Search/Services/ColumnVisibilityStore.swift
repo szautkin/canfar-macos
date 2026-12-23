@@ -12,57 +12,42 @@ import Foundation
 /// inject an in-memory store and production code can't accidentally leak state
 /// into global `UserDefaults`. Keys are per-column ids (``SearchResultColumn/id``).
 protocol ColumnVisibilityStore: Sendable {
-    /// True iff the user has ever explicitly set visibility for `id`.
-    /// Returning false means "fall back to the default-visible policy".
-    func isVisibilitySet(forID id: String) -> Bool
-
-    /// The stored visibility for `id`. Undefined (implementation-dependent)
-    /// if ``isVisibilitySet(forID:)`` returns false — callers should always
-    /// guard the read with `isVisibilitySet`.
-    func visibility(forID id: String) -> Bool
+    /// The visibility the person set for `id`; nil when they set none, and the
+    /// default-visible policy applies.
+    func visibility(forID id: String) -> Bool?
 
     /// Persist an explicit visibility value for `id`.
     func setVisible(_ visible: Bool, forID id: String)
 
-    /// Remove every stored override. After calling, ``isVisibilitySet(forID:)``
-    /// returns false for all ids and the default policy applies to future
+    /// Remove every stored override. After calling, ``visibility(forID:)``
+    /// returns nil for all ids and the default policy applies to future
     /// ``SearchResultColumns`` loads.
     func clearAll()
 }
 
 /// `UserDefaults`-backed implementation. Uses a single namespaced key prefix,
-/// so `clearAll()` can scan & remove atomically without affecting unrelated
-/// defaults entries.
+/// so `clearAll()` can scan & remove without affecting unrelated defaults
+/// entries (one key at a time).
 ///
 /// `@unchecked Sendable` because `UserDefaults` is documented thread-safe by
 /// Apple but not yet formally marked `Sendable`. Our callers touch this only
 /// from `@MainActor`, so the audit is straightforward.
-struct UserDefaultsColumnVisibilityStore: ColumnVisibilityStore, @unchecked Sendable {
+struct UserDefaultsColumnVisibilityStore: ColumnVisibilityStore, PrefixedDefaults, @unchecked Sendable {
     /// Namespaced so `clearAll` can scope its deletes safely. Anyone adding a
     /// new `UserDefaults` key must NOT start it with this prefix.
     static let keyPrefix = "search.col.visible."
 
-    private let defaults: UserDefaults
+    let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
     }
 
-    func isVisibilitySet(forID id: String) -> Bool {
-        defaults.object(forKey: Self.keyPrefix + id) != nil
-    }
-
-    func visibility(forID id: String) -> Bool {
-        defaults.bool(forKey: Self.keyPrefix + id)
+    func visibility(forID id: String) -> Bool? {
+        defaults.object(forKey: key(id)) == nil ? nil : defaults.bool(forKey: key(id))
     }
 
     func setVisible(_ visible: Bool, forID id: String) {
-        defaults.set(visible, forKey: Self.keyPrefix + id)
-    }
-
-    func clearAll() {
-        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(Self.keyPrefix) {
-            defaults.removeObject(forKey: key)
-        }
+        defaults.set(visible, forKey: key(id))
     }
 }

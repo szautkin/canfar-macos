@@ -80,6 +80,8 @@ enum CollectionSync {
         guard case .object(var object)? = try? JSONDecoder().decode(JSONValue.self, from: item.encoded()) else {
             return item.encoded()
         }
+        // The history is this revision's alone: none of an earlier one's fields, which it may leave out.
+        for key in SyncRevision.fields { object[key] = nil }
         for (key, value) in revision.json { object[key] = value }
         return (try? SyncCoding.encoder(pretty: true).encode(JSONValue.object(object))) ?? item.encoded()
     }

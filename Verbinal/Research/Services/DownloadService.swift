@@ -209,9 +209,7 @@ actor DownloadService {
         name = Self.uniqueSuggestedFilename(publisherID: publisherID, suggested: name)
 
         // A folder of its own: two downloads of one name never share a file.
-        let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent(Self.stagingPrefix + UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let folder = try Self.makeStagingFolder()
         let stableTemp = folder.appendingPathComponent(name)
         try FileManager.default.moveItem(at: tempURL, to: stableTemp)
 
@@ -286,6 +284,14 @@ actor DownloadService {
     }
 
     private static let stagingPrefix = "download-"
+
+    /// A new folder of its own for files on their way to Research.
+    static func makeStagingFolder() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent(stagingPrefix + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
 
     /// Removes the folder a download was held in, once nothing is left in it.
     static func discardStaging(of file: URL) {

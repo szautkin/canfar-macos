@@ -58,6 +58,13 @@ struct ReadVOSpaceFileTool: JSONReadTool {
         /// base64-encoded bytes when `encoding == "base64"`. Decode
         /// per the `encoding` field.
         let content: String
+        /// The bytes of a whole PNG or JPEG, to answer as an image; not
+        /// in the JSON.
+        var image: Data? = nil
+
+        private enum CodingKeys: String, CodingKey {
+            case path, contentType, encoding, returnedBytes, totalBytes, truncated, content
+        }
     }
 
     let definition = AIToolDefinition.withStaticSchema(
@@ -100,21 +107,28 @@ struct ReadVOSpaceFileTool: JSONReadTool {
             throw ToolFailureReason.invalidArgument("offset must be ≥ 0; got \(offset)")
         }
 
+        // A read from the home itself, or one whose last byte is past the last number.
+        guard !args.path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw ToolFailureReason.invalidArgument("path is empty")
+        }
+        guard offset <= Int.max - requestedMax else {
+            throw ToolFailureReason.invalidArgument("offset is past the end of any file: got \(offset)")
+        }
+
         let result: ReadVOSpaceFetchResult
         do {
             result = try await fetch(args.path, offset, requestedMax)
         } catch VOSpaceError.invalidPath {
             throw ToolFailureReason.invalidArgument("path must not contain '..' segments")
+        } catch let failure as ToolFailureReason {
+            throw failure
+        } catch NetworkError.unauthorized, NetworkError.httpError(401, _), NetworkError.httpError(403, _) {
+            throw ToolFailureReason.authRequired
         } catch {
-            let message = "\(error)"
-            if message.lowercased().contains("auth") {
-                throw ToolFailureReason.authRequired
-            }
             throw ToolFailureReason.backendError(errorWords(error))
         }
 
         let contentType = VOSpaceContentType.of(path: args.path, stated: result.statedContentType)
-        let (encoding, content) = Self.encodeContent(result.data, contentType: contentType)
         let truncated: Bool
         if let total = result.totalBytes {
             truncated = (offset + result.data.count) < total
@@ -125,6 +139,11 @@ struct ReadVOSpaceFileTool: JSONReadTool {
             // truncated for its own reasons).
             truncated = result.data.count >= requestedMax
         }
+        // From the start, to the end, and something in it: a slice is no picture.
+        let isImage = ["image/png", "image/jpeg"].contains(contentType) && offset == 0 && !truncated
+            && !result.data.isEmpty && (result.totalBytes ?? result.data.count) == result.data.count
+        // An image is answered as it is: no base64 of it to make.
+        let (encoding, content) = isImage ? ("base64", "") : Self.encodeContent(result.data, contentType: contentType)
         return Output(
             path: args.path,
             contentType: contentType,
@@ -132,7 +151,8 @@ struct ReadVOSpaceFileTool: JSONReadTool {
             returnedBytes: result.data.count,
             totalBytes: result.totalBytes,
             truncated: truncated,
-            content: content
+            content: content,
+            image: isImage ? result.data : nil
         )
     }
 
@@ -140,9 +160,7 @@ struct ReadVOSpaceFileTool: JSONReadTool {
     /// the plots its jobs write (plan 36 1.7). A slice, or a larger file,
     /// stays base64.
     func imageAnswer(_ output: Output) -> ToolResult? {
-        guard ["image/png", "image/jpeg"].contains(output.contentType), output.encoding == "base64",
-              !output.truncated, output.totalBytes.map({ $0 == output.returnedBytes }) ?? true,
-              let data = Data(base64Encoded: output.content) else { return nil }
+        guard let data = output.image else { return nil }
         return .image(data: data, mimeType: output.contentType, caption: "\(output.path), \(output.returnedBytes) bytes")
     }
 

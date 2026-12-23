@@ -79,7 +79,7 @@ final class ObservationStore {
     /// an agent or a link knows. Returns what is stored.
     @discardableResult
     func save(_ observation: DownloadedObservation) -> DownloadedObservation {
-        var stored = observation
+        var stored = observation.mergingStorageTwin()
         if let idx = observations.firstIndex(where: { $0.recordKey == observation.recordKey }) {
             stored.id = observations[idx].id
             observations.remove(at: idx)

@@ -32,86 +32,94 @@ extension AppState {
     func makeGetSearchResultsTool() -> GetSearchResultsTool {
         GetSearchResultsTool(snapshot: { [weak self] args in
             guard let self else { return Self.emptySearchResults() }
-            return await MainActor.run {
-                let resultsModel = self.searchModel.resultsModel
-                guard !resultsModel.results.isEmpty else {
-                    return Self.emptySearchResults(adql: resultsModel.adqlQuery)
-                }
-
-                let includeAll = args.allColumns == true
-                let cols = resultsModel.columns.list.filter { includeAll || $0.visible }
-                let columns = cols.map {
-                    GetSearchResultsTool.Output.Column(
-                        id: $0.id, label: $0.label,
-                        kind: Self.columnKindKey($0.kind),
-                        visible: $0.visible,
-                        selectedUnit: resultsModel.selectedUnit(for: $0.id),
-                        units: CellFormatterRegistry.availableUnits(for: $0.id)?.map(\.unitID))
-                }
-
-                var rows: [[String]] = []
-                var rowIDs: [String] = []
-                var publisherIDs: [String?] = []
-                var returnedPage: Int?
-                var truncated = false
-                if args.includeRows ?? true {
-                    let full = resultsModel.fullFilteredSortedResults
-                    let perPage = resultsModel.rowsPerPage
-                    let slice: ArraySlice<SearchResult>
-                    if perPage <= 0 {
-                        returnedPage = 0
-                        slice = full[...]
-                    } else {
-                        let page = max(0, args.page ?? resultsModel.currentPage)
-                        returnedPage = page
-                        // Compared before multiplying: a huge page must not overflow.
-                        let start = page <= full.count / perPage ? page * perPage : full.count
-                        slice = start < full.count
-                            ? full[start..<min(start + perPage, full.count)]
-                            : full[0..<0]
-                    }
-                    let cap = min(max(args.maxRows ?? 200, 1), 1000)
-                    truncated = slice.count > cap
-                    let limited = slice.prefix(cap)
-                    rowIDs = limited.map(\.id)
-                    publisherIDs = limited.map { row in
-                        let id = resultsModel.columns.publisherID(in: row)
-                        return id.isEmpty ? nil : id
-                    }
-                    rows = limited.map { row in
-                        cols.map { col in
-                            row.rawValues.indices.contains(col.index)
-                                ? row.rawValues[col.index] : ""
-                        }
-                    }
-                }
-
-                let product = resultsModel.columns.identifier.flatMap { $0.identifies == .product ? $0.id : nil }
-                return GetSearchResultsTool.Output(
-                    hasResults: true,
-                    adqlQuery: resultsModel.adqlQuery,
-                    totalRows: resultsModel.totalRows,
-                    filteredCount: resultsModel.filteredCount,
-                    maxRecordReached: resultsModel.maxRecordReached,
-                    currentPage: resultsModel.currentPage,
-                    totalPages: resultsModel.totalPages,
-                    rowsPerPage: resultsModel.rowsPerPage,
-                    sortColumnID: resultsModel.sortColumnID,
-                    sortAscending: resultsModel.sortAscending,
-                    activeFilters: resultsModel.columnFilters,
-                    columns: columns,
-                    returnedPage: returnedPage,
-                    rowIDs: rowIDs,
-                    rows: rows,
-                    rowsTruncated: truncated,
-                    identifierColumn: product,
-                    publisherIDs: publisherIDs,
-                    publisherIDNote: product != nil ? nil : resultsModel.identifierGap?.message
-                        ?? "These results have no publisher ID column: products are in caom2.Plane and ivoa.ObsCore.")
-            }
-        }, readiness: { @MainActor [weak self] in
-            (self?.searchModel.readiness ?? .empty, self?.searchModel.searchError)
+            return await MainActor.run { Self.searchResults(of: self.searchModel, args: args) }
         })
+    }
+
+    /// The table's rows with the search's readiness, in one turn of the main actor.
+    static func searchResults(of model: SearchFormModel, args: GetSearchResultsTool.Args) -> GetSearchResultsTool.Output {
+        var output = tableRows(of: model.resultsModel, args: args)
+        output.state = model.readiness.rawValue
+        output.searchError = model.readiness == .failed ? model.searchError : nil
+        return output
+    }
+
+    private static func tableRows(of resultsModel: SearchResultsModel,
+                                  args: GetSearchResultsTool.Args) -> GetSearchResultsTool.Output {
+        guard !resultsModel.results.isEmpty else {
+            return Self.emptySearchResults(adql: resultsModel.adqlQuery)
+        }
+
+        let includeAll = args.allColumns == true
+        let cols = resultsModel.columns.list.filter { includeAll || $0.visible }
+        let columns = cols.map {
+            GetSearchResultsTool.Output.Column(
+                id: $0.id, label: $0.label,
+                kind: Self.columnKindKey($0.kind),
+                visible: $0.visible,
+                selectedUnit: resultsModel.selectedUnit(for: $0.id),
+                units: CellFormatterRegistry.availableUnits(for: $0.id)?.map(\.unitID))
+        }
+
+        var rows: [[String]] = []
+        var rowIDs: [String] = []
+        var publisherIDs: [String?] = []
+        var returnedPage: Int?
+        var truncated = false
+        if args.includeRows ?? true {
+            let full = resultsModel.fullFilteredSortedResults
+            let perPage = resultsModel.rowsPerPage
+            let slice: ArraySlice<SearchResult>
+            if perPage <= 0 {
+                returnedPage = 0
+                slice = full[...]
+            } else {
+                let page = max(0, args.page ?? resultsModel.currentPage)
+                returnedPage = page
+                // Compared before multiplying: a huge page must not overflow.
+                let start = page <= full.count / perPage ? page * perPage : full.count
+                slice = start < full.count
+                    ? full[start..<min(start + perPage, full.count)]
+                    : full[0..<0]
+            }
+            let cap = min(max(args.maxRows ?? 200, 1), 1000)
+            truncated = slice.count > cap
+            let limited = slice.prefix(cap)
+            rowIDs = limited.map(\.id)
+            publisherIDs = limited.map { row in
+                let id = resultsModel.columns.publisherID(in: row)
+                return id.isEmpty ? nil : id
+            }
+            rows = limited.map { row in
+                cols.map { col in
+                    row.rawValues.indices.contains(col.index)
+                        ? row.rawValues[col.index] : ""
+                }
+            }
+        }
+
+        let product = resultsModel.columns.identifier.flatMap { $0.identifies == .product ? $0.id : nil }
+        return GetSearchResultsTool.Output(
+            hasResults: true,
+            adqlQuery: resultsModel.adqlQuery,
+            totalRows: resultsModel.totalRows,
+            filteredCount: resultsModel.filteredCount,
+            maxRecordReached: resultsModel.maxRecordReached,
+            currentPage: resultsModel.currentPage,
+            totalPages: resultsModel.totalPages,
+            rowsPerPage: resultsModel.rowsPerPage,
+            sortColumnID: resultsModel.sortColumnID,
+            sortAscending: resultsModel.sortAscending,
+            activeFilters: resultsModel.columnFilters,
+            columns: columns,
+            returnedPage: returnedPage,
+            rowIDs: rowIDs,
+            rows: rows,
+            rowsTruncated: truncated,
+            identifierColumn: product,
+            publisherIDs: publisherIDs,
+            publisherIDNote: product != nil ? nil : resultsModel.identifierGap?.message
+                ?? "These results have no publisher ID column: products are in caom2.Plane and ivoa.ObsCore.")
     }
 
     func makeSetResultsViewTool() -> SetResultsViewTool {
@@ -182,12 +190,7 @@ extension AppState {
                     }
                     if args.resetColumnVisibility == true { resultsModel.resetColumnVisibility() }
                     if let visible = args.visibleColumns {
-                        let visibleSet = Set(visible)
-                        for col in resultsModel.columns.list {
-                            resultsModel.columns.setVisibility(
-                                id: col.id, visible: visibleSet.contains(col.id))
-                        }
-                        resultsModel.columns.persistVisibility()
+                        resultsModel.showOnlyColumns(Set(visible))
                     }
                     if let units = args.columnUnits {
                         for (id, unit) in units {

@@ -1,0 +1,344 @@
+{
+ "batch": "P4-B10",
+ "findings": [
+  {
+   "id": "NR-P4-132",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Views/Components/ObservationDetailSections.swift",
+   "title": "Dynamic astronomy IDs and ADQL column labels wrapped in LocalizedStringKey trigger Markdown underscore stripping",
+   "status": "fixed",
+   "note": "Plane titles and raw column names are shown verbatim, as the results table shows them; DetailCard and DetailRow take a verbatim form."
+  },
+  {
+   "id": "NR-P4-133",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Views/Components/ObservationDetailSections.swift",
+   "title": "Artifact filename derivation diverges from ResearchFiles.Source.name",
+   "status": "fixed",
+   "note": "The Files tab names a file with ResearchFiles.Source.name, which now is PlaneSpectra.File.name.",
+   "tests": [
+    "SearchDetailViewTests.testAnArtifactHasOneName"
+   ]
+  },
+  {
+   "id": "NR-P4-134",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Views/Components/PreviewThumbnailCell.swift",
+   "title": "PreviewThumbnailCell hover popover shows infinite 'Loading…' spinner when no thumbnail exists or fetch fails",
+   "status": "fixed",
+   "note": "No endless \"Loading\": the popover closes when there is nothing, nothing opens for an empty ID, and the next hover asks again."
+  },
+  {
+   "id": "NR-P4-135",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Views/Components/SavedQueriesView.swift",
+   "title": "Unconfirmed single-click 'Clear' irreversibly wipes all saved ADQL queries",
+   "status": "fixed",
+   "note": "Both Clear buttons ask first, with the count, and are registered with uiPresented."
+  },
+  {
+   "id": "NR-P4-193",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Search/Views/Components/DebouncedFilterField.swift",
+   "title": "DebouncedFilterField never cancels pending debounce Task in onDisappear",
+   "status": "fixed",
+   "note": "The pending commit is cancelled when the field disappears."
+  },
+  {
+   "id": "NR-P4-194",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Search/Views/Components/ObservationDetailViewer.swift",
+   "title": "startDownload polls shared mutable ResearchModel download status across concurrent downloads",
+   "status": "fixed",
+   "note": "download/downloadCutout/downloadObservation return their own outcome, which the viewer shows; a cutout now shows progress and result too.",
+   "tests": [
+    "ResearchFilesTests.testADownloadSaysWhatItCameTo"
+   ]
+  },
+  {
+   "id": "NR-P4-195",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Search/Views/Components/PreviewThumbnailCell.swift",
+   "title": "Unthrottled uncancellable DataLink fetch tasks fire on pointer fly-by and leak past onDisappear",
+   "status": "fixed",
+   "note": "One task: 300 ms dwell, then fetch; cancelled on hover exit and disappear."
+  },
+  {
+   "id": "NR-P4-210",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/Search/Views/Components/ObservationDetailViewer.swift",
+   "title": "Sequential await of independent CAOM2 and DataLink fetches creates a network waterfall",
+   "status": "fixed",
+   "note": "Record and DataLink are loaded with async let."
+  },
+  {
+   "id": "NR-P4-215",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "Verbinal/Search/Views/Components/ObservationDetailSections.swift",
+   "title": "Unvalidated remote URL scheme passed to openURL in ObservationProvenanceSection",
+   "status": "fixed",
+   "note": "Only an http(s) address with a host is a link; anything else is plain text.",
+   "tests": [
+    "SearchDetailViewTests.testOnlyAWebReferenceIsALink"
+   ]
+  },
+  {
+   "id": "NR-P4-231",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/Search/Views/Components/SearchCancelButton.swift",
+   "title": "SearchCancelButton returns unwrapped sibling views coupling layout and modifiers to parent HStack",
+   "status": "already-ok",
+   "note": "Both callers put it inside an HStack (SearchFormView.swift:62-87, ADQLEditorView.swift:24-53), so the two views sit side by side."
+  },
+  {
+   "id": "NR-P4-291",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/Views/Components/ColumnsPickerPopover.swift",
+   "title": "Hardcoded 560pt frame overflows iOS screens and Toggle binding ignores newValue",
+   "status": "fixed",
+   "note": "The toggle follows the value SwiftUI gives. The fixed frame stays: the iOS target excludes Search/** (project.yml), so it is Mac-only."
+  },
+  {
+   "id": "NR-P4-292",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/Views/Components/DebouncedFilterField.swift",
+   "title": "External reset in DebouncedFilterField skips cancelling pending debounce when draft already equals new value",
+   "status": "fixed",
+   "note": "An external change cancels the pending commit before comparing."
+  },
+  {
+   "id": "NR-P4-293",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/Views/Components/ObservationDetailSections.swift",
+   "title": "pickEnergyUnit falls back to metres for X-ray/gamma-ray wavelengths below 1e-10 m",
+   "status": "fixed",
+   "note": "Below 1e-9 m is angstroms; zero and non-finite stay metres.",
+   "tests": [
+    "SearchDetailViewTests.testTheShortestWavelengthsAreNotMetres"
+   ]
+  },
+  {
+   "id": "NR-P4-294",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/Views/Components/ObservationDetailSections.swift",
+   "title": "ObservationFilesSection confirmationDialog relies on mutable removing state and omits failure reset",
+   "status": "fixed",
+   "note": "The dialog passes the file it presented, and an old failure is cleared. No message for a missing record: the trash shows only for a file that record keeps."
+  },
+  {
+   "id": "NR-P4-295",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/Views/Components/ObservationDetailSections.swift",
+   "title": "sourceNumberDensity is mislabeled as 'Sources' and rounded to integer with %.0f",
+   "status": "fixed",
+   "note": "Labelled \"Source density\", %.4g."
+  },
+  {
+   "id": "NR-P4-296",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/Views/Components/ObservationDetailViewer.swift",
+   "title": "Injected ObservationDetailModel wrapped in @State with unkeyed .task traps stale observation state",
+   "status": "already-ok",
+   "note": "sheet(item: $selectedResult) (SearchResultsView.swift:103) replaces the content when the item's identity changes. @State is needed: the parent makes a new model on every render, and a let would drop the loaded record."
+  },
+  {
+   "id": "NR-P4-297",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/Views/Components/ObservationDetailViewer.swift",
+   "title": "loadDataLink silently swallows errors and fabricates an empty DataLinkResult",
+   "status": "fixed",
+   "note": "A failure is logged and dataLink stays nil."
+  },
+  {
+   "id": "NR-P4-298",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/Views/Components/PreviewThumbnailCell.swift",
+   "title": "PreviewThumbnailCell does not reset @State thumbnailURL or fetch state when publisherID changes",
+   "status": "fixed",
+   "note": "State is reset when publisherID changes."
+  },
+  {
+   "id": "NR-P4-299",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/Views/Components/RecentSearchesView.swift",
+   "title": "Inline rename in RecentSearchesView and SavedQueriesView lacks cancel/focus handling and permits blank titles",
+   "status": "fixed",
+   "note": "Shared SidePanelName: focuses on entry, Escape or focus loss cancels, blank names are not kept. The stores are unchanged.",
+   "tests": [
+    "SearchDetailViewTests.testABlankNameIsNotKept"
+   ]
+  },
+  {
+   "id": "NR-P4-300",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/Views/Components/SearchSpectrumButton.swift",
+   "title": "Header-probe failures are reported as 'not a spectrum' with unreachable found.problem branch",
+   "status": "partial",
+   "note": "A cancelled search of the files is not taken as \"none\", and the unreachable branch is gone. Telling an unreadable header from a non-spectrum needs a new FITSContent case in VerbinalKit, used by the viewers and routing; not done."
+  },
+  {
+   "id": "NR-P4-301",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/Views/Components/SpatialConstraintsView.swift",
+   "title": "resolverStatusIndicator icons lack accessibility labels and hide error messages on iOS",
+   "status": "fixed",
+   "note": "Both status images carry the same words as their help."
+  },
+  {
+   "id": "NR-P4-324",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/Search/Views/Components/SearchSpectrumButton.swift",
+   "title": "Unstructured Task in SearchSpectrumButton.open outlives sheet dismissal and unexpectedly opens Spec Viewer",
+   "status": "by-design",
+   "note": "Pressing the button asks to keep the file and open it (SearchSpectrumButton doc comment, plan 55 tier 1.5); closing the sheet should not undo that."
+  },
+  {
+   "id": "NR-P4-343",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Search/Views/Components/DataTrainView.swift",
+   "title": "Hardcoded 0...6 positional switch in misnamed selectionBinding duplicates DataTrainModel column mapping",
+   "status": "partial",
+   "note": "The view now reads the model's own mapping (currentSelections) instead of a second switch. A column enum tying SearchConstants, the model and the form state is not made: the two mappings left sit side by side in DataTrainModel."
+  },
+  {
+   "id": "NR-P4-344",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Search/Views/Components/RecentSearchesView.swift",
+   "title": "Side-panel card list shell and inline-rename logic duplicated between RecentSearchesView and SavedQueriesView",
+   "status": "partial",
+   "note": "Header, name/rename row and card box are shared (SidePanelParts.swift). The two list bodies (save button; filter field) stay apart."
+  },
+  {
+   "id": "NR-P4-376",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Search/Views/Components/DataTrainColumnView.swift",
+   "title": "Repeated O(N×M) selection scans and triple filteredOptions recomputation in DataTrainColumnView",
+   "status": "fixed",
+   "note": "A Set of ticks and one filtered list per render."
+  },
+  {
+   "id": "NR-P4-377",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Search/Views/Components/DataTrainView.swift",
+   "title": "Inline filteredOptions(for:) inside ForEach re-scans allRows 7 times per render plus unused @Bindable",
+   "status": "fixed",
+   "note": "filteredOptionsByColumn does all seven columns in one pass; filteredOptions uses it; formState is a let."
+  },
+  {
+   "id": "NR-P4-378",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Search/Views/Components/ObservationDetailSections.swift",
+   "title": "Double-to-String-to-Double formatter round-trips and redundant flatMap emptiness check",
+   "status": "partial",
+   "note": "allSatisfy replaces the flatMap. The Double-String-Double pass to the formatters stays: it is lossless, costs a few conversions per card, and their API is String in."
+  },
+  {
+   "id": "NR-P4-379",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Search/Views/Components/RecentSearchesView.swift",
+   "title": "filteredSearches evaluated twice per render with repeated filterSummary() formatting and eager VStack",
+   "status": "partial",
+   "note": "Filtered once per body. VStack kept: a lazy stack leaves entries below the fold out of the accessibility tree that list_ui_targets reads."
+  },
+  {
+   "id": "NR-P4-401",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/Search/Views/Components/DataTrainColumnView.swift",
+   "title": "Custom checkbox buttons in DataTrainColumnView lack selected accessibility traits",
+   "status": "fixed",
+   "note": "A ticked option has the isSelected trait."
+  },
+  {
+   "id": "NR-P4-408",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "Verbinal/Search/Views/Components/ObservationDetailSections.swift",
+   "title": "Duplicated DownloadedObservation construction, DetailRow label layout, and trivial formatBytes wrapper",
+   "status": "fixed",
+   "note": "downloadedObservation(dataLink:) on the model, one DetailLabel, formatBytes gone."
+  },
+  {
+   "id": "NR-P4-409",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "Verbinal/Search/Views/Components/SpatialConstraintsView.swift",
+   "title": "Cutout toggles in SpatialConstraintsView and SpectralConstraintsView omit .platformCheckboxToggle()",
+   "status": "fixed",
+   "note": "platformCheckboxToggle on both cutout toggles."
+  },
+  {
+   "id": "NR-P4-414",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "Verbinal/Search/Views/Components/SavedQueriesView.swift",
+   "title": "Eager VStack renders unbounded saved queries list inside 200pt ScrollView",
+   "status": "by-design",
+   "note": "list_ui_targets names the entries of every list (AGENTS.md); a LazyVStack would not have the off-screen ones in the accessibility tree. The eager cost is small cards."
+  },
+  {
+   "id": "NR-P4-415",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "Verbinal/Search/Views/Components/SearchCancelButton.swift",
+   "title": "TimelineView ticks at 1 Hz during the first 10 seconds while rendering nothing",
+   "status": "fixed",
+   "note": "The timeline starts at the 10 s mark; the wait is computed from a date that is never in the future."
+  },
+  {
+   "id": "NR-P4-426",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/Search/Views/Components/ColumnsPickerPopover.swift",
+   "title": "Unused @Bindable wrapper and triple visibleCount array allocation per render",
+   "status": "fixed",
+   "note": "let model; the visible count is taken once per body."
+  },
+  {
+   "id": "NR-P4-427",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/Search/Views/Components/DebouncedFilterField.swift",
+   "title": "Unused columnID property in DebouncedFilterField",
+   "status": "fixed",
+   "note": "columnID removed, and its argument in SearchResultsView."
+  },
+  {
+   "id": "NR-P4-428",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/Search/Views/Components/ObservationDetailViewer.swift",
+   "title": "Unused AppKit import in ObservationDetailViewer.swift",
+   "status": "fixed",
+   "note": "Unused AppKit import removed."
+  }
+ ]
+}

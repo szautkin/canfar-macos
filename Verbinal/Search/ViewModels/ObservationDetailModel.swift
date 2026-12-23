@@ -51,6 +51,11 @@ final class ObservationDetailModel {
         self.caom2Service = caom2Service
     }
 
+    /// The record Research would keep for this row.
+    func downloadedObservation(dataLink: DataLinkResult?) -> DownloadedObservation {
+        DownloadedObservation.from(result: result, columns: columns, localPath: "", dataLink: dataLink)
+    }
+
     /// The row's publisher ID, whatever its query called it (plan 54 C2).
     var publisherID: String { columns.publisherID(in: result) }
     var collection: String  { columns.value(in: result, forID: "collection") }
@@ -66,7 +71,7 @@ final class ObservationDetailModel {
         // A row of observations has no publisher ID, but CAOM-2 takes its URI.
         let publisherID = columns.metadataID(in: result)
         guard !publisherID.isEmpty else {
-            load.finish(attempt, with: .failure(Problem(.other, String(localized: "No publisher ID for this row."))))
+            load.finish(attempt, with: .failure(Problem(.other, String(localized: "No publisher ID for this row."), retry: false)))
             return
         }
 

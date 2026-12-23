@@ -59,6 +59,38 @@ public enum SimpleXML {
         }
     }
 
+    /// The document's root element's name and attributes.
+    public static func root(in xmlString: String) -> (name: String, attributes: [String: String])? {
+        guard case .element(let root)? = parse(xmlString)?.content.first else { return nil }
+        return (name: root.name, attributes: root.attributes)
+    }
+
+    /// The elements at `path`, each name a direct child of the one before,
+    /// from the root's: a descendant's of the same name is not among them.
+    public static func elements(path: [String], in xmlString: String) -> [(attributes: [String: String], text: String)] {
+        guard let document = parse(xmlString) else { return [] }
+        var found = [document]
+        for name in path {
+            found = found.flatMap { element in
+                element.content.compactMap { content -> Element? in
+                    guard case .element(let child) = content, child.name == name else { return nil }
+                    return child
+                }
+            }
+        }
+        return found.map { (attributes: $0.attributes, text: $0.text) }
+    }
+
+    /// Each `TABLE` of a VOTable in document order: its `FIELD` names and its
+    /// rows' cells, entities decoded.
+    public static func tables(in xmlString: String) -> [(fieldNames: [String], rows: [[String]])] {
+        guard let document = parse(xmlString) else { return [] }
+        return document.descendants(named: "TABLE").map { table in
+            (fieldNames: table.descendants(named: "FIELD").map { $0.attributes["name"] ?? "" },
+             rows: table.descendants(named: "TR").map { $0.descendants(named: "TD").map(\.text) })
+        }
+    }
+
     // MARK: - The tree
 
     private final class Element {

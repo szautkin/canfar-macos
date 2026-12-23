@@ -101,6 +101,7 @@ final class SearchFormState {
         resolver = .all
         searchRadius = ""
         pixelScale = ""
+        spatialCutout = false
         observationDate = ""
         datePreset = .none
         integrationTime = ""
@@ -110,6 +111,7 @@ final class SearchFormState {
         resolvingPower = ""
         bandpassWidth = ""
         restFrameEnergy = ""
+        spectralCutout = false
         selectedBands = []
         selectedCollections = []
         selectedInstruments = []

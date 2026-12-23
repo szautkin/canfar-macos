@@ -5,24 +5,17 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import Foundation
-import SwiftUI
 
 // MARK: - Range Parsing
 
-enum Operand: String {
-    case equals
-    case range
-    case lessThan
-    case greaterThan
-    case lessThanEquals
-    case greaterThanEquals
-}
-
-struct ParsedRangeRaw {
-    var lowerRaw: String?
-    var upperRaw: String?
-    var valueRaw: String?
-    var operand: Operand
+/// A range or comparison as typed: each side's text, none of them empty.
+enum ParsedRangeRaw: Equatable {
+    case equals(String)
+    case lessThan(String)
+    case lessThanEquals(String)
+    case greaterThan(String)
+    case greaterThanEquals(String)
+    case range(String, String)
 }
 
 // MARK: - Resolver
@@ -52,13 +45,11 @@ enum IntentValue: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    /// LocalizedStringKey so Pickers using Text(intent.displayName) route
-    /// through the String Catalog.
-    var displayName: LocalizedStringKey {
+    var displayName: String {
         switch self {
-        case .any: return "Science and Calibration"
-        case .science: return "Science only"
-        case .calibration: return "Calibration only"
+        case .any: return String(localized: "Science and Calibration")
+        case .science: return String(localized: "Science only")
+        case .calibration: return String(localized: "Calibration only")
         }
     }
 }
@@ -73,14 +64,12 @@ enum DatePresetValue: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    /// LocalizedStringKey so Pickers using Text(preset.displayName) route
-    /// through the String Catalog.
-    var displayName: LocalizedStringKey {
+    var displayName: String {
         switch self {
-        case .none: return "None"
-        case .past24Hours: return "Past 24 hours"
-        case .pastWeek: return "Past week"
-        case .pastMonth: return "Past month"
+        case .none: return String(localized: "None")
+        case .past24Hours: return String(localized: "Past 24 hours")
+        case .pastWeek: return String(localized: "Past week")
+        case .pastMonth: return String(localized: "Past month")
         }
     }
 }

@@ -1,0 +1,230 @@
+{
+ "batch": "P4-B14",
+ "findings": [
+  {
+   "id": "NR-P4-018",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/StorageSync/Services/SyncItem.swift",
+   "title": "Silent `try?` in `SyncItem.encoded()` and `SyncItem.content` causes 0-byte file corruption and constant-hash collisions",
+   "status": "fixed",
+   "note": "Non-finite numbers are written as strings and read back; a failure to encode is logged, never hashed as nothing, and empty data is neither sent nor exported.",
+   "tests": [
+    "StorageSyncRaceTests.testANumberThatIsNotFiniteIsStillWritten"
+   ]
+  },
+  {
+   "id": "NR-P4-022",
+   "severity": "S1",
+   "category": "CONC",
+   "file": "Verbinal/StorageSync/Services/StorageSync.swift",
+   "title": "Actor reentrancy races in `StorageSync.resolve` and `sync(_:declared:)` resurrect resolved conflicts and allow concurrent store mutations",
+   "status": "fixed",
+   "note": "A kind's sync and a choice on one of its conflicts take turns (take/give); resolve reads the conflict again after waiting, so a second click does nothing. A click during a long sync of that kind applies when it ends; buttons not disabled.",
+   "tests": [
+    "StorageSyncRaceTests.testAChoiceMadeWhileItsKindSyncsStaysAndIsAppliedOnce"
+   ]
+  },
+  {
+   "id": "NR-P4-167",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/StorageSync/Services/StorageSync.swift",
+   "title": "`StorageSync.sync` drops full Sync Now requests during a single-kind run and returns early on queued single-kind `.asked` calls",
+   "status": "fixed",
+   "note": "A reason other than .changed waits for the sync under way and what it queued, then runs what it did not cover, in the asker's own context.",
+   "tests": [
+    "StorageSyncRaceTests.testAWholeSyncAskedForDuringAKindsOwnIsRun"
+   ]
+  },
+  {
+   "id": "NR-P4-168",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/StorageSync/Services/StorageSync.swift",
+   "title": "`StorageSync.run` mishandles cancellation, resets backoff on per-kind failures, and reports stale `imported`/`sent` totals",
+   "status": "fixed",
+   "note": "A paused or signed-out run writes no lastSync, failure or count; .ended counts this run only. How a kind's failure counts towards the backoff was then changed by the lead (failedBefore, testOneCollectionsFailureDoesNotHoldBackAnothers).",
+   "tests": [
+    "StorageSyncRaceTests.testASyncPausedHalfwayIsNotOneThatWent"
+   ]
+  },
+  {
+   "id": "NR-P4-169",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/StorageSync/Services/StorageSync.swift",
+   "title": "Post-sync `remote.list` failure discards `outcome.memory` and `outcome.conflicts` after `kind.sync` side effects committed",
+   "status": "fixed",
+   "note": "Conflicts are kept before the listing after a send; a failed listing is logged and memory is kept.",
+   "tests": [
+    "StorageSyncRaceTests.testWhatWentStandsThoughTheFolderIsNotListedAfter"
+   ]
+  },
+  {
+   "id": "NR-P4-170",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/StorageSync/Services/StorageSync.swift",
+   "title": "`lookedFor.insert` precedes `try await remote.list`, permanently suppressing folder discovery after transient errors",
+   "status": "fixed",
+   "note": "A folder counts as looked for only once it was listed.",
+   "tests": [
+    "StorageSyncRaceTests.testAFolderWhoseListingFailedIsLookedForAgain"
+   ]
+  },
+  {
+   "id": "NR-P4-171",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/StorageSync/Services/SyncItem.swift",
+   "title": "`SyncCoding.adding(unknownOf:...)` leaks stale `SyncRevision` envelope fields and breaks on renamed `CodingKeys`",
+   "status": "partial",
+   "note": "A new revision no longer inherits the earlier one's history fields. Renamed CodingKeys with Mirror left: no synced item renames a key that adding() reaches.",
+   "tests": [
+    "StorageSyncRaceTests.testARevisionLeavesNothingOfTheOneBefore"
+   ]
+  },
+  {
+   "id": "NR-P4-199",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/StorageSync/Services/StorageSync.swift",
+   "title": "Manifest read-modify-write race between `setDeclared` and `firstManifest`/`declaringFound`, plus uncancelled `declaring` on `stop()`",
+   "status": "fixed",
+   "note": "Reading and writing the manifest and setDeclared take turns in order; no manifest is written after stop().",
+   "tests": [
+    "StorageSyncRaceTests.testAChoiceOfWhatToKeepIsNotLostUnderTheFirstManifest"
+   ]
+  },
+  {
+   "id": "NR-P4-200",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/StorageSync/Services/StorageSyncModel.swift",
+   "title": "`StorageSyncModel.watch(_:)` leaks and multiplies `withObservationTracking` loops across sign-out/sign-in cycles",
+   "status": "fixed",
+   "note": "A watch from an earlier sign-in ends at its next change (generation). No test: the old loops have no outward effect to observe."
+  },
+  {
+   "id": "NR-P4-201",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/StorageSync/Services/StorageSyncModel.swift",
+   "title": "Session-isolation and cleanup gaps in `StorageSyncModel` (`signedOut`, `deinit`, `resumeSync`, `setKeeps`, `pause`)",
+   "status": "fixed",
+   "note": "signedOut withdraws Retry and clears problem and roundBegan; the observer is removed with its token; pause needs a sync; resume and setKeeps check the sign-in.",
+   "tests": [
+    "StorageSyncRaceTests.testASignOutTakesItsRetryFromTheBar"
+   ]
+  },
+  {
+   "id": "NR-P4-202",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/StorageSync/Services/StorageSyncModel.swift",
+   "title": "Unordered concurrent `sync.status()` refreshes in `StorageSyncModel.run` can overwrite final status with stale `running: true`",
+   "status": "fixed",
+   "note": "Status reads are numbered; an older one never replaces a newer. No test: the order cannot be forced."
+  },
+  {
+   "id": "NR-P4-203",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/StorageSync/Services/SyncRevision.swift",
+   "title": "`SyncDevice.new()` calls deprecated blocking `Host.current().localizedName` on the Swift Concurrency cooperative pool",
+   "status": "fixed",
+   "note": "SCDynamicStoreCopyComputerName instead of Host."
+  },
+  {
+   "id": "NR-P4-235",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/StorageSync/Services/StorageSyncModel.swift",
+   "title": "`StorageSyncModel` directly mutates global `ResultDestination.shared`, breaking DI isolation",
+   "status": "fixed",
+   "note": "ResultDestination is injected, .shared by default."
+  },
+  {
+   "id": "NR-P4-236",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/StorageSync/Views/StorageSettingsTab.swift",
+   "title": "Layering inversion (Model/Exporter/MCP depending on SwiftUI Views) and duplicated stringly-typed kind-ID mapping",
+   "status": "partial",
+   "note": "Titles, the paused line and conflict words moved to Models/SyncWords.swift; the raw kind id strings are left.",
+   "tests": [
+    "StorageSyncTests.testTheCatalogueListsEveryKind"
+   ]
+  },
+  {
+   "id": "NR-P4-314",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/StorageSync/Services/SyncMerge.swift",
+   "title": "`SyncMerge.field` fails to treat explicit JSON `null` base as absent when setting `new` for recreated objects",
+   "status": "fixed",
+   "note": "A null base counts as absent.",
+   "tests": [
+    "StorageSyncRaceTests.testABaseOfNullIsNoBase"
+   ]
+  },
+  {
+   "id": "NR-P4-315",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/StorageSync/Services/SyncRevision.swift",
+   "title": "`SyncBase.after`, `line`, and `writesOf` disagree on empty `earlier`, `parent` fallback, and `nil` revision deduplication",
+   "status": "fixed",
+   "note": "earlier is nil when empty, one rev default, writesOf counts the parent.",
+   "tests": [
+    "StorageSyncRaceTests.testAnEmptyPastDoesNotHideTheParent"
+   ]
+  },
+  {
+   "id": "NR-P4-316",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/StorageSync/Views/StorageSettingsTab.swift",
+   "title": "`StorageSettingsTab` hides non-`publicNote` `kind.note` warnings (e.g., newer-format skips) from the user",
+   "status": "fixed",
+   "note": "A kind's note is shown under it (not the public-folder one, said above), 'Waiting for its first sync' not beside it; the newer-format note is localized."
+  },
+  {
+   "id": "NR-P4-351",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/StorageSync/Services/StorageSyncModel.swift",
+   "title": "Duplicated exponential backoff formulas and divergent `failuresInARow` counters across `StorageSync` and `StorageSyncModel`",
+   "status": "fixed",
+   "note": "One StorageSync.retryWait(after:), capped at 30 minutes, for the gate and the scheduled retry (the gate's cap was 60)."
+  },
+  {
+   "id": "NR-P4-385",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/StorageSync/Services/SyncItem.swift",
+   "title": "Per-call encoder/decoder allocations and multi-pass encode-decode-reflect round-trips in `SyncItem`",
+   "status": "by-design",
+   "note": "Only encoder setup cost; caching content would add state to a value type with no measured need."
+  },
+  {
+   "id": "NR-P4-386",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/StorageSync/Services/WorkCollectionExporter.swift",
+   "title": "`WorkCollectionExporter.countLabel()` JSON-serializes and SHA-256-hashes entire collections just to count items",
+   "status": "fixed",
+   "note": "exportedCount() counts without writing the items."
+  },
+  {
+   "id": "NR-P4-432",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/StorageSync/Services/StorageSyncModel.swift",
+   "title": "Redundant `?? beginTask(pausedBy: nil)` fallbacks in `StorageSyncModel.heard(.ended)`",
+   "status": "fixed",
+   "note": "shownTask() replaces the dead fallbacks."
+  }
+ ]
+}

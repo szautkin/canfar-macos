@@ -20,8 +20,14 @@ enum VOSpaceContentType {
 
     static func of(path: String, stated: String?) -> String {
         if let known = byExtension(path) ?? dotfile(path) { return known }
-        if let stated, !stated.isEmpty { return stated }
+        if let stated = stated.map(essence), !stated.isEmpty { return stated }
         return unknown
+    }
+
+    /// A stated type without its parameters, in lower case:
+    /// `Text/Plain; charset=utf-8` is `text/plain`.
+    static func essence(_ type: String) -> String {
+        type.prefix { $0 != ";" }.trimmingCharacters(in: .whitespaces).lowercased()
     }
 
     /// The type a file's extension names, case-insensitively; nil when it names none.
@@ -36,7 +42,7 @@ enum VOSpaceContentType {
         case "sh": return "application/x-sh"
         case "md": return "text/markdown"
         case "yaml", "yml": return "application/yaml"
-        case "fits", "fit", "fts": return "application/fits"
+        case "fits", "fit", "fts", "fz": return "application/fits"
         case "gz": return "application/gzip"
         case "zip": return "application/zip"
         case "png": return "image/png"
@@ -53,14 +59,16 @@ enum VOSpaceContentType {
     /// other name.
     static func dotfile(_ path: String) -> String? {
         let name = (path as NSString).lastPathComponent
-        guard name.count > 1, name.hasPrefix("."), (path as NSString).pathExtension.isEmpty,
+        // "..", and names of dots only, are no files.
+        guard name.hasPrefix("."), name.contains(where: { $0 != "." }), (path as NSString).pathExtension.isEmpty,
               !binaryDotfiles.contains(name.lowercased()) else { return nil }
         return "text/plain"
     }
 
     /// Whether a file of this type is text, to be read as UTF-8.
     static func isText(_ type: String) -> Bool {
-        type.hasPrefix("text/")
+        let type = essence(type)
+        return type.hasPrefix("text/")
             || ["application/json", "application/xml", "application/yaml", "application/x-sh"].contains(type)
     }
 }

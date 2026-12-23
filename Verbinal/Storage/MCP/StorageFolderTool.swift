@@ -54,13 +54,15 @@ struct ShowStorageFolderTool: JSONReadTool {
         }
     }
 
-    /// `folder` relative to `username`'s home, or nil when it is someone
-    /// else's: a path from the root must start with `/<username>`.
+    /// `folder` relative to `username`'s home, or nil when it is not in it:
+    /// someone else's, or a path with `..`. A path from the root starts with
+    /// `/<username>`, `/home/<username>` or `/arc/home/<username>`.
     static func homeRelative(_ folder: String, username: String) -> String? {
         let text = folder.trimmingCharacters(in: .whitespacesAndNewlines)
-        let path = text.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        guard text.hasPrefix("/") else { return path }
-        if path == username { return "" }
-        return path.hasPrefix(username + "/") ? String(path.dropFirst(username.count + 1)) : nil
+        guard text.hasPrefix("/") else { return try? VOSpaceRelativePath.normalize(text, username: username) }
+        let path = String(text.drop { $0 == "/" })
+        let homes = ["home/\(username)", "arc/home/\(username)", username]
+        guard path.isEmpty == false, let inHome = VOSpaceRelativePath.dropping(homes, from: path) else { return nil }
+        return try? VOSpaceRelativePath.normalize(inHome, username: "")
     }
 }

@@ -40,7 +40,7 @@ final class StorageSyncModel {
     /// As the sync last said it. Set here; a test sets it to show a state.
     var status: StorageSync.Status? {
         didSet {
-            ResultDestination.shared.keeping = keeps("results")
+            results.keeping = keeps("results")
             showPausedFromBefore()
             tellConflicts(since: oldValue)
         }
@@ -54,6 +54,8 @@ final class StorageSyncModel {
         didSet { sync?.line.show(task?.id) }
     }
     private let tasks: TaskRegistry
+    /// Where a finished result goes: the person's storage, while signed in.
+    private let results: ResultDestination
     /// Each sign-in's sync is numbered: what a stopped one still says — its
     /// last run ending after a sign-out — is not this one's (plan 40).
     private var generation = 0
@@ -63,7 +65,8 @@ final class StorageSyncModel {
     static let showFrom = 5
 
     init(tasks: TaskRegistry = .shared, happenings: Observers<AppHappening> = AppHappenings.shared,
-         decisions: DecisionLog = .shared) {
+         decisions: DecisionLog = .shared, results: ResultDestination? = nil) {
+        self.results = results ?? .shared
         self.tasks = tasks
         self.happenings = happenings
         self.decisions = decisions
@@ -90,7 +93,8 @@ final class StorageSyncModel {
     private var sync: StorageSync?
     private var work: [WorkCollection] = []
     private var changed: [String: Task<Void, Never>] = [:]
-    private var activation: NSObjectProtocol?
+    /// Hears Verbinal come back to the front; removed with it.
+    private var activation: NotificationToken?
     private static let comeBackAfter: TimeInterval = 15 * 60
     /// How long a collection stays unchanged before its changes go. A test shortens it.
     var changeSettles: Duration = .seconds(5)
@@ -99,9 +103,7 @@ final class StorageSyncModel {
 
     /// After a failure, the wait before the next try: 1, 2, 4 … 30 minutes.
     /// A test shortens it.
-    var retryWait: (_ failuresInARow: Int) -> TimeInterval = { failures in
-        min(30 * 60, 60 * pow(2, Double(max(0, failures - 1))))
-    }
+    var retryWait: (_ failuresInARow: Int) -> TimeInterval = { StorageSync.retryWait(after: $0) }
     /// A sync waiting longer than this is on the bar, whatever it moves.
     var slowAfter: Duration = .seconds(10)
     /// Failed syncs in a row, since the last that went.
@@ -154,15 +156,16 @@ final class StorageSyncModel {
         self.sync = sync
         work = deps.work
         let vospace = deps.vospace
-        ResultDestination.shared.send = { file, folder in
+        results.send = { file, folder in
             try await ResultUpload(vospace: vospace, username: username).upload(file, to: folder)
         }
         run(.signedIn)
         for collection in work { watch(collection) }
-        activation = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
-                                                            object: nil, queue: .main) { [weak self] _ in
+        activation = NotificationToken(NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
             MainActor.assumeIsolated { self?.cameBack() }
-        }
+        })
     }
 
     /// A sync of a test's own, for the switches; and the collections it watches, as at sign-in. Like a
@@ -184,9 +187,12 @@ final class StorageSyncModel {
         nextTry = nil
         changed.values.forEach { $0.cancel() }
         changed = [:]
-        if let activation { NotificationCenter.default.removeObserver(activation) }
         activation = nil
-        ResultDestination.shared.send = nil
+        results.send = nil
+        failedTask.map(tasks.withdrawRetry)
+        failedTask = nil
+        problem = nil
+        roundBegan = nil
         let stopping = sync
         Task { await stopping?.stop() }
         sync = nil
@@ -211,6 +217,7 @@ final class StorageSyncModel {
             _ = tasks.pause(task.id, by: initiator)
             return
         }
+        guard sync != nil else { return }
         task = beginTask(pausedBy: PauseMark(by: initiator, cause: Cause(), at: Date(), resumed: false))
         pauseSync(by: initiator)
     }
@@ -243,15 +250,17 @@ final class StorageSyncModel {
         let mine = generation
         Task { [weak self] in
             await sync.pause(by: initiator, why: why)
-            self?.update(await sync.status(), from: mine)
+            await self?.refresh(sync, from: mine)
         }
     }
 
     private func resumeSync() {
         guard let sync else { return }
+        let mine = generation
         Task { [weak self] in
             await sync.resume()
-            self?.run(.asked)
+            guard let self, self.generation == mine else { return }
+            self.run(.asked)
         }
     }
 
@@ -261,7 +270,7 @@ final class StorageSyncModel {
         guard task == nil, let paused = status?.paused else { return }
         let by = Initiator(rawValue: paused.by) ?? .person
         task = beginTask(pausedBy: PauseMark(by: by, cause: Cause(why: paused.why), at: paused.at, resumed: false))
-        if let kind = paused.kind { task?.stage(StorageSettingsTab.title(kind)) }
+        if let kind = paused.kind { task?.stage(StorageKindCatalog.title(kind)) }
         if let done = paused.done { task?.count(done, of: paused.total) }
     }
 
@@ -283,14 +292,14 @@ final class StorageSyncModel {
         case .progress(let count):
             current = count
             if task == nil, count.total >= Self.showFrom { task = beginTask(pausedBy: nil) }
-            task?.stage(StorageSettingsTab.title(count.kind))
+            task?.stage(StorageKindCatalog.title(count.kind))
             task?.count(count.done, of: count.total)
         case .storage:
             // Known at the sync's first request: read the status now, so what
             // waits on it — Spec Viewer's projects — need not wait for the end.
             guard let running = self.sync else { return }
             let mine = generation
-            Task { [weak self] in self?.update(await running.status(), from: mine) }
+            Task { [weak self] in await self?.refresh(running, from: mine) }
         case .ended(let imported, let sent, let failure, let paused, let found, let toChoose):
             current = nil
             slow?.cancel()
@@ -300,7 +309,7 @@ final class StorageSyncModel {
             roundBegan = nil
             // A failed round, or one that found what the person chooses, is on the bar whatever it moved
             // (plan 44 E1, plan 45): its line is told with its end (plan 97 tier 2).
-            if failure != nil || found > 0, task == nil { task = beginTask(pausedBy: nil) }
+            if failure != nil || found > 0 { _ = shownTask() }
             happenings.notify(.syncFinished(imported: imported, sent: sent, failed: failure != nil, found: found,
                                             toChoose: toChoose, task: task?.id, seconds: seconds))
             if let failure {
@@ -309,7 +318,7 @@ final class StorageSyncModel {
                 failuresInARow += 1
                 let wait = retryWait(failuresInARow)
                 nextTry = Date().addingTimeInterval(wait)
-                let failed = task ?? beginTask(pausedBy: nil)
+                let failed = shownTask()
                 failed.offerRetry(byAssistant: true) { [weak self] _ in self?.retryNow(asked: true) }
                 failed.fail(Self.failed(failure, retryingIn: wait))
                 failedTask.map(tasks.withdrawRetry)
@@ -327,13 +336,21 @@ final class StorageSyncModel {
                 if found > 0 {
                     // Something for the person to choose: on the bar, whatever
                     // it moved (plan 45).
-                    (task ?? beginTask(pausedBy: nil)).succeed(moved + " · " + Self.toChoose(toChoose))
+                    shownTask().succeed(moved + " · " + Self.toChoose(toChoose))
                 } else {
                     task?.succeed(moved)
                 }
                 task = nil
             }
         }
+    }
+
+    /// The sync's line on the bar, begun if it has none.
+    private func shownTask() -> TaskHandle {
+        if let task { return task }
+        let begun = beginTask(pausedBy: nil)
+        task = begun
+        return begun
     }
 
     /// A failure, and when Verbinal tries again.
@@ -416,11 +433,11 @@ final class StorageSyncModel {
         let mine = generation
         return Task { [weak self] in
             await sync.resolve(id, choosing: choice)
-            self?.update(await sync.status(), from: mine)
+            await self?.refresh(sync, from: mine)
             if conflict.changes(choosing: choice) {
                 await SyncAsker.$current.withValue(.now) { await sync.sync(.asked, only: conflict.kind) }
             }
-            self?.update(await sync.status(), from: mine)
+            await self?.refresh(sync, from: mine)
         }
     }
 
@@ -428,7 +445,7 @@ final class StorageSyncModel {
     /// discovery sheet's header (plan 40); nil when none are coming.
     var packageListsLine: String? {
         if let paused = status?.paused, paused.kind == "imagePackages" {
-            return StorageSettingsTab.pausedLine(paused)
+            return StorageKindCatalog.pausedLine(paused)
         }
         if let count = current, count.kind == "imagePackages", count.done < count.total {
             return String(localized: "Bringing package lists from your storage — \(count.done) of \(count.total)")
@@ -462,18 +479,25 @@ final class StorageSyncModel {
         let task = StorageSync.attributed(reason) {
             Task { [weak self] in
                 await SyncAsker.$current.withValue(asker) { await sync.sync(reason, only: kind) }
-                self?.update(await sync.status(), from: mine)
+                await self?.refresh(sync, from: mine)
             }
         }
-        Task { [weak self] in self?.update(await sync.status(), from: mine) }
+        Task { [weak self] in await self?.refresh(sync, from: mine) }
         return task
     }
 
-    /// A sync's status, unless it is a stopped one's.
-    private func update(_ status: StorageSync.Status, from sync: Int) {
-        guard sync == generation else { return }
-        self.status = status
+    /// The sync's status, read and set; not a stopped one's, nor over one
+    /// asked for after it, which may come back first.
+    private func refresh(_ sync: StorageSync, from generation: Int) async {
+        readsAsked += 1
+        let number = readsAsked
+        let read = await sync.status()
+        guard generation == self.generation, number > readsShown else { return }
+        readsShown = number
+        status = read
     }
+    private var readsAsked = 0
+    private var readsShown = 0
 
     private func cameBack() {
         guard let last = status?.lastSync, Date().timeIntervalSince(last) > Self.comeBackAfter else { return }
@@ -497,14 +521,14 @@ final class StorageSyncModel {
                 try await sync.setDeclared([id], keep)
                 // Written: the status says it now, before the first sync, which
                 // comes after any sync under way.
-                self?.update(await sync.status(), from: mine)
+                await self?.refresh(sync, from: mine)
                 self?.chose(id, number)
                 if keep { await SyncAsker.$current.withValue(.now) { await sync.sync(.asked, only: id) } }
             } catch {
-                self?.problem = error.localizedDescription
+                if self?.generation == mine { self?.problem = error.localizedDescription }
                 self?.chose(id, number)
             }
-            self?.update(await sync.status(), from: mine)
+            await self?.refresh(sync, from: mine)
         }
     }
 
@@ -517,11 +541,13 @@ final class StorageSyncModel {
     /// A collection changed here: once it settles, its items go, while the
     /// person keeps it in VOSpace. The areas are watched, never told.
     private func watch(_ collection: WorkCollection) {
+        // A watch from an earlier sign-in ends at its next change.
+        let mine = generation
         withObservationTracking {
             collection.watch()
         } onChange: { [weak self] in
             Task { @MainActor in
-                guard let self, self.sync != nil else { return }
+                guard let self, self.generation == mine, self.sync != nil else { return }
                 self.collectionChanged(collection.kind.id)
                 self.watch(collection)
             }
@@ -547,6 +573,13 @@ final class StorageSyncModel {
         decisions.record(.syncWoken, "a change to \(id) goes to the person's storage with the app's next sync, "
                          + "by its rule: the sync's requests are the app's, not this session's")
     }
+}
+
+/// A block observer's token, removed with whoever holds it.
+private final class NotificationToken {
+    private let token: any NSObjectProtocol
+    init(_ token: any NSObjectProtocol) { self.token = token }
+    deinit { NotificationCenter.default.removeObserver(token) }
 }
 
 /// Who asked for the sync under way — the person's Sync Now or choice in

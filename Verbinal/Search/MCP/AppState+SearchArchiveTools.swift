@@ -60,7 +60,7 @@ extension AppState {
 
     func makeResolveTargetTool(resolver: TargetResolverService) -> ResolveTargetTool {
         ResolveTargetTool(resolve: { name, service in
-            let svc = ResolverValue(named: service) ?? .all  // the schema's enum refuses any other name
+            let svc = ResolverValue(named: service) ?? .all  // the tool refuses any other name
             let r: ResolverResult
             do {
                 r = try await resolver.resolve(target: name, service: svc)

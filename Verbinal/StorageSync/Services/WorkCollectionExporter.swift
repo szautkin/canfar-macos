@@ -16,7 +16,7 @@ struct WorkCollectionExporter: ExportableModule {
     var note: String?
 
     var moduleID: String { kind.id }
-    var displayName: String { StorageSettingsTab.title(kind.id) }
+    var displayName: String { StorageKindCatalog.title(kind.id) }
 
     func export(options: ExportOptions) async throws -> ExportModuleOutput {
         var output = ExportModuleOutput()
@@ -30,7 +30,7 @@ struct WorkCollectionExporter: ExportableModule {
 
     /// How many items it has now, as the sheet shows it.
     func countLabel() async -> String {
-        ExportCounts.items(await kind.exported()?.files.count ?? 0)
+        ExportCounts.items(await kind.exportedCount())
     }
 
     /// The items by what each is, in the order a person reads names.

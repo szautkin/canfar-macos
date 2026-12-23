@@ -35,29 +35,23 @@ enum MiscBuilder {
         let column = "Plane.dataRelease"
         guard let raw = parseRangeRaw(value) else { return nil }
 
-        switch raw.operand {
-        case .range:
-            guard let lowerRaw = raw.lowerRaw, let upperRaw = raw.upperRaw else { return nil }
+        switch raw {
+        case .range(let lowerRaw, let upperRaw):
             return "\(column) >= '\(period(lowerRaw).first)' AND \(column) <= '\(period(upperRaw).last)'"
 
-        case .lessThan:
-            guard let upperRaw = raw.upperRaw else { return nil }
+        case .lessThan(let upperRaw):
             return "\(column) < '\(period(upperRaw).first)'"
 
-        case .lessThanEquals:
-            guard let upperRaw = raw.upperRaw else { return nil }
+        case .lessThanEquals(let upperRaw):
             return "\(column) <= '\(period(upperRaw).last)'"
 
-        case .greaterThan:
-            guard let lowerRaw = raw.lowerRaw else { return nil }
+        case .greaterThan(let lowerRaw):
             return "\(column) > '\(period(lowerRaw).last)'"
 
-        case .greaterThanEquals:
-            guard let lowerRaw = raw.lowerRaw else { return nil }
+        case .greaterThanEquals(let lowerRaw):
             return "\(column) >= '\(period(lowerRaw).first)'"
 
-        case .equals:
-            guard let valueRaw = raw.valueRaw else { return nil }
+        case .equals(let valueRaw):
             let day = period(valueRaw)
             return "\(column) >= '\(day.first)' AND \(column) <= '\(day.last)'"
         }

@@ -74,10 +74,14 @@ struct SaveObservationToResearchTool: JSONWriteTool {
     static func record(from args: Args) -> DownloadedObservation {
         let parsed = PublisherID(args.publisherId)
         func given(_ value: String?) -> String { value ?? "" }
+        // A blank one says nothing: the publisher ID's stands.
+        func said(_ value: String?) -> String? {
+            value.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+        }
         return DownloadedObservation(
             publisherID: args.publisherId,
-            collection: args.collection ?? parsed?.collection ?? "",
-            observationID: args.observationID ?? parsed?.observationID ?? "",
+            collection: said(args.collection) ?? parsed?.collection ?? "",
+            observationID: said(args.observationID) ?? parsed?.observationID ?? "",
             targetName: given(args.targetName), instrument: given(args.instrument), filter: given(args.filter),
             ra: given(args.ra), dec: given(args.dec), startDate: given(args.startDate), calLevel: given(args.calLevel),
             localPath: "")
@@ -90,13 +94,11 @@ struct SaveObservationToResearchApplier: ResultReportingApplier {
     let save: @Sendable (SaveObservationToResearchTool.Payload, AgentAttribution?) async throws -> (id: UUID, added: Bool)
     let activity: AgentActivityStore
 
-    func apply(_ proposal: PendingProposal) async throws {
-        _ = try await applyReturningResult(proposal)
-    }
-
     func applyReturningResult(_ proposal: PendingProposal) async throws -> Data {
         let payload = try JSONDecoder().decode(SaveObservationToResearchTool.Payload.self, from: proposal.payload)
-        let (id, added) = try await save(payload, AgentAttribution.from(proposal: proposal))
+        let save = save
+        let attribution = AgentAttribution.from(proposal: proposal)
+        let (id, added) = try await researchApplierWork(kind, seconds: 600) { try await save(payload, attribution) }
         await MainActor.run { activity.append(.applied(proposal: proposal, kind: kind)) }
         let extra = added ? AutoAppliedAck.Extra(id: id.uuidString)
             : .unchanged(id: id.uuidString, found: [id.uuidString], "already in Research — left as it was")
@@ -115,6 +117,9 @@ struct RemoveDownloadedFileTool: JSONWriteTool {
         var file: String?
     }
     typealias Payload = Args
+
+    /// Judges the record and file when asked: throws what cannot be removed.
+    let check: @Sendable (Args) async throws -> Void
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "remove_downloaded_file",
@@ -135,8 +140,8 @@ struct RemoveDownloadedFileTool: JSONWriteTool {
     func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
         let id = args.id.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !id.isEmpty else { throw ToolFailureReason.invalidArgument("id is required") }
-        let file = args.file?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let named = file?.isEmpty == false ? file : nil
+        let named = try ResearchFileTransferTools.namedFile(args.file)
+        try await check(Args(id: id, file: named))
         return try ProposalPlan.encoding(
             kind: "remove_downloaded_file",
             summary: named.map { "Remove \($0) of \(id) from this computer (keep it in Research)" }

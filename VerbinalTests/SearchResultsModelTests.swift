@@ -10,17 +10,10 @@ import XCTest
 @MainActor
 final class SearchResultsModelTests: XCTestCase {
 
-    override func setUp() {
-        super.setUp()
-        // Reset persisted column-visibility overrides so tests don't leak state
-        // between runs or from user defaults.
-        SearchResultColumns.clearPersistedVisibility()
-    }
-
     private func makeModel() -> SearchResultsModel {
         // Use an in-memory unit store so tests don't collide with each other
         // or with the real app's UserDefaults.
-        SearchResultsModel(unitStore: InMemoryColumnUnitStore())
+        SearchResultsModel(unitStore: InMemoryColumnUnitStore(), visibilityStore: InMemoryColumnVisibilityStore())
     }
 
     private let sampleHeaders = [
@@ -183,6 +176,31 @@ final class SearchResultsModelTests: XCTestCase {
         XCTAssertEqual(model.columns.visible.count, 4, "Reset to Defaults: the query's columns again, not none")
     }
 
+    func testAHeaderThatLooksLikeASuffixKeepsAnIdOfItsOwn() {
+        let columns = SearchResultColumns(headers: ["foo", "foo", "foo_2"], sampleRows: [["a", "b", "c"]])
+        XCTAssertEqual(Set(columns.list.map(\.id)).count, 3)
+        for column in columns.list {
+            XCTAssertEqual(columns.column(id: column.id)?.index, column.index)
+        }
+    }
+
+    func testAColumnThatStartsEmptyIsStillReadAsNumbers() {
+        let rows = Array(repeating: [""], count: 40) + [["10.5"], ["9"]]
+        XCTAssertEqual(SearchResultColumns(headers: ["sparse"], sampleRows: rows).list[0].kind, .number)
+    }
+
+    func testOnlyADateIsReadAsADate() {
+        func kind(_ value: String) -> ColumnKind {
+            SearchResultColumns(headers: ["code"], sampleRows: [[value]]).list[0].kind
+        }
+        for date in ["2024-03-15", "2024-03-15T12:00:00.000", "2024-03-15 12:00:00"] {
+            XCTAssertEqual(kind(date), .isoDate, date)
+        }
+        for other in ["1234-56-7890", "2024-13-01", "2024-03-15foo", "٢٠٢٤-03-15"] {
+            XCTAssertEqual(kind(other), .text, other)
+        }
+    }
+
     func testColumnVisibilityToggle() {
         let model = makeModel()
         model.loadResults(headers: sampleHeaders, rows: sampleRows, query: "SELECT *", maxRec: 30000)
@@ -285,5 +303,31 @@ final class SearchResultsModelTests: XCTestCase {
         model.loadResults(headers: sampleHeaders, rows: sampleRows, query: next, maxRec: 30000)
 
         XCTAssertEqual(model.adqlQuery, next)
+    }
+    /// A server that fails says nothing about the files, and is asked again.
+    func testADataLinkThatFailsSaysSoAndIsNotKept() async throws {
+        let asked = Locked(0)
+        MockURLProtocol.requestHandler = { request in
+            asked.increment()
+            return (HTTPURLResponse(url: request.url!, statusCode: 503, httpVersion: nil, headerFields: nil)!, Data())
+        }
+        defer { MockURLProtocol.requestHandler = nil }
+        let client = TAPClient(session: MockURLProtocol.mockSession())
+        for _ in 0..<2 {
+            let links = try await client.fetchDataLinks(publisherID: "ivo://cadc.nrc.ca/CFHT?1/1p")
+            XCTAssertEqual(links.faults.count, 1)
+        }
+        XCTAssertEqual(asked.value, 2)
+    }
+
+    func testAResolverAnswerWithoutAPositionIsAMiss() async {
+        MockURLProtocol.requestHandler = { request in
+            (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data())
+        }
+        defer { MockURLProtocol.requestHandler = nil }
+        do {
+            _ = try await TAPClient(session: MockURLProtocol.mockSession()).resolveTarget(name: "M31")
+            XCTFail("no position is not a position")
+        } catch {}
     }
 }

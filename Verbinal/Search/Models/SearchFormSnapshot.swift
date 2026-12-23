@@ -73,11 +73,37 @@ struct SearchFormSnapshot: Codable, Equatable, Sendable {
         if !selectedInstruments.isEmpty {
             parts.append(String(localized: "Instrument: \(selectedInstruments.joined(separator: ", "))"))
         }
-        if intent != "" && intent != IntentValue.any.rawValue {
-            parts.append(String(localized: "Intent: \(intent)"))
+        if let asked = IntentValue(rawValue: intent), asked != .any {
+            parts.append(String(localized: "Intent: \(asked.displayName)"))
         }
         if publicOnly {
             parts.append(String(localized: "Public only"))
+        }
+        if let preset = DatePresetValue(rawValue: datePreset), preset != .none {
+            parts.append(String(localized: "Date: \(preset.displayName)"))
+        }
+        // The rest under the names the form gives them.
+        let others: [(String, String)] = [
+            (String(localized: "Proposal ID"), proposalID),
+            (String(localized: "Proposal Title"), proposalTitle),
+            (String(localized: "Proposal Keywords"), proposalKeywords),
+            (String(localized: "Data Release"), dataRelease),
+            (String(localized: "Pixel Scale"), pixelScale),
+            (String(localized: "Integration Time"), integrationTime),
+            (String(localized: "Time Span"), timeSpan),
+            (String(localized: "Spectral Coverage"), spectralCoverage),
+            (String(localized: "Spectral Sampling"), spectralSampling),
+            (String(localized: "Resolving Power"), resolvingPower),
+            (String(localized: "Bandpass Width"), bandpassWidth),
+            (String(localized: "Rest-frame Energy"), restFrameEnergy),
+            (String(localized: "Band"), selectedBands.joined(separator: ", ")),
+            (String(localized: "Filter"), selectedFilters.joined(separator: ", ")),
+            (String(localized: "Cal. Level"), selectedCalLevels.joined(separator: ", ")),
+            (String(localized: "Data Type"), selectedDataTypes.joined(separator: ", ")),
+            (String(localized: "Obs. Type"), selectedObsTypes.joined(separator: ", ")),
+        ]
+        for (label, value) in others where !value.isEmpty {
+            parts.append(String(localized: "\(label): \(value)"))
         }
         if parts.isEmpty {
             return String(localized: "No filters")
@@ -152,5 +178,8 @@ extension SearchFormState {
         selectedCalLevels = snapshot.selectedCalLevels
         selectedDataTypes = snapshot.selectedDataTypes
         selectedObsTypes = snapshot.selectedObsTypes
+        // A snapshot keeps no cutout box: another search's tick must not shape its downloads.
+        spatialCutout = false
+        spectralCutout = false
     }
 }

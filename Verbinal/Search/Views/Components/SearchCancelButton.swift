@@ -19,8 +19,9 @@ struct SearchCancelButton: View {
     var body: some View {
         if searchModel.isSearching {
             if let started = searchModel.searchStartedAt {
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    let waited = Int(context.date.timeIntervalSince(started))
+                TimelineView(.periodic(from: started.addingTimeInterval(Self.showWaitAfter), by: 1)) { context in
+                    // Before the first tick the context's date is the one ahead.
+                    let waited = Int(min(context.date, Date()).timeIntervalSince(started))
                     if Double(waited) >= Self.showWaitAfter {
                         Text("Waiting for CADC — \(waited) s")
                             .font(.caption)

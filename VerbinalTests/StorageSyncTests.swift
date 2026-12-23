@@ -773,7 +773,7 @@ final class StorageSyncTests: XCTestCase {
             importManifest: { _ in false }, resumeRuns: { 0 }))
         XCTAssertEqual(catalog.kinds.map(\.id).sorted(), StorageKindCatalog.order.sorted())
         for id in StorageKindCatalog.order {
-            XCTAssertNotEqual(StorageSettingsTab.title(id), id, "\(id) has a title")
+            XCTAssertNotEqual(StorageKindCatalog.title(id), id, "\(id) has a title")
         }
     }
 }

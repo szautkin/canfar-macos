@@ -16,7 +16,8 @@ struct CutoutEditorView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let now = model.evaluation
+        return VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Cut Out").font(.title2.bold())
                 Text(model.details.targetName.isEmpty ? model.publisherID : model.details.targetName)
@@ -31,11 +32,11 @@ struct CutoutEditorView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Label("CADC offers no cutouts of this observation's files.", systemImage: "scissors")
                         .font(.callout)
-                    ForEach(problems, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary) }
+                    ForEach(problems.indices, id: \.self) { Text(problems[$0]).font(.caption).foregroundStyle(.secondary) }
                 }
                 .frame(maxWidth: .infinity, minHeight: 120, alignment: .topLeading)
             case .ready:
-                editor
+                editor(now)
             }
 
             HStack {
@@ -43,23 +44,23 @@ struct CutoutEditorView: View {
                     .keyboardShortcut(.cancelAction)
                 Spacer()
                 Button("Download Cutout") {
-                    guard let spec = model.acceptedSpec else { return }
+                    guard let spec = now.acceptedSpec else { return }
                     download(spec)
                     dismiss()
                 }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
-                .disabled(model.acceptedSpec == nil)
+                .disabled(now.acceptedSpec == nil)
             }
         }
         .padding(20)
         .frame(width: 560)
-        .task { if model.phase == .loading { await model.load() } }
+        .task(id: model.id) { if model.phase == .loading { await model.load() } }
     }
 
     // MARK: - The editor
 
-    private var editor: some View {
+    private func editor(_ now: CutoutEditorModel.Evaluation) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             if model.sources.count > 1 {
                 Picker("File", selection: $model.sourceIndex) {
@@ -72,22 +73,17 @@ struct CutoutEditorView: View {
                 Label(why, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.orange)
             }
             HStack(alignment: .top, spacing: 16) {
-                CutoutSketch(footprint: model.source?.file.footprint, region: sketchRegion)
+                CutoutSketch(footprint: model.source?.file.footprint, region: (try? now.spec.get())?.region)
                     .frame(width: 170, height: 170)
                     .accessibilityLabel(Text("The file's footprint and the region to cut"))
                 fields
             }
-            issues
+            issues(now)
         }
     }
 
     /// The images list's height: every row up to eight, then eight and the rest scrolled.
     static func imagesHeight(_ count: Int) -> CGFloat { CGFloat(min(count, 8)) * 22 }
-
-    private var sketchRegion: SkyRegion? {
-        if case .success(let spec) = model.spec { return spec.region }
-        return nil
-    }
 
     private var fields: some View {
         Form {
@@ -151,20 +147,21 @@ struct CutoutEditorView: View {
     }
 
     @ViewBuilder
-    private var issues: some View {
+    private func issues(_ now: CutoutEditorModel.Evaluation) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            switch model.spec {
+            switch now.spec {
             case .failure(let problem) where !problem.text.isEmpty:
                 Label(problem.text, systemImage: "character.cursor.ibeam").foregroundStyle(.secondary)
             case .success(let spec):
                 Text(spec.summary).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
-                ForEach(model.check?.errors ?? [], id: \.self) {
+                // Why the file cannot be cut at all is said above, once.
+                ForEach((now.check?.errors ?? []).filter { $0 != .unavailable(model.source?.unavailable ?? "") }, id: \.self) {
                     Label($0.localizedMessage, systemImage: "xmark.octagon").foregroundStyle(.red)
                 }
-                ForEach(model.check?.warnings ?? [], id: \.self) {
+                ForEach(now.check?.warnings ?? [], id: \.self) {
                     Label($0.localizedMessage, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                 }
-                if let bytes = model.estimatedBytes {
+                if let bytes = now.estimatedBytes {
                     let whole = model.source?.wholeFileBytes.map { SharedFormatters.bytes($0) }
                     Text(whole.map { String(localized: "About \(SharedFormatters.bytes(bytes)) of \($0)") }
                          ?? String(localized: "About \(SharedFormatters.bytes(bytes))"))
@@ -220,6 +217,8 @@ struct CutoutSketch: View {
         guard let minX = both.map(\.x).min(), let maxX = both.map(\.x).max(),
               let minY = both.map(\.y).min(), let maxY = both.map(\.y).max() else { return ([], []) }
         let margin = 10.0
+        // Not yet laid out, or folded away: a negative scale would draw it inside out.
+        guard size.width > 2 * margin, size.height > 2 * margin else { return ([], []) }
         let scale = min((size.width - 2 * margin) / max(maxX - minX, 1e-12), (size.height - 2 * margin) / max(maxY - minY, 1e-12))
         let offset = CGPoint(x: (size.width - (maxX - minX) * scale) / 2, y: (size.height - (maxY - minY) * scale) / 2)
         func place(_ p: CGPoint) -> CGPoint { CGPoint(x: offset.x + (p.x - minX) * scale, y: offset.y + (p.y - minY) * scale) }

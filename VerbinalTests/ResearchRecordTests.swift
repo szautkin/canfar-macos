@@ -147,7 +147,7 @@ final class ResearchRecordTests: XCTestCase {
         XCTAssertTrue(save.summary.contains("without its file"))
         XCTAssertEqual(RemoveDownloadedFileTool.verbClass, .destructive, "deleting a file always waits for the person")
         do {
-            _ = try await RemoveDownloadedFileTool().plan(.init(id: "  "), context: ctx)
+            _ = try await RemoveDownloadedFileTool(check: { _ in }).plan(.init(id: "  "), context: ctx)
             XCTFail("an empty id")
         } catch {}
     }

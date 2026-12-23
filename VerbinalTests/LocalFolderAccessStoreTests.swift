@@ -68,4 +68,29 @@ final class LocalFolderAccessStoreTests: XCTestCase {
             url.standardizedFileURL.path)
         XCTAssertNil(LocalFolderAccessStore.readableURL(for: url.path, directory: true))
     }
+
+    /// Each grant opens its own folder's scope and no other's again, and each
+    /// scope opened is closed.
+    @MainActor
+    func testAGrantStartsOnlyItsOwnFolder() throws {
+        let suite = "folders-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        let a = base.appendingPathComponent("a", isDirectory: true), b = base.appendingPathComponent("b", isDirectory: true)
+        for folder in [a, b] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: base)
+        }
+        var started = 0, stopped = 0
+        let store = LocalFolderAccessStore(defaults: defaults,
+                                           scope: .init(start: { _ in started += 1; return true }, stop: { _ in stopped += 1 }))
+        try store.remember(a)
+        try store.remember(b)
+        try store.remember(a)
+        XCTAssertEqual(store.grantedRoots.count, 2)
+        XCTAssertEqual(started - stopped, 2)
+        for root in store.grantedRoots { store.revoke(root) }
+        XCTAssertEqual(started, stopped)
+    }
 }

@@ -26,22 +26,33 @@ protocol ColumnUnitStore: Sendable {
 /// `UserDefaults`-backed implementation. Uses a namespaced key prefix so
 /// `clearAll()` can scope deletes safely. See ``UserDefaultsColumnVisibilityStore``
 /// for rationale.
-struct UserDefaultsColumnUnitStore: ColumnUnitStore, @unchecked Sendable {
+struct UserDefaultsColumnUnitStore: ColumnUnitStore, PrefixedDefaults, @unchecked Sendable {
     static let keyPrefix = "search.col.unit."
 
-    private let defaults: UserDefaults
+    let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
     }
 
     func selectedUnit(forColumnID columnID: String) -> String? {
-        defaults.string(forKey: Self.keyPrefix + columnID)
+        defaults.string(forKey: key(columnID))
     }
 
     func setSelectedUnit(_ unitID: String, forColumnID columnID: String) {
-        defaults.set(unitID, forKey: Self.keyPrefix + columnID)
+        defaults.set(unitID, forKey: key(columnID))
     }
+}
+
+/// What the column stores share: a key prefix of their own, so clearing one
+/// removes its keys and nothing else.
+protocol PrefixedDefaults {
+    static var keyPrefix: String { get }
+    var defaults: UserDefaults { get }
+}
+
+extension PrefixedDefaults {
+    func key(_ id: String) -> String { Self.keyPrefix + id }
 
     func clearAll() {
         for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(Self.keyPrefix) {

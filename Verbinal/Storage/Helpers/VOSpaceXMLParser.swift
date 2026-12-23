@@ -77,45 +77,36 @@ enum VOSpaceXMLParser {
             parentsScopedTo: "nodes"
         )
 
-        return scoped.compactMap { entry -> VOSpaceNode? in
-            let attributes = entry.parentAttributes
-            guard let uri = attributes["uri"], !uri.isEmpty else { return nil }
-
-            let name: String
-            if let lastSlash = uri.lastIndex(of: "/") {
-                name = String(uri[uri.index(after: lastSlash)...])
-            } else {
-                name = uri
-            }
-            let path = extractPath(uri)
-
-            let xsiType = attributes["xsi:type"] ?? attributes["type"] ?? ""
-            let type: VOSpaceNodeType
-            if xsiType.contains("ContainerNode") {
-                type = .container
-            } else if xsiType.contains("LinkNode") {
-                type = .linkNode
-            } else {
-                type = .dataNode
-            }
-
-            var node = VOSpaceNode(name: name, path: path, type: type)
-            applyProperties(to: &node, properties: entry.children)
-            return node
-        }
+        return scoped.compactMap { node(attributes: $0.parentAttributes, properties: $0.children) }
     }
 
     /// The node a GET answers — a folder or a file itself, not its
-    /// children: ask with `limit=0` so it has none (plan 34 V).
+    /// children: ask with `limit=0` so it has none (plan 34 V). A child's
+    /// properties are not its own, should one come anyway.
     static func parseNode(_ xml: String) -> VOSpaceNode? {
-        guard let entry = SimpleXML.nestedElements(parentLocalName: "node", childLocalName: "property", in: xml).first,
-              let uri = entry.parentAttributes["uri"], !uri.isEmpty else { return nil }
+        guard let root = SimpleXML.root(in: xml), root.name == "node" else { return nil }
+        return node(attributes: root.attributes,
+                    properties: SimpleXML.elements(path: ["node", "properties", "property"], in: xml))
+    }
+
+    /// One `<node>`: its URI's name and path, its type, its properties.
+    private static func node(
+        attributes: [String: String],
+        properties: [(attributes: [String: String], text: String)]
+    ) -> VOSpaceNode? {
+        guard let uri = attributes["uri"], !uri.isEmpty else { return nil }
         let name = uri.lastIndex(of: "/").map { String(uri[uri.index(after: $0)...]) } ?? uri
-        let xsiType = entry.parentAttributes["xsi:type"] ?? entry.parentAttributes["type"] ?? ""
-        let type: VOSpaceNodeType = xsiType.contains("ContainerNode") ? .container : xsiType.contains("LinkNode") ? .linkNode : .dataNode
-        var node = VOSpaceNode(name: name, path: extractPath(uri), type: type)
-        applyProperties(to: &node, properties: entry.children)
+        var node = VOSpaceNode(name: name, path: extractPath(uri), type: nodeType(attributes) ?? .dataNode)
+        applyProperties(to: &node, properties: properties)
         return node
+    }
+
+    private static func nodeType(_ attributes: [String: String]) -> VOSpaceNodeType? {
+        let type = attributes["xsi:type"] ?? attributes["type"] ?? ""
+        if type.contains("ContainerNode") { return .container }
+        if type.contains("LinkNode") { return .linkNode }
+        if type.contains("DataNode") { return .dataNode }
+        return nil
     }
 
     /// Extract relative path from VOSpace URI.
@@ -129,11 +120,7 @@ enum VOSpaceXMLParser {
 
     /// Build VOSpace XML for creating a container (folder) node.
     static func buildContainerNodeXml(nodeURI: String) -> String {
-        let escaped = nodeURI
-            .replacingOccurrences(of: "&", with: "&amp;")
-            .replacingOccurrences(of: "<", with: "&lt;")
-            .replacingOccurrences(of: ">", with: "&gt;")
-            .replacingOccurrences(of: "\"", with: "&quot;")
+        let escaped = escapeXML(nodeURI)
 
         return """
             <?xml version="1.0" encoding="UTF-8"?>
@@ -155,15 +142,8 @@ enum VOSpaceXMLParser {
     /// client — because the container document form is the stricter one
     /// (cavern accepts its tail on any type, but 400s a container without it).
     static func parseRootNodeType(_ xml: String) -> VOSpaceNodeType {
-        guard let tagStart = xml.range(of: "<vos:node") ?? xml.range(of: "<node"),
-              let tagEnd = xml.range(of: ">", range: tagStart.upperBound..<xml.endIndex) else {
-            return .container
-        }
-        let tag = xml[tagStart.lowerBound..<tagEnd.upperBound]
-        if tag.contains("ContainerNode") { return .container }
-        if tag.contains("LinkNode") { return .linkNode }
-        if tag.contains("DataNode") { return .dataNode }
-        return .container
+        guard let root = SimpleXML.root(in: xml), root.name == "node" else { return .container }
+        return nodeType(root.attributes) ?? .container
     }
 
     /// Build the VOSpace setNode document for an ACL update. Three-valued
@@ -237,30 +217,27 @@ enum VOSpaceXMLParser {
         to node: inout VOSpaceNode,
         properties: [(attributes: [String: String], text: String)]
     ) {
+        // `#mtime` (data modification), else `#date` (the IVOA lifecycle date
+        // ARC still emits widely), else `#btime` (creation), in any order.
+        var modified: Date?, dated: Date?, born: Date?
         for prop in properties {
             guard let propURI = prop.attributes["uri"] else { continue }
-            let value = prop.text
+            let value = prop.text.trimmingCharacters(in: .whitespacesAndNewlines)
 
             if propURI.hasSuffix("#length"), let size = Int64(value) {
                 node.sizeBytes = size
-            } else if propURI.hasSuffix("#mtime") || propURI.hasSuffix("#date") {
-                // Prefer `#mtime` (data modification) when both are present;
-                // `#date` is the IVOA lifecycle date ARC still emits widely.
-                if propURI.hasSuffix("#mtime") || node.lastModified == nil {
-                    if let parsed = parseVOSpaceDate(value) {
-                        node.lastModified = parsed
-                    }
-                }
+            } else if propURI.hasSuffix("#mtime") {
+                modified = parseVOSpaceDate(value) ?? modified
+            } else if propURI.hasSuffix("#date") {
+                dated = dated ?? parseVOSpaceDate(value)
             } else if propURI.hasSuffix("#btime") {
-                // Birth/creation time — only used when no mtime/date arrived.
-                if node.lastModified == nil, let parsed = parseVOSpaceDate(value) {
-                    node.lastModified = parsed
-                }
+                born = born ?? parseVOSpaceDate(value)
             } else if propURI.hasSuffix("#type") {
                 node.contentType = value
             } else if propURI.hasSuffix("#ispublic") {
                 node.isPublic = value.lowercased() == "true"
             }
         }
+        node.lastModified = modified ?? dated ?? born ?? node.lastModified
     }
 }

@@ -24,12 +24,13 @@ struct DownloadProgress: Identifiable {
 
     var fractionCompleted: Double {
         guard let total = totalBytes, total > 0 else { return 0 }
-        return Double(bytesReceived) / Double(total)
+        // More may arrive than was announced.
+        return min(max(Double(bytesReceived) / Double(total), 0), 1)
     }
 
     var formattedProgress: String {
         let received = SharedFormatters.bytes(bytesReceived)
-        if let total = totalBytes {
+        if let total = totalBytes, total > 0 {
             let totalStr = SharedFormatters.bytes(total)
             return "\(received) / \(totalStr)"
         }

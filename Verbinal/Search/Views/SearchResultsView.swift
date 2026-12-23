@@ -181,7 +181,6 @@ struct SearchResultsView: View {
                     .disabled(resultsModel.currentPage == 0)
                     .keyboardShortcut("[", modifiers: [.command])
                     .help(Text("Previous page"))
-                    .accessibilityLabel("Previous page")
 
                     Text("\(resultsModel.currentPage + 1)/\(resultsModel.totalPages)")
                         .font(.caption)
@@ -199,7 +198,6 @@ struct SearchResultsView: View {
                     .disabled(resultsModel.currentPage >= resultsModel.totalPages - 1)
                     .keyboardShortcut("]", modifiers: [.command])
                     .help(Text("Next page"))
-                    .accessibilityLabel("Next page")
                 }
                 .pointableArea("results.pages", label: String(localized: "Previous and next page"))
             }
@@ -237,9 +235,9 @@ struct SearchResultsView: View {
             }
             #if os(macOS)
             Section("To Storage") {
-                Button("CSV (filtered)") { Task { await exportToStorage { try clientSideFile(.csv) } } }
-                Button("TSV (filtered)") { Task { await exportToStorage { try clientSideFile(.tsv) } } }
-                Button("VOTable (full query)") { Task { await exportToStorage { try await serverSideFile("votable", ext: "xml") } } }
+                Button("CSV (filtered)") { Task { await exportToStorage { try export.filtered(.csv) } } }
+                Button("TSV (filtered)") { Task { await exportToStorage { try export.filtered(.tsv) } } }
+                Button("VOTable (full query)") { Task { await exportToStorage { try await export.fullQuery("votable", ext: "xml") } } }
             }
             .disabled(appState.username.isEmpty)
             #endif
@@ -375,7 +373,6 @@ struct SearchResultsView: View {
 
             ForEach(columns) { col in
                 DebouncedFilterField(
-                    columnID: col.id,
                     currentValue: resultsModel.columnFilters[col.id] ?? "",
                     onCommit: { text in resultsModel.setFilter(col.id, text: text) }
                 )
@@ -392,8 +389,8 @@ struct SearchResultsView: View {
         let isSelected = selectedRowID == result.id
 
         // Row interaction discipline:
-        //   • Every cell is itself a `Button` (see `cell(for:in:)`). Plain
-        //     cells select the row; quick-search cells run the narrow.
+        //   • Every cell is itself a `Button` (see `cell(for:in:columns:)`)
+        //     that selects the row; narrowing is on its context menu.
         //   • Double-click anywhere is a *simultaneous* gesture so the
         //     buttons get their single-tap reliably; the old design used
         //     `.onTapGesture(count: 1) + .onTapGesture(count: 2)` on the
@@ -411,7 +408,7 @@ struct SearchResultsView: View {
 
             HStack(spacing: 0) {
                 ForEach(columns) { col in
-                    cell(for: col, in: result)
+                    cell(for: col, in: result, columns: columns)
                 }
             }
         }
@@ -459,7 +456,8 @@ struct SearchResultsView: View {
     /// menu, with copying it — a click that silently re-filtered the table
     /// was taken for "open this observation" (Windows 1.4.1).
     @ViewBuilder
-    private func cell(for col: SearchResultColumn, in result: SearchResult) -> some View {
+    private func cell(for col: SearchResultColumn, in result: SearchResult,
+                      columns: [SearchResultColumn]) -> some View {
         let raw = resultsModel.columns.value(in: result, forID: col.id)
         let formatted = resultsModel.displayValue(of: result, columnID: col.id)
         let canNarrow = onQuickSearch != nil
@@ -489,51 +487,32 @@ struct SearchResultsView: View {
                 Button("Narrow Search to \(col.label) = \(raw)") { onQuickSearch?(col.id, raw) }
             }
             Divider()
-            rowMenu(result, columns: resultsModel.columns.visible)
+            rowMenu(result, columns: columns)
         }
     }
 
     // MARK: - Export
 
-    private func serverSideFile(_ format: String, ext: String) async throws -> URL {
-        guard let url = resultsModel.exportURL(format: format) else {
-            throw ResultExportService.ExportError.noURL
-        }
-        let session = ResultExportService.makeExportSession()
-        defer { session.invalidateAndCancel() }
-        return try await ResultExportService.exportServerSide(url: url, ext: ext, session: session)
-    }
-
-    private func clientSideFile(_ format: ClientExporter.Format) throws -> URL {
-        try ResultExportService.exportClientSide(rows: resultsModel.fullFilteredSortedResults,
-                                                 columns: resultsModel.columns, format: format)
-    }
+    private var export: SearchResultsExport { SearchResultsExport(resultsModel: resultsModel) }
 
     private func exportServerSide(format: String, ext: String) async {
-        isExporting = true
-        defer { isExporting = false }
-        do {
-            let tempURL = try await serverSideFile(format, ext: ext)
-            #if os(macOS)
-            await presentExportSavePanel(filename: "results.\(ext)", tempURL: tempURL)
-            #else
-            _ = tempURL
-            #endif
-        } catch {
-            exportErrorMessage = error.localizedDescription
-        }
+        await exporting(as: "results.\(ext)") { try await export.fullQuery(format, ext: ext) }
     }
 
     private func exportClientSide(format: ClientExporter.Format) async {
+        await exporting(as: "results.\(format.pathExtension)") { try export.filtered(format) }
+    }
+
+    /// Writes the export, then puts it where the person says.
+    private func exporting(as filename: String, _ write: () async throws -> URL) async {
         isExporting = true
         defer { isExporting = false }
-
         do {
-            let tempURL = try clientSideFile(format)
+            let file = try await write()
             #if os(macOS)
-            await presentExportSavePanel(filename: "results.\(format.pathExtension)", tempURL: tempURL)
+            try await export.save(file, as: filename)
             #else
-            _ = tempURL
+            try? FileManager.default.removeItem(at: file)
             #endif
         } catch {
             exportErrorMessage = error.localizedDescription
@@ -541,46 +520,14 @@ struct SearchResultsView: View {
     }
 
     #if os(macOS)
-    /// The export, in the person's storage — Verbinal-Exports, as the
-    /// assistant's goes (plan 36 2.11); where it went shows on the activity bar.
     private func exportToStorage(_ write: () async throws -> URL) async {
         isExporting = true
         defer { isExporting = false }
-        let task = TaskRegistry.shared.begin(.storage, String(localized: "Export search results to storage"))
         do {
-            let file = try ResultUpload.stamped(try await write(), stem: "verbinal-results")
-            defer { try? FileManager.default.removeItem(at: file) }
-            let vospace = VOSpaceBrowserService(network: appState.network, endpoints: appState.liveEndpoints)
-            task.succeed(try await ResultUpload(vospace: vospace, username: appState.username).upload(file))
+            try await export.toStorage(username: appState.username, network: appState.network,
+                                       endpoints: appState.liveEndpoints, write)
         } catch {
-            task.fail(error.localizedDescription)
             exportErrorMessage = error.localizedDescription
-        }
-    }
-
-    @MainActor
-    private func presentExportSavePanel(filename: String, tempURL: URL) async {
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = filename
-        panel.canCreateDirectories = true
-        panel.title = String(localized: "Save Results")
-
-        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
-        panel.directoryURL = docs
-
-        let response = await UIPresentations.shared.runModal(panel, "Save Results")
-        if response == .OK, let saveURL = panel.url {
-            // The person's export lands here; an assistant's is recorded
-            // where it is applied (plan 23 C).
-            do {
-                try FileHelper.moveReplacing(from: tempURL, to: saveURL)
-                ChangeLog.shared.done("export_search_results", "search results to \(saveURL.lastPathComponent)")
-            } catch {
-                ChangeLog.shared.failed("export_search_results", "search results to \(saveURL.lastPathComponent)",
-                                        because: error.localizedDescription)
-            }
-        } else {
-            try? FileManager.default.removeItem(at: tempURL)
         }
     }
     #endif

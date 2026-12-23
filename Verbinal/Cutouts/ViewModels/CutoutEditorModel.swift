@@ -70,7 +70,11 @@ final class CutoutEditorModel: Identifiable {
     var takesBand: Bool { source?.file.supports("BAND") ?? false }
 
     /// The images this way can choose among.
-    var imageNames: [String] { source?.file.images ?? [] }
+    var imageNames: [String] {
+        // Images of one name (an EXTNAME with no EXTVER) are chosen together: named once.
+        var seen: Set<String> = []
+        return (source?.file.images ?? []).filter { seen.insert($0).inserted }
+    }
 
     /// The files this way can cut along with this one, and why any cannot.
     var companions: [CutoutCompanion] { source?.file.companions ?? [] }
@@ -124,6 +128,10 @@ final class CutoutEditorModel: Identifiable {
                 polygon = region
             }
         }
+        // No region (a band alone, a file with no footprint): the last file's is not this one's.
+        if spec.region == nil {
+            (raText, decText, radiusArcmin, widthArcmin, heightArcmin) = ("", "", "", "", "")
+        }
         bandMinNM = spec.bandMin.map { Self.format($0 * 1e9) } ?? ""
         bandMaxNM = spec.bandMax.map { Self.format($0 * 1e9) } ?? ""
     }
@@ -133,9 +141,12 @@ final class CutoutEditorModel: Identifiable {
     /// The cutout the fields describe, or why they do not describe one yet.
     var spec: Result<CutoutSpec, FieldProblem> {
         guard let source else { return .failure(FieldProblem(text: "")) }
-        let region: SkyRegion
+        let region: SkyRegion?
+        let regionFields = [raText, decText] + (shape == .box ? [widthArcmin, heightArcmin] : [radiusArcmin])
         if shape == .polygon, let polygon {
             region = polygon
+        } else if takesBand, !(bandMinNM + bandMaxNM).isEmpty, regionFields.allSatisfy(\.isEmpty) {
+            region = nil   // a wavelength range alone
         } else {
             guard let ra = Sexagesimal.rightAscension(raText), let dec = Sexagesimal.declination(decText) else {
                 return .failure(FieldProblem(text: String(localized: "Enter RA and Dec in degrees or sexagesimal")))
@@ -176,6 +187,26 @@ final class CutoutEditorModel: Identifiable {
     var estimatedBytes: Int64? {
         guard let source, case .success(let spec) = spec else { return nil }
         return source.estimatedBytes(spec)
+    }
+
+    /// The spec, what the rules say and the size, worked out once: a mosaic's
+    /// plan is made for every image, and the sheet reads these in many places.
+    struct Evaluation {
+        let spec: Result<CutoutSpec, FieldProblem>
+        let check: CutoutCheck?
+        let estimatedBytes: Int64?
+
+        var acceptedSpec: CutoutSpec? {
+            guard case .success(let spec) = spec, check?.isValid == true else { return nil }
+            return spec
+        }
+    }
+
+    var evaluation: Evaluation {
+        let spec = spec
+        let asked = try? spec.get()
+        return Evaluation(spec: spec, check: asked.flatMap { source?.check($0) },
+                          estimatedBytes: asked.flatMap { source?.estimatedBytes($0) })
     }
 
     /// The cutout, when the rules accept it.

@@ -1,0 +1,392 @@
+{
+ "batch": "P4-B09",
+ "findings": [
+  {
+   "id": "NR-P4-011",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/Search/Views/Components/ADQLTextEditor.swift",
+   "title": "Out-of-bounds NSTextView.selectedRanges crash when ADQL text shrinks externally",
+   "status": "fixed",
+   "note": "Only the first selection is restored, clamped to the new length.",
+   "tests": [
+    "ADQLTextEditorTests.testReplacingTheTextKeepsTheSelectionInside"
+   ]
+  },
+  {
+   "id": "NR-P4-026",
+   "severity": "S1",
+   "category": "SEC",
+   "file": "Verbinal/Search/Services/TAPClient.swift",
+   "title": "Unescaped ADQL interpolation of catalogue and position columns in vizierConeADQL",
+   "status": "fixed",
+   "note": "raColumn/decColumn go through adqlColumn and quotes in the catalogue are doubled. No finiteness check: JSON arguments cannot carry NaN or infinity, and VizieR answers a bad radius itself.",
+   "tests": [
+    "VizierConeSearchTests.testNamesACallerGivesAreQuoted"
+   ]
+  },
+  {
+   "id": "NR-P4-124",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Services/TAPClient.swift",
+   "title": "isHostFailoverWorthy fails over on URLError.cancelled and relies on English-only string heuristics",
+   "status": "fixed",
+   "note": "cancelled, badURL and unsupportedURL no longer rotate mirrors, nor does a 4xx body that happens to hold a transport word. The message heuristic itself stays (tested behaviour).",
+   "tests": [
+    "VizierFallbackTests.testCancelledRequestsAreNotFailoverWorthy"
+   ]
+  },
+  {
+   "id": "NR-P4-125",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Services/TargetResolverService.swift",
+   "title": "Sesame fallback ignores alternate transient spellings and requested resolver service",
+   "status": "partial",
+   "note": "Sesame is now asked for each spelling (stopping when no mirror answers). Asking SNV for simbad/vizier stays: the recorded choice (plan 58 C, comment in resolve), and the answer names the resolver."
+  },
+  {
+   "id": "NR-P4-126",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Services/TargetResolverService.swift",
+   "title": "Empty-coordinate resolver responses are cached as hits and bypass Sesame fallback",
+   "status": "fixed",
+   "note": "resolveTarget refuses an answer without a numeric position, so it is neither cached nor shown.",
+   "tests": [
+    "SearchResultsModelTests.testAResolverAnswerWithoutAPositionIsAMiss"
+   ]
+  },
+  {
+   "id": "NR-P4-127",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Services/VizierClient.swift",
+   "title": "VizierClient.cone swallows task cancellation as mirror refusal or mirror failover",
+   "status": "fixed",
+   "note": "A cancelled cone search rethrows at once.",
+   "tests": [
+    "VizierFallbackTests.testACancelledRequestAsksNoOtherMirror"
+   ]
+  },
+  {
+   "id": "NR-P4-128",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/ViewModels/SearchFormModel.swift",
+   "title": "quickSearch on targetname reuses stale resolverCoords from previous target",
+   "status": "fixed",
+   "note": "quickSearch on a target resolves it before searching.",
+   "tests": [
+    "SearchCancelTests.testQuickSearchOnATargetResolvesItFirst"
+   ]
+  },
+  {
+   "id": "NR-P4-129",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/ViewModels/SearchResultsModel.swift",
+   "title": "exportURL omits TAP 1.1 required REQUEST=doQuery parameter",
+   "status": "fixed",
+   "note": "REQUEST=doQuery added; AppState+SearchExport already shares this builder."
+  },
+  {
+   "id": "NR-P4-130",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Views/Components/ADQLTextEditor.swift",
+   "title": "ADQLTextEditor.updateNSView never updates Coordinator.parent",
+   "status": "fixed",
+   "note": "updateNSView hands the coordinator the current parent."
+  },
+  {
+   "id": "NR-P4-131",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Views/Components/ADQLTextEditor.swift",
+   "title": "Stale select request is never cleared on out-of-bounds range and nsRange lacks negative-bound guard",
+   "status": "fixed",
+   "note": "The select request is always cleared; a negative lower bound gives no range.",
+   "tests": [
+    "ADQLTextEditorTests.testARangeBeforeTheStartIsNoRange"
+   ]
+  },
+  {
+   "id": "NR-P4-188",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Search/Services/ResultExportService.swift",
+   "title": "Concurrent exports race and clobber shared fixed temp file path results.<ext>",
+   "status": "fixed",
+   "note": "Each export is staged in a temp folder of its own.",
+   "tests": [
+    "ResultExportServiceTests.testTwoExportsAtOnceKeepTheirOwnFiles"
+   ]
+  },
+  {
+   "id": "NR-P4-189",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Search/Services/TAPClient.swift",
+   "title": "Actor reentrancy duplicates keys in DataLink LRU cache and causes premature eviction",
+   "status": "partial",
+   "note": "The LRU no longer holds a key twice. Requests are not coalesced: a duplicate is one extra request."
+  },
+  {
+   "id": "NR-P4-190",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Search/Services/VizierClient.swift",
+   "title": "URLSession.shared (7-day resource timeout) defeats mirror quickWait failover on trickling hosts",
+   "status": "fixed",
+   "note": "Both default to TAPClient.boundedSession (300 s resource timeout)."
+  },
+  {
+   "id": "NR-P4-191",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Search/ViewModels/DataTrainModel.swift",
+   "title": "inFlightTask is never cleared (breaking retries) and cancelled performLoad can hijack refreshData Phase",
+   "status": "fixed",
+   "note": "A failed load with no rows is asked again on the next loadData, and a replaced load no longer starts a background refresh over the newer one.",
+   "tests": [
+    "DataTrainModelTests.testAFailedLoadIsAskedAgain"
+   ]
+  },
+  {
+   "id": "NR-P4-192",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Search/ViewModels/SearchFormModel.swift",
+   "title": "Refused search leaves prior TAP query running to clobber resultsModel; caller cancellation leaks task",
+   "status": "fixed",
+   "note": "A refusal cancels the running query, rows land only for the current attempt, and the caller's cancellation reaches the request.",
+   "tests": [
+    "SearchCancelTests.testARefusedSearchSupersedesTheRunningOne"
+   ]
+  },
+  {
+   "id": "NR-P4-207",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/Search/ViewModels/SearchResultsModel.swift",
+   "title": "Pagination re-runs full filter+sort and ISO8601 parsing executes inside O(N log N) comparator",
+   "status": "fixed",
+   "note": "refresh keeps the sorted rows (page changes and export reuse them); sort keys are read once per cell."
+  },
+  {
+   "id": "NR-P4-208",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/Search/ViewModels/SearchResultsModel.swift",
+   "title": "loadResults and toggleSort trigger redundant full filter+sort passes on MainActor",
+   "status": "fixed",
+   "note": "loadResults and toggleSort refresh once, through changeTogether."
+  },
+  {
+   "id": "NR-P4-209",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/Search/Views/ADQLEditorView.swift",
+   "title": "ADQLEditorView recomputes ADQLValidator.problems 4-5 times per keystroke",
+   "status": "fixed",
+   "note": "Problems are computed once per body."
+  },
+  {
+   "id": "NR-P4-281",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/Services/SavedQueryStore.swift",
+   "title": "SavedQueryStore.migrate ignores source version parameter, risking double-unescape on future migrations",
+   "status": "fixed",
+   "note": "migrate returns the rows unchanged from version 2 on."
+  },
+  {
+   "id": "NR-P4-282",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/Services/SearchExporter.swift",
+   "title": "SearchExporter omits ADQL body for recent editor searches and uses unescaped code fences",
+   "status": "fixed",
+   "note": "A recent editor search is exported with its ADQL; fences are longer than any backtick run.",
+   "tests": [
+    "ExportServiceTests.testSearchExportMarkdownCarriesAnEditorQuery"
+   ]
+  },
+  {
+   "id": "NR-P4-283",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/Services/TAPClient.swift",
+   "title": "TAPClient.errorReason regex fails on single-quoted VOTable XML attributes",
+   "status": "fixed",
+   "note": "Either quote, any case, and &apos;.",
+   "tests": [
+    "VizierConeSearchTests.testASingleQuotedReasonIsRead"
+   ]
+  },
+  {
+   "id": "NR-P4-284",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/Services/TAPClient.swift",
+   "title": "fetchDataLinks silently swallows 5xx/401/403 HTTP errors as empty DataLinkResult",
+   "status": "fixed",
+   "note": "Not thrown (get_data_links must still list the CAOM-2 files): anything but 200/404/204 answers empty with a fault saying so, and is not cached.",
+   "tests": [
+    "SearchResultsModelTests.testADataLinkThatFailsSaysSoAndIsNotKept"
+   ]
+  },
+  {
+   "id": "NR-P4-285",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/Services/TAPClient.swift",
+   "title": "tapQueryAt leaks raw 5xx XML error bodies and silently returns empty string on non-UTF-8 CSV",
+   "status": "fixed",
+   "note": "The 5xx error carries the service's reason, not the raw body; non-UTF-8 no longer yields an empty answer; comments corrected."
+  },
+  {
+   "id": "NR-P4-286",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/Services/TapSchemaService.swift",
+   "title": "TapSchemaService converts CancellationError to SearchError.networkError and ignores caller cancellation",
+   "status": "fixed",
+   "note": "CancellationError is rethrown, and a cancelled caller leaves the shared fetch at once (Task.valueUnlessCancelled).",
+   "tests": [
+    "SearchCancelTests.testACancelledWaiterLeavesASharedTaskRunning"
+   ]
+  },
+  {
+   "id": "NR-P4-287",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/ViewModels/DataTrainModel.swift",
+   "title": "DataTrainModel overwrites allRows even on superseded attempts and duplicates lastRefreshed state",
+   "status": "fixed",
+   "note": "Rows are set only when the attempt is still current; lastRefreshed is load.value."
+  },
+  {
+   "id": "NR-P4-288",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/ViewModels/ObservationDetailModel.swift",
+   "title": "Empty metadataID failure in ObservationDetailModel is erroneously marked retryable",
+   "status": "fixed",
+   "note": "retry: false."
+  },
+  {
+   "id": "NR-P4-289",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/ViewModels/SearchFormModel.swift",
+   "title": "resetForm and loadFromSnapshot do not cancel pending resolveTask; incomplete resolverCoords guard",
+   "status": "fixed",
+   "note": "reset and loadFromSnapshot cancel the pending lookup; resolverCoords wants both coordinates."
+  },
+  {
+   "id": "NR-P4-290",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/ViewModels/SearchResultsModel.swift",
+   "title": "Descending sort places missing/NaN values first instead of last",
+   "status": "fixed",
+   "note": "Unread cells sort last in both directions. Short rows cannot occur (buildResult pads them).",
+   "tests": [
+    "SearchSortFilterTests.testUnreadNumbersStayLastWhenSortedDescending"
+   ]
+  },
+  {
+   "id": "NR-P4-322",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/Search/Services/ResultExportService.swift",
+   "title": "makeExportSession pushes URLSession lifecycle cleanup onto callers and leaks sessions",
+   "status": "already-ok",
+   "note": "Both production callers invalidate the session: AppState+SearchExport.swift (finishTasksAndInvalidate) and SearchResultsView.serverSideFile (invalidateAndCancel)."
+  },
+  {
+   "id": "NR-P4-323",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/Search/Services/TargetResolverService.swift",
+   "title": "TargetResolverService swallows CancellationError and keeps querying remaining spellings and mirrors",
+   "status": "fixed",
+   "note": "A cancelled lookup stops in the spelling loop and between Sesame mirrors."
+  },
+  {
+   "id": "NR-P4-341",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Search/ViewModels/SearchResultsModel.swift",
+   "title": "Duplicated ISO8601 formatters, haystack builder, and redundant row padding in SearchResultsModel",
+   "status": "fixed",
+   "note": "SharedFormatters.isoDate, one haystack helper, padding copy removed, comment matches."
+  },
+  {
+   "id": "NR-P4-342",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Search/Views/ADQLEditorView.swift",
+   "title": "ADQLEditorView.generateFromForm duplicates SearchFormModel.resolverCoords",
+   "status": "fixed",
+   "note": "Uses searchModel.resolverCoords."
+  },
+  {
+   "id": "NR-P4-371",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Search/Services/TapSchemaService.swift",
+   "title": "TapSchemaService fetches tables, columns, and keys sequentially instead of concurrently",
+   "status": "fixed",
+   "note": "The three TAP_SCHEMA queries run at once."
+  },
+  {
+   "id": "NR-P4-372",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Search/Services/TargetResolverService.swift",
+   "title": "TargetResolverService cache is unbounded with no eviction or TTL",
+   "status": "fixed",
+   "note": "Cache capped at 200, doc comment corrected."
+  },
+  {
+   "id": "NR-P4-373",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Search/Services/VizierClient.swift",
+   "title": "Repeated RequestLedger.stats() snapshots during mirror ordering and wall-clock latency timing",
+   "status": "fixed",
+   "note": "Sesame order reads the ledger once and Check Now times with ContinuousClock. VizierClient.state is asked once per mirror, not per comparison (CatalogueMirror.swift:145), so it is unchanged."
+  },
+  {
+   "id": "NR-P4-374",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Search/ViewModels/DataTrainModel.swift",
+   "title": "DataTrainModel.filteredOptions allocates per-column array copies and uses linear Array.contains",
+   "status": "fixed",
+   "note": "One pass with sets; comment corrected."
+  },
+  {
+   "id": "NR-P4-375",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Search/Views/Components/ADQLTextEditor.swift",
+   "title": "Unconditional AppKit attribute rewriting in ADQLTextEditor and unused iOS problems/select parameters",
+   "status": "partial",
+   "note": "macOS underlines only when text or problems change. The iOS branch is not reachable: the iOS target excludes Search/** (project.yml)."
+  },
+  {
+   "id": "NR-P4-400",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/Search/Services/SavedQueryStore.swift",
+   "title": "SavedQueryStore.remove writes to disk and logs ChangeLog entry even when query is absent",
+   "status": "fixed",
+   "note": "remove() does nothing for a query that is not there."
+  }
+ ]
+}

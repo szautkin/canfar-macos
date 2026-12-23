@@ -99,4 +99,16 @@ final class RecentFilesTests: XCTestCase {
         XCTAssertTrue(FITSViewerModel.readingStage(of: packed).hasPrefix("Uncompressing"))
         XCTAssertTrue(FITSViewerModel.readingStage(of: packed).filter(\.isNumber).hasPrefix("2031520475"))
     }
+
+    func testOneFileByTwoPathsIsOneEntry() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let recents = RecentFiles(key: "fits", defaults: defaults)
+        let a = try file("a.fits")
+        let link = a.deletingLastPathComponent().appendingPathComponent("\(UUID().uuidString)-link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: a.deletingLastPathComponent())
+        files.append(link)
+        recents.add(a)
+        recents.add(link.appendingPathComponent(a.lastPathComponent))
+        XCTAssertEqual(recents.items.count, 1)
+    }
 }

@@ -102,7 +102,13 @@ struct DescribeTapSchemaTool: JSONReadTool {
         let schema = try await schema()
         guard !schema.isEmpty else { throw ToolFailureReason.backendError("the service returned no TAP_SCHEMA tables") }
 
-        if let name = args.table?.trimmingCharacters(in: .whitespaces), !name.isEmpty {
+        let name = args.table?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let needle = args.search?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !name.isEmpty, !needle.isEmpty {
+            throw ToolFailureReason.invalidArgument("Pass table or search, not both")
+        }
+
+        if !name.isEmpty {
             guard let table = schema.table(name) else {
                 throw ToolFailureReason.unknownTarget(
                     "no table '\(name)'. Tables: \(schema.tables.prefix(25).map(\.name).joined(separator: ", "))")
@@ -113,18 +119,22 @@ struct DescribeTapSchemaTool: JSONReadTool {
                 totalTables: schema.tables.count, truncated: false)
         }
 
-        if let needle = args.search?.trimmingCharacters(in: .whitespaces), !needle.isEmpty {
-            var total = 0
+        if !needle.isEmpty {
+            // `maxMatches` columns in all, not for each table.
+            var remaining = Self.maxMatches
+            var dropped = false
             let tables: [TableView] = schema.tables.compactMap { table in
                 let hits = table.columns.filter {
                     $0.name.localizedCaseInsensitiveContains(needle) || $0.description.localizedCaseInsensitiveContains(needle)
                         || $0.ucd.localizedCaseInsensitiveContains(needle)
                 }
-                total += hits.count
-                guard !hits.isEmpty else { return nil }
-                return TableView(table, in: schema, columns: hits.prefix(Self.maxMatches).map(ColumnView.init))
+                let shown = hits.prefix(remaining)
+                remaining -= shown.count
+                dropped = dropped || shown.count < hits.count
+                guard !shown.isEmpty else { return nil }
+                return TableView(table, in: schema, columns: shown.map(ColumnView.init))
             }
-            return Output(tables: tables, keys: [], totalTables: schema.tables.count, truncated: total > Self.maxMatches)
+            return Output(tables: tables, keys: [], totalTables: schema.tables.count, truncated: dropped)
         }
 
         // The listing: tables and joins; ~400 columns left out on purpose.
@@ -165,6 +175,8 @@ struct ValidateADQLQueryTool: JSONReadTool {
         let rows: String?
         /// True when the ADQL editor's text was checked.
         let editor: Bool?
+        /// Why the schema was not read, when `schemaLoaded` is false for that.
+        let schemaError: String?
     }
 
     /// What a search returns of `top` rows, when it is fewer.
@@ -199,7 +211,17 @@ struct ValidateADQLQueryTool: JSONReadTool {
                 ? "the ADQL editor is empty: give adql, or fill the editor with set_adql_editor"
                 : "adql is empty: give the query, or leave adql out to check the ADQL editor's text")
         }
-        let schema = try? await schema()
+        let loaded: TapSchema?
+        var schemaError: String?
+        do {
+            loaded = try await self.schema()
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            loaded = nil
+            schemaError = errorWords(error)
+        }
+        let schema = loaded
         let problems = ADQLValidator.problems(in: adql, schema: schema)
         return Output(
             valid: problems.isEmpty,
@@ -210,6 +232,7 @@ struct ValidateADQLQueryTool: JSONReadTool {
             },
             identifier: IdentifierReport(ADQLIdentifier.ensure(adql, schema: schema)),
             rows: Self.rowCap(top: ADQLValidator.top(adql)),
-            editor: args.adql == nil ? true : nil)
+            editor: args.adql == nil ? true : nil,
+            schemaError: schemaError)
     }
 }

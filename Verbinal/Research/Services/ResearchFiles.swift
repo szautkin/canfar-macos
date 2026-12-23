@@ -68,7 +68,7 @@ final class ResearchFiles {
 
         var name: String {
             switch self {
-            case .artifact(let uri): (uri as NSString).lastPathComponent
+            case .artifact(let uri): PlaneSpectra.File.name(of: uri)
             case .named(let name): name
             }
         }

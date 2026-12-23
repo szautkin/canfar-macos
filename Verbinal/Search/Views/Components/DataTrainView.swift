@@ -8,7 +8,7 @@ import SwiftUI
 
 struct DataTrainView: View {
     var dataTrainModel: DataTrainModel
-    @Bindable var formState: SearchFormState
+    let formState: SearchFormState
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -57,11 +57,13 @@ struct DataTrainView: View {
                             retry: { Task { await dataTrainModel.refreshData() } }, compact: true)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 8) {
+                        let options = dataTrainModel.filteredOptionsByColumn(formState: formState)
+                        let ticked = dataTrainModel.currentSelections(formState)
                         ForEach(Array(ADQL.dataTrainColumns.enumerated()), id: \.offset) { index, column in
                             DataTrainColumnView(
                                 title: LocalizedStringKey(ADQL.dataTrainColumnLabels[column] ?? column),
-                                options: dataTrainModel.filteredOptions(for: index, formState: formState),
-                                selection: selectionBinding(for: index),
+                                options: options[index],
+                                selection: ticked[index],
                                 onToggle: { value in
                                     dataTrainModel.toggleValue(value, at: index, formState: formState)
                                 }
@@ -73,18 +75,5 @@ struct DataTrainView: View {
         }
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 8).fill(.background.secondary))
-    }
-
-    private func selectionBinding(for index: Int) -> [String] {
-        switch index {
-        case 0: return formState.selectedBands
-        case 1: return formState.selectedCollections
-        case 2: return formState.selectedInstruments
-        case 3: return formState.selectedFilters
-        case 4: return formState.selectedCalLevels
-        case 5: return formState.selectedDataTypes
-        case 6: return formState.selectedObsTypes
-        default: return []
-        }
     }
 }

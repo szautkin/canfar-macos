@@ -40,9 +40,9 @@ final class DataTrainModelTests: XCTestCase {
     }
 
     private let rows = [
-        DataTrainRow(values: ["Infrared", "JWST", "NIRCAM", "F200W", "3", "image", "SCIENCE"], fresh: true),
-        DataTrainRow(values: ["Optical", "HST", "WFC3/UVIS", "F555W", "2", "image", "SCIENCE"], fresh: true),
-        DataTrainRow(values: ["Infrared", "HST", "WFC3/IR", "F160W", "2", "image", "SCIENCE"], fresh: true),
+        DataTrainRow(values: ["Infrared", "JWST", "NIRCAM", "F200W", "3", "image", "SCIENCE"]),
+        DataTrainRow(values: ["Optical", "HST", "WFC3/UVIS", "F555W", "2", "image", "SCIENCE"]),
+        DataTrainRow(values: ["Infrared", "HST", "WFC3/IR", "F160W", "2", "image", "SCIENCE"]),
     ]
 
     /// A tick to the left keeps what still goes with it: a band ticked after
@@ -78,6 +78,26 @@ final class DataTrainModelTests: XCTestCase {
         XCTAssertEqual(state.selectedCollections, [], "JWST has no optical rows here")
         _ = await set.invoke(arguments: Data(#"{"bands":["Optical"],"collections":["JWST"]}"#.utf8), context: context)
         XCTAssertEqual(state.selectedCollections, ["JWST"], "what a call gives is set")
+    }
+
+    func testAFailedLoadIsAskedAgain() async {
+        MockURLProtocol.requestHandler = { request in
+            (HTTPURLResponse(url: request.url!, statusCode: 400, httpVersion: nil, headerFields: nil)!, Data())
+        }
+        defer { MockURLProtocol.requestHandler = nil }
+        let model = DataTrainModel(dataTrainService: DataTrainService(
+            tapClient: TAPClient(session: MockURLProtocol.mockSession()),
+            cacheFileName: "test-datatrain-\(UUID().uuidString).json"))
+        await model.loadData()
+        XCTAssertNotNil(model.load.problem)
+
+        let csv = "a,b,c,d,e,f,g\nOptical,CFHT,MegaPrime,r,2,image,science\n"
+        MockURLProtocol.requestHandler = { request in
+            (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(csv.utf8))
+        }
+        await model.loadData()
+        XCTAssertEqual(model.allRows.count, 1)
+        XCTAssertNotNil(model.lastRefreshed)
     }
 }
 

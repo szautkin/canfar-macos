@@ -51,21 +51,22 @@ struct SaveQueryTool: JSONWriteTool {
     var named: @Sendable (String) async -> String? = { _ in nil }
 
     func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
-        guard !args.name.trimmingCharacters(in: .whitespaces).isEmpty else {
+        let name = args.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else {
             throw ToolFailureReason.invalidArgument("name is empty")
         }
-        guard !args.adql.trimmingCharacters(in: .whitespaces).isEmpty else {
+        guard !args.adql.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw ToolFailureReason.invalidArgument("adql is empty")
         }
         let id = UUID()
         // A second save of one name made a second query, said as the first was (QA 79, 79-S-5).
-        let twin = await named(args.name).map { "; a query of that name is saved already, \($0): both are kept" } ?? ""
+        let twin = await named(name).map { "; a query of that name is saved already, \($0): both are kept" } ?? ""
         return try ProposalPlan.encoding(
             kind: "save_query",
-            summary: "Save query: \(args.name)\(twin)",
+            summary: "Save query: \(name)\(twin)",
             payload: Payload(
                 id: id.uuidString,
-                name: args.name,
+                name: name,
                 adql: args.adql,
                 description: args.description ?? "",
                 tags: args.tags ?? []
@@ -116,12 +117,15 @@ struct UpdateSavedQueryTool: JSONWriteTool {
     )
 
     func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
-        let hasAny = !(args.name?.isEmpty ?? true)
-            || !(args.adql?.isEmpty ?? true)
-            || args.description != nil
-            || args.tags != nil
-        if !hasAny {
+        if args.name == nil, args.adql == nil, args.description == nil, args.tags == nil {
             throw ToolFailureReason.invalidArgument("provide at least one of: name, adql, description, tags")
+        }
+        let name = args.name?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if name?.isEmpty == true {
+            throw ToolFailureReason.invalidArgument("name is empty: leave it out to keep the name")
+        }
+        if args.adql?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true {
+            throw ToolFailureReason.invalidArgument("adql is empty: leave it out to keep the query")
         }
         guard UUID(uuidString: args.id) != nil else {
             throw ToolFailureReason.invalidArgument("id is not a UUID")
@@ -131,7 +135,7 @@ struct UpdateSavedQueryTool: JSONWriteTool {
             summary: "Update saved query \(args.id)",
             payload: Payload(
                 id: args.id,
-                name: args.name,
+                name: name,
                 adql: args.adql,
                 description: args.description,
                 tags: args.tags
@@ -190,7 +194,9 @@ struct SaveQueryApplier: ProposalApplier {
     func apply(_ proposal: PendingProposal) async throws {
         let payload = try JSONDecoder().decode(SaveQueryTool.Payload.self, from: proposal.payload)
         let attribution = AgentAttribution.from(proposal: proposal)
-        let queryID = UUID(uuidString: payload.id) ?? UUID()
+        guard let queryID = UUID(uuidString: payload.id) else {
+            throw ProposalApplyError.backendError("invalid id")
+        }
         let query = SavedQuery(
             id: queryID,
             name: payload.name,

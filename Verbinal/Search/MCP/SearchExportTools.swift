@@ -70,6 +70,9 @@ struct ExportSearchResultsTool: JSONWriteTool {
         if let maxRecords = args.maxRecords, maxRecords < 1 {
             throw ToolFailureReason.invalidArgument("maxRecords must be >= 1")
         }
+        if args.vospacePath?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true {
+            throw ToolFailureReason.invalidArgument("vospacePath is empty — leave it out for \(ResultUpload.defaultFolder)/")
+        }
         if args.vospacePath != nil, args.uploadToVOSpace == false {
             throw ToolFailureReason.invalidArgument("vospacePath goes with uploadToVOSpace — leave it out, or set uploadToVOSpace true")
         }
@@ -142,14 +145,48 @@ struct SearchExport: Sendable, Equatable {
             rows = occurrences(of: "<TR>", in: data)
             columns = occurrences(of: "<FIELD ", in: data)
         case "csv", "tsv":
-            let lines = String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline)
-            guard let header = lines.first else { return nil }
-            rows = lines.count - 1
-            columns = header.split(separator: format == "csv" ? "," : "\t", omittingEmptySubsequences: false).count
+            guard let table = delimitedShape(data, separator: UInt8(ascii: format == "csv" ? "," : "\t")) else { return nil }
+            (rows, columns) = table
         default:
             return nil
         }
         return "\(count(rows: rows, columns: columns)): every column of the query, as CADC wrote it"
+    }
+
+    /// The rows under the header, and the header's fields, of CSV or TSV bytes:
+    /// a quoted field may hold the separator and line breaks, and blank lines
+    /// are no rows (as `CSVParser` reads them). One pass over the mapped file,
+    /// which is not copied. Nil when there is no header.
+    private static func delimitedShape(_ data: Data, separator: UInt8) -> (rows: Int, columns: Int)? {
+        var records = 0, columns = 1
+        var inQuotes = false, fieldStarted = false, lineHasText = false
+        for byte in data {
+            if inQuotes {
+                // A doubled quote closes and opens again.
+                if byte == UInt8(ascii: "\"") { inQuotes = false; fieldStarted = false }
+                continue
+            }
+            switch byte {
+            case UInt8(ascii: "\""):
+                if !fieldStarted { inQuotes = true }
+                lineHasText = true
+            case separator:
+                if records == 0 { columns += 1 }
+                fieldStarted = false
+                lineHasText = true
+            case UInt8(ascii: "\n"):
+                if lineHasText { records += 1 }
+                fieldStarted = false
+                lineHasText = false
+            case UInt8(ascii: "\r"), UInt8(ascii: " "):
+                break
+            default:
+                fieldStarted = true
+                lineHasText = true
+            }
+        }
+        if lineHasText { records += 1 }
+        return records == 0 ? nil : (records - 1, columns)
     }
 
     private static func occurrences(of text: String, in data: Data) -> Int {
@@ -187,7 +224,7 @@ struct ExportSearchResultsApplier: ResultReportingApplier {
             throw ProposalApplyError.backendError("export failed: \(error.localizedDescription)")
         }
         await MainActor.run { activity.append(.applied(proposal: proposal, kind: kind)) }
-        return (try? JSONEncoder().encode(AutoAppliedAck.Extra(note: export.note, file: export.path ?? export.storagePath))) ?? Data()
+        return try JSONEncoder().encode(AutoAppliedAck.Extra(note: export.note, file: export.path ?? export.storagePath))
     }
 }
 
@@ -196,9 +233,7 @@ struct ExportSearchResultsApplier: ResultReportingApplier {
 /// Load a saved ADQL query or a recent search back into the Search UI —
 /// the same thing the user's 'Load' buttons do, as a tool. Live-applied
 /// view state; no proposal.
-struct LoadSavedSearchTool: AITool {
-    static let verbClass: VerbClass = .viewState
-    static let agentSafe: Bool = true
+struct LoadSavedSearchTool: LiveStateTool {
 
     struct Args: Decodable, Sendable {
         var savedQueryID: String?
@@ -225,39 +260,23 @@ struct LoadSavedSearchTool: AITool {
         """#
     )
 
-    /// Applies the load and navigates. Returns an error message on
-    /// failure (e.g. unknown id), or nil on success.
-    let apply: @Sendable (String?, String?) async -> String?
+    /// Applies the load and navigates. Returns why it could not (e.g.
+    /// unknown id), or nil on success.
+    let apply: @Sendable (String?, String?) async -> ToolFailureReason?
 
-    func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
-        let args: Args
-        do {
-            args = try JSONDecoder().decode(Args.self, from: arguments)
-        } catch {
-            return .failed(.invalidArgument(ArgumentProblem.said(error)))
-        }
+    func answer(_ args: Args) async throws -> Output {
+        let target: String
         switch (args.savedQueryID, args.recentSearchID) {
         case (nil, nil):
-            return .failed(.invalidArgument("provide exactly one of savedQueryID or recentSearchID (neither was set)"))
+            throw ToolFailureReason.invalidArgument("provide exactly one of savedQueryID or recentSearchID (neither was set)")
         case (.some, .some):
-            return .failed(.invalidArgument("provide exactly one of savedQueryID or recentSearchID (both were set)"))
-        default:
-            break
+            throw ToolFailureReason.invalidArgument("provide exactly one of savedQueryID or recentSearchID (both were set)")
+        case (let saved?, nil):
+            target = "saved_query \(saved)"
+        case (nil, let recent?):
+            target = "recent_search \(recent)"
         }
-        if let message = await apply(args.savedQueryID, args.recentSearchID) {
-            return .failed(.backendError(message))
-        }
-        let target: String
-        if let savedQueryID = args.savedQueryID {
-            target = "saved_query \(savedQueryID)"
-        } else {
-            target = "recent_search \(args.recentSearchID ?? "")"
-        }
-        do {
-            let bytes = try JSONEncoder().encode(Output(applied: true, target: target))
-            return .data(bytes)
-        } catch {
-            return .failed(.backendError(errorWords(error)))
-        }
+        if let failure = await apply(args.savedQueryID, args.recentSearchID) { throw failure }
+        return Output(applied: true, target: target)
     }
 }

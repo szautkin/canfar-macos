@@ -12,8 +12,8 @@ import os.log
 /// observation's record is asked of CADC once (plan 19 R1).
 protocol ArchiveObservationStore: Sendable {
     /// The archive's answer as it came; nil when none is kept.
-    func answer(for uri: String) -> Data?
-    func keep(_ answer: Data, for uri: String)
+    func answer(for uri: String) async -> Data?
+    func keep(_ answer: Data, for uri: String) async
 }
 
 /// In the app's SQLite database (`AppDatabase` v3, `archiveObservation`).
@@ -21,9 +21,9 @@ struct DatabaseArchiveObservationStore: ArchiveObservationStore {
     private static let logger = Logger(subsystem: "com.codebg.Verbinal", category: "ArchiveObservations")
     let database: AppDatabase
 
-    func answer(for uri: String) -> Data? {
+    func answer(for uri: String) async -> Data? {
         do {
-            return try database.reader.read { db in
+            return try await database.reader.read { db in
                 try Data.fetchOne(db, sql: "SELECT xml FROM archiveObservation WHERE uri = ?", arguments: [uri])
             }
         } catch {
@@ -32,13 +32,14 @@ struct DatabaseArchiveObservationStore: ArchiveObservationStore {
         }
     }
 
-    func keep(_ answer: Data, for uri: String) {
+    func keep(_ answer: Data, for uri: String) async {
+        let fetchedAt = Date().ISO8601Format()
         do {
-            try database.writer.write { db in
+            try await database.writer.write { db in
                 try db.execute(sql: """
                     INSERT INTO archiveObservation (uri, xml, fetchedAt) VALUES (?, ?, ?)
                     ON CONFLICT(uri) DO UPDATE SET xml = excluded.xml, fetchedAt = excluded.fetchedAt
-                    """, arguments: [uri, answer, ISO8601DateFormatter().string(from: Date())])
+                    """, arguments: [uri, answer, fetchedAt])
             }
         } catch {
             Self.logger.error("Write failed: \(error.localizedDescription, privacy: .public)")

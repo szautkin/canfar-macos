@@ -13,9 +13,10 @@ import VerbinalKit
 // MARK: - run_search
 
 /// Execute the current Search form (the Search button) — Windows wire name.
-struct RunSearchTool: AITool {
-    static let verbClass: VerbClass = .viewState
-    static let agentSafe: Bool = true
+struct RunSearchTool: LiveStateTool {
+    typealias Args = EmptyArgs
+    typealias Output = SetSearchFormTool.Output
+
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "run_search",
@@ -31,26 +32,17 @@ struct RunSearchTool: AITool {
 
     let execute: @Sendable () async -> SetSearchFormTool.Outcome
 
-    func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
+    func answer(_ args: EmptyArgs) async throws -> Output {
         let outcome = await execute()
-        if let message = outcome.error {
-            return .failed(.invalidArgument(message))
-        }
-        do {
-            let bytes = try JSONEncoder().encode(SetSearchFormTool.Output(outcome))
-            return .data(bytes)
-        } catch {
-            return .failed(.backendError(errorWords(error)))
-        }
+        if let message = outcome.error { throw ToolFailureReason.invalidArgument(message) }
+        return Output(outcome)
     }
 }
 
 // MARK: - set_search_constraints
 
 /// Patch only the data-train facet selections — Windows wire name.
-struct SetSearchConstraintsTool: AITool {
-    static let verbClass: VerbClass = .viewState
-    static let agentSafe: Bool = true
+struct SetSearchConstraintsTool: LiveStateTool {
 
     struct Args: Decodable, Sendable {
         var bands: [String]?
@@ -73,13 +65,7 @@ struct SetSearchConstraintsTool: AITool {
         {
           "type": "object",
           "properties": {
-            "bands":        { "type": "array", "items": { "type": "string" } },
-            "collections":  { "type": "array", "items": { "type": "string" } },
-            "instruments":  { "type": "array", "items": { "type": "string" } },
-            "filters":      { "type": "array", "items": { "type": "string" } },
-            "calLevels":    { "type": "array", "items": { "type": "string" } },
-            "dataTypes":    { "type": "array", "items": { "type": "string" } },
-            "obsTypes":     { "type": "array", "items": { "type": "string" } }
+            \#(SetSearchFormTool.dataTrainProperties)
           },
           "additionalProperties": false
         }
@@ -88,13 +74,7 @@ struct SetSearchConstraintsTool: AITool {
 
     let apply: @Sendable (SetSearchFormTool.Args) async -> SetSearchFormTool.Outcome
 
-    func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
-        let args: Args
-        do {
-            args = try JSONDecoder().decode(Args.self, from: arguments)
-        } catch {
-            return .failed(.invalidArgument(ArgumentProblem.said(error)))
-        }
+    func answer(_ args: Args) async throws -> Output {
         var patch = SetSearchFormTool.Args()
         patch.bands = args.bands
         patch.collections = args.collections
@@ -104,24 +84,17 @@ struct SetSearchConstraintsTool: AITool {
         patch.dataTypes = args.dataTypes
         patch.obsTypes = args.obsTypes
         let outcome = await apply(patch)
-        if let message = outcome.error {
-            return .failed(.invalidArgument(message))
-        }
-        do {
-            let bytes = try JSONEncoder().encode(Output(applied: true))
-            return .data(bytes)
-        } catch {
-            return .failed(.backendError(errorWords(error)))
-        }
+        if let message = outcome.error { throw ToolFailureReason.invalidArgument(message) }
+        return Output(applied: true)
     }
 }
 
 // MARK: - execute_adql_query
 
 /// Run the ADQL editor contents — Windows wire name.
-struct ExecuteADQLQueryTool: AITool {
-    static let verbClass: VerbClass = .viewState
-    static let agentSafe: Bool = true
+struct ExecuteADQLQueryTool: LiveStateTool {
+    typealias Output = SetADQLEditorTool.Output
+
 
     struct Args: Decodable, Sendable {
         var adql: String?
@@ -143,34 +116,16 @@ struct ExecuteADQLQueryTool: AITool {
 
     let apply: @Sendable (SetADQLEditorTool.Args) async -> SetADQLEditorTool.Outcome
 
-    func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
-        let args: Args
-        do {
-            args = try JSONDecoder().decode(Args.self, from: arguments)
-        } catch {
-            return .failed(.invalidArgument(ArgumentProblem.said(error)))
-        }
-        var patch = SetADQLEditorTool.Args()
-        patch.adql = args.adql
-        patch.execute = true
-        let outcome = await apply(patch)
-        if let message = outcome.error {
-            return .failed(.invalidArgument(message))
-        }
-        do {
-            let bytes = try JSONEncoder().encode(SetADQLEditorTool.Output(outcome))
-            return .data(bytes)
-        } catch {
-            return .failed(.backendError(errorWords(error)))
-        }
+    func answer(_ args: Args) async throws -> Output {
+        let outcome = await apply(SetADQLEditorTool.Args(adql: args.adql, execute: true))
+        if let message = outcome.error { throw ToolFailureReason.invalidArgument(message) }
+        return Output(outcome)
     }
 }
 
 // MARK: - load_recent_search / run_saved_query
 
-struct LoadRecentSearchTool: AITool {
-    static let verbClass: VerbClass = .viewState
-    static let agentSafe: Bool = true
+struct LoadRecentSearchTool: LiveStateTool {
 
     struct Args: Decodable, Sendable {
         /// 0-based index into `list_recent_searches`, or a recent-search UUID.
@@ -198,34 +153,26 @@ struct LoadRecentSearchTool: AITool {
         """#
     )
 
-    let apply: @Sendable (Args) async -> String?
+    let apply: @Sendable (Args) async -> ToolFailureReason?
 
-    func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
-        let args: Args
-        do {
-            args = try JSONDecoder().decode(Args.self, from: arguments)
-        } catch {
-            return .failed(.invalidArgument(ArgumentProblem.said(error)))
+    func answer(_ args: Args) async throws -> Output {
+        let target: String
+        switch (args.index, args.recentSearchID) {
+        case (nil, nil):
+            throw ToolFailureReason.invalidArgument("provide index or recentSearchID")
+        case (.some, .some):
+            throw ToolFailureReason.invalidArgument("provide index or recentSearchID, not both")
+        case (let index?, nil):
+            target = "index \(index)"
+        case (nil, let id?):
+            target = id
         }
-        if args.index == nil && args.recentSearchID == nil {
-            return .failed(.invalidArgument("provide index or recentSearchID"))
-        }
-        if let message = await apply(args) {
-            return .failed(.backendError(message))
-        }
-        let target = args.recentSearchID ?? "index \(args.index ?? -1)"
-        do {
-            let bytes = try JSONEncoder().encode(Output(applied: true, target: target))
-            return .data(bytes)
-        } catch {
-            return .failed(.backendError(errorWords(error)))
-        }
+        if let failure = await apply(args) { throw failure }
+        return Output(applied: true, target: target)
     }
 }
 
-struct RunSavedQueryTool: AITool {
-    static let verbClass: VerbClass = .viewState
-    static let agentSafe: Bool = true
+struct RunSavedQueryTool: LiveStateTool {
 
     struct Args: Decodable, Sendable {
         var name: String?
@@ -252,27 +199,21 @@ struct RunSavedQueryTool: AITool {
         """#
     )
 
-    let apply: @Sendable (Args) async -> String?
+    let apply: @Sendable (Args) async -> ToolFailureReason?
 
-    func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
-        let args: Args
-        do {
-            args = try JSONDecoder().decode(Args.self, from: arguments)
-        } catch {
-            return .failed(.invalidArgument(ArgumentProblem.said(error)))
+    func answer(_ args: Args) async throws -> Output {
+        let target: String
+        switch (args.name, args.savedQueryID) {
+        case (nil, nil):
+            throw ToolFailureReason.invalidArgument("provide name or savedQueryID")
+        case (.some, .some):
+            throw ToolFailureReason.invalidArgument("provide name or savedQueryID, not both")
+        case (let name?, nil):
+            target = name
+        case (nil, let id?):
+            target = id
         }
-        if args.name == nil && args.savedQueryID == nil {
-            return .failed(.invalidArgument("provide name or savedQueryID"))
-        }
-        if let message = await apply(args) {
-            return .failed(.backendError(message))
-        }
-        let target = args.name ?? args.savedQueryID ?? ""
-        do {
-            let bytes = try JSONEncoder().encode(Output(applied: true, target: target))
-            return .data(bytes)
-        } catch {
-            return .failed(.backendError(errorWords(error)))
-        }
+        if let failure = await apply(args) { throw failure }
+        return Output(applied: true, target: target)
     }
 }

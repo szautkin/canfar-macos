@@ -31,6 +31,10 @@ public enum CutoutIssue: Equatable, Hashable, Sendable {
     case companionUnknown(String)
     /// That file cannot be cut with this one, and why.
     case companionUnavailable(String, why: String)
+    /// A local cut: this way cannot cut the file at all, and why.
+    case unavailable(String)
+    /// A local cut: it needs a region; a band alone is CADC's to cut.
+    case needsRegion
 
     /// English — what an agent is told; the app has its own translation.
     public var message: String {
@@ -65,6 +69,8 @@ public enum CutoutIssue: Equatable, Hashable, Sendable {
         case .noCompanions: return "None of the observation's other files can be cut with this one: a cut on this computer takes those beside the file, on the same pixels."
         case .companionUnknown(let name): return "\(name) is not beside this file on this computer, so it cannot be cut with it."
         case .companionUnavailable(let name, let why): return "\(name) cannot be cut with this file: \(why)"
+        case .unavailable(let why): return why
+        case .needsRegion: return "A cut on this computer needs a region; CADC's cut can take a wavelength range alone."
         }
     }
 }

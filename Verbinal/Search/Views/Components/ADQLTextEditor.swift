@@ -50,13 +50,15 @@ struct ADQLTextEditor: NSViewRepresentable {
     }
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
+        context.coordinator.parent = self
         guard let textView = scrollView.documentView as? NSTextView else { return }
         if textView.string != text {
-            let selection = textView.selectedRanges
-            textView.string = text
-            textView.selectedRanges = selection
+            Self.replace(with: text, in: textView)
         }
-        if let layout = textView.layoutManager {
+        // Underlined again only when the text or the problems changed.
+        let marked = context.coordinator.underlined
+        if marked?.text != textView.string || marked?.problems != problems, let layout = textView.layoutManager {
+            context.coordinator.underlined = (textView.string, problems)
             let whole = NSRange(location: 0, length: (textView.string as NSString).length)
             layout.removeTemporaryAttribute(.underlineStyle, forCharacterRange: whole)
             layout.removeTemporaryAttribute(.underlineColor, forCharacterRange: whole)
@@ -66,17 +68,31 @@ struct ADQLTextEditor: NSViewRepresentable {
                     forCharacterRange: range)
             }
         }
-        if let wanted = select.wrappedValue, let range = Self.nsRange(wanted, in: textView.string) {
-            textView.window?.makeFirstResponder(textView)
-            textView.setSelectedRange(range)
-            textView.scrollRangeToVisible(range)
+        if let wanted = select.wrappedValue {
+            if let range = Self.nsRange(wanted, in: textView.string) {
+                textView.window?.makeFirstResponder(textView)
+                textView.setSelectedRange(range)
+                textView.scrollRangeToVisible(range)
+            }
+            // Cleared even when the text no longer reaches it, or it would be asked again.
             DispatchQueue.main.async { select.wrappedValue = nil }
         }
     }
 
+    /// The text replaced from outside, the selection kept within it: a range
+    /// past the end raises.
+    static func replace(with text: String, in textView: NSTextView) {
+        let selection = textView.selectedRange()
+        textView.string = text
+        let length = (textView.string as NSString).length
+        let location = min(selection.location, length)
+        textView.setSelectedRange(NSRange(location: location, length: min(selection.length, length - location)))
+    }
+
     /// Character offsets as the UTF-16 range AppKit uses.
     static func nsRange(_ range: Range<Int>, in text: String) -> NSRange? {
-        guard let lower = text.index(text.startIndex, offsetBy: range.lowerBound, limitedBy: text.endIndex),
+        guard range.lowerBound >= 0,
+              let lower = text.index(text.startIndex, offsetBy: range.lowerBound, limitedBy: text.endIndex),
               let upper = text.index(text.startIndex, offsetBy: range.upperBound, limitedBy: text.endIndex)
         else { return nil }
         return NSRange(lower..<upper, in: text)
@@ -84,6 +100,7 @@ struct ADQLTextEditor: NSViewRepresentable {
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: ADQLTextEditor
+        var underlined: (text: String, problems: [Range<Int>])?
 
         init(_ parent: ADQLTextEditor) {
             self.parent = parent

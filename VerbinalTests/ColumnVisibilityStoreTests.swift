@@ -11,20 +11,20 @@ final class ColumnVisibilityStoreTests: XCTestCase {
 
     // MARK: - InMemory adapter
 
-    func testInMemoryStoreUnsetIsFalse() {
+    func testInMemoryStoreUnsetIsNil() {
         let store = InMemoryColumnVisibilityStore()
-        XCTAssertFalse(store.isVisibilitySet(forID: "collection"))
+        XCTAssertNil(store.visibility(forID: "collection"))
     }
 
     func testInMemoryStoreSetAndGet() {
         let store = InMemoryColumnVisibilityStore()
         store.setVisible(true, forID: "collection")
-        XCTAssertTrue(store.isVisibilitySet(forID: "collection"))
-        XCTAssertTrue(store.visibility(forID: "collection"))
+        XCTAssertNotNil(store.visibility(forID: "collection"))
+        XCTAssertEqual(store.visibility(forID: "collection"), true)
 
         store.setVisible(false, forID: "collection")
-        XCTAssertTrue(store.isVisibilitySet(forID: "collection"))
-        XCTAssertFalse(store.visibility(forID: "collection"))
+        XCTAssertNotNil(store.visibility(forID: "collection"))
+        XCTAssertEqual(store.visibility(forID: "collection"), false)
     }
 
     func testInMemoryStoreClearAll() {
@@ -32,8 +32,8 @@ final class ColumnVisibilityStoreTests: XCTestCase {
         store.setVisible(true, forID: "a")
         store.setVisible(false, forID: "b")
         store.clearAll()
-        XCTAssertFalse(store.isVisibilitySet(forID: "a"))
-        XCTAssertFalse(store.isVisibilitySet(forID: "b"))
+        XCTAssertNil(store.visibility(forID: "a"))
+        XCTAssertNil(store.visibility(forID: "b"))
     }
 
     // MARK: - UserDefaults adapter (isolated suite)
@@ -49,10 +49,10 @@ final class ColumnVisibilityStoreTests: XCTestCase {
         let defaults = makeIsolatedUserDefaults()
         let store = UserDefaultsColumnVisibilityStore(defaults: defaults)
 
-        XCTAssertFalse(store.isVisibilitySet(forID: "collection"))
+        XCTAssertNil(store.visibility(forID: "collection"))
         store.setVisible(true, forID: "collection")
-        XCTAssertTrue(store.isVisibilitySet(forID: "collection"))
-        XCTAssertTrue(store.visibility(forID: "collection"))
+        XCTAssertNotNil(store.visibility(forID: "collection"))
+        XCTAssertEqual(store.visibility(forID: "collection"), true)
     }
 
     func testUserDefaultsClearAllScopedToPrefix() {
@@ -64,8 +64,8 @@ final class ColumnVisibilityStoreTests: XCTestCase {
         store.setVisible(false, forID: "filter")
         store.clearAll()
 
-        XCTAssertFalse(store.isVisibilitySet(forID: "collection"))
-        XCTAssertFalse(store.isVisibilitySet(forID: "filter"))
+        XCTAssertNil(store.visibility(forID: "collection"))
+        XCTAssertNil(store.visibility(forID: "filter"))
         // The unrelated key must survive.
         XCTAssertEqual(defaults.string(forKey: "some.other.key"), "unrelated")
     }
@@ -96,8 +96,8 @@ final class ColumnVisibilityStoreTests: XCTestCase {
         )
         columns.persistVisibility(store: store)
 
-        XCTAssertTrue(store.isVisibilitySet(forID: "collection"))
-        XCTAssertTrue(store.isVisibilitySet(forID: "foo"))
+        XCTAssertNotNil(store.visibility(forID: "collection"))
+        XCTAssertNotNil(store.visibility(forID: "foo"))
         // "Foo" is not in default-visible set, so persisted value is false.
         XCTAssertEqual(store.visibility(forID: "foo"), false)
         XCTAssertEqual(store.visibility(forID: "collection"), true)

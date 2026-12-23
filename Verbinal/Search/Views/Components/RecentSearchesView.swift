@@ -10,8 +10,6 @@ struct RecentSearchesView: View {
     var store: RecentSearchStore
     var onLoad: (RecentSearch) -> Void
     @State private var filterText = ""
-    @State private var editingId: UUID?
-    @State private var editingName = ""
 
     private var filteredSearches: [RecentSearch] {
         guard !filterText.isEmpty else { return store.searches }
@@ -23,18 +21,14 @@ struct RecentSearchesView: View {
     }
 
     var body: some View {
-        GroupBox {
+        let matches = filteredSearches
+        return GroupBox {
             VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Label("Recent Searches", systemImage: "clock.arrow.circlepath")
-                        .font(.caption.bold())
-                    Spacer()
-                    if !store.searches.isEmpty {
-                        Button("Clear") { store.clear() }
-                            .font(.caption2)
-                            .buttonStyle(.borderless)
-                    }
-                }
+                SidePanelHeader(
+                    title: "Recent Searches", symbol: "clock.arrow.circlepath", canClear: !store.searches.isEmpty,
+                    confirmationName: "Clear Recent Searches",
+                    question: String(localized: "Clear all recent searches (\(store.searches.count))?"),
+                    onClear: { store.clear() })
 
                 if !store.searches.isEmpty {
                     TextField("Filter…", text: $filterText)
@@ -42,7 +36,7 @@ struct RecentSearchesView: View {
                         .font(.caption2)
                 }
 
-                if filteredSearches.isEmpty {
+                if matches.isEmpty {
                     HStack {
                         Spacer()
                         Text(store.searches.isEmpty ? "No recent searches" : "No matches")
@@ -54,7 +48,7 @@ struct RecentSearchesView: View {
                 } else {
                     ScrollView {
                         VStack(spacing: 6) {
-                            ForEach(filteredSearches) { search in
+                            ForEach(matches) { search in
                                 searchCard(search)
                             }
                         }
@@ -70,34 +64,8 @@ struct RecentSearchesView: View {
     @ViewBuilder
     private func searchCard(_ search: RecentSearch) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                if editingId == search.id {
-                    TextField("Name", text: $editingName)
-                        .textFieldStyle(.roundedBorder)
-                        .font(.caption2)
-                        .onSubmit {
-                            store.rename(search, to: editingName)
-                            editingId = nil
-                        }
-                } else {
-                    Text(search.name)
-                        .font(.caption2.bold())
-                        .lineLimit(1)
-                        .help(search.name)  // a long name is cut on one line: whole on hover (QA 79, 79-S-4)
-                        .onTapGesture(count: 2) {
-                            editingId = search.id
-                            editingName = search.name
-                        }
-                }
-                #if os(macOS)
-                if let attribution = search.agentAttribution {
-                    AgentAttributionBadge(attribution: attribution)
-                }
-                #endif
-                Spacer()
-                Text(SharedFormatters.monthDayShortTime.string(from: search.savedAt))
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
+            SidePanelName(name: search.name, date: search.savedAt, attribution: search.agentAttribution) {
+                store.rename(search, to: $0)
             }
 
             Label {
@@ -118,8 +86,7 @@ struct RecentSearchesView: View {
             .buttonStyle(.borderless)
             .font(.caption2)
         }
-        .padding(8)
-        .background(RoundedRectangle(cornerRadius: 6).fill(.background.secondary))
+        .sidePanelCard()
         .pointableItem(search.name)
     }
 }

@@ -99,8 +99,10 @@ actor CutoutService {
         async let artifacts = artifactSizes(publisherID: publisherID)
         let parse: SodaDescriptorParser.Parse
         do {
-            parse = SodaDescriptorParser.parse(try await dataLinkDocument(publisherID: publisherID))
+            parse = try await descriptors(publisherID: publisherID)
         } catch {
+            // A lookup called off (the editor closed) is no problem with DataLink.
+            guard !Task.isCancelled else { return Options(sources: [], problems: []) }
             return Options(sources: [], problems: ["DataLink could not be read: \(error.localizedDescription)"],
                            artifacts: await artifacts.keys.sorted())
         }
@@ -114,13 +116,21 @@ actor CutoutService {
     /// descriptor as DataLink describes it now: a cutout can be fetched long
     /// after it was chosen.
     func fetch(publisherID: String, spec: CutoutSpec) async throws -> URL {
-        let options = await options(publisherID: publisherID)
-        guard let source = options.sources.first(where: { $0.descriptor.artifactID == spec.artifactID }) else {
-            throw CutoutFailure.noService(options.problems.first ?? "CADC offers no cutout service for \(spec.artifactID)")
+        // DataLink alone: the sizes CAOM2 gives are for the estimate, not the fetch.
+        let parse: SodaDescriptorParser.Parse
+        do {
+            parse = try await descriptors(publisherID: publisherID)
+        } catch {
+            try Task.checkCancellation()
+            throw CutoutFailure.noService("DataLink could not be read: \(error.localizedDescription)")
+        }
+        guard let descriptor = parse.descriptors.first(where: { $0.artifactID == spec.artifactID }) else {
+            let why = parse.descriptors.isEmpty ? parse.passedOver.first : nil
+            throw CutoutFailure.noService(why ?? "CADC offers no cutout service for \(spec.artifactID)")
         }
         let url: URL
         do {
-            url = try SodaRequest.url(source.descriptor, spec)
+            url = try SodaRequest.url(descriptor, spec)
         } catch {
             switch error {
             case .refused(let issue): throw CutoutFailure.refused(issue.message)
@@ -129,6 +139,10 @@ actor CutoutService {
         }
         Self.logger.info("SODA cutout of \(spec.artifactID, privacy: .public): \(spec.summary, privacy: .public)")
         return try await downloads.downloadToTemp(url: url, suggestedFilename: spec.fileName, publisherID: publisherID).tempURL
+    }
+
+    private func descriptors(publisherID: String) async throws -> SodaDescriptorParser.Parse {
+        SodaDescriptorParser.parse(try await dataLinkDocument(publisherID: publisherID))
     }
 
     /// The whole DataLink answer — service descriptors included, which the
@@ -152,7 +166,15 @@ actor CutoutService {
     /// Each of the observation's files, by artifact ID, with its size when
     /// CAOM2 gives one (0 when not); empty when CAOM2 cannot be read.
     private func artifactSizes(publisherID: String) async -> [String: Int64] {
-        guard let observation = try? await caom2.fetch(publisherID: publisherID) else { return [:] }
+        let observation: CAOM2Observation
+        do {
+            observation = try await caom2.fetch(publisherID: publisherID)
+        } catch {
+            if !Task.isCancelled {
+                Self.logger.warning("No CAOM2 record, so no file sizes: \(error.localizedDescription, privacy: .public)")
+            }
+            return [:]
+        }
         var sizes: [String: Int64] = [:]
         for plane in observation.planes {
             for artifact in plane.artifacts { sizes[artifact.uri] = artifact.contentLength ?? 0 }

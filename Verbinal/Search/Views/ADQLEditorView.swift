@@ -18,7 +18,8 @@ struct ADQLEditorView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        let problems = problems
+        return VStack(spacing: 0) {
             // Action bar
             HStack {
                 Button {
@@ -80,7 +81,7 @@ struct ADQLEditorView: View {
 
             if !problems.isEmpty {
                 Divider()
-                problemList
+                problemList(problems)
             }
             if let gap = searchModel.identified(editableQuery).gap {
                 Divider()
@@ -104,20 +105,14 @@ struct ADQLEditorView: View {
     }
 
     private func generateFromForm() {
-        let resolverCoords: (ra: String, dec: String)?
-        if let result = searchModel.resolverResult, !result.coordsRA.isEmpty {
-            resolverCoords = (ra: result.coordsRA, dec: result.coordsDec)
-        } else {
-            resolverCoords = nil
-        }
         editableQuery = ADQLBuilder.buildQuery(
             formState: searchModel.formState,
-            resolverCoords: resolverCoords
+            resolverCoords: searchModel.resolverCoords
         )
     }
 
     /// What the checker found; a click selects the offending text.
-    private var problemList: some View {
+    private func problemList(_ problems: [ADQLProblem]) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(Array(problems.enumerated()), id: \.offset) { _, problem in

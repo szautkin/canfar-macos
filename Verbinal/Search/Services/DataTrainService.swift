@@ -9,7 +9,7 @@ import os.log
 import VerbinalKit
 
 /// Cache wrapper for data train rows with a timestamp.
-private struct DataTrainCache: Codable {
+private struct DataTrainCache: Codable, Sendable {
     let rows: [DataTrainRow]
     let fetchedAt: Date
 }
@@ -18,11 +18,17 @@ private struct DataTrainCache: Codable {
 actor DataTrainService {
     private static let logger = Logger(subsystem: "com.codebg.Verbinal", category: "DataTrain")
     private let tapClient: TAPClient
-    private static let cacheFileName = "datatrain_cache.json"
+    private let persistence: DiskPersistence<DataTrainCache>
     private static let cacheMaxAge: TimeInterval = 24 * 3600 // 24 hours
 
-    init(tapClient: TAPClient) {
+    /// The disk cache once read, so asking its age does not decode every row.
+    private var cache: DataTrainCache?
+    /// Concurrent callers share one query.
+    private var inFlight: Task<[DataTrainRow], Error>?
+
+    init(tapClient: TAPClient, cacheFileName: String = "datatrain_cache.json") {
         self.tapClient = tapClient
+        self.persistence = DiskPersistence(subdirectory: "Verbinal", fileName: cacheFileName, logger: Self.logger)
     }
 
     /// Load data train rows: returns cached data if available, fetches fresh if not.
@@ -54,6 +60,14 @@ actor DataTrainService {
     // MARK: - Private
 
     private func fetchFromNetwork() async throws -> [DataTrainRow] {
+        if let inFlight { return try await inFlight.value }
+        let task = Task { try await queryRows() }
+        inFlight = task
+        defer { inFlight = nil }
+        return try await task.value
+    }
+
+    private func queryRows() async throws -> [DataTrainRow] {
         let adql = """
             SELECT energy_emBand, collection, instrument_name, \
             energy_bandpassName, calibrationLevel, dataProductType, type \
@@ -65,44 +79,18 @@ actor DataTrainService {
         let (_, rows) = try await tapClient.tapQueryRows(adql: adql)
 
         let dataRows = rows.map { row in
-            DataTrainRow(values: Array(row.prefix(7)), fresh: true)
+            DataTrainRow(values: Array(row.prefix(7)))
         }
 
-        writeCache(DataTrainCache(rows: dataRows, fetchedAt: Date()))
+        let fetched = DataTrainCache(rows: dataRows, fetchedAt: Date())
+        cache = fetched
+        persistence.write(fetched)
         Self.logger.info("Fetched \(dataRows.count) data train rows from network")
         return dataRows
     }
 
-    // MARK: - Disk Cache
-
-    private var cacheURL: URL? {
-        let appSupport: URL? = AppSupport.directory
-        guard let dir = appSupport?.appendingPathComponent("Verbinal", isDirectory: true) else { return nil }
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appendingPathComponent(Self.cacheFileName)
-    }
-
     private func readCache() -> DataTrainCache? {
-        guard let url = cacheURL else { return nil }
-        do {
-            let data = try Data(contentsOf: url)
-            let decoder = JSONDecoder()
-            decoder.dateDecodingStrategy = .iso8601
-            return try decoder.decode(DataTrainCache.self, from: data)
-        } catch {
-            return nil
-        }
-    }
-
-    private func writeCache(_ cache: DataTrainCache) {
-        guard let url = cacheURL else { return }
-        do {
-            let encoder = JSONEncoder()
-            encoder.dateEncodingStrategy = .iso8601
-            let data = try encoder.encode(cache)
-            try data.write(to: url, options: .atomic)
-        } catch {
-            Self.logger.warning("Cache write failed: \(error.localizedDescription, privacy: .public)")
-        }
+        if cache == nil { cache = persistence.read() }
+        return cache
     }
 }

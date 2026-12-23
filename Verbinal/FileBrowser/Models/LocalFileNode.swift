@@ -12,7 +12,6 @@ struct LocalFileNode: Identifiable, Equatable {
     let url: URL
     let isDirectory: Bool
     let fileSize: Int64?
-    let modifiedDate: Date?
 
     var fileExtension: String { url.pathExtension.lowercased() }
 
@@ -35,5 +34,5 @@ struct LocalFileNode: Identifiable, Equatable {
     }
 
     /// Supported file types for the file browser filter.
-    static let supportedExtensions: Set<String> = ["fits", "fit", "fts", "fz", "ipynb", "py", "md"]
+    static let supportedExtensions = FileHelper.fitsExtensions.union(["ipynb", "py", "md"])
 }

@@ -6,6 +6,7 @@
 
 import Foundation
 import Observation
+import os.log
 
 /// A recently opened file — a security-scoped bookmark, so a sandboxed app
 /// can open it again after a relaunch.
@@ -27,6 +28,7 @@ final class RecentFiles {
     static let spectra = RecentFiles(key: "specViewer.recents")
 
     static let limit = 8
+    private static let logger = Logger(subsystem: "com.codebg.Verbinal", category: "RecentFiles")
 
     private(set) var items: [RecentFile]
     private let key: String
@@ -35,18 +37,29 @@ final class RecentFiles {
     init(key: String, defaults: UserDefaults = .standard) {
         self.key = key
         self.defaults = defaults
-        items = defaults.data(forKey: key).flatMap { try? JSONDecoder().decode([RecentFile].self, from: $0) } ?? []
+        do {
+            items = try defaults.data(forKey: key).map { try JSONDecoder().decode([RecentFile].self, from: $0) } ?? []
+        } catch {
+            Self.logger.error("Recent files not read: \(error.localizedDescription, privacy: .public)")
+            items = []
+        }
     }
 
     /// Remembers `url` at the top; a file whose bookmark cannot be made is
     /// not, nor one in the temporary folder — a figure's own file, gone
     /// soon (plan 30 N6).
     func add(_ url: URL) {
-        guard !Self.isTemporary(url),
-              let bookmark = try? url.bookmarkData(options: Self.bookmarkOptions, includingResourceValuesForKeys: nil, relativeTo: nil) else {
+        guard !Self.isTemporary(url) else { return }
+        let bookmark: Data
+        do {
+            bookmark = try url.bookmarkData(options: Self.bookmarkOptions, includingResourceValuesForKeys: nil, relativeTo: nil)
+        } catch {
+            Self.logger.notice("Not remembered, no bookmark: \(error.localizedDescription, privacy: .public)")
             return
         }
-        items.removeAll { $0.path == url.path }
+        // The same file by either of its paths (a link, the container's Downloads) is one entry.
+        let path = Self.normalized(url.path)
+        items.removeAll { Self.normalized($0.path) == path }
         items.insert(RecentFile(name: url.lastPathComponent, path: url.path, bookmark: bookmark), at: 0)
         items = Array(items.prefix(Self.limit))
         save()
@@ -54,32 +67,65 @@ final class RecentFiles {
 
     /// The file again, or nil — and it is forgotten — when it is gone.
     func resolve(_ recent: RecentFile) -> URL? {
-        guard let url = Self.url(of: recent) else {
-            remove(recent)
+        guard let found = Self.find(recent, options: Self.resolveOptions) else {
+            if !Self.isOnAnUnmountedVolume(recent.path) { remove(recent) }
             return nil
         }
-        return url
+        if found.current != recent, let index = items.firstIndex(of: recent) {
+            items[index] = found.current
+            save()
+        }
+        return found.url
     }
 
     /// The files still there, newest first; those gone are forgotten (plan 30 N6).
+    /// One on a drive or share not mounted now is left out, not forgotten.
     func present() -> [RecentFile] {
-        let gone = items.filter { Self.url(of: $0) == nil }
-        if !gone.isEmpty {
-            items.removeAll { gone.contains($0) }
+        var there: [RecentFile] = []
+        let kept = items.compactMap { recent -> RecentFile? in
+            // Looking only: no drive is mounted and nothing asks the person.
+            if let found = Self.find(recent, options: Self.probeOptions) {
+                there.append(found.current)
+                return found.current
+            }
+            return Self.isOnAnUnmountedVolume(recent.path) ? recent : nil
+        }
+        if kept != items {
+            items = kept
             save()
         }
-        return items
+        return there
     }
 
     /// The file a recent one's bookmark points at, when it is there — looked
-    /// at within its scope, as a sandboxed app must.
-    private static func url(of recent: RecentFile) -> URL? {
+    /// at within its scope, as a sandboxed app must — and the entry as it now
+    /// is: a moved or renamed file by its new path, a stale bookmark renewed.
+    private static func find(_ recent: RecentFile,
+                             options: URL.BookmarkResolutionOptions) -> (url: URL, current: RecentFile)? {
         var stale = false
-        guard let url = try? URL(resolvingBookmarkData: recent.bookmark, options: resolveOptions,
+        guard let url = try? URL(resolvingBookmarkData: recent.bookmark, options: options,
                                  relativeTo: nil, bookmarkDataIsStale: &stale) else { return nil }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        guard stale || normalized(url.path) != normalized(recent.path) else { return (url, recent) }
+        do {
+            let bookmark = try url.bookmarkData(options: bookmarkOptions, includingResourceValuesForKeys: nil, relativeTo: nil)
+            return (url, RecentFile(name: url.lastPathComponent, path: url.path, bookmark: bookmark))
+        } catch {
+            logger.notice("Bookmark not renewed: \(error.localizedDescription, privacy: .public)")
+            return (url, recent)
+        }
+    }
+
+    private static func normalized(_ path: String) -> String {
+        URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path
+    }
+
+    private static func isOnAnUnmountedVolume(_ path: String) -> Bool {
+        let parts = URL(fileURLWithPath: path).pathComponents
+        guard parts.count > 2, parts[1] == "Volumes" else { return false }
+        return !FileManager.default.fileExists(atPath: "/Volumes/\(parts[2])")
     }
 
     static func isTemporary(_ url: URL) -> Bool {
@@ -93,14 +139,20 @@ final class RecentFiles {
     }
 
     private func save() {
-        if let data = try? JSONEncoder().encode(items) { defaults.set(data, forKey: key) }
+        do {
+            defaults.set(try JSONEncoder().encode(items), forKey: key)
+        } catch {
+            Self.logger.error("Recent files not saved: \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     #if os(macOS)
     private static let bookmarkOptions: URL.BookmarkCreationOptions = [.withSecurityScope]
     private static let resolveOptions: URL.BookmarkResolutionOptions = [.withSecurityScope]
+    private static let probeOptions: URL.BookmarkResolutionOptions = [.withSecurityScope, .withoutUI, .withoutMounting]
     #else
     private static let bookmarkOptions: URL.BookmarkCreationOptions = []
     private static let resolveOptions: URL.BookmarkResolutionOptions = []
+    private static let probeOptions: URL.BookmarkResolutionOptions = [.withoutUI, .withoutMounting]
     #endif
 }

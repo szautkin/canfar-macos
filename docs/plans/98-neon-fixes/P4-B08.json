@@ -1,0 +1,341 @@
+{
+ "batch": "P4-B08",
+ "findings": [
+  {
+   "id": "NR-P4-010",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/Search/Services/RecentSearchStore.swift",
+   "title": "RecentSearchStore.save deletes previous raw ADQL queries by ignoring adql in deduplication",
+   "status": "fixed",
+   "note": "save() matched on the form alone, so each editor query replaced the last one. It now matches form and ADQL (or id).",
+   "tests": [
+    "RecentSearchStoreTests.testEditorQueriesDoNotReplaceEachOther"
+   ]
+  },
+  {
+   "id": "NR-P4-115",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Models/SavedQuery.swift",
+   "title": "SavedQuery synthesized Decodable requires non-optional defaulted fields, breaking legacy JSON decoding",
+   "status": "fixed",
+   "note": "Synthesized decoding asked for description and tags, so a pre-2026-04-30 row failed the whole file. SavedQuery now decodes them with defaults.",
+   "tests": [
+    "SavedQueryStoreTests.testAQueryFromBeforeDescriptionsAndTagsStillReads"
+   ]
+  },
+  {
+   "id": "NR-P4-116",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Models/SearchCutout.swift",
+   "title": "SearchCutout.isRequested ignores whether CutoutHints supplies the requested spatial or spectral dimension",
+   "status": "fixed",
+   "note": "isRequested now needs the hint of the ticked box (circle for spatial, a wavelength for spectral).",
+   "tests": [
+    "CutoutToolTests.testTheSearchsCutoutBoxesDecideWhatADownloadIs"
+   ]
+  },
+  {
+   "id": "NR-P4-117",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Models/SearchFormSnapshot.swift",
+   "title": "loadFromSnapshot leaks stale spatialCutout and spectralCutout toggles across loaded searches",
+   "status": "fixed",
+   "note": "loadFromSnapshot unticks both cutout boxes (snapshots keep neither).",
+   "tests": [
+    "SearchFormSnapshotTests.testLoadingASnapshotUnticksTheCutoutBoxes"
+   ]
+  },
+  {
+   "id": "NR-P4-118",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Models/SearchFormState.swift",
+   "title": "SearchFormState.reset omits spatialCutout and spectralCutout flags",
+   "status": "fixed",
+   "note": "reset() unticks both cutout boxes.",
+   "tests": [
+    "SearchFormStateTests"
+   ]
+  },
+  {
+   "id": "NR-P4-119",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Models/SearchResult.swift",
+   "title": "Duplicate-header disambiguation collides when explicit _2 headers exist",
+   "status": "fixed",
+   "note": "A suffixed id could equal a literal header; the suffix now counts until the id is free.",
+   "tests": [
+    "SearchResultsModelTests.testAHeaderThatLooksLikeASuffixKeepsAnIdOfItsOwn"
+   ]
+  },
+  {
+   "id": "NR-P4-120",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Models/SearchResult.swift",
+   "title": "Column alias resolution is bypassed by rawValue, value, toggleVisibility, and setVisibility",
+   "status": "already-ok",
+   "note": "No caller passes an alias to rawValue/toggle/set: agent ids are made canonical at SearchResultsControlTools.swift:206-208 (plan 36 1.6), and the views use the columns' own ids."
+  },
+  {
+   "id": "NR-P4-121",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Models/TapSchema.swift",
+   "title": "TapSchema.build uses case-sensitive table matching, creating duplicate/empty tables on case mismatch",
+   "status": "fixed",
+   "note": "Column owners are matched by lowercased name."
+  },
+  {
+   "id": "NR-P4-122",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Services/CAOM2Service.swift",
+   "title": "CAOM2Service lacks in-flight deduplication and insertIntoCache corrupts LRU invariants on duplicate keys",
+   "status": "fixed",
+   "note": "Concurrent fetches of a URI share one task, and the LRU no longer gets a key twice.",
+   "tests": [
+    "CAOM2ServiceTests.testCallersOfTheSameRecordShareOneRequest"
+   ]
+  },
+  {
+   "id": "NR-P4-123",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Search/Services/RecentSearchStore.swift",
+   "title": "RecentSearchStore.keep mutates in-memory state before early return and clobbers newer same-ID edits",
+   "status": "fixed",
+   "note": "An older copy dropped its id from memory without writing; it now writes. Replacing by id stays: keep() takes what sync chose.",
+   "tests": [
+    "RecentSearchStoreTests.testAnOlderCopyFromAnotherDeviceLeavesTheFileAsTheList"
+   ]
+  },
+  {
+   "id": "NR-P4-186",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Search/Services/ArchiveObservationStore.swift",
+   "title": "DatabaseArchiveObservationStore performs synchronous blocking SQLite I/O inside actor CAOM2Service",
+   "status": "fixed",
+   "note": "The store is async and uses GRDB's async read and write."
+  },
+  {
+   "id": "NR-P4-187",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Search/Services/DataTrainService.swift",
+   "title": "DataTrainService lacks in-flight request deduplication across actor suspension points",
+   "status": "fixed",
+   "note": "Concurrent callers share one in-flight query."
+  },
+  {
+   "id": "NR-P4-228",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/Search/Models/SearchConstraints.swift",
+   "title": "SearchConstraints model file imports SwiftUI solely for LocalizedStringKey display names",
+   "status": "fixed",
+   "note": "displayName returns String(localized:) with the same keys; SwiftUI import removed."
+  },
+  {
+   "id": "NR-P4-229",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/Search/Models/SearchResult.swift",
+   "title": "SearchResultColumns defaults persistence methods to concrete UserDefaults.standard store",
+   "status": "fixed",
+   "note": "The struct no longer defaults to UserDefaults; SearchResultsModel takes a visibilityStore, and the tests that cleared the person's stored visibility now use an in-memory store."
+  },
+  {
+   "id": "NR-P4-230",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/Search/Services/ColumnVisibilityStore.swift",
+   "title": "ColumnVisibilityStore uses a two-step read protocol with undefined behavior instead of returning Bool?",
+   "status": "fixed",
+   "note": "One visibility(forID:) -> Bool?; its tests assert the same things in the new form.",
+   "tests": [
+    "ColumnVisibilityStoreTests"
+   ]
+  },
+  {
+   "id": "NR-P4-275",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/Models/ResultIdentifier.swift",
+   "title": "ResultIdentifier.column skips live schema for unqualified table names and scans unordered dictionary",
+   "status": "already-ok",
+   "note": "The scan over knownColumns is deterministic: its four keys have four different suffixes (ResultIdentifier.swift:70-75), and CADC ADQL names tables with their schema; an unqualified name still resolves through that fallback."
+  },
+  {
+   "id": "NR-P4-276",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/Models/SearchFormSnapshot.swift",
+   "title": "SearchFormSnapshot.filterSummary omits 20 of 28 constraint fields and displays \"No filters\"",
+   "status": "fixed",
+   "note": "filterSummary names every kind of filter under the form's own labels, and the intent by its localized name.",
+   "tests": [
+    "SearchFormSnapshotTests.testFilterSummaryNamesEveryKindOfFilter"
+   ]
+  },
+  {
+   "id": "NR-P4-277",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/Models/SearchResult.swift",
+   "title": "inferKind samples only the first 25 rows instead of 25 non-empty cells, misclassifying sparse columns",
+   "status": "fixed",
+   "note": "inferKind samples 25 non-empty cells, not the first 25 rows.",
+   "tests": [
+    "SearchResultsModelTests.testAColumnThatStartsEmptyIsStillReadAsNumbers"
+   ]
+  },
+  {
+   "id": "NR-P4-278",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/Models/SearchResult.swift",
+   "title": "looksLikeISO8601 allocates per cell, accepts non-ASCII numbers, and ignores trailing characters",
+   "status": "fixed",
+   "note": "Reads ASCII bytes, checks month and day ranges, and wants the end or T/space after the date.",
+   "tests": [
+    "SearchResultsModelTests.testOnlyADateIsReadAsADate"
+   ]
+  },
+  {
+   "id": "NR-P4-279",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/Services/CAOM2Service.swift",
+   "title": "CAOM2Service.keptObservation silently swallows XML parse errors on persisted records",
+   "status": "fixed",
+   "note": "A kept answer that does not parse is logged; the next fetch upserts over it, so no remove is needed."
+  },
+  {
+   "id": "NR-P4-280",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Search/Services/RecentSearchStore.swift",
+   "title": "RecentSearchStore logs ChangeLog entries on no-op remove/clear and uses stale name in rename",
+   "status": "fixed",
+   "note": "remove and clear do nothing when there is nothing to do; rename logs the old name."
+  },
+  {
+   "id": "NR-P4-321",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/Search/Services/RecentSearchStore.swift",
+   "title": "RecentSearchStore performs synchronous disk reads and pretty-printed atomic writes on @MainActor",
+   "status": "by-design",
+   "note": "At most 100 small entries, written atomically on change like every DiskPersistence store (SavedQueryStore too); a background queue would add ordering and lost-write risks for sub-millisecond work."
+  },
+  {
+   "id": "NR-P4-338",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Search/Models/SearchFormSnapshot.swift",
+   "title": "28 search form fields duplicated across SearchFormState, reset, and SearchFormSnapshot conversions",
+   "status": "partial",
+   "note": "The drift it caused (cutout boxes) is fixed and tested. Folding the 28 fields into one struct would change @Observable granularity and every binding and tool; left for a decision."
+  },
+  {
+   "id": "NR-P4-339",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Search/Services/ColumnUnitStore.swift",
+   "title": "UserDefaultsColumnUnitStore and UserDefaultsColumnVisibilityStore duplicate prefix-store boilerplate",
+   "status": "fixed",
+   "note": "The two stores share PrefixedDefaults (key and clearAll)."
+  },
+  {
+   "id": "NR-P4-340",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Search/Services/DataTrainService.swift",
+   "title": "DataTrainService duplicates DiskPersistence while silently swallowing read errors and hardcoding cache path",
+   "status": "fixed",
+   "note": "Uses DiskPersistence; it reads the old bare cache file. cacheFileName is injectable."
+  },
+  {
+   "id": "NR-P4-366",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Search/Models/TapSchema.swift",
+   "title": "TapSchema.build performs O(T*C) table lookups and repeated linear header scans per cell",
+   "status": "fixed",
+   "note": "Table and header lookups are dictionaries."
+  },
+  {
+   "id": "NR-P4-367",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Search/Services/ArchiveObservationStore.swift",
+   "title": "Per-write ISO8601DateFormatter allocation inside SQLite write lock and unbounded XML table growth",
+   "status": "partial",
+   "note": "Timestamp is made before the write. No pruning: plan 19 R1 keeps the archive's answers so a record is asked once; a retention limit is a new decision."
+  },
+  {
+   "id": "NR-P4-368",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Search/Services/ClientExporter.swift",
+   "title": "ClientExporter does per-cell dictionary lookups, per-row Data allocations, and full RAM buffering",
+   "status": "partial",
+   "note": "Delimiter hoisted, cells read by column index, bytes appended directly. Not streamed: the rows are already in memory and bounded by MAXREC."
+  },
+  {
+   "id": "NR-P4-369",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Search/Services/ColumnVisibilityStore.swift",
+   "title": "clearAll materializes full UserDefaults.dictionaryRepresentation() and falsely claims atomicity",
+   "status": "partial",
+   "note": "Comment no longer says atomically. One dictionary key per store would need a migration of the stored preferences."
+  },
+  {
+   "id": "NR-P4-370",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Search/Services/DataTrainService.swift",
+   "title": "DataTrainService re-reads and JSON-decodes the entire disk cache on every staleness/timestamp check",
+   "status": "fixed",
+   "note": "The cache is kept in memory once read; the directory is made once, at init."
+  },
+  {
+   "id": "NR-P4-392",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "Verbinal/Search/Models/SearchConstraints.swift",
+   "title": "ParsedRangeRaw uses optional bag-of-fields instead of an enum with associated values",
+   "status": "fixed",
+   "note": "ParsedRangeRaw is an enum with each side's text; the builders switch on it and need no guards for sides that cannot be missing.",
+   "tests": [
+    "RangeParserTests"
+   ]
+  },
+  {
+   "id": "NR-P4-399",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/Search/Services/CAOM2Service.swift",
+   "title": "CAOM2ServiceError leaves two cases unlocalized and retains full unbounded HTTP error body",
+   "status": "fixed",
+   "note": "Both messages are localized (with French) and the body is cut to 200 characters where the error is made."
+  },
+  {
+   "id": "NR-P4-425",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/Search/Models/SearchResult.swift",
+   "title": "Duplicate @Sendable comment block and stale priorityOrder doc reference in SearchResult.swift",
+   "status": "fixed",
+   "note": "Duplicate comment removed; priorityOrder renamed to inferencePriority in the comment."
+  }
+ ]
+}

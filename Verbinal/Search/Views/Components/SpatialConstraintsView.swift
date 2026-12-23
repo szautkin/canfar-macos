@@ -47,6 +47,7 @@ struct SpatialConstraintsView: View {
             ConstraintField(label: "Pixel Scale", value: $formState.pixelScale, hint: "e.g. 0.5..2 arcsec")
 
             Toggle("Spatial cutout", isOn: $formState.spatialCutout)
+                .platformCheckboxToggle()
                 .help("Download only the part of each file within the search's circle, cut on CADC's side")
         }
         .padding(12)
@@ -65,10 +66,12 @@ struct SpatialConstraintsView: View {
             Image(systemName: "checkmark.circle.fill")
                 .foregroundStyle(.green)
                 .help("Resolved: RA \(result.coordsRA), Dec \(result.coordsDec)")
+                .accessibilityLabel("Resolved: RA \(result.coordsRA), Dec \(result.coordsDec)")
         case .failed(let problem, _):
             Image(systemName: "exclamationmark.triangle")
                 .foregroundStyle(.orange)
                 .help(problem.message)
+                .accessibilityLabel(Text(problem.message))
         }
     }
 }

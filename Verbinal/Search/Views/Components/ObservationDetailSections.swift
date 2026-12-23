@@ -17,9 +17,23 @@ import VerbinalKit
 /// A titled, material-backed card. The standard layout unit for grouping
 /// related fields (Target / Telescope / Proposal / …).
 struct DetailCard<Content: View>: View {
-    let title: LocalizedStringKey
-    let symbol: String
-    @ViewBuilder let content: () -> Content
+    private let title: Text
+    private let symbol: String
+    private let content: () -> Content
+
+    init(title: LocalizedStringKey, symbol: String, @ViewBuilder content: @escaping () -> Content) {
+        self.title = Text(title)
+        self.symbol = symbol
+        self.content = content
+    }
+
+    /// A title built from the record's own words: neither looked up nor read
+    /// as Markdown.
+    init(verbatimTitle: String, symbol: String, @ViewBuilder content: @escaping () -> Content) {
+        self.title = Text(verbatim: verbatimTitle)
+        self.symbol = symbol
+        self.content = content
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -27,7 +41,7 @@ struct DetailCard<Content: View>: View {
                 Image(systemName: symbol)
                     .font(.callout)
                     .foregroundStyle(.secondary)
-                Text(title)
+                title
                     .font(.subheadline.weight(.semibold))
             }
             VStack(alignment: .leading, spacing: 4) {
@@ -43,23 +57,45 @@ struct DetailCard<Content: View>: View {
 /// A right-aligned label / left-aligned value row. Renders nothing when
 /// `value` is empty so cards naturally collapse around present fields.
 struct DetailRow: View {
-    let label: LocalizedStringKey
-    let value: String
-    var monospaced: Bool = false
+    private let label: Text
+    private let value: String
+    private let monospaced: Bool
+
+    init(label: LocalizedStringKey, value: String, monospaced: Bool = false) {
+        self.label = Text(label)
+        self.value = value
+        self.monospaced = monospaced
+    }
+
+    /// A label that is data, such as a column's name.
+    init(verbatimLabel: String, value: String, monospaced: Bool = false) {
+        self.label = Text(verbatim: verbatimLabel)
+        self.value = value
+        self.monospaced = monospaced
+    }
 
     var body: some View {
         if !value.isEmpty {
             HStack(alignment: .firstTextBaseline) {
-                Text(label)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 110, alignment: .trailing)
+                DetailLabel(text: label)
                 Text(value)
                     .font(monospaced ? .callout.monospacedDigit() : .callout)
                     .textSelection(.enabled)
                 Spacer()
             }
         }
+    }
+}
+
+/// The right-aligned caption that names a row.
+private struct DetailLabel: View {
+    let text: Text
+
+    var body: some View {
+        text
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .frame(width: 110, alignment: .trailing)
     }
 }
 
@@ -183,7 +219,7 @@ struct ObservationCoverageSection: View {
 
     @ViewBuilder
     private func planeCard(_ plane: CAOM2Observation.Plane) -> some View {
-        DetailCard(title: planeTitle(plane), symbol: "rectangle.stack") {
+        DetailCard(verbatimTitle: planeTitle(plane), symbol: "rectangle.stack") {
             if let pos = plane.position {
                 positionRows(pos)
             }
@@ -199,13 +235,13 @@ struct ObservationCoverageSection: View {
         }
     }
 
-    private func planeTitle(_ plane: CAOM2Observation.Plane) -> LocalizedStringKey {
-        var parts: [String] = ["Plane: \(plane.productID)"]
+    private func planeTitle(_ plane: CAOM2Observation.Plane) -> String {
+        var parts: [String] = [String(localized: "Plane: \(plane.productID)")]
         if let cl = plane.calibrationLevel {
             parts.append("L\(cl)")
         }
         if let dpt = plane.dataProductType { parts.append(dpt) }
-        return LocalizedStringKey(parts.joined(separator: " · "))
+        return parts.joined(separator: " · ")
     }
 
     @ViewBuilder
@@ -232,12 +268,12 @@ struct ObservationCoverageSection: View {
     private func energyRows(_ e: CAOM2Observation.Energy) -> some View {
         if let lower = e.lowerMetres {
             DetailRow(label: "Min wavelength",
-                      value: SpectralFormatter(unit: pickEnergyUnit(lower)).format(String(lower)),
+                      value: SpectralFormatter(unit: Self.pickEnergyUnit(lower)).format(String(lower)),
                       monospaced: true)
         }
         if let upper = e.upperMetres {
             DetailRow(label: "Max wavelength",
-                      value: SpectralFormatter(unit: pickEnergyUnit(upper)).format(String(upper)),
+                      value: SpectralFormatter(unit: Self.pickEnergyUnit(upper)).format(String(upper)),
                       monospaced: true)
         }
         if let band = e.bandpassName, !band.isEmpty {
@@ -253,9 +289,10 @@ struct ObservationCoverageSection: View {
 
     /// Pick the most readable unit for a metre wavelength: nm for visible/UV,
     /// μm for IR, m for radio. Falls back to metres for extremes.
-    private func pickEnergyUnit(_ metres: Double) -> SpectralUnit {
+    static func pickEnergyUnit(_ metres: Double) -> SpectralUnit {
+        guard metres.isFinite, metres > 0 else { return .metres }
         switch metres {
-        case 1e-10..<1e-9:  return .angstroms
+        case ..<1e-9:       return .angstroms
         case 1e-9..<1e-6:   return .nanometres
         case 1e-6..<1e-3:   return .micrometres
         case 1e-3..<1:      return .millimetres
@@ -290,10 +327,6 @@ struct ObservationFilesSection: View {
     /// does not keep the observation yet.
     var dataLink: DataLinkResult? = nil
 
-    private var details: DownloadedObservation {
-        DownloadedObservation.from(result: model.result, columns: model.columns, localPath: "", dataLink: dataLink)
-    }
-
     @Environment(\.openURL) private var openURL
     @State private var removing: KeptFile?
     @State private var failure: String?
@@ -310,7 +343,7 @@ struct ObservationFilesSection: View {
                 ForEach(Array(caom2.planes.enumerated()), id: \.offset) { _, plane in
                     planeFiles(plane)
                 }
-                if caom2.planes.flatMap(\.artifacts).isEmpty {
+                if caom2.planes.allSatisfy(\.artifacts.isEmpty) {
                     Label("No artifacts published for this observation.",
                           systemImage: "info.circle")
                         .font(.caption).foregroundStyle(.secondary)
@@ -321,9 +354,9 @@ struct ObservationFilesSection: View {
         }
         .uiPresented("Remove a File?", .confirmation, item: $removing)
         .confirmationDialog(String(localized: "Remove \(removing?.name ?? "")?"), isPresented: Binding(
-            get: { removing != nil }, set: { if !$0 { removing = nil } })) {
-            Button("Remove File", role: .destructive) { remove() }
-        } message: {
+            get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { file in
+            Button("Remove File", role: .destructive) { remove(file) }
+        } message: { _ in
             Text("The file is deleted from this computer. The observation stays in Research, with its notes, and you can download the file again.")
         }
     }
@@ -341,7 +374,7 @@ struct ObservationFilesSection: View {
 
     @ViewBuilder
     private func artifactRow(_ artifact: CAOM2Observation.Artifact) -> some View {
-        let filename = artifact.uri.split(separator: "/").last.map(String.init) ?? artifact.uri
+        let filename = ResearchFiles.Source.artifact(uri: artifact.uri).name
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(filename)
@@ -361,7 +394,7 @@ struct ObservationFilesSection: View {
                         .background(.tertiary, in: Capsule())
                 }
                 if let length = artifact.contentLength {
-                    Text(formatBytes(length))
+                    Text(SharedFormatters.bytes(length))
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
@@ -383,7 +416,7 @@ struct ObservationFilesSection: View {
             case .notKept:
                 Button {
                     failure = nil
-                    let details = details
+                    let details = model.downloadedObservation(dataLink: dataLink)
                     Task {
                         do {
                             try await research.files.download(.artifact(uri: artifact.uri), for: details)
@@ -416,10 +449,11 @@ struct ObservationFilesSection: View {
         }
     }
 
-    private func remove() {
-        guard let file = removing, let research,
-              let record = research.observationStore.whole(publisherID: model.publisherID) else { return }
+    private func remove(_ file: KeptFile) {
         removing = nil
+        failure = nil
+        guard let research,
+              let record = research.observationStore.whole(publisherID: model.publisherID) else { return }
         Task {
             do {
                 try await research.removeFile(named: file.name, of: record)
@@ -427,10 +461,6 @@ struct ObservationFilesSection: View {
                 failure = String(localized: "\(file.name) was not removed: \(error.localizedDescription)")
             }
         }
-    }
-
-    private func formatBytes(_ bytes: Int64) -> String {
-        SharedFormatters.bytes(bytes)
     }
 }
 
@@ -465,6 +495,14 @@ struct ObservationProvenanceSection: View {
     let model: ObservationDetailModel
     @Environment(\.openURL) private var openURL
 
+    /// The reference as a link, when it is a web address: it comes from the
+    /// record, and may be a bibcode, a DOI or another kind of URL.
+    static func webLink(_ reference: String) -> URL? {
+        guard let url = URL(string: reference), ["http", "https"].contains(url.scheme?.lowercased()),
+              url.host?.isEmpty == false else { return nil }
+        return url
+    }
+
     var body: some View {
         VStack(spacing: 12) {
             if let caom2 = model.caom2 {
@@ -491,12 +529,9 @@ struct ObservationProvenanceSection: View {
                     DetailRow(label: "Project", value: p.project ?? "")
                     DetailRow(label: "Producer", value: p.producer ?? "")
                     DetailRow(label: "Run ID", value: p.runID ?? "")
-                    if let ref = p.reference, let url = URL(string: ref) {
+                    if let ref = p.reference, let url = Self.webLink(ref) {
                         HStack(alignment: .firstTextBaseline) {
-                            Text("Reference")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .frame(width: 110, alignment: .trailing)
+                            DetailLabel(text: Text("Reference"))
                             Button(ref) { openURL(url) }
                                 .platformLinkButton()
                                 .lineLimit(1)
@@ -516,7 +551,7 @@ struct ObservationProvenanceSection: View {
                 if let m = plane.metrics {
                     if let v = m.magLimit { DetailRow(label: "Mag limit", value: String(format: "%.2f", v), monospaced: true) }
                     if let v = m.background { DetailRow(label: "Background", value: String(format: "%.4g", v), monospaced: true) }
-                    if let v = m.sourceNumberDensity { DetailRow(label: "Sources", value: String(format: "%.0f", v), monospaced: true) }
+                    if let v = m.sourceNumberDensity { DetailRow(label: "Source density", value: String(format: "%.4g", v), monospaced: true) }
                 }
             }
         }
@@ -534,7 +569,7 @@ struct ObservationRawSection: View {
                 let raw = model.columns.value(in: model.result, forID: col.id)
                 if !raw.isEmpty && col.id != "download" && col.id != "preview" {
                     DetailRow(
-                        label: LocalizedStringKey(col.label),
+                        verbatimLabel: col.label,
                         value: CellFormatterRegistry.format(id: col.id, raw: raw),
                         monospaced: true
                     )

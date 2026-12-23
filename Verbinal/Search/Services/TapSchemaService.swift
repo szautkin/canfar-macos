@@ -48,14 +48,16 @@ final class TapSchemaService {
     /// The schema, fetched when not cached. Concurrent callers share one fetch.
     func schema() async throws -> TapSchema {
         if let cached { return cached }
-        if let inFlight { return try await inFlight.value }
+        if let inFlight { return try await inFlight.valueUnlessCancelled }
         let query = query
         let task = Task { try await Self.fetch(with: query) }
         inFlight = task
-        defer { inFlight = nil }
-        let schema = try await task.value
-        fetched = (now(), schema)
-        return schema
+        // Cleared when the fetch ends, not when a caller that gave up leaves.
+        Task {
+            if let schema = try? await task.value { fetched = (now(), schema) }
+            inFlight = nil
+        }
+        return try await task.valueUnlessCancelled
     }
 
     /// Starts a fetch in the background when nothing is cached (the editor
@@ -69,14 +71,24 @@ final class TapSchemaService {
         // Three queries rather than one join, so a service without `keys`
         // still yields its tables and columns.
         do {
-            let tables = try await query("SELECT table_name, description FROM TAP_SCHEMA.tables ORDER BY table_name", maxRows)
-            let columns = try await query(
+            async let tables = query("SELECT table_name, description FROM TAP_SCHEMA.tables ORDER BY table_name", maxRows)
+            async let columns = query(
                 "SELECT table_name, column_name, datatype, description, unit, ucd, utype FROM TAP_SCHEMA.columns ORDER BY table_name, column_name",
                 maxRows)
-            let keys = (try? await query(
+            async let keys = query(
                 "SELECT k.from_table, k.target_table, kc.from_column, kc.target_column, k.description FROM TAP_SCHEMA.keys AS k JOIN TAP_SCHEMA.key_columns AS kc ON k.key_id = kc.key_id",
-                maxRows)) ?? (headers: [], rows: [])
-            return TapSchema.build(tables: tables, columns: columns, keys: keys)
+                maxRows)
+            let joins: TapSchema.Rows
+            do {
+                joins = try await keys
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                joins = (headers: [], rows: [])
+            }
+            return TapSchema.build(tables: try await tables, columns: try await columns, keys: joins)
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
             throw SearchError.networkError("TAP_SCHEMA query failed: \(error.localizedDescription)")
         }

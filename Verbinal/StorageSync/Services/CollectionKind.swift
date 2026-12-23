@@ -412,7 +412,8 @@ struct CollectionKind<Collection: SyncCollection>: StorageKind {
     /// The items this device has, each as the sync writes it (plan 85 D6).
     func exported() async -> ExportedItems? {
         let items = await collection.items().filter { $0.removedAt == nil }.sorted { $0.fileName < $1.fileName }
-        return ExportedItems(files: Dictionary(items.map { ($0.fileName, $0.encoded()) }, uniquingKeysWith: { first, _ in first }),
+        let files = items.map { ($0.fileName, $0.encoded()) }.filter { !$0.1.isEmpty }
+        return ExportedItems(files: Dictionary(files, uniquingKeysWith: { first, _ in first }),
                              titles: items.map(collection.title(of:)))
     }
 
@@ -478,7 +479,9 @@ struct CollectionKind<Collection: SyncCollection>: StorageKind {
         let revision = SyncRevision(rev: rev, base: storage ?? previous?.rev ?? 0,
                                     baseHash: current.map(\.content) ?? previous?.hash, device: context.device.id,
                                     deviceName: context.device.name, hash: item.content, writes: writes)
-        try await send(CollectionSync.encoded(item, with: revision), to: "\(context.folder)/\(name)", context)
+        let file = CollectionSync.encoded(item, with: revision)
+        guard !file.isEmpty else { return .done }  // Never nothing over a file.
+        try await send(file, to: "\(context.folder)/\(name)", context)
         // The write's own stamp, listed before it is read back: a write of
         // another device after it then differs, of any size (plan 95 D9).
         let stamp = ((try? await context.remote.list(context.folder)) ?? nil)?.first { $0.name == name }?.stamp

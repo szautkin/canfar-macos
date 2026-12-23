@@ -71,12 +71,11 @@ struct ExportResearchBundleTool: JSONWriteTool {
     /// The ids asked for, in Export All's order: `all` is every one; none, Research.
     static func modules(_ asked: [String]?) throws -> [String] {
         guard let asked, !asked.isEmpty else { return ["research"] }
-        if asked.contains("all") { return ExportAll.ids }
-        let unknown = asked.filter { !ExportAll.ids.contains($0) }
+        let unknown = asked.filter { $0 != "all" && !ExportAll.ids.contains($0) }
         guard unknown.isEmpty else {
             throw ToolFailureReason.invalidArgument("No module \(unknown.joined(separator: ", ")): the modules are \(ExportAll.ids.joined(separator: ", ")), or all")
         }
-        return ExportAll.ids.filter(asked.contains)
+        return asked.contains("all") ? ExportAll.ids : ExportAll.ids.filter(asked.contains)
     }
 }
 
@@ -89,12 +88,9 @@ struct ExportResearchBundleApplier: ProposalApplier {
 
     func apply(_ proposal: PendingProposal) async throws {
         let payload = try JSONDecoder().decode(ExportResearchBundleTool.Payload.self, from: proposal.payload)
-        do {
+        let run = run
+        try await researchApplierWork(kind, seconds: 3600, failed: "export failed: ") {
             try await run(payload.includeFileCopies, payload.uploadToVOSpace, payload.modules ?? ["research"])
-        } catch let pa as ProposalApplyError {
-            throw pa
-        } catch {
-            throw ProposalApplyError.backendError("export failed: \(error.localizedDescription)")
         }
         await MainActor.run { activity.append(.applied(proposal: proposal, kind: kind)) }
     }

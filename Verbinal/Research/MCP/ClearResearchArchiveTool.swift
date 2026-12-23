@@ -44,10 +44,13 @@ struct ClearResearchArchiveApplier: ProposalApplier {
     let kind = "clear_research_archive"
     let store: ObservationStore
     let activity: AgentActivityStore
+    /// What the screens hold of the records goes too.
+    var cleared: @MainActor @Sendable () -> Void = {}
 
     func apply(_ proposal: PendingProposal) async throws {
         await MainActor.run {
             store.clear()
+            cleared()
             activity.append(.applied(proposal: proposal, kind: kind))
         }
     }

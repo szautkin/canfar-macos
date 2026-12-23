@@ -32,3 +32,20 @@ struct SavedQuery: Codable, Identifiable, Equatable, Sendable {
     /// before, where `savedAt` says it (plan 36 3.5).
     var changedAt: Date?
 }
+
+extension SavedQuery {
+    /// Files written before `description` and `tags` existed have neither, and
+    /// the synthesized decoder asks for both: one such row lost the whole file.
+    init(from decoder: Decoder) throws {
+        let row = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try row.decode(UUID.self, forKey: .id),
+            name: try row.decode(String.self, forKey: .name),
+            adql: try row.decode(String.self, forKey: .adql),
+            savedAt: try row.decode(Date.self, forKey: .savedAt),
+            description: try row.decodeIfPresent(String.self, forKey: .description) ?? "",
+            tags: try row.decodeIfPresent([String].self, forKey: .tags) ?? [],
+            agentAttribution: try row.decodeIfPresent(AgentAttribution.self, forKey: .agentAttribution),
+            changedAt: try row.decodeIfPresent(Date.self, forKey: .changedAt))
+    }
+}

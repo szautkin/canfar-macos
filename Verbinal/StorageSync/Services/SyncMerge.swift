@@ -71,7 +71,7 @@ enum SyncMerge {
             let baseObject: [String: JSONValue]
             if case .object(let object)? = base { baseObject = object } else { baseObject = [:] }
             return .object(object(base: baseObject, mine: mineObject, theirs: theirObject, at: path,
-                                  known: known, new: new || (known && base == nil), &conflicts))
+                                  known: known, new: new || (known && (base == nil || base == .null)), &conflicts))
         }
         // In a structure each side made anew (a note cleared, then typed in on
         // each Mac), a field left as a new one starts was not typed: the

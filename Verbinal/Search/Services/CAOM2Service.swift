@@ -5,6 +5,7 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import Foundation
+import os.log
 import VerbinalKit
 
 /// Failure modes for ``CAOM2Service.fetch(publisherID:)``.
@@ -27,9 +28,9 @@ enum CAOM2ServiceError: Error, LocalizedError {
         case .observationNotFound:
             return String(localized: "Observation not found.")
         case .serverError(let status, let body):
-            return "Metadata server returned HTTP \(status): \(body.prefix(200))"
+            return String(localized: "Metadata server returned HTTP \(status): \(body)")
         case .invalidPublisherID(let pid):
-            return "Cannot derive observation URI from publisher ID: \(pid)"
+            return String(localized: "Cannot derive observation URI from publisher ID: \(pid)")
         case .parse(let inner):
             return inner.errorDescription
         case .transport(let inner):
@@ -90,6 +91,11 @@ actor CAOM2Service: ArchiveObservations {
     private var cache: [String: CAOM2Observation] = [:]
     private var cacheOrder: [String] = []
     private static let cacheCapacity = 100
+    private static let logger = Logger(subsystem: "com.codebg.Verbinal", category: "CAOM2")
+
+    /// The fetch under way for each URI: the archive takes long, and a retry
+    /// while it works joins it.
+    private var inFlight: [String: (task: Task<CAOM2Observation, Error>, waiting: Int)] = [:]
 
     init(session: URLSession = .shared, store: (any ArchiveObservationStore)? = nil) {
         self.session = session
@@ -98,7 +104,7 @@ actor CAOM2Service: ArchiveObservations {
 
     func kept(publisherID: String) async -> CAOM2Observation? {
         guard let uri = CAOM2Observation.observationURI(fromPublisherID: publisherID) else { return nil }
-        return keptObservation(uri)
+        return await keptObservation(uri)
     }
 
     func answer(publisherID: String, within seconds: TimeInterval) async -> ArchiveAnswer {
@@ -118,14 +124,24 @@ actor CAOM2Service: ArchiveObservations {
     }
 
     /// Memory first, then what this Mac keeps.
-    private func keptObservation(_ uri: String) -> CAOM2Observation? {
-        if let cached = cache[uri] {
-            promote(uri)
-            return cached
+    private func keptObservation(_ uri: String) async -> CAOM2Observation? {
+        if let cached = inMemory(uri) { return cached }
+        guard let answer = await store?.answer(for: uri) else { return nil }
+        do {
+            let observation = try CAOM2Parser.parse(data: answer)
+            insertIntoCache(uri, observation)
+            return observation
+        } catch {
+            // The archive is asked again, and its answer replaces this one.
+            Self.logger.error("Kept record of \(uri, privacy: .public) not read: \(error.localizedDescription, privacy: .public)")
+            return nil
         }
-        guard let answer = store?.answer(for: uri), let observation = try? CAOM2Parser.parse(data: answer) else { return nil }
-        insertIntoCache(uri, observation)
-        return observation
+    }
+
+    private func inMemory(_ uri: String) -> CAOM2Observation? {
+        guard let cached = cache[uri] else { return nil }
+        promote(uri)
+        return cached
     }
 
     /// Fetch the CAOM2 observation document for the given publisher ID.
@@ -139,7 +155,26 @@ actor CAOM2Service: ArchiveObservations {
 
     /// Fetch by canonical CAOM2 URI (`caom:COLLECTION/observationID`).
     func fetch(observationURI: String) async throws -> CAOM2Observation {
-        if let kept = keptObservation(observationURI) { return kept }
+        if let cached = inMemory(observationURI) { return cached }
+        // No await from here to the task's registration, so callers cannot both start one.
+        var flight = inFlight[observationURI] ?? (Task { try await load(observationURI) }, 0)
+        flight.waiting += 1
+        inFlight[observationURI] = flight
+        defer { leave(observationURI, flight.task) }
+        return try await flight.task.valueUnlessCancelled
+    }
+
+    /// The last caller to leave stops a fetch nobody waits for any more.
+    private func leave(_ uri: String, _ task: Task<CAOM2Observation, Error>) {
+        guard var flight = inFlight[uri], flight.task == task else { return }
+        flight.waiting -= 1
+        inFlight[uri] = flight.waiting > 0 ? flight : nil
+        if flight.waiting == 0 { task.cancel() }
+    }
+
+    /// What this Mac keeps, else the archive's answer.
+    private func load(_ observationURI: String) async throws -> CAOM2Observation {
+        if let kept = await keptObservation(observationURI) { return kept }
 
         guard var components = URLComponents(string: TAPConfig.metaURL) else {
             throw CAOM2ServiceError.transport(URLError(.badURL))
@@ -170,7 +205,7 @@ actor CAOM2Service: ArchiveObservations {
             do {
                 let observation = try CAOM2Parser.parse(data: data)
                 insertIntoCache(observationURI, observation)
-                store?.keep(data, for: observationURI)
+                await store?.keep(data, for: observationURI)
                 return observation
             } catch let err as CAOM2ParserError {
                 throw CAOM2ServiceError.parse(err)
@@ -182,7 +217,7 @@ actor CAOM2Service: ArchiveObservations {
         case 404:
             throw CAOM2ServiceError.observationNotFound
         default:
-            let body = String(data: data, encoding: .utf8) ?? ""
+            let body = String((String(data: data, encoding: .utf8) ?? "").prefix(200))
             throw CAOM2ServiceError.serverError(status: http.statusCode, body: body)
         }
     }
@@ -196,7 +231,7 @@ actor CAOM2Service: ArchiveObservations {
 
     private func insertIntoCache(_ key: String, _ value: CAOM2Observation) {
         cache[key] = value
-        cacheOrder.append(key)
+        promote(key)
         while cacheOrder.count > Self.cacheCapacity {
             let oldest = cacheOrder.removeFirst()
             cache.removeValue(forKey: oldest)

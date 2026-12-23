@@ -120,6 +120,29 @@ final class RecentSearchStoreTests: XCTestCase {
         }
     }
 
+    /// Editor queries have an empty form: their text tells them apart.
+    func testEditorQueriesDoNotReplaceEachOther() {
+        let store = makeStore()
+        for adql in ["SELECT 1", "SELECT 2", "SELECT 1"] {
+            store.save(RecentSearch(name: adql, formSnapshot: SearchFormSnapshot(), adql: adql))
+        }
+        XCTAssertEqual(store.searches.map(\.adql), ["SELECT 1", "SELECT 2"])
+    }
+
+    /// Kept from another device but older than the same search here: one stays, on disk too.
+    func testAnOlderCopyFromAnotherDeviceLeavesTheFileAsTheList() {
+        let fileName = "test_recent_searches_keep_\(UUID().uuidString).json"
+        let store = RecentSearchStore(fileName: fileName)
+        store.save(makeSearch(target: "A"))
+        store.save(makeSearch(target: "B"))
+        var moved = store.searches[0]   // B's id, now the same search as A, and older
+        moved.formSnapshot = store.searches[1].formSnapshot
+        moved.savedAt = .distantPast
+        store.keep(moved)
+        XCTAssertEqual(store.searches.map(\.formSnapshot.target), ["A"])
+        XCTAssertEqual(RecentSearchStore(fileName: fileName).searches.map(\.formSnapshot.target), ["A"])
+    }
+
     func testDeduplicateBySnapshot() {
         let store = makeStore()
         let s1 = makeSearch(target: "M31", collection: "JWST")

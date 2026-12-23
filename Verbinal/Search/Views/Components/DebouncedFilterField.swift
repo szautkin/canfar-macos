@@ -17,7 +17,6 @@ import SwiftUI
 /// `onChange(of: draft)` — fired by our own sync assignment — from scheduling
 /// a redundant commit back into the model.
 struct DebouncedFilterField: View {
-    let columnID: String
     let currentValue: String
     let onCommit: (String) -> Void
     var debounceMilliseconds: Int = 200
@@ -40,8 +39,8 @@ struct DebouncedFilterField: View {
             .onChange(of: currentValue) { _, new in
                 // External reset — cancel any pending commit AND suppress the
                 // commit that our own draft-sync assignment will queue next.
-                guard draft != new else { return }
                 debounce?.cancel()
+                guard draft != new else { return }
                 suppressNextCommit = true
                 draft = new
             }
@@ -58,5 +57,7 @@ struct DebouncedFilterField: View {
                     onCommit(new)
                 }
             }
+            // A field that is gone must not filter the results that replaced it.
+            .onDisappear { debounce?.cancel() }
     }
 }

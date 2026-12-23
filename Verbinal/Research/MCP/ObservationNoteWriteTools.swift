@@ -95,12 +95,8 @@ struct UpdateObservationNoteApplier: ProposalApplier {
 
     func apply(_ proposal: PendingProposal) async throws {
         let payload = try JSONDecoder().decode(UpdateObservationNoteTool.Payload.self, from: proposal.payload)
-        await MainActor.run {
-            ObservationNoteApplyHelpers.applyOne(
-                payload: payload,
-                store: store,
-                proposal: proposal
-            )
+        try await MainActor.run {
+            try ObservationNoteApplyHelpers.save([payload], store: store, proposal: proposal)
             activity.append(.applied(proposal: proposal, kind: kind))
         }
     }
@@ -189,14 +185,8 @@ struct BulkUpdateObservationNotesApplier: ProposalApplier {
 
     func apply(_ proposal: PendingProposal) async throws {
         let payload = try JSONDecoder().decode(BulkUpdateObservationNotesTool.Payload.self, from: proposal.payload)
-        await MainActor.run {
-            for item in payload.items {
-                ObservationNoteApplyHelpers.applyOne(
-                    payload: item,
-                    store: store,
-                    proposal: proposal
-                )
-            }
+        try await MainActor.run {
+            try ObservationNoteApplyHelpers.save(payload.items, store: store, proposal: proposal)
             activity.append(.applied(proposal: proposal, kind: kind))
         }
     }
@@ -206,22 +196,26 @@ struct BulkUpdateObservationNotesApplier: ProposalApplier {
 /// schema field on the note doesn't require updating two call sites.
 @MainActor
 enum ObservationNoteApplyHelpers {
-    static func applyOne(
-        payload: UpdateObservationNoteTool.Payload,
-        store: ObservationNoteStore,
-        proposal: PendingProposal
-    ) {
-        let existing = store.note(for: payload.publisherID)
+    /// Saves every change or none, each merged into its note.
+    static func save(_ payloads: [UpdateObservationNoteTool.Payload], store: ObservationNoteStore,
+                     proposal: PendingProposal) throws {
         let now = Date()
-        let merged = ObservationNote(
-            publisherID: payload.publisherID,
-            text: payload.text ?? existing?.text ?? "",
-            rating: payload.rating ?? existing?.rating ?? 0,
-            tags: payload.tags ?? existing?.tags ?? [],
-            createdAt: existing?.createdAt ?? now,
-            modifiedAt: now,
-            agentAttribution: AgentAttribution.from(proposal: proposal)
-        )
-        store.save(merged)
+        let merged = payloads.map { payload in
+            let existing = store.note(for: payload.publisherID)
+            return ObservationNote(
+                publisherID: payload.publisherID,
+                text: payload.text ?? existing?.text ?? "",
+                rating: payload.rating ?? existing?.rating ?? 0,
+                tags: payload.tags ?? existing?.tags ?? [],
+                createdAt: existing?.createdAt ?? now,
+                modifiedAt: now,
+                agentAttribution: AgentAttribution.from(proposal: proposal)
+            )
+        }
+        do {
+            try store.saveAll(merged)
+        } catch {
+            throw ProposalApplyError.backendError("the note could not be saved: \(error.localizedDescription)")
+        }
     }
 }

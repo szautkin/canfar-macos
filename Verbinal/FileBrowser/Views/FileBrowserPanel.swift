@@ -67,6 +67,7 @@ struct FileBrowserPanel: View {
                         Label("Grant Access…", systemImage: "folder.badge.plus")
                     }
                     .controlSize(.small)
+                    .disabled(model.isGranting)
                     .opens("Grant Folder Access")
                 }
                 .frame(maxWidth: .infinity)
@@ -83,7 +84,7 @@ struct FileBrowserPanel: View {
                         .foregroundStyle(.orange)
                         .lineLimit(2)
                     if problem.retry {
-                        Button("Try Again") { model.loadDirectory() }
+                        Button("Try Again") { _ = model.loadDirectory() }
                             .buttonStyle(.borderless)
                             .font(.caption2)
                     }
@@ -91,7 +92,7 @@ struct FileBrowserPanel: View {
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
             } else if model.loadSkippedCount > 0 {
-                Label("\(model.loadSkippedCount) item\(model.loadSkippedCount == 1 ? "" : "s") could not be read",
+                Label("^[\(model.loadSkippedCount) unreadable item](inflect: true)",
                       systemImage: "exclamationmark.triangle")
                     .font(.caption2)
                     .foregroundStyle(.orange)

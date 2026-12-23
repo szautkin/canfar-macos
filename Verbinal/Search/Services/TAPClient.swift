@@ -17,7 +17,7 @@ actor TAPClient {
     /// connection and then trickles bytes could hold a TAP call (and,
     /// through it, the MCP dispatch) essentially forever. Per-request
     /// `timeoutInterval`s set at call sites still apply on top.
-    private static let boundedSession: URLSession = {
+    static let boundedSession: URLSession = {
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = RequestTimeout.standard
         config.timeoutIntervalForResource = 300
@@ -33,7 +33,7 @@ actor TAPClient {
     /// Execute a synchronous TAP query against CADC's Argus service.
     /// Returns the raw CSV response text.
     ///
-    /// Wrapped in `retrying(.default)`: 5xx, network drops, and DNS hiccups
+    /// Retried (`retrying(.longRequests)`): 5xx, network drops, and DNS hiccups
     /// get one or two automatic retries with exponential backoff before
     /// surfacing the failure. 4xx (bad ADQL etc.) is *not* retried.
     func tapQuery(adql: String, maxRec: Int = TAPConfig.maxRecords) async throws -> String {
@@ -85,18 +85,18 @@ actor TAPClient {
                 throw NetworkError.invalidResponse
             }
 
-            // Surface 5xx as `NetworkError.httpError` so the retry helper
-            // can recognise it; map back to SearchError after the retry
-            // loop gives up.
+            // 5xx is a `NetworkError.httpError`, which the retry helper and the
+            // mirror failover recognise.
             guard httpResponse.statusCode == 200 else {
-                let body = String(data: data, encoding: .utf8) ?? ""
+                let reason = Self.errorReason(String(decoding: data, as: UTF8.self))
                 if httpResponse.statusCode >= 500 {
-                    throw NetworkError.httpError(httpResponse.statusCode, body)
+                    throw NetworkError.httpError(httpResponse.statusCode, reason)
                 }
-                throw SearchError.networkError("TAP query failed (HTTP \(httpResponse.statusCode)): \(Self.errorReason(body))")
+                throw SearchError.networkError("TAP query failed (HTTP \(httpResponse.statusCode)): \(reason)")
             }
 
-            return String(data: data, encoding: .utf8) ?? ""
+            // Bytes that are not UTF-8 spoil a character, not the whole answer.
+            return String(decoding: data, as: UTF8.self)
         }
     }
 
@@ -137,10 +137,13 @@ actor TAPClient {
     ) -> String {
         let chosen = (columns ?? []).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         let list = chosen.isEmpty ? "*" : chosen.map(Self.adqlColumn).joined(separator: ", ")
+        // Names a caller gives are quoted, so none can end its place in the query.
+        let (raColumn, decColumn) = (adqlColumn(raColumn), adqlColumn(decColumn))
+        let table = catalogue.replacingOccurrences(of: "\"", with: "\"\"")
         return """
         SELECT \(list),
             DISTANCE(POINT('ICRS', \(raColumn), \(decColumn)), POINT('ICRS', \(raDeg), \(decDeg))) * 3600 AS sep_arcsec
-        FROM "\(catalogue)"
+        FROM "\(table)"
         WHERE 1 = CONTAINS(
             POINT('ICRS', \(raColumn), \(decColumn)),
             CIRCLE('ICRS', \(raDeg), \(decDeg), \(radiusDeg))
@@ -159,7 +162,7 @@ actor TAPClient {
     /// a VOTable error's `QUERY_STATUS` text, else the body without markup.
     /// The VOTable's XML prologue was all that survived the clip before.
     static func errorReason(_ body: String) -> String {
-        let status = #"<INFO[^>]*name="QUERY_STATUS"[^>]*>([\s\S]*?)</INFO>"#
+        let status = #"(?i)<INFO[^>]*name=["']QUERY_STATUS["'][^>]*>([\s\S]*?)</INFO>"#
         var text = body
         if let range = body.range(of: status, options: .regularExpression),
            let inner = body[range].range(of: #">([\s\S]*?)</"#, options: .regularExpression) {
@@ -168,7 +171,8 @@ actor TAPClient {
             text = body.replacingOccurrences(of: #"<[^>]+>"#, with: " ", options: .regularExpression)
         }
         text = text.replacingOccurrences(of: "&quot;", with: "\"").replacingOccurrences(of: "&lt;", with: "<")
-            .replacingOccurrences(of: "&gt;", with: ">").replacingOccurrences(of: "&amp;", with: "&")
+            .replacingOccurrences(of: "&gt;", with: ">").replacingOccurrences(of: "&apos;", with: "'")
+            .replacingOccurrences(of: "&amp;", with: "&")
         let words = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         return words.isEmpty ? "no reason given" : words
     }
@@ -190,7 +194,8 @@ actor TAPClient {
     /// errors aren't either — the response came back, so the host
     /// works; the catalogue / column shape is the issue.
     static func isHostFailoverWorthy(_ error: Error) -> Bool {
-        if error is URLError { return true }
+        // Stopped by us, or an address that is wrong: no other host helps.
+        if let url = error as? URLError { return ![.cancelled, .badURL, .unsupportedURL].contains(url.code) }
         if let net = error as? NetworkError {
             switch net {
             case .httpError(let code, _) where code >= 500 && code < 600:
@@ -209,6 +214,8 @@ actor TAPClient {
             // be found" / "could not connect" / "timed out" / "internet
             // connection appears to be offline". Messages from a 4xx
             // wrap server body text and don't.
+            // A refusal's body can hold any of these words.
+            guard !msg.hasPrefix("TAP query failed (HTTP ") else { return false }
             let lc = msg.lowercased()
             let transportMarkers = [
                 "could not be found",
@@ -265,7 +272,12 @@ actor TAPClient {
         if text.split(whereSeparator: \.isNewline).contains(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("error=") }) {
             throw SearchError.networkError("Target resolution failed for \"\(name)\"")
         }
-        return parseResolverResponse(text, target: name, service: service)
+        let result = parseResolverResponse(text, target: name, service: service)
+        // An answer without a position would be cached as one.
+        guard Double(result.coordsRA) != nil, Double(result.coordsDec) != nil else {
+            throw SearchError.networkError("Target resolution failed for \"\(name)\"")
+        }
+        return result
     }
 
     // MARK: - DataLink
@@ -312,11 +324,18 @@ actor TAPClient {
 
         let (data, response) = try await session.recordedData(for: request)
 
-        guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
-            return DataLinkResult(thumbnails: [], previews: [], directFiles: [])
+        let status = (response as? HTTPURLResponse)?.statusCode
+        guard status == 200 else {
+            // 404 and 204 say there are none. Anything else says nothing about
+            // the files, which `faults` tells; it is not kept.
+            let none = status == 404 || status == 204
+            let answered = status.map { "HTTP \($0)" } ?? "without an HTTP status"
+            return DataLinkResult(thumbnails: [], previews: [], directFiles: [], faults: none ? [] : [
+                "DataLink answered \(answered): files[] is empty, not known to be none. Try again.",
+            ])
         }
 
-        let xml = String(data: data, encoding: .utf8) ?? ""
+        let xml = String(decoding: data, as: UTF8.self)
         let result = DataLinkResult.fromVOTable(xml)
         insertIntoCache(publisherID: publisherID, result: result)
         return result
@@ -325,6 +344,8 @@ actor TAPClient {
     /// Insert into the DataLink cache, evicting oldest entries past the cap.
     private func insertIntoCache(publisherID: String, result: DataLinkResult) {
         datalinkCache[publisherID] = result
+        // Two calls for one product can both get here.
+        datalinkCacheOrder.removeAll { $0 == publisherID }
         datalinkCacheOrder.append(publisherID)
         while datalinkCacheOrder.count > Self.datalinkCacheCapacity {
             let oldest = datalinkCacheOrder.removeFirst()

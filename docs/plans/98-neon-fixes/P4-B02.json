@@ -1,0 +1,347 @@
+{
+ "batch": "P4-B02",
+ "findings": [
+  {
+   "id": "NR-P4-042",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/MCP/CutoutTools.swift",
+   "title": "CutoutOptionsOutput.from suppresses sodaProblems whenever any local source is present",
+   "status": "fixed",
+   "note": "sodaProblems shown whenever no way is CADC's",
+   "tests": [
+    "LocalCutoutTests.testCADCsReasonIsSaidBesideALocalCut"
+   ]
+  },
+  {
+   "id": "NR-P4-043",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/MCP/DownloadWriteTools.swift",
+   "title": "DownloadObservationsBulkApplier logs .applied before failing on total batch failure",
+   "status": "fixed",
+   "note": ".applied logged only after the all-failed throw",
+   "tests": [
+    "ResearchReviewFixTests.testABatchThatFailsWhollyIsNotLoggedAsApplied"
+   ]
+  },
+  {
+   "id": "NR-P4-044",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/MCP/DownloadWriteTools.swift",
+   "title": "DeleteDownloadedObservationApplier bypasses security-scoped bookmarks and corrupts state on partial delete failure",
+   "status": "fixed",
+   "note": "each file deleted inside its bookmark scope; on a partial failure the record stays and forgets only what went",
+   "tests": [
+    "ResearchReviewFixTests.testADeleteThatFailsPartwayKeepsTheRecordWithWhatIsLeft"
+   ]
+  },
+  {
+   "id": "NR-P4-045",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/MCP/DownloadWriteTools.swift",
+   "title": "DownloadObservationTool.payload validates trimmed PublisherID but persists untrimmed publisher_id",
+   "status": "fixed",
+   "note": "publisher_id trimmed before it is kept",
+   "tests": [
+    "ResearchReviewFixTests.testADownloadKeepsThePublisherIDTrimmed"
+   ]
+  },
+  {
+   "id": "NR-P4-046",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/MCP/ObservationNoteWriteTools.swift",
+   "title": "BulkUpdateObservationNotesApplier is non-atomic and both note appliers silently succeed on DB write failure",
+   "status": "fixed",
+   "note": "ObservationNoteStore.saveAll: one transaction, throws; appliers log .applied only after",
+   "tests": [
+    "ResearchReviewFixTests.testBulkNotesAreSavedAllOrNone"
+   ]
+  },
+  {
+   "id": "NR-P4-047",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/MCP/ResearchFileTransferTools.swift",
+   "title": "Whitespace-only file argument silently coerces to nil, redirecting destructive file removals to the main file",
+   "status": "fixed",
+   "note": "a blank file argument is refused (transfers, remove, download)",
+   "tests": [
+    "ResearchReviewFixTests.testABlankFileIsRefusedNotTakenForTheMainOne"
+   ]
+  },
+  {
+   "id": "NR-P4-048",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/MCP/ResearchReadTools.swift",
+   "title": "ListDownloadedObservationsTool miscomputes places via string negation and ignores secondary file problems in downloaded flag",
+   "status": "fixed",
+   "note": "places from mac/storage words; a secondary file with a problem does not count as downloaded",
+   "tests": [
+    "ResearchReviewFixTests.testAFileWithAProblemOrOnlyInStorageIsListedSo"
+   ]
+  },
+  {
+   "id": "NR-P4-049",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/Models/DownloadedObservation.swift",
+   "title": "DownloadedObservation.keeping(_:) allows name collision with mainKeptFile, producing duplicate IDs and shadowing main file",
+   "status": "fixed",
+   "note": "ObservationStore.save folds a storage-only entry with the main file's name into the main record",
+   "tests": [
+    "ResearchReviewFixTests.testTheMainFileIsNotListedTwice"
+   ]
+  },
+  {
+   "id": "NR-P4-050",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/Models/DownloadedObservation.swift",
+   "title": "DownloadedObservation.readableURL(of:) returns unstarted security-scoped bookmark URLs and duplicates mainFile branch",
+   "status": "partial",
+   "note": "the duplicate main branch is gone (grantedURL). The URL is returned unstarted by contract: its readers start their own scope (FITSViewerModel, ExportService)"
+  },
+  {
+   "id": "NR-P4-051",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/Models/DownloadedObservation.swift",
+   "title": "DownloadedObservation.anyFile(named: \"\") erroneously returns mainKeptFile",
+   "status": "fixed",
+   "note": "an empty name finds no file",
+   "tests": [
+    "ResearchReviewFixTests.testTheMainFileIsNotListedTwice"
+   ]
+  },
+  {
+   "id": "NR-P4-052",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/MoveTo/MoveToModel.swift",
+   "title": "MoveToModel permanently locks refused files across retries/direction changes and retains stale moving/free state",
+   "status": "fixed",
+   "note": "another destination or keep-copy choice clears refused and moving; free space reread after a refusal",
+   "tests": [
+    "ResearchReviewFixTests.testAnotherChoiceTriesARefusedFileAgain"
+   ]
+  },
+  {
+   "id": "NR-P4-053",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Research/MoveTo/MoveToPlan.swift",
+   "title": "MoveToPlan.decide ignores !onMacReadable when to == .mac, proposing removal of the only surviving storage copy",
+   "status": "fixed",
+   "note": "a file recorded here but unreadable is never removed from storage; only copied back",
+   "tests": [
+    "ResearchReviewFixTests.testAFileGoneFromThisMacIsNeverRemovedFromStorage"
+   ]
+  },
+  {
+   "id": "NR-P4-174",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Research/MCP/DownloadWriteTools.swift",
+   "title": "Stale record snapshot in DownloadObservationApplier.runOne clobbers concurrent file updates",
+   "status": "fixed",
+   "note": "keep() carries over the live record's files and storagePath",
+   "tests": [
+    "ResearchReviewFixTests.testADownloadKeepsWhatTheRecordGainedWhileItRan"
+   ]
+  },
+  {
+   "id": "NR-P4-175",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Research/MCP/DownloadWriteTools.swift",
+   "title": "DownloadObservationsBulkApplier swallows CancellationError and continues looping on cancellation",
+   "status": "fixed",
+   "note": "cancellation ends the batch"
+  },
+  {
+   "id": "NR-P4-221",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/Research/MCP/ResearchRecordTools.swift",
+   "title": "Missing/optional plan-time safety checks on destructive file removal tools",
+   "status": "fixed",
+   "note": "remove_downloaded_file checks record and file when asked; transfer checks are no longer optional"
+  },
+  {
+   "id": "NR-P4-241",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Research/MCP/CutoutTools.swift",
+   "title": "CutoutArgs.asksAnything omits cutBy and pickSource counts unavailable/unfiltered sources as ambiguous candidates",
+   "status": "fixed",
+   "note": "cutBy opens the editor (done in B01); uncuttable files no longer count toward ambiguity or the offered names"
+  },
+  {
+   "id": "NR-P4-242",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Research/MCP/MoveToTools.swift",
+   "title": "MoveResearchFilesApplier and SaveObservationToResearchApplier leak unwrapped non-ProposalApplyError exceptions",
+   "status": "fixed",
+   "note": "move and save failures become ProposalApplyError through the shared wrapper"
+  },
+  {
+   "id": "NR-P4-243",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Research/MCP/ResearchReadTools.swift",
+   "title": "Inconsistent whitespace trimming in ListDownloadedObservationsTool and missing validation in GetObservationNotesTool",
+   "status": "fixed",
+   "note": "newlines trimmed; get_observation_notes trims and refuses an empty id"
+  },
+  {
+   "id": "NR-P4-244",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Research/MCP/ResearchRecordTools.swift",
+   "title": "SaveObservationToResearchTool.record(from:) skips PublisherID fallback when collection or observationID is empty string",
+   "status": "fixed",
+   "note": "a blank collection or observationID falls back to the publisher ID's"
+  },
+  {
+   "id": "NR-P4-245",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Research/Models/DownloadTask.swift",
+   "title": "DownloadProgress.fractionCompleted is unclamped and formattedProgress formats non-positive totalBytes",
+   "status": "fixed",
+   "note": "fraction clamped to 0...1; a total of 0 or less is not formatted"
+  },
+  {
+   "id": "NR-P4-246",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Research/Models/LocalFile.swift",
+   "title": "LocalFile.withReadable does not fall back when a resolved bookmark target is missing, and exists accepts directories",
+   "status": "fixed",
+   "note": "a bookmark that finds no file gives way to the path; a folder is not a file"
+  },
+  {
+   "id": "NR-P4-247",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Research/MoveTo/MoveToPlan.swift",
+   "title": "MoveToPlan.decide reports .alreadyThere for a file present in neither place",
+   "status": "fixed",
+   "note": "a file in neither place is held as not on this Mac, not 'already there'",
+   "tests": [
+    "ResearchReviewFixTests.testAFileGoneFromThisMacIsNeverRemovedFromStorage"
+   ]
+  },
+  {
+   "id": "NR-P4-318",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/Research/MCP/CutoutTools.swift",
+   "title": "Network-bound Research appliers lack withApplierTimeout watchdog",
+   "status": "fixed",
+   "note": "download_cutout and record save 600 s, transfers/move/export 3600 s via researchApplierWork"
+  },
+  {
+   "id": "NR-P4-328",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Research/MCP/CutoutTools.swift",
+   "title": "Six ResultReportingApplier types duplicate apply forwarding, error wrapping, and ack encoding boilerplate",
+   "status": "partial",
+   "note": "redundant apply forwarders removed; one shared timeout/error wrapper. Ack encoding left per applier"
+  },
+  {
+   "id": "NR-P4-329",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Research/MCP/DownloadWriteTools.swift",
+   "title": "DownloadObservationsBulkTool omits item JSON schema instead of sharing DownloadObservationTool's schema",
+   "status": "fixed",
+   "note": "bulk items use DownloadObservationTool.itemSchema"
+  },
+  {
+   "id": "NR-P4-355",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Research/MCP/ResearchReadTools.swift",
+   "title": "GetObservationNotesTool allocates a new ISO8601DateFormatter on every call even on cache miss",
+   "status": "fixed",
+   "note": "shared ISO formatter, used only when a note is found"
+  },
+  {
+   "id": "NR-P4-356",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Research/Models/LocalFile.swift",
+   "title": "LocalFile.name and DownloadedObservation.filename trigger synchronous disk I/O via readableURL",
+   "status": "fixed",
+   "note": "LocalFile.name and filename come from the path; hasFiles/places no longer build allFiles"
+  },
+  {
+   "id": "NR-P4-357",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Research/Models/LocalFile.swift",
+   "title": "LocalFile.exists and LocalFile.problem repeat security-scoped bookmark IPC back-to-back on @MainActor",
+   "status": "fixed",
+   "note": "LocalFile.inspect answers exists and problem from one opening; the tool snapshot uses it"
+  },
+  {
+   "id": "NR-P4-358",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Research/MoveTo/MoveToPlan.swift",
+   "title": "MoveToPlan recomputes rows and active ~17 times per MoveToView snapshot",
+   "status": "partial",
+   "note": "active is read once in buttonTitle and warnings; rows are still computed per access"
+  },
+  {
+   "id": "NR-P4-390",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "Verbinal/Research/MCP/ResearchReadTools.swift",
+   "title": "Inconsistent publisher ID naming and record ID resolution across Research MCP tools",
+   "status": "partial",
+   "note": "delete_downloaded_observation trims its id and documents a full UUID. No argument renamed (tool arguments are fixed)"
+  },
+  {
+   "id": "NR-P4-396",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/Research/MCP/CutoutTools.swift",
+   "title": "ShowCutoutEditorTool trims only .whitespaces and DownloadCutoutTool bypasses SharedFormatters",
+   "status": "fixed",
+   "note": "newlines trimmed; size uses SharedFormatters.bytes"
+  },
+  {
+   "id": "NR-P4-397",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/Research/MCP/ExportResearchBundleTool.swift",
+   "title": "ExportResearchBundleTool.modules ignores unknown IDs when \"all\" is present and duplicates ExportAll.ids list",
+   "status": "fixed",
+   "note": "unknown ids refused even beside 'all'; ExportAll.ids stays the list, the description names them",
+   "tests": [
+    "ResearchReviewFixTests.testABlankFileIsRefusedNotTakenForTheMainOne"
+   ]
+  },
+  {
+   "id": "NR-P4-398",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/Research/Models/ObservationNote.swift",
+   "title": "ObservationNote.cleaned does not deduplicate tags and is duplicated in ObservationNoteStore.parseTags",
+   "status": "fixed",
+   "note": "cleaned() keeps each tag once and parseTags uses it",
+   "tests": [
+    "ResearchReviewFixTests.testBulkNotesAreSavedAllOrNone"
+   ]
+  }
+ ]
+}

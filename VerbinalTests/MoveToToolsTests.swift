@@ -125,4 +125,49 @@ final class MoveToToolsTests: XCTestCase {
         }
         XCTAssertTrue(state.agentsService.toolRule("save_query")?.contains("Notes and saved things") == true, "others keep theirs")
     }
+
+    /// Asked to copy what is in both places already, the sheet removes nothing.
+    func testShowMoveToKeepingACopyNeverOffersARemoval() throws {
+        var both = record!
+        both.storagePath = "Verbinal-Results/research/745234p.cutout-qa46m5.fits"
+        state.researchModel.observationStore.save(both)
+        let shown = try state.showMoveTo(MoveToArgs(id: record.id.uuidString, to: "storage", keepCopy: true))
+        XCTAssertEqual(shown.keepOnly, false)
+        XCTAssertNil(shown.files.first?.does)
+        XCTAssertEqual(state.researchModel.moveTo?.plan.removes, false)
+    }
+
+    func testAMoveApprovedAfterSigningOutFailsAsAProposal() async throws {
+        let payload = try state.moveResearchFilesPayload(MoveToArgs(id: record.id.uuidString))
+        state.auth.apply(username: "", userInfo: nil)
+        do {
+            _ = try await state.applyMoveResearchFiles(payload)
+            XCTFail("signed out")
+        } catch {
+            XCTAssertTrue(error is ProposalApplyError, "\(error)")
+        }
+    }
+
+    /// A transfer that could not run is refused when it is asked for.
+    func testATransferIsRefusedSignedOutOrWithTheFileGone() async throws {
+        let check = state.researchFileCheck()
+        let args = ResearchFileTransferTools.Args(id: record.id.uuidString)
+        try await check("send_research_file_to_storage", args)
+
+        state.researchModel.transfer.storage = nil
+        await assertRefused { try await check("send_research_file_to_storage", args) }
+        state.researchModel.transfer.storage = storage
+
+        try FileManager.default.removeItem(atPath: record.localPath)
+        await assertRefused { try await check("send_research_file_to_storage", args) }
+    }
+
+    private func assertRefused(_ body: () async throws -> Void) async {
+        do {
+            try await body()
+            XCTFail("not refused")
+        } catch {
+            XCTAssertTrue(error is ToolFailureReason, "\(error)")
+        }
+    }
 }

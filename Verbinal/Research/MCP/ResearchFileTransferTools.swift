@@ -34,15 +34,23 @@ enum ResearchFileTransferTools {
     /// throws what cannot be done, saying why.
     typealias Check = @Sendable (_ kind: String, _ args: Args) async throws -> Void
 
-    static func plan(_ kind: String, _ args: Args, check: Check?, _ summary: (String) -> String) async throws -> ProposalPlan {
+    /// The file an argument names; nil when it names none. A blank one is
+    /// refused: taken for none, it would act on the main file.
+    static func namedFile(_ raw: String?) throws -> String? {
+        guard let raw else { return nil }
+        let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { throw ToolFailureReason.invalidArgument("file must not be empty; omit it for the main file") }
+        return name
+    }
+
+    static func plan(_ kind: String, _ args: Args, check: Check, _ summary: (String) -> String) async throws -> ProposalPlan {
         let id = args.id.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !id.isEmpty else { throw ToolFailureReason.invalidArgument("id is required") }
-        let file = args.file?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let named = file?.isEmpty == false ? file : nil
+        let named = try namedFile(args.file)
         let asked = Args(id: id, file: named)
         // Refused now, not once the person approved it (plan 44 D): a removal
         // of a file's last copy went to Pending, saying the other copy stays.
-        try await check?(kind, asked)
+        try await check(kind, asked)
         return try ProposalPlan.encoding(kind: kind, summary: summary(named.map { "\($0) of \(id)" } ?? "the file of \(id)"),
                                          payload: asked)
     }
@@ -54,7 +62,7 @@ struct SendResearchFileToStorageTool: JSONWriteTool {
     static let verbClass: VerbClass = .semanticWrite
     typealias Args = ResearchFileTransferTools.Args
 
-    var check: ResearchFileTransferTools.Check?
+    let check: ResearchFileTransferTools.Check
     let definition = AIToolDefinition.withStaticSchema(
         name: "send_research_file_to_storage",
         description: "Copy one of a Research record's files from this Mac to the person's CANFAR storage, into `Verbinal-Results/research/`; it stays on this Mac too. A file of that name already there is never written over: the same size is taken for this one, another is refused. Needs CANFAR sign-in. Answers the storage path (`file`); list_downloaded_observations then says the file's `places` is `both`. To move it, follow with remove_research_file_from_mac.",
@@ -71,7 +79,7 @@ struct GetResearchFileFromStorageTool: JSONWriteTool {
     static let verbClass: VerbClass = .semanticWrite
     typealias Args = ResearchFileTransferTools.Args
 
-    var check: ResearchFileTransferTools.Check?
+    let check: ResearchFileTransferTools.Check
     let definition = AIToolDefinition.withStaticSchema(
         name: "get_research_file_from_storage",
         description: "Copy one of a Research record's files from the person's CANFAR storage back to this Mac, into their download folder, as the record's file again; it stays in storage too. For a file whose `places` is `storage`. Needs CANFAR sign-in. Answers where it is on this Mac (`file`). To move it, follow with remove_research_file_from_storage.",
@@ -88,7 +96,7 @@ struct RemoveResearchFileFromMacTool: JSONWriteTool {
     static let verbClass: VerbClass = .destructive
     typealias Args = ResearchFileTransferTools.Args
 
-    var check: ResearchFileTransferTools.Check?
+    let check: ResearchFileTransferTools.Check
     let definition = AIToolDefinition.withStaticSchema(
         name: "remove_research_file_from_mac",
         description: "Delete the copy on this Mac of a Research record's file that is in the person's storage too (`places` `both`); the copy in storage stays, and get_research_file_from_storage brings it back. Refused for a file with no copy in storage — that would lose it (remove_downloaded_file removes such a file, as the person decides).",
@@ -105,7 +113,7 @@ struct RemoveResearchFileFromStorageTool: JSONWriteTool {
     static let verbClass: VerbClass = .destructive
     typealias Args = ResearchFileTransferTools.Args
 
-    var check: ResearchFileTransferTools.Check?
+    let check: ResearchFileTransferTools.Check
     let definition = AIToolDefinition.withStaticSchema(
         name: "remove_research_file_from_storage",
         description: "Delete the copy in the person's CANFAR storage of a Research record's file that is on this Mac too (`places` `both`, the Mac copy there); the copy on this Mac stays. Refused for a file with no copy on this Mac — that would lose it. Needs CANFAR sign-in.",
@@ -124,21 +132,25 @@ struct ResearchFileTransferApplier: ResultReportingApplier {
     let run: @Sendable (ResearchFileTransferTools.Args) async throws -> AutoAppliedAck.Extra
     let activity: AgentActivityStore
 
-    func apply(_ proposal: PendingProposal) async throws {
-        _ = try await applyReturningResult(proposal)
-    }
-
     func applyReturningResult(_ proposal: PendingProposal) async throws -> Data {
         let payload = try JSONDecoder().decode(ResearchFileTransferTools.Args.self, from: proposal.payload)
-        let extra: AutoAppliedAck.Extra
-        do {
-            extra = try await run(payload)
-        } catch let failure as ProposalApplyError {
-            throw failure
-        } catch {
-            throw ProposalApplyError.backendError(error.localizedDescription)
-        }
+        let run = run
+        // Long enough for a large file either way; a transfer that stalls still ends.
+        let extra = try await researchApplierWork(kind, seconds: 3600) { try await run(payload) }
         await MainActor.run { activity.append(.applied(proposal: proposal, kind: kind)) }
         return (try? JSONEncoder().encode(extra)) ?? Data()
+    }
+}
+
+/// An applier's work in Research: bounded in time, and failing as a
+/// ProposalApplyError, said after `prefix`.
+func researchApplierWork<T: Sendable>(_ label: String, seconds: TimeInterval, failed prefix: String = "",
+                                      _ work: @escaping @Sendable () async throws -> T) async throws -> T {
+    do {
+        return try await withApplierTimeout(seconds: seconds, label: label, work)
+    } catch let failure as ProposalApplyError {
+        throw failure
+    } catch {
+        throw ProposalApplyError.backendError(prefix + error.localizedDescription)
     }
 }

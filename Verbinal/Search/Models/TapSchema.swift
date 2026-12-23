@@ -67,10 +67,13 @@ struct TapSchema: Sendable, Equatable {
     /// field, not the schema.
     static func build(tables: Rows, columns: Rows, keys: Rows) -> TapSchema {
         var schema = TapSchema()
+        // By lowercased name: ADQL identifiers are case-insensitive.
+        var indexByName: [String: Int] = [:]
         let tableField = reader(tables.headers)
         for row in tables.rows {
-            schema.tables.append(Table(name: tableField(row, "table_name"),
-                                       description: tableField(row, "description"), columns: []))
+            let name = tableField(row, "table_name")
+            if indexByName[name.lowercased()] == nil { indexByName[name.lowercased()] = schema.tables.count }
+            schema.tables.append(Table(name: name, description: tableField(row, "description"), columns: []))
         }
         let columnField = reader(columns.headers)
         for row in columns.rows {
@@ -78,10 +81,11 @@ struct TapSchema: Sendable, Equatable {
             let column = Column(name: columnField(row, "column_name"), datatype: columnField(row, "datatype"),
                                 description: columnField(row, "description"), unit: columnField(row, "unit"),
                                 ucd: columnField(row, "ucd"), utype: columnField(row, "utype"))
-            if let index = schema.tables.firstIndex(where: { $0.name == owner }) {
+            if let index = indexByName[owner.lowercased()] {
                 schema.tables[index].columns.append(column)
             } else {
                 // A column whose table was not listed still belongs somewhere.
+                indexByName[owner.lowercased()] = schema.tables.count
                 schema.tables.append(Table(name: owner, description: "", columns: [column]))
             }
         }
@@ -96,10 +100,10 @@ struct TapSchema: Sendable, Equatable {
 
     private static func reader(_ headers: [String]) -> ([String], String) -> String {
         let trimmed = headers.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "\" ")) }
+        let exact = Dictionary(trimmed.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        let anyCase = Dictionary(trimmed.enumerated().map { ($1.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
         return { row, name in
-            let index = trimmed.firstIndex(of: name)
-                ?? trimmed.firstIndex { $0.caseInsensitiveCompare(name) == .orderedSame }
-            guard let index, row.indices.contains(index) else { return "" }
+            guard let index = exact[name] ?? anyCase[name.lowercased()], row.indices.contains(index) else { return "" }
             return row[index]
         }
     }

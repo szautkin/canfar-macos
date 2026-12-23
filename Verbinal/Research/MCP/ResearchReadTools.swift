@@ -71,7 +71,8 @@ struct ListDownloadedObservationsTool: JSONReadTool {
                 filter = obs.filter
                 calLevel = obs.calLevel
                 mainFile = !obs.localPath.isEmpty
-                downloaded = (mainFile && obs.fileProblem == nil) || obs.files.contains { $0.fileExists && $0.places != "storage" }
+                downloaded = (mainFile && obs.fileExists && obs.fileProblem == nil)
+                    || obs.files.contains { $0.fileExists && $0.fileProblem == nil && $0.places != "storage" }
                 cutout = obs.cutout
                 cutoutSummary = obs.cutout?.summary
                 localPath = DownloadsFolder.displayPath(obs.localPath)
@@ -84,8 +85,8 @@ struct ListDownloadedObservationsTool: JSONReadTool {
                 tags = obs.tags.isEmpty ? nil : obs.tags
                 rating = obs.rating > 0 ? obs.rating : nil
                 storagePath = obs.storagePath
-                places = FilePlaces(onMac: mainFile || obs.files.contains { $0.places != "storage" },
-                                    inStorage: obs.storagePath != nil || obs.files.contains { $0.places != "mac" }).word
+                places = FilePlaces(onMac: mainFile || obs.files.contains { ["mac", "both"].contains($0.places) },
+                                    inStorage: obs.storagePath != nil || obs.files.contains { ["storage", "both"].contains($0.places) }).word
             }
         }
     }
@@ -112,14 +113,14 @@ struct ListDownloadedObservationsTool: JSONReadTool {
 
     func handle(_ args: Args, context: AIToolContext) async throws -> Output {
         var found = await snapshot()
-        if let collection = args.collection?.trimmingCharacters(in: .whitespaces), !collection.isEmpty {
+        if let collection = args.collection?.trimmingCharacters(in: .whitespacesAndNewlines), !collection.isEmpty {
             found = found.filter { $0.collection.caseInsensitiveCompare(collection) == .orderedSame }
         }
-        if let text = args.text, !text.trimmingCharacters(in: .whitespaces).isEmpty {
+        if let text = args.text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             let filter = ResearchFilter(text, noteMatches: await noteMatches(text))
             found = found.filter(filter.keeps)
         }
-        if let tag = args.tag?.trimmingCharacters(in: .whitespaces), !tag.isEmpty {
+        if let tag = args.tag?.trimmingCharacters(in: .whitespacesAndNewlines), !tag.isEmpty {
             found = found.filter { $0.tags.contains { $0.caseInsensitiveCompare(tag) == .orderedSame } }
         }
         return Output(entries: found.map(Output.Entry.init))
@@ -192,9 +193,10 @@ struct GetObservationNotesTool: JSONReadTool {
     let lookup: @Sendable (_ publisherID: String) async -> ObservationNoteOut?
 
     func handle(_ args: Args, context: AIToolContext) async throws -> Output {
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime]
-        if let n = await lookup(args.publisher_id) {
+        let publisherID = args.publisher_id.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !publisherID.isEmpty else { throw ToolFailureReason.invalidArgument("publisher_id is empty") }
+        if let n = await lookup(publisherID) {
+            let iso = SharedFormatters.iso8601
             return Output(
                 publisherID: n.publisherID,
                 text: n.text,
@@ -206,7 +208,7 @@ struct GetObservationNotesTool: JSONReadTool {
             )
         } else {
             return Output(
-                publisherID: args.publisher_id,
+                publisherID: publisherID,
                 text: "",
                 rating: 0,
                 tags: [],
@@ -233,6 +235,8 @@ struct FileOut: Encodable, Sendable {
     var storagePath: String? = nil
     /// Where it is: `mac`, `storage`, or `both`.
     var places = "mac"
+    /// What is wrong with its copy on this Mac; absent when it is fine.
+    var fileProblem: String? = nil
 }
 
 struct DownloadedObservationOut: Sendable {

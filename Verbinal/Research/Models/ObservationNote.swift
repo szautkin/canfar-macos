@@ -49,8 +49,10 @@ struct ObservationNote: Codable, Equatable {
     /// empty. An assistant's [" , ", "", "x "] were kept as given (plan 74
     /// R-B2), and the field, which joins them with ", ", could not show them.
     static func cleaned(_ tags: [String]) -> [String] {
-        tags.flatMap { $0.split(separator: ",") }
+        // Each tag once, where it first stood.
+        var seen: Set<String> = []
+        return tags.flatMap { $0.split(separator: ",") }
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
+            .filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 }

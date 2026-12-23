@@ -129,4 +129,23 @@ final class CutoutEditorTests: XCTestCase {
         let regionX = placed.region.map(\.x).reduce(0, +) / Double(placed.region.count)
         XCTAssertLessThan(regionX, 50, "greater RA is further east, drawn to the left")
     }
+
+    /// A wavelength range alone is a cutout of a file that takes one, and a
+    /// file with no footprint does not keep the last one's position.
+    func testABandAloneIsASpecAndNoRegionClearsTheFields() throws {
+        let file = LocalCutoutFile(artifactID: "cadc:X/cube.fits", footprint: nil, boundingCircle: nil,
+                                   bandMin: 4e-7, bandMax: 6e-7, images: [])
+        let source = LocalCutoutSource(url: URL(fileURLWithPath: "/nowhere/cube.fits"), localFile: file,
+                                       fitsFile: nil, wholeFileBytes: nil, unavailable: nil)
+        let editor = CutoutEditorModel(publisherID: "ivo://x?a/b",
+                                       details: SaveObservationToResearchTool.record(from: .init(publisherId: "ivo://x?a/b")),
+                                       sources: { ([], []) })
+        (editor.raText, editor.decText, editor.radiusArcmin) = ("150", "2", "1")
+        editor.present(sources: [source], problems: [])
+        XCTAssertEqual(editor.raText, "")
+        editor.bandMinNM = "450"
+        let spec = try editor.spec.get()
+        XCTAssertNil(spec.region)
+        XCTAssertEqual(spec.bandMin ?? 0, 450e-9, accuracy: 1e-12)
+    }
 }

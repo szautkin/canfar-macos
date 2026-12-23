@@ -11,7 +11,6 @@ final class ResultExportServiceTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        SearchResultColumns.clearPersistedVisibility()
         MockURLProtocol.requestHandler = nil
     }
 
@@ -105,7 +104,7 @@ final class ResultExportServiceTests: XCTestCase {
 
     @MainActor
     private func fixtureModel() -> SearchResultsModel {
-        let model = SearchResultsModel(unitStore: InMemoryColumnUnitStore())
+        let model = SearchResultsModel(unitStore: InMemoryColumnUnitStore(), visibilityStore: InMemoryColumnVisibilityStore())
         let headers = ["\"Collection\"", "\"Target Name\"", "\"Cal. Lev.\""]
         let rows = [
             ["JWST", "M31", "2"],
@@ -137,7 +136,7 @@ final class ResultExportServiceTests: XCTestCase {
 
     @MainActor
     func testClientSideEmptyRowsThrowsNoRows() {
-        let model = SearchResultsModel(unitStore: InMemoryColumnUnitStore())
+        let model = SearchResultsModel(unitStore: InMemoryColumnUnitStore(), visibilityStore: InMemoryColumnVisibilityStore())
         // No rows loaded.
         do {
             _ = try ResultExportService.exportClientSide(
@@ -182,5 +181,20 @@ final class ResultExportServiceTests: XCTestCase {
         let temp = FileManager.default.temporaryDirectory
             .appendingPathComponent("results.csv")
         XCTAssertFalse(FileManager.default.fileExists(atPath: temp.path))
+    }
+
+    @MainActor
+    func testTwoExportsAtOnceKeepTheirOwnFiles() throws {
+        let model = fixtureModel()
+        let first = try ResultExportService.exportClientSide(
+            rows: model.fullFilteredSortedResults, columns: model.columns, format: .csv)
+        let second = try ResultExportService.exportClientSide(
+            rows: Array(model.fullFilteredSortedResults.prefix(1)), columns: model.columns, format: .csv)
+        defer { [first, second].forEach { try? FileManager.default.removeItem(at: $0.deletingLastPathComponent()) } }
+
+        XCTAssertNotEqual(first, second)
+        XCTAssertEqual(first.lastPathComponent, "results.csv")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: first.path))
+        XCTAssertNotEqual(try Data(contentsOf: first), try Data(contentsOf: second))
     }
 }

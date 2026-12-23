@@ -148,6 +148,19 @@ final class ResearchFilesTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.localPath))
     }
 
+    /// Each download answers for itself: what Research says last may be
+    /// another one's by then.
+    func testADownloadSaysWhatItCameTo() async {
+        let research = ResearchModel(observationStore: store,
+                                     downloadService: DownloadService(session: MockURLProtocol.mockSession(), tasks: TaskRegistry()))
+        MockURLProtocol.requestHandler = { request in
+            (HTTPURLResponse(url: request.url!, statusCode: 500, httpVersion: nil, headerFields: nil)!, Data())
+        }
+        let outcome = await research.download(details())
+        XCTAssertTrue(outcome.isError, outcome.message)
+        XCTAssertEqual(outcome.message, research.downloadProblem?.message)
+    }
+
     /// The main file asked for by name is the record's own slot: never a
     /// second entry of that name.
     func testTheMainFileIsNeverKeptTwice() async throws {

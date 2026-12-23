@@ -33,6 +33,11 @@ final class FileBrowserModel {
     /// previews/tests falls back to Downloads-only reach.
     var access: LocalFolderAccessStore?
 
+    /// The folder panel is up.
+    private(set) var isGranting = false
+    @ObservationIgnored private var loading: Task<Void, Never>?
+    @ObservationIgnored private var listedFolder: URL?
+
     var filteredNodes: [LocalFileNode] {
         var filtered = nodes
         if showOnlySupportedTypes {
@@ -60,60 +65,88 @@ final class FileBrowserModel {
     /// via the sandbox powerbox, then reload. No-op without an access
     /// store.
     func grantAccessToCurrentFolder() async {
-        guard let access else { return }
-        if let granted = try? await access.grantAccess(startingAt: currentURL) {
-            currentURL = granted
+        guard let access, !isGranting else { return }
+        isGranting = true
+        defer { isGranting = false }
+        do {
+            currentURL = try await access.grantAccess(startingAt: currentURL)
             loadDirectory()
+        } catch is CancellationError {
+            // The person closed the panel.
+        } catch {
+            listing.finish(listing.begin(), with: .failure(error))
         }
     }
 
-    func loadDirectory() {
+    /// Lists `currentURL`, off the main thread: a large or networked folder
+    /// takes its time. The task ends when the listing is shown.
+    @discardableResult
+    func loadDirectory() -> Task<Void, Never> {
+        loading?.cancel()
         let attempt = listing.begin()
+        let folder = currentURL
         loadSkippedCount = 0
         needsGrant = false
+        // Another folder's entries are not this one's.
+        if listedFolder != folder {
+            nodes = []
+            listedFolder = folder
+        }
         // Cheap pre-check: if the folder is outside the sandbox's reach and
         // hasn't been granted, surface the grant prompt rather than letting
         // the enumeration fail with a raw permission error.
-        if let access, !access.hasAccess(to: currentURL) {
+        if let access, !access.hasAccess(to: folder) {
             nodes = []
             needsGrant = true
             listing.finish(attempt, with: .success(Date()))
-            return
+            return Task {}
         }
-        do {
-            // The folder a link points to: listing the link itself fails, as
-            // "The file "Downloads" couldn't be opened" (plan 30 F).
-            let contents = try FileManager.default.contentsOfDirectory(
-                at: currentURL.resolvingSymlinksInPath(),
-                includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey],
-                options: [.skipsHiddenFiles]
-            )
+        let task = Task { [weak self] in
+            let result = await Task.detached(priority: .userInitiated) { Result { try Self.entries(of: folder) } }.value
+            // A newer load has the screen.
+            guard let self, !Task.isCancelled else { return }
+            switch result {
+            case .success(let found):
+                self.nodes = found.nodes
+                self.loadSkippedCount = found.skipped
+                self.listing.finish(attempt, with: .success(Date()))
+            case .failure(let error):
+                self.nodes = []
+                self.listing.finish(attempt, with: .failure(error))
+            }
+        }
+        loading = task
+        return task
+    }
 
-            var skipped = 0
-            nodes = contents.compactMap { url -> LocalFileNode? in
-                guard let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey]) else {
-                    skipped += 1   // count, don't silently vanish
-                    return nil
-                }
-                return LocalFileNode(
-                    id: url.path,
-                    name: url.lastPathComponent,
-                    url: url,
-                    isDirectory: values.isDirectory ?? false,
-                    fileSize: values.fileSize.map(Int64.init),
-                    modifiedDate: values.contentModificationDate
-                )
+    private nonisolated static func entries(of folder: URL) throws -> (nodes: [LocalFileNode], skipped: Int) {
+        // The folder a link points to: listing the link itself fails, as
+        // "The file "Downloads" couldn't be opened" (plan 30 F).
+        let contents = try FileManager.default.contentsOfDirectory(
+            at: folder.resolvingSymlinksInPath(),
+            includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey],
+            options: [.skipsHiddenFiles]
+        )
+
+        var skipped = 0
+        let nodes = contents.compactMap { url -> LocalFileNode? in
+            guard let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey]) else {
+                skipped += 1   // count, don't silently vanish
+                return nil
             }
-            .sorted { a, b in
-                if a.isDirectory != b.isDirectory { return a.isDirectory }
-                return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
-            }
-            loadSkippedCount = skipped
-            listing.finish(attempt, with: .success(Date()))
-        } catch {
-            nodes = []
-            listing.finish(attempt, with: .failure(error))
+            return LocalFileNode(
+                id: url.path,
+                name: url.lastPathComponent,
+                url: url,
+                isDirectory: values.isDirectory ?? false,
+                fileSize: values.fileSize.map(Int64.init)
+            )
         }
+        .sorted { a, b in
+            if a.isDirectory != b.isDirectory { return a.isDirectory }
+            return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
+        }
+        return (nodes, skipped)
     }
 
     func navigateInto(_ node: LocalFileNode) {
@@ -123,12 +156,18 @@ final class FileBrowserModel {
     }
 
     func goUp() {
-        guard currentURL != rootURL else { return }
-        currentURL = currentURL.deletingLastPathComponent()
+        guard canGoUp else { return }
+        let parent = currentURL.deletingLastPathComponent()
+        // Out of reach above a granted folder: back to where the browser
+        // starts, not up towards "/".
+        currentURL = access?.hasAccess(to: parent) == false ? rootURL : parent
         loadDirectory()
     }
 
-    var canGoUp: Bool { currentURL != rootURL }
+    var canGoUp: Bool {
+        let here = currentURL.resolvingSymlinksInPath().standardizedFileURL.path
+        return here != "/" && here != rootURL.resolvingSymlinksInPath().standardizedFileURL.path
+    }
 
     var breadcrumbName: String {
         currentURL.lastPathComponent

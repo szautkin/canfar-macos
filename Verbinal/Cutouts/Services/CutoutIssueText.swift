@@ -48,6 +48,10 @@ extension CutoutIssue {
             return String(localized: "\(name) is not beside this file on this computer, so it cannot be cut with it.")
         case .companionUnavailable(let name, let why):
             return String(localized: "\(name) cannot be cut with this file: \(why)")
+        case .unavailable(let why):
+            return why
+        case .needsRegion:
+            return String(localized: "A cut on this computer needs a region; CADC's cut can take a wavelength range alone.")
         }
     }
 }

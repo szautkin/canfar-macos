@@ -28,14 +28,14 @@ struct OpenVOSpaceFileTool: JSONWriteTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "open_vospace_file",
-        description: "Download a file from VOSpace (path relative to the user's home, from `list_vospace_path`) and open it, as the Storage browser's Open, Open In and Open in Spec Viewer do. `viewer`: \"fits\" (FITS Viewer), \"cube\" (Cube Viewer) or \"spec\" (Spec Viewer — FITS spectra, and CSV, ECSV or column tables). Without it, the viewer the file's content is for: a spectrum to Spec Viewer, an image to the FITS Viewer; a FITS file with NAXIS≥3 shows the Open as… sheet (`get_current_view.pendingViewerChoice`) and this ack's `note` tells you to call `choose_viewer`. Downloads to a temporary location; proposal-gated like other VOSpace transfers.",
+        description: "Download a file from VOSpace (path relative to the user's home, from `list_vospace_path`) and open it, as the Storage browser's Open, Open In and Open in Spec Viewer do. `viewer`: \"fits\" (FITS Viewer), \"cube\" (Cube Viewer) or \"spec\" (Spec Viewer — FITS spectra, and CSV, ECSV or column tables). Without it the file must be FITS (a CSV, ECSV or column table needs `viewer: \"spec\"`), and opens in the viewer its content is for: a spectrum to Spec Viewer, an image to the FITS Viewer; a FITS file with NAXIS≥3 shows the Open as… sheet (`get_current_view.pendingViewerChoice`) and this ack's `note` tells you to call `choose_viewer`. Downloads to a temporary location; proposal-gated like other VOSpace transfers.",
         schema: #"""
         {
           "type": "object",
           "required": ["path"],
           "properties": {
             "path": { "type": "string", "minLength": 1, "description": "VOSpace file path relative to the user's home." },
-            "viewer": { "type": "string", "enum": ["fits", "cube", "spec"], "description": "The viewer; the one its content is for when absent." }
+            "viewer": { "type": "string", "enum": ["fits", "cube", "spec"], "description": "The viewer; for a FITS file, the one its content is for when absent." }
           },
           "additionalProperties": false
         }
@@ -43,11 +43,12 @@ struct OpenVOSpaceFileTool: JSONWriteTool {
     )
 
     func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
-        let path = args.path.trimmingCharacters(in: .whitespaces)
+        let path = args.path.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !path.isEmpty else {
             throw ToolFailureReason.invalidArgument("path is empty")
         }
-        guard !path.contains("..") else {
+        // `..` as a folder's name: `obs_2020..2021.fits` is a file's.
+        guard !path.split(separator: "/").contains("..") else {
             throw ToolFailureReason.invalidArgument("path must not contain '..'")
         }
         // What it holds: a gzip too, `x.fits.gz` or `x.csv.gz` (QA 76 V2).
@@ -89,6 +90,6 @@ struct OpenVOSpaceFileApplier: ProposalApplier, ResultReportingApplier {
         let note = try await openFile(payload.path, payload.viewer)
         await MainActor.run { activity.append(.applied(proposal: proposal, kind: kind)) }
         let extra = AutoAppliedAck.Extra(note: note)
-        return (try? JSONEncoder().encode(extra)) ?? Data()
+        return try JSONEncoder().encode(extra)
     }
 }

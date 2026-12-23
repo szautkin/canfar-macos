@@ -14,7 +14,7 @@ import AppKit
 /// filter. Selections persist via ``SearchResultsModel/toggleColumnVisibility``
 /// → ``SearchResultColumns/persistVisibility``.
 struct ColumnsPickerPopover: View {
-    @Bindable var model: SearchResultsModel
+    let model: SearchResultsModel
     @Environment(\.dismiss) private var dismiss
     @State private var filterText = ""
 
@@ -24,26 +24,27 @@ struct ColumnsPickerPopover: View {
     )
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
+        let visible = model.columns.list.filter(\.visible).count
+        return VStack(spacing: 0) {
+            header(visible)
             Divider()
             searchField
             Divider()
             gridBody
             Divider()
-            footer
+            footer(visible)
         }
         .frame(width: 560, height: 440)
     }
 
     // MARK: Sections
 
-    private var header: some View {
+    private func header(_ visible: Int) -> some View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Visible Columns")
                     .font(.headline)
-                Text("\(String(visibleCount)) of \(String(model.columns.count)) shown")
+                Text("\(String(visible)) of \(String(model.columns.count)) shown")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -84,7 +85,7 @@ struct ColumnsPickerPopover: View {
                 ForEach(filteredColumns) { col in
                     Toggle(isOn: Binding(
                         get: { col.visible },
-                        set: { _ in model.toggleColumnVisibility(col.id) }
+                        set: { if $0 != col.visible { model.toggleColumnVisibility(col.id) } }
                     )) {
                         Text(col.label)
                             .lineLimit(1)
@@ -101,17 +102,17 @@ struct ColumnsPickerPopover: View {
         #endif
     }
 
-    private var footer: some View {
+    private func footer(_ visible: Int) -> some View {
         HStack(spacing: 8) {
             Button("Show All") { model.setAllColumnsVisible(true) }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                .disabled(visibleCount == model.columns.count)
+                .disabled(visible == model.columns.count)
 
             Button("Hide All") { model.setAllColumnsVisible(false) }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                .disabled(visibleCount == 0)
+                .disabled(visible == 0)
 
             Button("Reset to Defaults") { model.resetColumnVisibility() }
                 .buttonStyle(.bordered)
@@ -129,10 +130,6 @@ struct ColumnsPickerPopover: View {
     }
 
     // MARK: Derived
-
-    private var visibleCount: Int {
-        model.columns.list.filter(\.visible).count
-    }
 
     private var filteredColumns: [SearchResultColumn] {
         let query = filterText.trimmingCharacters(in: .whitespaces).lowercased()

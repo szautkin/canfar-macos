@@ -88,10 +88,10 @@ struct StorageSettingsTab: View {
             }
             HStack {
                 if let paused = sync.status?.paused {
-                    Text(Self.pausedLine(paused))
+                    Text(StorageKindCatalog.pausedLine(paused))
                 } else if let count = sync.current {
                     ProgressView().controlSize(.small)
-                    Text("Syncing… \(Self.title(count.kind)), \(count.done) of \(count.total)")
+                    Text("Syncing… \(StorageKindCatalog.title(count.kind)), \(count.done) of \(count.total)")
                 } else if let last = sync.status?.lastSync {
                     Text("Last synced \(last, format: .relative(presentation: .named))")
                 } else {
@@ -155,7 +155,7 @@ struct StorageSettingsTab: View {
 
     private func kindLabel(_ kind: StorageSync.KindStatus) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(Self.title(kind.id))
+            Text(StorageKindCatalog.title(kind.id))
             Text(kind.declared
                  ? String(localized: "\(kind.folder) · \(kind.items) items · \(SharedFormatters.bytes(kind.bytes))")
                  : String(localized: "Not kept in your storage"))
@@ -168,46 +168,15 @@ struct StorageSettingsTab: View {
                 Label("Syncing…", systemImage: "arrow.triangle.2.circlepath").font(.caption).foregroundStyle(.secondary)
             case .synced where kind.imported > 0:
                 Text("\(kind.imported) brought to this Mac at the last sync").font(.caption).foregroundStyle(.secondary)
-            case .waiting:
+            case .waiting where kind.note == nil:
                 Text("Waiting for its first sync").font(.caption).foregroundStyle(.secondary)
-            case .off, .synced:
+            case .off, .synced, .waiting:
                 EmptyView()
             }
-        }
-    }
-
-    /// "Paused by you · Image package lists, 120 of 288".
-    static func pausedLine(_ paused: StorageSyncState.Paused) -> String {
-        let by = ActivitySummary.pausedBy(Initiator(rawValue: paused.by) ?? .person)
-        let at: String? = switch (paused.kind, paused.done) {
-        case (let kind?, let done?): "\(title(kind)), " + String(localized: "\(done) of \(paused.total ?? done)")
-        case (let kind?, nil): title(kind)
-        default: nil
-        }
-        return [by, at].compactMap { $0 }.joined(separator: " · ")
-    }
-
-    /// A kind as the person reads it.
-    nonisolated static func title(_ id: String) -> String {
-        switch id {
-        case "research": String(localized: "Research")
-        case "marks": String(localized: "Marks on images")
-        case "bookmarks": String(localized: "Sky bookmarks")
-        case "workflows": String(localized: "Workflows")
-        case "savedQueries": String(localized: "Saved queries")
-        case "recentSearches": String(localized: "Recent searches")
-        case "guides": String(localized: "Guides for assistants")
-        case "computeHistory": String(localized: "Remote Compute history")
-        case "jobHistory": String(localized: "Batch job history")
-        case "userImages": String(localized: "Your added images")
-        case "recentLaunches": String(localized: "Recent launches")
-        case "portalDefaults": String(localized: "Portal launch defaults")
-        case "results": String(localized: "Results: downloads, cutouts, search exports and figures")
-        case "imagePackages": String(localized: "Image package lists")
-        case "computeRuns": String(localized: "Remote Compute runs")
-        case "stagedScripts": String(localized: "Batch job scripts")
-        case "exports": String(localized: "Exports")
-        default: id
+            // Why it was left as it is. The public folder's is said above the list.
+            if let note = kind.note, note != CollectionSync.publicNote {
+                Text(note).font(.caption).foregroundStyle(.orange)
+            }
         }
     }
 }
@@ -221,12 +190,12 @@ struct SyncConflictRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(Self.heading(conflict))
-            Text(Self.reasonLine(conflict))
+            Text(conflict.heading)
+            Text(conflict.reasonLine)
                 .font(.caption)
                 .foregroundStyle(.secondary)
             ForEach(conflict.fields, id: \.path) { field in
-                Text(Self.fieldLine(field, other: Self.other(conflict)))
+                Text(Self.fieldLine(field, other: conflict.otherName))
                     .font(.caption)
                     .lineLimit(3)
             }
@@ -252,28 +221,6 @@ struct SyncConflictRow: View {
             .font(.caption)
         }
         .padding(.vertical, 2)
-    }
-
-    /// The other device, by its name.
-    static func other(_ conflict: SyncConflict) -> String {
-        conflict.otherDevice.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "another device")
-    }
-
-    /// "Saved queries: the query "M31 deep"".
-    nonisolated static func heading(_ conflict: SyncConflict) -> String {
-        "\(StorageSettingsTab.title(conflict.kind)): \(conflict.title)"
-    }
-
-    static func reasonLine(_ conflict: SyncConflict) -> String {
-        let other = other(conflict)
-        return switch conflict.reason {
-        case .bothChanged:
-            String(localized: "Changed differently on \(other) and on this Mac. The version in your storage is kept; this Mac's waits for you.")
-        case .removedThere:
-            String(localized: "Removed on \(other), but changed on this Mac: it stays, with this Mac's change.")
-        case .removedHere:
-            String(localized: "Removed on this Mac, but changed on \(other): it is back, with that change.")
-        }
     }
 
     /// "note.text — this Mac: seeing 0.6 · MacBook: seeing 0.8".

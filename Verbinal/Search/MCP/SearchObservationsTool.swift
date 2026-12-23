@@ -102,8 +102,22 @@ struct SearchObservationsTool: JSONReadTool {
     /// The query that runs: the agent's own, or a cone of `maxRec` rows at most,
     /// so `adqlExecuted` says what ran (plan 36 1.2).
     func composeADQL(_ args: Args, maxRec: Int) async throws -> String {
-        if let adql = args.adql, !adql.isEmpty {
+        // One query or a cone, never a part of each: what is not asked for would be dropped unsaid.
+        let cone = args.target != nil || args.ra != nil || args.dec != nil || args.radiusDeg != nil
+        if let adql = args.adql {
+            guard !adql.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw ToolFailureReason.invalidArgument("adql is empty: give the query, or leave adql out for a cone search")
+            }
+            guard !cone else {
+                throw ToolFailureReason.invalidArgument("Pass adql, or a cone (target or ra+dec, radiusDeg), not both")
+            }
             return adql
+        }
+        if (args.ra == nil) != (args.dec == nil) {
+            throw ToolFailureReason.invalidArgument("ra and dec go together: pass both, or target")
+        }
+        if args.ra != nil, args.target != nil {
+            throw ToolFailureReason.invalidArgument("Pass target or ra+dec, not both")
         }
         // The cone's numbers, before a name is resolved or anything is sent (plan 74 S-B3):
         // radius 0 ran, and −1 and 180 went to CADC.

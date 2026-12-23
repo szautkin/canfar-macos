@@ -57,6 +57,10 @@ struct ResolveTargetTool: JSONReadTool {
 
     func handle(_ args: Args, context: AIToolContext) async throws -> Output {
         let svc = args.service ?? "all"
+        // Refused, not asked of all: a caller pins one resolver to get the same answer again.
+        guard let known = ResolverValue(named: svc), known != .none else {
+            throw ToolFailureReason.invalidArgument("service is one of all, simbad, ned, vizier, not \"\(svc)\"")
+        }
         // No name is not asked of the resolver, which answered HTTP 425 (plan 74 S-B1).
         let name = args.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { throw ToolFailureReason.invalidArgument("name is empty: give a target's name, as M31 or NGC 1234") }

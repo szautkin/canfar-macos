@@ -14,19 +14,15 @@ import VerbinalKit
 struct SetVOSpaceACLTool: JSONWriteTool {
     static let verbClass: VerbClass = .semanticWrite
 
-    struct Args: Decodable, Sendable {
+    struct Args: Codable, Sendable {
         let path: String
         let groupRead: [String]?
         let groupWrite: [String]?
         let isPublic: Bool?
     }
 
-    struct Payload: Codable, Sendable {
-        let path: String
-        let groupRead: [String]?
-        let groupWrite: [String]?
-        let isPublic: Bool?
-    }
+    /// The applier gets the arguments, trimmed.
+    typealias Payload = Args
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "set_vospace_acl",
@@ -61,7 +57,7 @@ struct SetVOSpaceACLTool: JSONWriteTool {
     )
 
     func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
-        let path = args.path.trimmingCharacters(in: .whitespaces)
+        let path = args.path.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !path.isEmpty else {
             throw ToolFailureReason.invalidArgument("path is required")
         }
@@ -73,13 +69,16 @@ struct SetVOSpaceACLTool: JSONWriteTool {
                 "specify at least one of groupRead, groupWrite, or isPublic to change")
         }
 
+        let groupRead = try Self.groups(args.groupRead, argument: "groupRead")
+        let groupWrite = try Self.groups(args.groupWrite, argument: "groupWrite")
+
         // Spell out the resulting ACL so the proposal strip reads as a
         // complete statement of what Apply will do.
         var parts: [String] = []
-        if let read = args.groupRead {
+        if let read = groupRead {
             parts.append(read.isEmpty ? "read: revoke all groups" : "read: \(read.joined(separator: ", "))")
         }
-        if let write = args.groupWrite {
+        if let write = groupWrite {
             parts.append(write.isEmpty ? "write: revoke all groups" : "write: \(write.joined(separator: ", "))")
         }
         if let pub = args.isPublic {
@@ -88,9 +87,22 @@ struct SetVOSpaceACLTool: JSONWriteTool {
         return try ProposalPlan.encoding(
             kind: "set_vospace_acl",
             summary: "Set ACL on \(path) → \(parts.joined(separator: "; "))",
-            payload: Payload(path: path, groupRead: args.groupRead,
-                             groupWrite: args.groupWrite, isPublic: args.isPublic)
+            payload: Payload(path: path, groupRead: groupRead,
+                             groupWrite: groupWrite, isPublic: args.isPublic)
         )
+    }
+
+    /// Each group trimmed. A blank one would be dropped from the document —
+    /// revoking every group — and one with a space in it read as two.
+    private static func groups(_ given: [String]?, argument: String) throws -> [String]? {
+        try given?.map { group in
+            let name = group.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty, !name.contains(where: \.isWhitespace) else {
+                throw ToolFailureReason.invalidArgument(
+                    "\(argument) takes group URIs, one in each item, without spaces: not \"\(group)\" (pass [] to revoke all)")
+            }
+            return name
+        }
     }
 }
 

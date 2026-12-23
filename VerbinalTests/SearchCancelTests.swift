@@ -109,16 +109,15 @@ final class SearchCancelTests: XCTestCase {
         let running = Task { await model.executeSearch() }
         await waitUntilSearching(model)
         XCTAssertEqual(model.readiness, .searching)
-        let shown = GetSearchResultsTool.Output(
-            hasResults: true, adqlQuery: "", totalRows: 2, filteredCount: 2, maxRecordReached: false, currentPage: 0,
-            totalPages: 1, rowsPerPage: 100, sortColumnID: nil, sortAscending: true, activeFilters: [:], columns: [],
-            returnedPage: nil, rowIDs: [], rows: [], rowsTruncated: false)
-        let tool = GetSearchResultsTool(snapshot: { _ in shown },
-                                        readiness: { await MainActor.run { (model.readiness, model.searchError) } })
+        // As the app wires it: the state read with the rows, in one turn.
+        let tool = GetSearchResultsTool(snapshot: { args in
+            await MainActor.run { AppState.searchResults(of: model, args: args) }
+        })
         let ctx = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 9))
         guard case .data(let data) = await tool.invoke(arguments: Data("{}".utf8), context: ctx) else { return XCTFail() }
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         XCTAssertEqual(object["state"] as? String, "searching", "the rows are the previous search's")
+        XCTAssertEqual(object["totalRows"] as? Int, 2)
         release.signal()
         _ = await running.value
         XCTAssertEqual(model.readiness, .ready)
@@ -190,6 +189,57 @@ final class SearchCancelTests: XCTestCase {
             let body = try JSONSerialization.jsonObject(with: bytes) as? [String: Any]
             XCTAssertEqual(body?["cancelled"] as? Bool, running)
         }
+    }
+    func testARefusedSearchSupersedesTheRunningOne() async {
+        let model = makeModel()
+        holdRequests = true
+        model.formState.observationID = "obs"
+        let running = Task { await model.executeSearch() }
+        await waitUntilSearching(model)
+        _ = await model.executeRawQuery("SELECT * FROM caom2.Plane LIMIT 5")
+        release.signal()
+
+        let outcome = await running.value
+        XCTAssertEqual(outcome, .cancelled)
+        XCTAssertEqual(model.resultsModel.totalRows, 0, "the superseded rows do not land")
+        XCTAssertNotNil(model.searchError)
+    }
+
+    /// The cone is round the clicked target, not the one resolved before.
+    func testQuickSearchOnATargetResolvesItFirst() async {
+        let model = makeModel()
+        let body = Data(csv.utf8)
+        MockURLProtocol.requestHandler = { request in
+            let asksResolver = request.url!.absoluteString.contains("target=M51")
+            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+                    asksResolver ? Data("target=M51\nra=202.4696\ndec=47.1952\n".utf8) : body)
+        }
+        model.formState.target = "M31"
+        model.resolution = .ready(ResolverResult(target: "M31", service: "all", coordsRA: "10.6847", coordsDec: "41.269"))
+
+        _ = await model.quickSearch(columnID: "targetname", rawValue: "M51")
+
+        XCTAssertTrue(model.resultsModel.adqlQuery.contains("202.4696"), model.resultsModel.adqlQuery)
+        XCTAssertFalse(model.resultsModel.adqlQuery.contains("10.6847"))
+    }
+
+    func testACancelledWaiterLeavesASharedTaskRunning() async throws {
+        let (gate, open) = AsyncStream<Void>.makeStream()
+        let shared = Task<Int, Error> {
+            for await _ in gate {}
+            return 7
+        }
+        let waiter = Task { try await shared.valueUnlessCancelled }
+        waiter.cancel()
+        do {
+            _ = try await waiter.value
+            XCTFail("the cancelled caller got a value")
+        } catch {
+            XCTAssertTrue(error is CancellationError, "\(error)")
+        }
+        open.finish()
+        let value = try await shared.valueUnlessCancelled
+        XCTAssertEqual(value, 7)
     }
 }
 

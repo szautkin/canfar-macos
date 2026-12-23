@@ -35,6 +35,8 @@ protocol StorageKind: Sendable {
     /// The kind's items as this device has them, for Export All (plan 85
     /// D6); nil for a kind that is not items of the person's.
     func exported() async -> ExportedItems?
+    /// How many items `exported` would give, without writing them.
+    func exportedCount() async -> Int
 }
 
 /// A collection's items for Export All: each as the sync writes it, by its
@@ -61,6 +63,8 @@ extension StorageKind {
     func gone(of conflicts: [SyncConflict]) async -> Set<String> { [] }
 
     func exported() async -> ExportedItems? { nil }
+
+    func exportedCount() async -> Int { await exported()?.files.count ?? 0 }
 }
 
 /// What a kind's sync is given.

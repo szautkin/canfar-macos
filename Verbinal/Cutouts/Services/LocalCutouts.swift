@@ -40,6 +40,9 @@ struct LocalCutoutSource: CutoutSource {
     /// Read `url`'s headers — the pixels are read only when cutting.
     /// `artifactID` names it as CADC does when the file is one CADC offers.
     static func open(_ url: URL, artifactID: String? = nil, artifacts: [String] = []) -> LocalCutoutSource {
+        // A file outside Verbinal's own folders is read within its bookmark's scope.
+        let didScope = url.startAccessingSecurityScopedResource()
+        defer { if didScope { url.stopAccessingSecurityScopedResource() } }
         let name = artifactID ?? url.lastPathComponent
         let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value
         let empty = LocalCutoutFile(artifactID: name, footprint: nil, boundingCircle: nil, images: [])
@@ -80,7 +83,7 @@ struct LocalCutoutSource: CutoutSource {
             let name = CutoutSpec.artifactFileName(id)
             let lower = name.lowercased()
             guard id != own, lower != url.lastPathComponent.lowercased(),
-                  [".fits", ".fit", ".fts", ".fits.fz", ".fz"].contains(where: lower.hasSuffix) else { return nil }
+                  FileHelper.isFITS(name: name) else { return nil }
             let path = folder.appendingPathComponent(name)
             guard FileManager.default.isReadableFile(atPath: path.path) else { return nil }
             let unavailable: String?
@@ -99,7 +102,11 @@ struct LocalCutoutSource: CutoutSource {
     /// The rules, then the cutter's own plan: the region has to fall on an image, and the images named have to be there.
     func check(_ spec: CutoutSpec) -> CutoutCheck {
         let common = CutoutRules.check(spec, against: localFile)
-        guard common.isValid, let fitsFile, let region = spec.region else { return common }
+        if let unavailable {
+            return CutoutCheck(errors: [.unavailable(unavailable)] + common.errors, warnings: common.warnings)
+        }
+        guard common.isValid, let fitsFile else { return common }
+        guard let region = spec.region else { return CutoutCheck(errors: [.needsRegion], warnings: common.warnings) }
         do {
             _ = try FITSCutter.plan(fitsFile, region: region, images: spec.extensions, band: (spec.bandMin, spec.bandMax))
             return common
@@ -153,7 +160,7 @@ struct LocalCutoutMaker: CutoutMaker {
         guard let url = await file(publisherID) else {
             throw CutoutFailure.noService("the observation's file is not on this computer — download it, or cut it on CADC's side")
         }
-        guard let region = spec.region else { throw CutoutFailure.refused(CutoutIssue.nothingToCut.message) }
+        guard let region = spec.region else { throw CutoutFailure.refused(CutoutIssue.needsRegion.message) }
         return try await Task.detached(priority: .userInitiated) {
             let didScope = url.startAccessingSecurityScopedResource()
             defer { if didScope { url.stopAccessingSecurityScopedResource() } }
@@ -167,31 +174,41 @@ struct LocalCutoutMaker: CutoutMaker {
             } catch {
                 throw CutoutFailure.refused((error as? FITSCutter.Failure)?.message ?? error.localizedDescription)
             }
-            let target = FileManager.default.temporaryDirectory.appendingPathComponent(spec.fileName)
-            try cut.write(to: target, options: .atomic)
-            // Each companion: the same boxes of its images on the same pixels, named by the same key.
-            var companions: [URL] = []
-            for id in spec.companions {
-                let name = CutoutSpec.artifactFileName(id)
-                let path = url.deletingLastPathComponent().appendingPathComponent(name)
-                let companionData = try Gzip.mapped(path)
-                let companion = try FITSParser.parse(from: companionData, url: path)
-                guard case .success(let images) = FITSCutter.companionImages(of: fits, in: companion) else {
-                    throw CutoutFailure.refused("\(name) is not on the same pixels as \(url.lastPathComponent)")
+            // A folder of its own: two cuts of one name never share a file, and a
+            // cut that stops half-way leaves nothing behind.
+            let folder = try DownloadService.makeStagingFolder()
+            do {
+                let target = folder.appendingPathComponent(spec.fileName)
+                try cut.write(to: target, options: .atomic)
+                // Each companion: the same boxes of its images on the same pixels, named by the same key.
+                var companions: [URL] = []
+                for id in spec.companions {
+                    let name = CutoutSpec.artifactFileName(id)
+                    let path = url.deletingLastPathComponent().appendingPathComponent(name)
+                    let companionData = try Gzip.mapped(path)
+                    let companion = try FITSParser.parse(from: companionData, url: path)
+                    guard case .success(let images) = FITSCutter.companionImages(of: fits, in: companion) else {
+                        throw CutoutFailure.refused("\(name) is not on the same pixels as \(url.lastPathComponent)")
+                    }
+                    let companionCut: Data
+                    do {
+                        companionCut = try FITSCutter.cut(companionData, file: companion,
+                                                          parts: FITSCutter.companionParts(parts, images: images, in: companion),
+                                                          history: "Verbinal cutout of \(name), with \(url.lastPathComponent)")
+                    } catch {
+                        throw CutoutFailure.refused((error as? FITSCutter.Failure)?.message ?? error.localizedDescription)
+                    }
+                    let companionTarget = folder.appendingPathComponent(spec.fileName(for: name))
+                    // A gzip and an fpack of one stem would cut to one name.
+                    guard companionTarget != target else { throw CutoutFailure.refused("\(name) cannot be cut beside \(url.lastPathComponent): both cutouts would have one name") }
+                    try companionCut.write(to: companionTarget, options: .atomic)
+                    companions.append(companionTarget)
                 }
-                let companionCut: Data
-                do {
-                    companionCut = try FITSCutter.cut(companionData, file: companion,
-                                                      parts: FITSCutter.companionParts(parts, images: images, in: companion),
-                                                      history: "Verbinal cutout of \(name), with \(url.lastPathComponent)")
-                } catch {
-                    throw CutoutFailure.refused((error as? FITSCutter.Failure)?.message ?? error.localizedDescription)
-                }
-                let companionTarget = FileManager.default.temporaryDirectory.appendingPathComponent(spec.fileName(for: name))
-                try companionCut.write(to: companionTarget, options: .atomic)
-                companions.append(companionTarget)
+                return CutoutFiles(cutout: target, companions: companions)
+            } catch {
+                try? FileManager.default.removeItem(at: folder)
+                throw error
             }
-            return CutoutFiles(cutout: target, companions: companions)
         }.value
     }
 }

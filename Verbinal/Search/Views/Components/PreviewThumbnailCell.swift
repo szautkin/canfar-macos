@@ -18,7 +18,6 @@ struct PreviewThumbnailCell: View {
 
     @State private var isHovering = false
     @State private var thumbnailURL: URL?
-    @State private var didFetch = false
     @State private var hoverTask: Task<Void, Never>?
 
     var body: some View {
@@ -60,34 +59,39 @@ struct PreviewThumbnailCell: View {
             }
         }
         .onHover { hovering in
-            // Cancel any pending delayed-open so a quick hover-out doesn't flash
-            // the popover after the cursor has already left.
+            // One task: a dwell, then the fetch. Leaving ends both, so passing
+            // over a column of rows asks for nothing.
             hoverTask?.cancel()
 
-            guard hovering else {
+            guard hovering, !publisherID.isEmpty else {
                 isHovering = false
                 return
             }
 
-            if !didFetch {
-                didFetch = true
-                Task { await fetchThumbnail() }
-            }
             hoverTask = Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(300))
                 guard !Task.isCancelled else { return }
-                if thumbnailURL != nil || didFetch {
-                    isHovering = true
-                }
+                isHovering = true
+                guard thumbnailURL == nil else { return }
+                await fetchThumbnail()
+                // Nothing to show: close, and ask again on the next hover.
+                if !Task.isCancelled, thumbnailURL == nil { isHovering = false }
             }
+        }
+        .onDisappear { hoverTask?.cancel() }
+        .onChange(of: publisherID) { _, _ in
+            hoverTask?.cancel()
+            thumbnailURL = nil
+            isHovering = false
         }
     }
 
     private func fetchThumbnail() async {
-        guard !publisherID.isEmpty else { return }
-        thumbnailURL = await Self.resolveThumbnailURL(publisherID: publisherID) {
-            try await tapClient.fetchDataLinks(publisherID: publisherID)
+        let asked = publisherID
+        let url = await Self.resolveThumbnailURL(publisherID: asked) {
+            try await tapClient.fetchDataLinks(publisherID: asked)
         }
+        if !Task.isCancelled { thumbnailURL = url }
     }
 
     private static let logger = Logger(subsystem: "com.codebg.Verbinal", category: "PreviewThumbnail")

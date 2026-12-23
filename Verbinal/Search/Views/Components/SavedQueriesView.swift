@@ -11,22 +11,15 @@ struct SavedQueriesView: View {
     var onRun: (String) -> Void
     var onLoad: (String) -> Void
     var currentQuery: String
-    @State private var editingId: UUID?
-    @State private var editingName = ""
 
     var body: some View {
         GroupBox {
             VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Label("Saved Queries", systemImage: "bookmark")
-                        .font(.caption.bold())
-                    Spacer()
-                    if !store.queries.isEmpty {
-                        Button("Clear") { store.clear() }
-                            .font(.caption2)
-                            .buttonStyle(.borderless)
-                    }
-                }
+                SidePanelHeader(
+                    title: "Saved Queries", symbol: "bookmark", canClear: !store.queries.isEmpty,
+                    confirmationName: "Clear Saved Queries",
+                    question: String(localized: "Clear all saved queries (\(store.queries.count))?"),
+                    onClear: { store.clear() })
 
                 // Save current button
                 if !currentQuery.isEmpty {
@@ -69,34 +62,8 @@ struct SavedQueriesView: View {
     @ViewBuilder
     private func queryCard(_ query: SavedQuery) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                if editingId == query.id {
-                    TextField("Name", text: $editingName)
-                        .textFieldStyle(.roundedBorder)
-                        .font(.caption2)
-                        .onSubmit {
-                            store.rename(query, to: editingName)
-                            editingId = nil
-                        }
-                } else {
-                    Text(query.name)
-                        .font(.caption2.bold())
-                        .lineLimit(1)
-                        .help(query.name)  // a long name is cut on one line: whole on hover (QA 79, 79-S-4)
-                        .onTapGesture(count: 2) {
-                            editingId = query.id
-                            editingName = query.name
-                        }
-                }
-                #if os(macOS)
-                if let attribution = query.agentAttribution {
-                    AgentAttributionBadge(attribution: attribution)
-                }
-                #endif
-                Spacer()
-                Text(SharedFormatters.monthDayShortTime.string(from: query.savedAt))
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
+            SidePanelName(name: query.name, date: query.savedAt, attribution: query.agentAttribution) {
+                store.rename(query, to: $0)
             }
 
             Text(query.adql)
@@ -114,8 +81,7 @@ struct SavedQueriesView: View {
             .buttonStyle(.borderless)
             .font(.caption2)
         }
-        .padding(8)
-        .background(RoundedRectangle(cornerRadius: 6).fill(.background.secondary))
+        .sidePanelCard()
         .pointableItem(query.name)
     }
 }

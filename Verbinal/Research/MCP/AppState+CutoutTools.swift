@@ -41,24 +41,23 @@ extension AppState {
                 return CutoutEditorShown(shown: false, artifactId: nil, summary: nil, errors: [], warnings: [],
                                          estimatedBytes: nil, message: ([CutoutOptionsOutput.noneCanBeCut] + problems).joined(separator: " — "))
             }
-            let initial: CutoutSpec? = args.asksAnything || args.artifactId != nil
+            let hints = await MainActor.run { self.searchModel.cutoutHints }
+            let initial: CutoutSpec? = args.asksAnything || args.artifactId != nil || args.cutBy != nil
                 ? try { let source = try args.pickSource(sources)
-                        return args.asksAnything ? try args.spec(for: source) : source.suggest(nil) }()
+                        return args.asksAnything ? try args.spec(for: source) : source.suggest(hints) }()
                 : nil
             return await MainActor.run {
                 let editor = CutoutEditorModel(publisherID: pid, details: self.observationDetails(publisherID: pid),
                                                sources: { [research = self.researchModel] in await research.cutoutSources(publisherID: pid) },
-                                               hints: self.searchModel.cutoutHints, initial: initial)
+                                               hints: hints, initial: initial)
                 editor.present(sources: sources, problems: problems)
                 self.cutoutEditor = editor
-                self.agentsService.activityStore.append(.live(
-                    kind: "show_cutout_editor", summary: "Opened the cutout editor on \(pid)",
-                    origin: .external(clientID: "show_cutout_editor")))
-                let spec = try? editor.spec.get()
-                return CutoutEditorShown(shown: true, artifactId: editor.source?.file.artifactID, summary: spec?.summary,
-                                         errors: editor.check?.errors.map(\.message) ?? [],
-                                         warnings: editor.check?.warnings.map(\.message) ?? [],
-                                         estimatedBytes: editor.estimatedBytes, message: nil)
+                self.noteLive("show_cutout_editor", "Opened the cutout editor on \(pid)")
+                let now = editor.evaluation
+                return CutoutEditorShown(shown: true, artifactId: editor.source?.file.artifactID, summary: (try? now.spec.get())?.summary,
+                                         errors: now.check?.errors.map(\.message) ?? [],
+                                         warnings: now.check?.warnings.map(\.message) ?? [],
+                                         estimatedBytes: now.estimatedBytes, message: nil)
             }
         })
     }
@@ -71,14 +70,17 @@ extension AppState {
                     (self.researchModel.cutoutMaker(for: payload.spec.cutBy), self.researchModel.downloadService)
                 }
                 let files = try await maker.make(publisherID: payload.publisherId, spec: payload.spec)
-                let placed = try await DownloadPlacement.place(files.cutout, named: payload.spec.fileName, downloads: downloads)
-                // Companions go beside it, named by the same key.
-                for companion in files.companions {
-                    if let placed = try? DownloadsFolder.move(companion, named: companion.lastPathComponent) {
-                        await ResultDestination.shared.kept(placed, area: .research)
-                    }
+                let placed: DownloadPlacement.Placed
+                do {
+                    placed = try await DownloadPlacement.place(files.cutout, named: payload.spec.fileName, downloads: downloads)
+                } catch {
+                    await self.researchModel.discardCompanions(files.companions)
+                    throw error
                 }
                 return await MainActor.run {
+                    let research = self.researchModel
+                    // Companions go beside it, named by the same key.
+                    let places = research.placeCompanions(files.companions, beside: URL(fileURLWithPath: placed.localPath))
                     var record = self.observationDetails(publisherID: payload.publisherId)
                     record.id = UUID()
                     record.cutout = payload.spec
@@ -87,7 +89,12 @@ extension AppState {
                     record.bookmarkData = placed.bookmark
                     record.downloadedAt = Date()
                     record.agentAttribution = attribution
-                    return DownloadObservationApplier.keep(record, in: self.researchModel.observationStore)
+                    let kept = DownloadObservationApplier.keep(record, in: research.observationStore)
+                    if let stored = research.observationStore.observation(id: kept.id) { research.completeFromArchive(stored) }
+                    var notes: [String] = []
+                    if !places.elsewhere.isEmpty { notes.append("\(places.elsewhere.joined(separator: ", ")) saved in Downloads") }
+                    if !places.lost.isEmpty { notes.append("\(places.lost.joined(separator: ", ")) could not be saved") }
+                    return (kept.id, kept.found, notes.isEmpty ? nil : notes.joined(separator: " — "))
                 }
             }, activity: activity),
         ]

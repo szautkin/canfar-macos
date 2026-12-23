@@ -27,10 +27,14 @@ final class SearchFormStateTests: XCTestCase {
         state.datePreset = .pastWeek
         state.selectedCollections = ["JWST"]
         state.selectedBands = ["Optical"]
+        state.spatialCutout = true
+        state.spectralCutout = true
         XCTAssertTrue(state.hasValues, "Populated form should report values before reset.")
 
         state.reset()
         XCTAssertFalse(state.hasValues, "Reset form should report no values.")
+        XCTAssertFalse(state.spatialCutout)
+        XCTAssertFalse(state.spectralCutout)
     }
 
     func testHasValuesTrueForTarget() {

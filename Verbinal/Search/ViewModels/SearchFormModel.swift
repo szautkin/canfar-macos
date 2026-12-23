@@ -175,7 +175,7 @@ final class SearchFormModel {
 
     /// The resolved target's position, when the resolver found one.
     var resolverCoords: (ra: String, dec: String)? {
-        guard let result = resolverResult, !result.coordsRA.isEmpty else { return nil }
+        guard let result = resolverResult, !result.coordsRA.isEmpty, !result.coordsDec.isEmpty else { return nil }
         return (ra: result.coordsRA, dec: result.coordsDec)
     }
 
@@ -228,7 +228,7 @@ final class SearchFormModel {
         // A date not searched as typed is said, not dropped or rolled over (QA 79, 79-S-2);
         // nor is a number left out of the query.
         if let said = entryProblem {
-            self.query.fail(Problem(.refused, said, retry: false))
+            refuse(said)
             return .refused(String(localized: "Not sent: \(said)"))
         }
 
@@ -241,7 +241,7 @@ final class SearchFormModel {
         // dialect's rules only, not the schema's.
         let problems = ADQLValidator.problems(in: query, schema: nil)
         guard problems.isEmpty else {
-            self.query.fail(Problem(.refused, problems.map(\.localizedSummary).joined(separator: "; "), retry: false))
+            refuse(problems.map(\.localizedSummary).joined(separator: "; "))
             return .refused(String(localized: "Not sent: \(problems.map(\.summary).joined(separator: "; "))"))
         }
 
@@ -255,6 +255,12 @@ final class SearchFormModel {
             }
         }
         return outcome
+    }
+
+    /// A refused search supersedes the one running, as any newer search does.
+    private func refuse(_ said: String) {
+        runningQuery?.cancel()
+        query.fail(Problem(.refused, said, retry: false))
     }
 
     /// The Cancel button beside the spinner. Rows already shown stay; a
@@ -275,15 +281,21 @@ final class SearchFormModel {
         let attempt = self.query.begin()
         defer { if runningQuery == task { runningQuery = nil } }
         do {
-            let (headers, rows) = try await task.value
+            // The caller's own cancellation reaches the request too.
+            let (headers, rows) = try await withTaskCancellationHandler {
+                try await task.value
+            } onCancel: {
+                task.cancel()
+            }
             try Task.checkCancellation()
             guard !task.isCancelled else {
                 self.query.finish(attempt, with: .failure(CancellationError()))
                 return .cancelled
             }
+            // A newer search's rows, or its refusal, are not overwritten.
+            guard self.query.finish(attempt, with: .success(rows.count)) else { return .cancelled }
             resultsModel.loadResults(headers: headers, rows: rows, query: query, maxRec: TAPConfig.maxRecords, gap: gap)
             selectedTab = .results
-            self.query.finish(attempt, with: .success(rows.count))
             return .completed(rows: rows.count)
         } catch {
             if task.isCancelled || error is CancellationError {
@@ -339,6 +351,8 @@ final class SearchFormModel {
         guard !trimmed.isEmpty else { return nil }
         guard let apply = Self.quickSearchActions[columnID] else { return nil }
         apply(formState, trimmed)
+        // A new target has a new position: the last one's must not be searched.
+        if columnID == "targetname" { await resolveTargetNow() }
         return await executeSearch(attribution: attribution)
     }
 
@@ -361,7 +375,7 @@ final class SearchFormModel {
         // editor, an assistant or a saved query alike (QA L13: LIMIT went out).
         let problems = ADQLValidator.problems(in: adql, schema: tapSchema.cached)
         guard problems.isEmpty else {
-            self.query.fail(Problem(.refused, problems.map(\.localizedSummary).joined(separator: "; "), retry: false))
+            refuse(problems.map(\.localizedSummary).joined(separator: "; "))
             return .refused(String(localized: "Not sent: \(problems.map(\.summary).joined(separator: "; "))"))
         }
         // Every product query returns its publisher ID (plan 54 B); the
@@ -404,6 +418,7 @@ final class SearchFormModel {
     // MARK: - Load from Snapshot
 
     func loadFromSnapshot(_ snapshot: SearchFormSnapshot) {
+        resolveTask?.cancel()
         formState.loadFromSnapshot(snapshot)
         resolution = .idle
         query.dismiss()
@@ -417,6 +432,7 @@ final class SearchFormModel {
     // MARK: - Reset
 
     func resetForm() {
+        resolveTask?.cancel()
         formState.reset()
         resolution = .idle
         query.dismiss()

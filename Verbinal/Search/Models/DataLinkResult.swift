@@ -5,6 +5,7 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import Foundation
+import VerbinalKit
 
 /// A downloadable file from DataLink (#this semantic).
 struct DataLinkFile {
@@ -14,7 +15,8 @@ struct DataLinkFile {
 
     /// True if this is an uncompressed FITS file (not .fz or .gz).
     var isUncompressedFITS: Bool {
-        contentType.contains("fits") && !filename.hasSuffix(".fz") && !filename.hasSuffix(".gz")
+        let name = filename.lowercased()
+        return contentType.lowercased().contains("fits") && !name.hasSuffix(".fz") && !name.hasSuffix(".gz")
     }
 
     /// JWST calibrated 2D product (`*_i2d.fits`). Preferred over
@@ -88,12 +90,9 @@ extension DataLinkResult {
         var directFiles: [DataLinkFile] = []
         var faults: [String] = []
 
-        // Extract FIELD names to determine column indices
-        let fieldPattern = try! NSRegularExpression(pattern: #"<FIELD[^>]*name="([^"]*)"[^>]*/?>"#, options: .caseInsensitive)
-        let fieldNames = fieldPattern.matches(in: xml, range: NSRange(xml.startIndex..., in: xml)).compactMap { match -> String? in
-            guard let range = Range(match.range(at: 1), in: xml) else { return nil }
-            return String(xml[range])
-        }
+        // The links are one table of the document; any other has its own columns.
+        let table = SimpleXML.tables(in: xml).first { $0.fieldNames.contains("access_url") }
+        let fieldNames = table?.fieldNames ?? []
 
         let accessUrlIdx = fieldNames.firstIndex(of: "access_url")
         let semanticsIdx = fieldNames.firstIndex(of: "semantics")
@@ -105,18 +104,8 @@ extension DataLinkResult {
             return DataLinkResult(thumbnails: [], previews: [], directFiles: [])
         }
 
-        // Extract rows
-        let trPattern = try! NSRegularExpression(pattern: #"<TR>([\s\S]*?)</TR>"#, options: .caseInsensitive)
-        let tdPattern = try! NSRegularExpression(pattern: #"<TD\s*/?>([^<]*)?(?:</TD>)?"#, options: .caseInsensitive)
-
-        for trMatch in trPattern.matches(in: xml, range: NSRange(xml.startIndex..., in: xml)) {
-            guard let rowRange = Range(trMatch.range(at: 1), in: xml) else { continue }
-            let rowContent = String(xml[rowRange])
-
-            let cells = tdPattern.matches(in: rowContent, range: NSRange(rowContent.startIndex..., in: rowContent)).map { cellMatch -> String in
-                guard let cellRange = Range(cellMatch.range(at: 1), in: rowContent) else { return "" }
-                return String(rowContent[cellRange]).trimmingCharacters(in: .whitespaces)
-            }
+        for row in table?.rows ?? [] {
+            let cells = row.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
 
             let accessUrl = accessUrlIdx < cells.count ? cells[accessUrlIdx] : ""
             let semantics = semanticsIdx < cells.count ? cells[semanticsIdx] : ""
@@ -125,7 +114,8 @@ extension DataLinkResult {
                 faults.append(cells[errorIdx])
                 continue
             }
-            if let readableIdx, readableIdx < cells.count, cells[readableIdx] != "true" && !cells[readableIdx].isEmpty {
+            if let readableIdx, readableIdx < cells.count,
+               !["", "true", "t", "1"].contains(cells[readableIdx].lowercased()) {
                 let label = accessUrl.isEmpty ? semantics : accessUrl
                 faults.append("not authorized (\(label))")
                 continue
@@ -152,7 +142,7 @@ extension DataLinkResult {
 
             if semantics == "#thumbnail" {
                 thumbnails.append(url)
-            } else if semantics == "#preview" && contentType.contains("image") {
+            } else if semantics == "#preview" && contentType.lowercased().contains("image") {
                 previews.append(url)
             } else if semantics == "#this" {
                 let filename = url.lastPathComponent
