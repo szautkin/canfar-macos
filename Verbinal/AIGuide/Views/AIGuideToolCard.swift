@@ -13,11 +13,11 @@ import SwiftUI
 struct AIGuideToolCard: View {
     let row: AIGuideTool
     let categoryTitle: String
-    /// Card-owned edit target — independent of other result cards.
-    @State private var editingToolName: String?
+    /// The screen's one edit target: two open editors would both claim ⌘↩.
+    @Binding var editingToolName: String?
     /// Persist an override; `nil` on success, else an inline error string.
     let onSave: (_ toolName: String, _ description: String) -> String?
-    let onReset: () -> Void
+    let onReset: () -> String?
 
     var body: some View {
         GroupBox {

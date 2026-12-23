@@ -16,6 +16,8 @@ struct ActivityBar: View {
 
     var body: some View {
         let tasks = registry.tasks
+        let summary = ActivitySummary.line(tasks)
+        let failures = ActivitySummary.failures(tasks)
         Button { showList.toggle() } label: {
             HStack(spacing: 8) {
                 if registry.runningCount > 0 {
@@ -25,10 +27,10 @@ struct ActivityBar: View {
                 } else {
                     Image(systemName: "checkmark.circle").foregroundStyle(.secondary)
                 }
-                Text(ActivitySummary.line(tasks))
+                Text(summary)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                if let failures = ActivitySummary.failures(tasks) {
+                if let failures {
                     Text(failures).foregroundStyle(.red)
                 }
                 Spacer()
@@ -40,7 +42,7 @@ struct ActivityBar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(ActivitySummary.line(tasks)))
+        .accessibilityLabel(Text(verbatim: [summary, failures].compactMap { $0 }.joined(separator: ", ")))
         .accessibilityHint(Text("Shows what the app is doing and what went wrong"))
         .pointable("activity.bar", opens: "Activity")
         .uiPresented("Activity", .popover, isPresented: $showList)
@@ -73,26 +75,33 @@ struct ActivityList: View {
             }
             if registry.tasks.isEmpty {
                 Text("Nothing has run since Verbinal started.").font(.caption).foregroundStyle(.secondary)
-            } else {
+            } else if registry.runningCount > 0 {
                 // Redrawn each second while something runs, so its time grows.
                 TimelineView(.periodic(from: .now, by: 1)) { context in
-                    let lines = ActivitySummary.lines(registry.tasks, now: context.date)
-                    if lines.count <= Self.rowsUnscrolled {
-                        rows(lines)
-                    } else {
-                        ScrollView { rows(lines) }
-                            .frame(height: Self.rowsMax)
-                    }
+                    list(at: context.date)
                 }
+            } else {
+                list(at: Date())
             }
         }
         .padding(12)
         .frame(width: 420)
     }
 
+    @ViewBuilder
+    private func list(at now: Date) -> some View {
+        let lines = ActivitySummary.lines(registry.tasks, now: now)
+        if lines.count <= Self.rowsUnscrolled {
+            rows(lines)
+        } else {
+            ScrollView { rows(lines) }
+                .frame(height: Self.rowsMax)
+        }
+    }
+
     private func rows(_ lines: [ActivitySummary.Line]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+            ForEach(lines) { line in
                 row(line)
             }
         }
@@ -109,7 +118,7 @@ struct ActivityList: View {
                     Spacer(minLength: 8)
                     Text(line.startedBy).font(.caption2).foregroundStyle(.secondary)
                 }
-                if let fraction = line.fraction, !line.progress.isOver {
+                if let fraction = line.fraction, !line.progress.isFinished {
                     ProgressView(value: fraction)
                         .controlSize(.small)
                         .accessibilityLabel(Text(line.title))
@@ -118,7 +127,7 @@ struct ActivityList: View {
                 // list was opened for, so it is never cut.
                 Text(line.detail)
                     .font(.caption)
-                    .foregroundStyle(line.progress.isOver ? Self.color(line.progress) : .secondary)
+                    .foregroundStyle(line.progress.isFinished ? Self.color(line.progress) : .secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
                     // Selectable text keeps its first words for assistive
@@ -169,9 +178,4 @@ struct ActivityList: View {
         case .refused: return .secondary
         }
     }
-}
-
-private extension TaskProgress {
-    /// It ended, one way or another.
-    var isOver: Bool { self != .running && self != .paused }
 }

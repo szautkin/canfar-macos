@@ -102,9 +102,9 @@ extension AppEventCatalogue {
     /// Statuses a session or job settles in: no longer on its way.
     static let settledStatuses: Set<String> = ["running", "succeeded", "completed", "failed", "error", "gone"]
     static let sessionTypes = ["notebook", "desktop", "carta", "contributed", "firefly", "headless", "desktop-app", "other"]
-    static let computeStates = ["notSetUp", "stopped", "starting", "notReady", "running", "stopping", "failed"]
+    static let computeStates = ComputeState.allCases.map(\.rawValue)
     static let runStatuses = ["ok", "error", "timeout", ComputeRun.noResult, ComputeRun.notSent]
-    static let interfaces = ["wifi", "wired", "cellular", "loopback", "other"]
+    static let interfaces = NetworkPathMonitor.Interface.allCases.map(\.rawValue)
 
     /// A word of `words` for what a service said, or `fallback`.
     static func word(_ said: String?, of words: [String], else fallback: String) -> String {

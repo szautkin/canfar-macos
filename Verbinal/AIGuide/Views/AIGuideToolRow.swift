@@ -34,8 +34,9 @@ struct AIGuideToolRow: View {
     /// Persist an override; returns `nil` on success, else a user-facing error
     /// string to surface inline. The host owns the throwing→String adapter.
     let onSave: (_ toolName: String, _ description: String) -> String?
-    /// Clear the override (inline Reset button + right-click context menu).
-    let onReset: () -> Void
+    /// Clear the override (inline Reset button + right-click context menu);
+    /// `nil` on success, else the error to show.
+    let onReset: () -> String?
 
     /// Ephemeral edit buffer — seeded on expand, deinits on collapse.
     @State private var draft: String = ""
@@ -68,7 +69,7 @@ struct AIGuideToolRow: View {
         .animation(reduceMotion ? nil : AppMotion.expand, value: isEditing)
         .contextMenu {
             if row.isOverridden {
-                Button("Reset to Default", action: onReset)
+                Button("Reset to Default", action: reset)
             }
         }
     }
@@ -203,8 +204,12 @@ struct AIGuideToolRow: View {
     }
 
     private func reset() {
-        onReset()
-        collapse()
+        if let error = onReset() {
+            inlineError = error
+            editingToolName = row.name   // where the error shows
+        } else if isEditing {
+            collapse()
+        }
     }
 
     /// Collapse the editor and return keyboard focus to this row's Edit button,

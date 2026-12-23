@@ -50,4 +50,9 @@ final class SurfaceWatch {
     var ending: Task<Void, Never>?
     /// The windows' comings and goings (plan 97 tier 3).
     var window: WindowWatch?
+
+    /// Not left to sleep out its wait; the window watch lets go by itself.
+    deinit {
+        ending?.cancel()
+    }
 }

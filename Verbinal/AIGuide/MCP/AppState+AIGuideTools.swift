@@ -4,7 +4,6 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
-import AppKit
 import Foundation
 import VerbinalKit
 
@@ -37,7 +36,7 @@ extension AppState {
             },
             guideBody: { [weak self] name in
                 guard let self else { return nil }
-                return await MainActor.run { self.aiGuideService.snapshot().guideBody(forName: name) }
+                return await MainActor.run { self.aiGuideService.guides.first { $0.name == name }?.callPayload }
             }
         )
     }
@@ -63,7 +62,7 @@ extension AppState {
         // registered tool table at apply time.
         let builtinNames: @MainActor () -> Set<String> = { [weak self] in
             guard let self else { return [] }
-            return Set(self.aiGuideToolInputs().map(\.name))
+            return Set(self.agentsService.tools.map(\.name))
         }
         return [
             AIGuideMutationApplier(kind: "set_tool_description", mutate: { [weak self] proposal in
@@ -79,13 +78,13 @@ extension AppState {
             AIGuideMutationApplier(kind: "clear_tool_description", mutate: { [weak self] proposal in
                 guard let self else { throw ProposalApplyError.backendError("app state gone") }
                 let p = try JSONDecoder().decode(ClearToolDescriptionTool.Payload.self, from: proposal.payload)
-                await MainActor.run { self.aiGuideService.clearOverride(toolName: p.toolName) }
+                try await MainActor.run { try self.aiGuideService.clearOverride(toolName: p.toolName) }
             }, activity: activity),
             AIGuideMutationApplier(kind: "add_guide_tool", mutate: { [weak self] proposal in
                 guard let self else { throw ProposalApplyError.backendError("app state gone") }
                 let p = try JSONDecoder().decode(AddGuideToolTool.Payload.self, from: proposal.payload)
                 try await MainActor.run {
-                    guard !builtinNames().contains(p.name) else {
+                    guard !builtinNames().contains(AIGuideService.slug(p.name)) else {
                         throw ProposalApplyError.backendError("'\(p.name)' would shadow a built-in tool")
                     }
                     _ = try self.aiGuideService.addGuide(
@@ -99,7 +98,7 @@ extension AppState {
                     throw ProposalApplyError.backendError("invalid id")
                 }
                 try await MainActor.run {
-                    guard !builtinNames().contains(p.name) else {
+                    guard !builtinNames().contains(AIGuideService.slug(p.name)) else {
                         throw ProposalApplyError.backendError("'\(p.name)' would shadow a built-in tool")
                     }
                     try self.aiGuideService.updateGuide(
@@ -112,7 +111,7 @@ extension AppState {
                 guard let id = UUID(uuidString: p.id) else {
                     throw ProposalApplyError.backendError("invalid id")
                 }
-                await MainActor.run { self.aiGuideService.deleteGuide(id: id) }
+                try await MainActor.run { try self.aiGuideService.deleteGuide(id: id) }
             }, activity: activity),
         ]
     }

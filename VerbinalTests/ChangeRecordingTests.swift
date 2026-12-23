@@ -193,7 +193,7 @@ final class ChangeRecordingTests: XCTestCase {
         let heard = Heard()
         let guide = AIGuideService(database: try .makeInMemory(), changes: heard.log)
         let entry = try guide.addGuide(name: "house-rules", description: "Our rules.", body: "Be kind.")
-        guide.deleteGuide(id: entry.id)
+        try guide.deleteGuide(id: entry.id)
         XCTAssertEqual(heard.sentences, ["Added the guide house_rules for assistants", "Deleted the guide house_rules for assistants"], "as it is stored")
     }
 }

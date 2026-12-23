@@ -302,4 +302,56 @@ final class ActivityTests: XCTestCase {
         XCTAssertEqual(resumed.line, "Resumed: Syncing with your storage — by the person.")
         XCTAssertEqual(resumed.at, resumedAt)
     }
+
+    // MARK: - Cancel, retry, clamps
+
+    func testACancelledRequestIsNotAFailure() async {
+        let registry = TaskRegistry()
+        do {
+            try await registry.track(.storage, "Upload") { _ in throw URLError(.cancelled) }
+            XCTFail("expected the cancel to be thrown")
+        } catch {}
+        XCTAssertEqual(registry.tasks.last?.progress, .cancelled)
+    }
+
+    func testClearingFinishedLetsGoOfWhatRetryingHeld() {
+        final class Held {}
+        let registry = TaskRegistry()
+        weak var kept: Held?
+        do {
+            let held = Held()
+            kept = held
+            let task = registry.begin(.storage, "Sync")
+            task.offerRetry { _ in _ = held }
+            task.fail("no")
+        }
+        XCTAssertNotNil(kept)
+        registry.clearFinished()
+        XCTAssertNil(kept)
+    }
+
+    func testARetryThatDropsItsTaskOffAFullBarStillAnswers() async throws {
+        let registry = TaskRegistry()
+        let failed = registry.begin(.storage, "Sync")
+        let id = failed.id
+        failed.offerRetry(byAssistant: true) { _ in registry.begin(.storage, "Sync").succeed() }
+        failed.fail("no")
+        var running: [TaskHandle] = []
+        for index in 1..<TaskRegistry.maxTasks { running.append(registry.begin(.discovery, "Probe \(index)")) }
+        let ctx = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(), budget: ProposalBudget())
+        let out = try await RetryActivityTool(registry: registry).handle(.init(id: id), context: ctx)
+        XCTAssertEqual(out.task.id, id)
+        XCTAssertNil(registry.task(id), "the new attempt took its place on the full bar")
+        _ = running
+    }
+
+    func testCountsAndTimesStayInRange() {
+        var task = TrackedTask(id: 1, kind: .storage, label: "x", started: Date())
+        task.done = -1
+        task.total = 10
+        XCTAssertEqual(task.fraction, 0)
+        XCTAssertEqual(task.elapsed(now: task.started.addingTimeInterval(-60)), 0)
+        XCTAssertEqual(ActivitySummary.duration(.nan), ActivitySummary.duration(0))
+        XCTAssertEqual(ActivitySummary.duration(.infinity), ActivitySummary.duration(0))
+    }
 }

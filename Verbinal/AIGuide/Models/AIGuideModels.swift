@@ -52,14 +52,6 @@ struct AIGuideSnapshot: Sendable, Equatable {
     let overrides: [String: String]      // toolName -> override description
     let guides: [AIGuideToolEntry]
 
-    static let empty = AIGuideSnapshot(overrides: [:], guides: [])
-
-    /// Effective description for a built-in tool: override if present, else the
-    /// caller's built-in default.
-    func description(forTool name: String, default def: String) -> String {
-        overrides[name] ?? def
-    }
-
     /// The payload a guide-tool call returns, or `nil` if `name` isn't a guide.
     func guideBody(forName name: String) -> String? {
         guides.first(where: { $0.name == name })?.callPayload
@@ -96,6 +88,8 @@ enum AIGuideError: LocalizedError, Equatable {
     case nameEmpty
     case nameTaken
     case nameCollidesWithTool
+    case descriptionEmpty
+    case notFound
 
     var errorDescription: String? {
         switch self {
@@ -107,6 +101,10 @@ enum AIGuideError: LocalizedError, Equatable {
             return "You already have a guide tool with this name."
         case .nameCollidesWithTool:
             return "That name is already used by a built-in tool. Choose another."
+        case .descriptionEmpty:
+            return String(localized: "Enter a description.")
+        case .notFound:
+            return String(localized: "That guide no longer exists.")
         }
     }
 }

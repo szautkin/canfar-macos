@@ -200,7 +200,7 @@ extension AppState {
         let mkdirVOSpace = VOSpaceMkdirTool()
         tools.append(mkdirVOSpace)
         tools.append(StorageAliases.vospaceMkdir(mkdirVOSpace))
-        tools.append(DeleteVOSpaceNodeTool())
+        tools.append(DeleteVOSpaceNodeTool(username: { [weak self] in await self?.username ?? "" }))
         tools.append(OpenVOSpaceFileTool())
 
         // Write tools — Sessions + archive maintenance
@@ -266,17 +266,27 @@ extension AppState {
             Set(self?.aiGuideToolInputs().map(\.name) ?? [])
         }
         tools.append(SetToolDescriptionTool(toolNames: toolNames))
-        tools.append(ClearToolDescriptionTool())
-        tools.append(AddGuideToolTool(toolNames: toolNames))
+        var clearDescription = ClearToolDescriptionTool()
+        clearDescription.toolNames = toolNames
+        clearDescription.overriddenNames = { @MainActor [weak self] in
+            self.map { Set($0.aiGuideService.overrides.keys) } ?? []
+        }
+        tools.append(clearDescription)
         let findGuide: @Sendable (String) async -> UUID? = { @MainActor [weak self] name in
             self?.aiGuideService.guides.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }?.id
         }
+        let guideExists: @Sendable (UUID) async -> Bool = { @MainActor [weak self] id in
+            self?.aiGuideService.guides.contains { $0.id == id } ?? false
+        }
+        tools.append(AddGuideToolTool(toolNames: toolNames, findGuide: findGuide))
         var updateGuide = UpdateGuideToolTool()
         updateGuide.findGuide = findGuide
+        updateGuide.guideExists = guideExists
         updateGuide.toolNames = toolNames
         tools.append(updateGuide)
         var deleteGuide = DeleteGuideToolTool()
         deleteGuide.findGuide = findGuide
+        deleteGuide.guideExists = guideExists
         tools.append(deleteGuide)
 
         // View-state tools — live-applied, no proposal.

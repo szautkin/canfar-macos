@@ -157,4 +157,26 @@ final class SessionLogManagingTests: XCTestCase {
         model.selection = [open]
         XCTAssertFalse(model.canDeleteSelection, "an open log cannot be deleted")
     }
+
+    // MARK: - What a write names
+
+    func testANamedSessionIsWrittenOnceAndMustBeThere() async throws {
+        let (closed, _) = await sessions()
+        let export = ExportSessionLogTool(query: query)
+        let twice = try await export.plan(.init(sessions: [closed[0].uuidString, closed[0].uuidString]), context: context())
+        XCTAssertEqual(twice.summary, "Export 1 session log as text to Downloads")
+        let delete = DeleteSessionLogsTool(query: query)
+        let refused: [() async throws -> ProposalPlan] = [
+            { try await delete.plan(.init(sessions: [UUID().uuidString]), context: self.context()) },
+            { try await delete.plan(.init(sessions: ["all"]), context: self.context()) },
+            { try await export.plan(.init(sessions: [UUID().uuidString]), context: self.context()) },
+            { try await export.plan(.init(sessions: ["all"], format: "csv"), context: self.context()) },
+        ]
+        for plan in refused {
+            do {
+                _ = try await plan()
+                XCTFail("proposed")
+            } catch is ToolFailureReason {}
+        }
+    }
 }

@@ -65,7 +65,7 @@ struct GetSessionLogTool: JSONReadTool {
           "properties": {
             "session": { "type": "string", "description": "A session's id, or its first 8 characters. Default: this session." },
             "since": { "type": "integer", "minimum": 0, "description": "Only entries after this token (a previous nextToken)." },
-            "only": { "type": "string", "enum": ["actions", "failures", "decisions", "calls", "tasks", "proposals", "requests", "app"], "description": "One kind of entry." },
+            "only": { "type": "string", "enum": [\#(GetSessionLogTool.kinds.map { "\"\($0)\"" }.joined(separator: ", "))], "description": "One kind of entry." },
             "who": { "type": "string", "enum": ["assistant", "anotherAssistant", "person", "app"], "description": "assistant = you (this session's); anotherAssistant; person; app = Verbinal itself." },
             "about": { "type": "string", "description": "Everything about one thing: a proposal, call or session id (or its start), a task number, a tool, a service id (cadc-tap, skaha, vospace …), or a file's name." },
             "text": { "type": "string", "description": "Words in the entries' sentences." },
@@ -86,13 +86,21 @@ struct GetSessionLogTool: JSONReadTool {
         guard let log = await query.log(of: session) else {
             throw ToolFailureReason.unknownTarget("no session log \(session.uuidString)")
         }
-        let iso = ISO8601DateFormatter()
+        // A filter that says nothing must not answer as if there were none.
+        if let only = args.only, !Self.kinds.contains(only) {
+            throw ToolFailureReason.invalidArgument("only is one of \(Self.kinds.joined(separator: ", "))")
+        }
+        if let who = args.who, SessionLogEntry.Who(rawValue: who) == nil {
+            throw ToolFailureReason.invalidArgument("who is one of assistant, anotherAssistant, person, app")
+        }
         let filter = SessionLogQuery.Filter(
             only: args.only, who: args.who, about: args.about, text: args.text,
-            from: args.from.flatMap(iso.date(from:)), to: args.to.flatMap(iso.date(from:)))
+            from: try Self.time(args.from, "from"), to: try Self.time(args.to, "to"))
         let since = args.since ?? 0
         let after = log.entries.filter { $0.token > since }
-        let expired = since > 0 && after.first.map { $0.token > since + 1 } == true
+        // Tokens are given in turn, so any missing after `since` was dropped:
+        // the log keeps changes and decisions longer than what lies between.
+        let expired = since > 0 && after.count < (log.entries.last?.token ?? since) - since
         let matched = SessionLogQuery.filter(SessionLogQuery.folded(after), filter)
         let limit = min(max(args.limit ?? 50, 1), 500)
         return Output(
@@ -103,6 +111,14 @@ struct GetSessionLogTool: JSONReadTool {
             nextToken: log.entries.last?.token ?? since,
             expired: expired,
             truncated: matched.count > limit)
+    }
+
+    private static func time(_ text: String?, _ name: String) throws -> Date? {
+        guard let text, !text.isEmpty else { return nil }
+        guard let date = SharedFormatters.isoDate(text) else {
+            throw ToolFailureReason.invalidArgument("\(name) is not an ISO 8601 time, such as 2026-01-31T14:00:00Z")
+        }
+        return date
     }
 }
 
@@ -216,6 +232,7 @@ func info(_ log: (header: SessionLogHeader, entries: [SessionLogEntry], open: Bo
     let last = log.entries.last?.at ?? log.header.opened
     return SessionLogInfo(session: log.header.session.uuidString, client: log.header.client, opened: log.header.opened,
                           seconds: last.timeIntervalSince(log.header.opened),
-                          ending: log.entries.last(where: { $0.kind == .closed })?.outcome,
+                          // A session that continued after it closed (plan 34 S) is open.
+                          ending: log.open ? nil : log.entries.last.flatMap { $0.kind == .closed ? $0.outcome : nil },
                           open: log.open, isThisSession: isThis, header: log.header)
 }

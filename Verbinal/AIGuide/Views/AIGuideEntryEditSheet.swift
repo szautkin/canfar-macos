@@ -41,11 +41,14 @@ struct AIGuideEntryEditSheet: View {
     private var descriptionTrimmed: String {
         descriptionText.trimmingCharacters(in: .whitespacesAndNewlines)
     }
+    private var instructionsTrimmed: String {
+        instructions.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
     private var canSave: Bool {
         !previewSlug.isEmpty
         && !descriptionTrimmed.isEmpty
-        && descriptionText.count <= AIGuideService.maxDescriptionChars
-        && instructions.count <= AIGuideService.maxBodyChars
+        && descriptionTrimmed.count <= AIGuideService.maxDescriptionChars
+        && instructionsTrimmed.count <= AIGuideService.maxBodyChars
     }
 
     var body: some View {
@@ -62,8 +65,9 @@ struct AIGuideEntryEditSheet: View {
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 } else {
-                    Text("The agent calls this as ").font(.caption2).foregroundColor(.secondary)
-                    + Text(previewSlug).font(.system(.caption2, design: .monospaced)).foregroundColor(.primary)
+                    Text("The agent calls this as \(Text(previewSlug).font(.system(.caption2, design: .monospaced)).foregroundStyle(.primary))")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                 }
             }
 
@@ -78,9 +82,9 @@ struct AIGuideEntryEditSheet: View {
                     .frame(height: 54)
                     .padding(4)
                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(.quaternary))
-                Text("\(descriptionText.count)/\(AIGuideService.maxDescriptionChars)")
+                Text("\(descriptionTrimmed.count)/\(AIGuideService.maxDescriptionChars)")
                     .font(.caption2)
-                    .foregroundStyle(descriptionText.count > AIGuideService.maxDescriptionChars ? .red : .secondary)
+                    .foregroundStyle(descriptionTrimmed.count > AIGuideService.maxDescriptionChars ? .red : .secondary)
             }
 
             // Body (returned on call)
@@ -94,9 +98,9 @@ struct AIGuideEntryEditSheet: View {
                     .frame(height: 150)
                     .padding(4)
                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(.quaternary))
-                Text("\(instructions.count)/\(AIGuideService.maxBodyChars) — optional; if blank, the description is returned")
+                Text("\(instructionsTrimmed.count)/\(AIGuideService.maxBodyChars) — optional; if blank, the description is returned")
                     .font(.caption2)
-                    .foregroundStyle(instructions.count > AIGuideService.maxBodyChars ? .red : .secondary)
+                    .foregroundStyle(instructionsTrimmed.count > AIGuideService.maxBodyChars ? .red : .secondary)
             }
 
             if let error {
@@ -107,10 +111,7 @@ struct AIGuideEntryEditSheet: View {
 
             HStack {
                 if isEdit {
-                    Button("Delete", role: .destructive) {
-                        if let id = editingID { service.deleteGuide(id: id) }
-                        dismiss()
-                    }
+                    Button("Delete", role: .destructive, action: delete)
                 }
                 Spacer()
                 Button("Cancel") { dismiss() }
@@ -122,6 +123,8 @@ struct AIGuideEntryEditSheet: View {
         }
         .padding(20)
         .frame(width: 500)
+        // An error belongs to what was typed when Save was pressed.
+        .onChange(of: [name, descriptionText, instructions]) { error = nil }
         .onAppear {
             if case .edit(let entry) = mode {
                 name = entry.name
@@ -131,9 +134,18 @@ struct AIGuideEntryEditSheet: View {
         }
     }
 
+    private func delete() {
+        do {
+            if let id = editingID { try service.deleteGuide(id: id) }
+            dismiss()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
     private func save() {
-        let body = instructions.trimmingCharacters(in: .whitespacesAndNewlines)
-        let bodyOrNil = body.isEmpty ? nil : body
+        let bodyOrNil = instructionsTrimmed.isEmpty ? nil : instructionsTrimmed
+        error = nil
         do {
             if let id = editingID {
                 try service.updateGuide(id: id, name: name, description: descriptionText, body: bodyOrNil)

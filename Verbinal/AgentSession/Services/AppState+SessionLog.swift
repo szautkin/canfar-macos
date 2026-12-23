@@ -14,11 +14,10 @@ extension AppState {
     func sessionLogHeader(_ session: UUID, _ client: String) -> SessionLogHeader {
         let info = Bundle.main.infoDictionary
         let version = "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"
-        let endpoints: [String: String] = [
-            "login": self.endpoints.loginBaseURL, "skaha": self.endpoints.skahaBaseURL,
-            "ac": self.endpoints.acBaseURL, "storage": self.endpoints.storageBaseURL,
-            "registry": self.endpoints.registryBaseURL, "archive": self.endpoints.archiveBaseURL,
-        ]
+        // By field, as `overridden` names them.
+        let endpoints = Dictionary(uniqueKeysWithValues: EndpointField.allCases.map {
+            ($0.rawValue, self.endpoints.baseURL($0))
+        })
         return SessionLogHeader(
             session: session, client: client, opened: Date(), app: version,
             buildCommit: info?["VerbinalBuildCommit"] as? String,
@@ -30,25 +29,27 @@ extension AppState {
 
     /// What is happening now: the app's live state, for a session's reader
     /// (plan 23 L3).
-    func sessionNow() async -> SessionNow {
-        let waiting = RequestLedger.shared.waiting()
-        let running = tasks.tasks.filter { !$0.isFinished }
+    func sessionNow(ledger: RequestLedger = .shared) async -> SessionNow {
         let proposals = await agentsService.waitingProposals()
+        // Everything else is read after that wait, at one time.
+        let now = Date()
+        let waiting = ledger.waiting()
+        let running = tasks.tasks.filter { !$0.isFinished }
         return SessionNow(
             requestsWaiting: waiting.map {
-                .init(service: $0.service.id, name: $0.service.name, seconds: $0.seconds(), timeout: $0.timeout,
-                      startedBy: $0.startedBy.rawValue, line: $0.waitingSentence())
+                .init(service: $0.service.id, name: $0.service.name, seconds: $0.seconds(now: now), timeout: $0.timeout,
+                      startedBy: $0.startedBy.rawValue, line: $0.waitingSentence(now: now))
             },
             tasksRunning: running.map { task in
                 .init(task: task.id, label: task.label, stage: task.stage.isEmpty ? nil : task.stage,
-                      seconds: task.elapsed(), startedBy: task.startedBy.rawValue,
-                      waitingOn: waiting.last { $0.cause.task == task.id }?.waitingSentence(),
+                      seconds: task.elapsed(now: now), startedBy: task.startedBy.rawValue,
+                      waitingOn: waiting.last { $0.cause.task == task.id }?.waitingSentence(now: now),
                       done: task.done, total: task.total, pausedBy: task.isPaused ? task.pause?.by.rawValue : nil)
             },
             proposalsWaiting: proposals.map {
                 .init(proposal: $0.proposal.id.uuidString, summary: $0.proposal.summary, why: $0.proposal.why, waits: $0.waits)
             },
-            servicesFailing: RequestLedger.shared.failingServices().map(\.name),
+            servicesFailing: ledger.failingServices().map(\.name),
             signedIn: isAuthenticated)
     }
 
@@ -78,4 +79,18 @@ extension AppState {
 extension SessionNow {
     /// Nothing happening — when the app is gone.
     static let quiet = SessionNow(requestsWaiting: [], tasksRunning: [], proposalsWaiting: [], servicesFailing: [], signedIn: false)
+}
+
+private extension APIEndpoints {
+    func baseURL(_ field: EndpointField) -> String {
+        switch field {
+        case .loginBaseURL: loginBaseURL
+        case .skahaBaseURL: skahaBaseURL
+        case .acBaseURL: acBaseURL
+        case .storageBaseURL: storageBaseURL
+        case .archiveBaseURL: archiveBaseURL
+        case .externalBaseURL: externalBaseURL
+        case .registryBaseURL: registryBaseURL
+        }
+    }
 }

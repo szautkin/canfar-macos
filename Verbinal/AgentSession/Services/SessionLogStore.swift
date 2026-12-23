@@ -143,7 +143,11 @@ final class SessionLogStore: @unchecked Sendable {
     }
 
     func url(of session: UUID) -> URL? {
-        list().first { $0.header.session == session }?.url
+        // A file's name ends in its session's first 8 characters (`create`): only
+        // those are read.
+        let ending = "-\(session.uuidString.prefix(8)).jsonl"
+        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        return files.first { $0.lastPathComponent.hasSuffix(ending) && read($0)?.header.session == session }
     }
 
     // MARK: - Removing

@@ -1,0 +1,290 @@
+{
+ "batch": "P3-B01",
+ "findings": [
+  {
+   "id": "NR-P3-009",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/AIGuide/MCP/AIGuideManagementTools.swift",
+   "title": "Incomplete and inconsistent plan() validation lets invalid guide proposals wait in Pending",
+   "status": "fixed",
+   "note": "plan() of set/add/update now trims, refuses a name with no letters, a blank or over-long description or body and a taken name, with the store's own checks; the trimmed values wait.",
+   "tests": [
+    "AIGuideServiceTests.testTheGuideToolsRefuseBeforeAnythingWaits"
+   ]
+  },
+  {
+   "id": "NR-P3-010",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/AIGuide/MCP/AIGuideManagementTools.swift",
+   "title": "GuideReference.id trusts arbitrary UUID strings without verifying guide existence",
+   "status": "fixed",
+   "note": "A UUID is checked against the guides (guideExists, wired in AppState+AgentTools) and refused as unknownTarget; the delete summary uses the trimmed text.",
+   "tests": [
+    "AIGuideServiceTests.testTheGuideToolsRefuseBeforeAnythingWaits"
+   ]
+  },
+  {
+   "id": "NR-P3-011",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/AIGuide/MCP/AppState+AIGuideTools.swift",
+   "title": "Apply-time built-in tool shadow check compares un-slugged name against builtinNames()",
+   "status": "fixed",
+   "note": "Both appliers compare AIGuideService.slug(name) with the tool names."
+  },
+  {
+   "id": "NR-P3-012",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/AIGuide/Services/AIGuideService.swift",
+   "title": "GRDB write errors are silently swallowed in throwing AIGuideService mutations",
+   "status": "fixed",
+   "note": "All five writes rethrow; views show the error and keep the editor or sheet open; appliers report backendError.",
+   "tests": [
+    "AIGuideServiceTests.testWritesThatFailAreThrown"
+   ]
+  },
+  {
+   "id": "NR-P3-013",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/AIGuide/Services/AIGuideService.swift",
+   "title": "updateGuide and deleteGuide silently report success on nonexistent or deleted UUIDs",
+   "status": "fixed",
+   "note": "update and delete throw AIGuideError.notFound when no live row matched.",
+   "tests": [
+    "AIGuideServiceTests.testAGuideThatIsGoneIsNotChanged"
+   ]
+  },
+  {
+   "id": "NR-P3-014",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/AIGuide/Services/AIGuideService.swift",
+   "title": "validatedDescription permits empty guide descriptions to be persisted",
+   "status": "fixed",
+   "note": "checkedDescription refuses an empty one (descriptionEmpty).",
+   "tests": [
+    "AIGuideServiceTests.testAnEmptyDescriptionIsRefused"
+   ]
+  },
+  {
+   "id": "NR-P3-015",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/AIGuide/Sync/GuideSync.swift",
+   "title": "GuideSync.keep() silently drops failed sync writes, stamps local Date(), and pollutes ChangeLog",
+   "status": "partial",
+   "note": "keep/remove now log, and a refusal by the checks is recorded in ChangeLog for the person. Left as is by design: the local updatedAt (the record carries no date; the sync uses revisions, never a clock, S5) and the ChangeLog entry for a change from another device (CollectionKind.fromAnotherDevice records it on purpose)."
+  },
+  {
+   "id": "NR-P3-016",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/AIGuide/Sync/GuideSync.swift",
+   "title": "GuideSync.syncEntries() swallows DB read errors and returns empty list to sync engine",
+   "status": "fixed",
+   "note": "A failed read is logged and answers with the last read guides and overrides, so nothing looks removed. A failure at the very first reload still gives an empty mirror.",
+   "tests": [
+    "AIGuideServiceTests.testWritesThatFailAreThrown"
+   ]
+  },
+  {
+   "id": "NR-P3-079",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/AIGuide/Views/AIGuideView.swift",
+   "title": "grouped/filteredRows recomputed 5-6x per render and triggered on every scroll frame via TileFrameKey @State",
+   "status": "fixed",
+   "note": "grouped and the matches are worked out once per body and handed down; tile frames live in a plain reference box, so scrolling does not redraw."
+  },
+  {
+   "id": "NR-P3-093",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/AIGuide/Services/AIGuideService.swift",
+   "title": "Hardcoded UserDefaults.standard deviceID logic duplicated across stores",
+   "status": "needs-lead",
+   "note": "Real duplicate. Proposal: add `enum DeviceIdentity { static func id(_ defaults: UserDefaults = .standard) -> String }` (Verbinal/Helpers), and use it in AIGuideService.installDeviceID, Research/Services/ObservationNoteStore.swift:219 and ResearchRecords.swift:66 (the last reads without creating today: decide whether it should)."
+  },
+  {
+   "id": "NR-P3-099",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/AIGuide/MCP/AIGuideManagementTools.swift",
+   "title": "Fail-open tool validation in SetToolDescriptionTool and missing check in ClearToolDescriptionTool",
+   "status": "fixed",
+   "note": "set_tool_description now fails closed; clear_tool_description refuses a name that is neither a tool nor an existing override.",
+   "tests": [
+    "AIGuideServiceTests.testTheGuideToolsRefuseBeforeAnythingWaits"
+   ]
+  },
+  {
+   "id": "NR-P3-100",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/AIGuide/Models/GuideEntry.swift",
+   "title": "Synthesized Equatable on GuideEntry compares excluded modified date, breaking Codable round-trip equality",
+   "status": "fixed",
+   "note": "GuideEntry has its own == over kind, name, text and body."
+  },
+  {
+   "id": "NR-P3-101",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/AIGuide/Services/AIGuideService.swift",
+   "title": "addGuide computes orderIndex from guides.count, causing collisions after deletions",
+   "status": "fixed",
+   "note": "orderIndex is MAX(live)+1 inside the insert's transaction.",
+   "tests": [
+    "AIGuideServiceTests.testANewGuideFollowsTheLastAfterOneIsDeleted"
+   ]
+  },
+  {
+   "id": "NR-P3-102",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/AIGuide/Views/AIGuideEntryEditSheet.swift",
+   "title": "Untrimmed char-limit validation, non-localizable Text concatenation, and stale error banner in AIGuideEntryEditSheet",
+   "status": "fixed",
+   "note": "Counts and canSave use trimmed text; one interpolated localized Text (French added); error cleared on edit and on Save."
+  },
+  {
+   "id": "NR-P3-103",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/AIGuide/Views/AIGuideToolRow.swift",
+   "title": "Context menu Reset to Default leaves inline editor open with stale draft text",
+   "status": "fixed",
+   "note": "The context menu's reset goes through reset(), which closes an open editor or shows the error."
+  },
+  {
+   "id": "NR-P3-104",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/AIGuide/Views/AIGuideView.swift",
+   "title": "Whitespace-only searchText switches to empty search results due to mismatched emptiness checks",
+   "status": "fixed",
+   "note": "One trimmedQuery drives routing, counts, matches and the empty view."
+  },
+  {
+   "id": "NR-P3-105",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/AIGuide/Views/AIGuideView.swift",
+   "title": "Card-local editingToolName allows multiple open editors with conflicting Cmd-Return shortcuts",
+   "status": "fixed",
+   "note": "One editingToolName on AIGuideView, bound into cards and the focus panel."
+  },
+  {
+   "id": "NR-P3-106",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/AIGuide/Views/AIGuideView.swift",
+   "title": "Focus panel missing .focusable() breaks initial keyboard focus/Esc and async focus dispatch can race on rapid toggle",
+   "status": "fixed",
+   "note": "Panel is focusable (no ring); the queued focus moves check the panel is still the one opened. Esc on screen not checked by hand."
+  },
+  {
+   "id": "NR-P3-107",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/AIGuide/Views/AIGuideView.swift",
+   "title": "panelMaxHeight evaluates to a negative value when rootSize.height is below 96pt",
+   "status": "fixed",
+   "note": "Panel height is at least 120."
+  },
+  {
+   "id": "NR-P3-166",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/Activity/MCP/ListActivityTool.swift",
+   "title": "Non-atomic RequestLedger snapshot drops finishing requests and stale `now` can yield negative durations",
+   "status": "fixed",
+   "note": "Waiting is read before recent and merged by id, so none is lost (no kit change); now is read after both."
+  },
+  {
+   "id": "NR-P3-189",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/AIGuide/Services/AIGuideService.swift",
+   "title": "Non-atomic dual-read reload() and unnecessary overrides invalidation on guide mutations",
+   "status": "fixed",
+   "note": "reload is one read; guide writes reload only guides; slug collapses underscores in one pass (same results)."
+  },
+  {
+   "id": "NR-P3-190",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Activity/MCP/ListActivityTool.swift",
+   "title": "Per-entry ISO8601DateFormatter allocation and O(T*R) request scan in ListActivityTool",
+   "status": "fixed",
+   "note": "ISO8601FormatStyle (same text), records grouped by task once."
+  },
+  {
+   "id": "NR-P3-211",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "Verbinal/AIGuide/Views/AIGuideView.swift",
+   "title": "Inline @AppStorage key diverges from AIGuidePreferences namespace",
+   "status": "fixed",
+   "note": "Key moved to AIGuidePreferences.viewModeKey, same string."
+  },
+  {
+   "id": "NR-P3-220",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "Verbinal/AIGuide/MCP/AIGuideManagementTools.swift",
+   "title": "Duplicate identical Args and Payload structs across all five AI Guide write tools",
+   "status": "fixed",
+   "note": "typealias Args = Payload in the five tools (identical fields)."
+  },
+  {
+   "id": "NR-P3-224",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "Verbinal/AIGuide/MCP/AppState+AIGuideTools.swift",
+   "title": "Unnecessary aiGuideToolInputs() and AIGuideSnapshot allocations in tool wiring",
+   "status": "fixed",
+   "note": "builtinNames reads agentsService.tools; guideBody reads the guide without a snapshot."
+  },
+  {
+   "id": "NR-P3-225",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "Verbinal/AIGuide/Models/AIGuideCatalog.swift",
+   "title": "allCategories is a computed property that reallocates an array on every access",
+   "status": "fixed",
+   "note": "allCategories is a static let with category(forID:) lookup."
+  },
+  {
+   "id": "NR-P3-233",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/AIGuide/MCP/AppState+AIGuideTools.swift",
+   "title": "Unused import AppKit in AppState+AIGuideTools.swift",
+   "status": "fixed",
+   "note": "Unused import removed."
+  },
+  {
+   "id": "NR-P3-234",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/AIGuide/Models/AIGuideCatalog.swift",
+   "title": "Stale doc comments referencing removed 'other' category in AIGuideCatalog",
+   "status": "fixed",
+   "note": "Doc comments say the fallback is guides."
+  },
+  {
+   "id": "NR-P3-235",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/AIGuide/Models/AIGuideModels.swift",
+   "title": "Unused AIGuideSnapshot.empty and description(forTool:default:) helpers",
+   "status": "fixed",
+   "note": "AIGuideSnapshot.empty and description(forTool:default:) removed (no callers)."
+  }
+ ]
+}

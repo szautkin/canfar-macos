@@ -164,4 +164,48 @@ final class SessionLogReadingTests: XCTestCase {
         let text = String(decoding: bytes, as: UTF8.self)
         XCTAssertNotNil(text.range(of: #""opened":"\d{4}-\d{2}-\d{2}T"#, options: .regularExpression), text)
     }
+
+    // MARK: - Arguments, gaps, endings
+
+    func testAFilterThatSaysNothingIsRefused() async throws {
+        let tool = GetSessionLogTool(query: query, now: { .quiet })
+        for args in [GetSessionLogTool.Args(only: "acts"), .init(who: "me"), .init(from: "yesterday"), .init(to: "noon")] {
+            do {
+                _ = try await tool.handle(args, context: context())
+                XCTFail("taken")
+            } catch let ToolFailureReason.invalidArgument(message) {
+                XCTAssertFalse(message.isEmpty)
+            }
+        }
+        let out = try await tool.handle(.init(from: "2001-01-01T00:00:00.250Z"), context: context())
+        XCTAssertFalse(out.entries.isEmpty, "a time with fractions of a second")
+    }
+
+    func testAReopenedSessionHasNoEnding() async throws {
+        let earlier = UUID()
+        await hub.opened(earlier, client: "claude-code/2.0", relay: nil)
+        await hub.closed(earlier)
+        await hub.opened(earlier, client: "claude-code/2.0", relay: nil)
+        let tool = GetSessionLogTool(query: query, now: { .quiet })
+        let out = try await tool.handle(.init(session: earlier.uuidString), context: context())
+        XCTAssertTrue(out.session.open)
+        XCTAssertNil(out.session.ending)
+    }
+
+    func testAGapAfterSinceIsSaidWhereverItIs() async throws {
+        let found = await hub.journal(for: session)
+        let journal = try XCTUnwrap(found)
+        for n in 0..<3 { await journal.record(SessionLogEntry(token: 0, at: Date(), kind: .app, line: "entry \(n)")) }
+        let entries = await journal.entries
+        let header = await journal.header
+        let url = try XCTUnwrap(store.url(of: session))
+        await hub.closed(session)
+        let kept = await journal.entries
+        XCTAssertEqual(kept.count, entries.count + 1)
+        // Dropped from the middle: the one right after `since` is still there.
+        try store.rewrite(url, header: header, entries: kept.filter { $0.token != entries[2].token })
+        let tool = GetSessionLogTool(query: query, now: { .quiet })
+        let out = try await tool.handle(.init(session: session.uuidString, since: entries[0].token), context: context())
+        XCTAssertTrue(out.expired)
+    }
 }

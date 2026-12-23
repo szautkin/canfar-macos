@@ -69,7 +69,7 @@ struct ListActivityTool: JSONReadTool {
         }
 
         init(_ task: TrackedTask, now: Date, requests records: [RequestLedger.Record] = []) {
-            let iso = ISO8601DateFormatter()
+            let iso = Date.ISO8601FormatStyle()
             id = task.id
             kind = task.kind.rawValue
             label = task.label
@@ -84,11 +84,11 @@ struct ListActivityTool: JSONReadTool {
             if task.isPaused, let pause = task.pause {
                 pausedBy = pause.by.rawValue
                 pausedWhy = pause.cause.why
-                pausedAt = iso.string(from: pause.at)
+                pausedAt = pause.at.formatted(iso)
             }
             message = task.message
-            startedAt = iso.string(from: task.started)
-            finishedAt = task.finished.map(iso.string(from:))
+            startedAt = task.started.formatted(iso)
+            finishedAt = task.finished?.formatted(iso)
             seconds = Int(task.elapsed(now: now))
             let mine = records.filter { $0.cause.task == task.id }
             waitingOn = task.isFinished ? nil : mine.last { !$0.isFinished }?.waitingSentence(now: now)
@@ -114,16 +114,27 @@ struct ListActivityTool: JSONReadTool {
 
     let tasks: @Sendable () async -> [TrackedTask]
     /// The requests sent lately and those waiting, to tell each task's.
-    var requests: @Sendable () -> [RequestLedger.Record] = { RequestLedger.shared.recent() + RequestLedger.shared.waiting() }
+    var requests: @Sendable () -> [RequestLedger.Record] = { ListActivityTool.records(of: .shared) }
+
+    /// Finished and waiting together. Waiting is read first: a request that
+    /// finishes between the two reads is then in both, not in neither.
+    static func records(of ledger: RequestLedger) -> [RequestLedger.Record] {
+        let waiting = ledger.waiting()
+        let recent = ledger.recent()
+        let finished = Set(recent.map(\.id))
+        return recent + waiting.filter { !finished.contains($0.id) }
+    }
 
     func handle(_ args: Args, context: AIToolContext) async throws -> Output {
         let all = await tasks()
-        let now = Date()
         let limit = min(max(args.limit ?? 20, 1), TaskRegistry.maxTasks)
-        let records = requests()
-        return Output(running: all.filter { $0.progress == .running }.count, paused: all.filter(\.isPaused).count,
-                      failed: all.filter(\.wentWrong).count,
+        let byTask = Dictionary(grouping: requests(), by: \.cause.task)
+        // Read after both, so nothing in them started after "now".
+        let now = Date()
+        return Output(running: all.lazy.filter { $0.progress == .running }.count,
+                      paused: all.lazy.filter(\.isPaused).count,
+                      failed: all.lazy.filter(\.wentWrong).count,
                       summary: ActivitySummary.line(all),
-                      tasks: all.reversed().prefix(limit).map { Entry($0, now: now, requests: records) })
+                      tasks: all.reversed().prefix(limit).map { Entry($0, now: now, requests: byTask[$0.id] ?? []) })
     }
 }

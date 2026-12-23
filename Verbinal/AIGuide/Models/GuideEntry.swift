@@ -27,6 +27,10 @@ struct GuideEntry: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey { case kind, name, text, body }
 
+    static func == (lhs: GuideEntry, rhs: GuideEntry) -> Bool {
+        lhs.kind == rhs.kind && lhs.name == rhs.name && lhs.text == rhs.text && lhs.body == rhs.body
+    }
+
     /// Its identity across devices: a guide by its name, a description by its tool.
     var key: String { "\(kind.rawValue):\(name)" }
 

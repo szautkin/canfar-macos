@@ -31,7 +31,22 @@ final class WindowWatch {
     private let tell: (State) -> Void
     /// Where the windows were at the last look.
     private(set) var told: State?
-    private var observers: [(center: NotificationCenter, token: NSObjectProtocol)] = []
+    private var observers: [Observation] = []
+
+    /// One notification heard, until it is let go of — with its watch, at the latest.
+    private final class Observation {
+        private let center: NotificationCenter
+        private let token: NSObjectProtocol
+
+        init(_ center: NotificationCenter, _ token: NSObjectProtocol) {
+            self.center = center
+            self.token = token
+        }
+
+        deinit {
+            center.removeObserver(token)
+        }
+    }
 
     init(read: @escaping () -> State, tell: @escaping (State) -> Void) {
         self.read = read
@@ -47,13 +62,12 @@ final class WindowWatch {
                 let token = from.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                     MainActor.assumeIsolated { self?.lookSoon() }
                 }
-                observers.append((from, token))
+                observers.append(Observation(from, token))
             }
         }
     }
 
     func stop() {
-        for observer in observers { observer.center.removeObserver(observer.token) }
         observers = []
     }
 

@@ -65,8 +65,13 @@ actor AppEventHub: AgentSessionRecorder {
     private let header: HeaderSource
     private(set) var journals: [UUID: SessionJournal] = [:]
     private var clients: [UUID: String] = [:]
-    /// Each proposal's summary and session, as its call or decision said.
+    /// Each proposal's summary and session, as its call or decision said: the newest
+    /// `rememberedProposals`. Not dropped when one is applied: an applied call ends after that.
     private var proposals: [UUID: (summary: String, session: UUID?)] = [:]
+    private var proposalOrder: [UUID] = []
+    static let rememberedProposals = 500
+    /// Takes the sources' observers back.
+    private let unhear: [@Sendable () -> Void]
     private let events: AsyncStream<Queued>.Continuation
     /// Where assistants read the app's events; nil tells none.
     let stream: AgentEventStream?
@@ -79,20 +84,36 @@ actor AppEventHub: AgentSessionRecorder {
         self.header = header
         let (stream, continuation) = AsyncStream.makeStream(of: Queued.self)
         self.events = continuation
-        sources.requests.observe { continuation.yield(Queued(event: .request($0))) }
-        sources.changes.observe { continuation.yield(Queued(event: .change($0))) }
-        sources.decisions.observers.observe { continuation.yield(Queued(event: .decision($0))) }
-        sources.proposals?.observe { continuation.yield(Queued(event: .proposal($0))) }
-        sources.tasks?.observe { continuation.yield(Queued(event: .task($0))) }
-        sources.auth?.observe { continuation.yield(Queued(event: .auth($0))) }
+        var unhear: [@Sendable () -> Void] = []
+        func hear<Heard: Sendable>(_ observers: Observers<Heard>?, _ event: @escaping @Sendable (Heard) -> Event) {
+            guard let observers else { return }
+            let token = observers.observe { continuation.yield(Queued(event: event($0))) }
+            unhear.append { observers.stopObserving(token) }
+        }
+        let requests = sources.requests
+        let token = requests.observe { continuation.yield(Queued(event: .request($0))) }
+        unhear.append { requests.stopObserving(token) }
+        let changes = sources.changes
+        hear(changes.observers) { .change($0) }
+        hear(sources.decisions.observers) { .decision($0) }
+        hear(sources.proposals) { .proposal($0) }
+        hear(sources.tasks) { .task($0) }
+        hear(sources.auth) { .auth($0) }
         // Heard on the thread it happens on: the work under way is the cause.
-        sources.happenings?.observe { continuation.yield(Queued(event: .happening($0, at: Date(), cause: .current))) }
+        hear(sources.happenings) { .happening($0, at: Date(), cause: .current) }
+        self.unhear = unhear
         Task { [weak self] in
             for await queued in stream {
                 await self?.handle(queued.event)
                 queued.done?.resume()
             }
         }
+    }
+
+    /// Lets the sources go, and ends the task that takes the events.
+    deinit {
+        unhear.forEach { $0() }
+        events.finish()
     }
 
     /// At launch: sessions a quit left open are closed, and old logs go.
@@ -138,24 +159,26 @@ actor AppEventHub: AgentSessionRecorder {
             await open.record(SessionLogLine.reconnected(client, session: session, relay: relay))
             return
         }
+        // Listed as open before anything waits: its file is there to be read or deleted.
         if let url = store.url(of: session), let journal = SessionJournal(continuing: url, store: store) {
-            await journal.record(SessionLogLine.reconnected(client, session: session, relay: relay))
             journals[session] = journal
             clients[session] = client
+            await journal.record(SessionLogLine.reconnected(client, session: session, relay: relay))
             return
         }
         var header = await header(session, client)
         header.bridge = relay
         let journal = SessionJournal(header: header, store: store)
-        await journal.record(SessionLogLine.opened(header))
-        for other in journals.values { await other.record(SessionLogLine.assistantArrived(client, session: session)) }
+        let others = Array(journals.values)
         journals[session] = journal
         clients[session] = client
+        await journal.record(SessionLogLine.opened(header))
+        for other in others { await other.record(SessionLogLine.assistantArrived(client, session: session)) }
     }
 
     private func end(_ session: UUID, call: UUID, tool: String, traced: AIToolRouter.Traced) async {
         guard let journal = journals[session] else { return }
-        if let proposal = traced.result.proposal { proposals[proposal.id] = (proposal.summary, session) }
+        if let proposal = traced.result.proposal { remember(proposal.id, proposal.summary, session) }
         let entry = await journal.record(SessionLogLine.call(tool: tool, call: call, session: session, traced: traced))
         callTokens[call] = entry.token
         await journal.callEnded(call)
@@ -182,6 +205,9 @@ actor AppEventHub: AgentSessionRecorder {
         case .note(let session, let entry): await journals[session]?.record(entry)
         case .settled: break
         default:
+            if case .decision(let decision) = event, let id = decision.cause.proposal, let subject = decision.subject {
+                remember(id, subject, decision.cause.session)
+            }
             if let stream {
                 for told in feed.occurrences(for: event) {
                     await stream.append(told.name, told.data, session: told.session, at: told.at)
@@ -189,6 +215,11 @@ actor AppEventHub: AgentSessionRecorder {
             }
             await tell(event)
         }
+    }
+
+    private func remember(_ proposal: UUID, _ summary: String, _ session: UUID?) {
+        if proposals.updateValue((summary, session), forKey: proposal) == nil { proposalOrder.append(proposal) }
+        if proposalOrder.count > Self.rememberedProposals { proposals[proposalOrder.removeFirst()] = nil }
     }
 
     private func tell(_ event: Event) async {
@@ -214,9 +245,6 @@ actor AppEventHub: AgentSessionRecorder {
         case .change(let change):
             return SessionLogLine.action(change, seen: seen)
         case .decision(let decision):
-            if let id = decision.cause.proposal, let subject = decision.subject {
-                proposals[id] = (subject, decision.cause.session)
-            }
             return SessionLogLine.decision(decision, seen: seen)
         case .proposal(let event):
             let known = event.event.proposalID.flatMap { proposals[$0] }

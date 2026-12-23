@@ -69,10 +69,15 @@ struct SessionLogQuery: Sendable {
 
     /// The session a reader named: a whole id or its first characters.
     func session(named raw: String) async -> UUID? {
+        if let id = UUID(uuidString: raw.trimmingCharacters(in: .whitespaces)) { return id }
+        return Self.match(raw, among: Array(await hub.openSessions) + store.list().map(\.header.session))
+    }
+
+    /// `raw` as a whole id, or as the start (4 characters or more) of one of `known`.
+    static func match(_ raw: String, among known: [UUID]) -> UUID? {
         let wanted = raw.trimmingCharacters(in: .whitespaces).uppercased()
         if let id = UUID(uuidString: wanted) { return id }
         guard wanted.count >= 4 else { return nil }
-        let known = Array(await hub.openSessions) + store.list().map(\.header.session)
         return known.first { $0.uuidString.hasPrefix(wanted) }
     }
 

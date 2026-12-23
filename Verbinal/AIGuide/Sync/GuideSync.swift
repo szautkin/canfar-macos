@@ -6,6 +6,7 @@
 
 import Foundation
 import GRDB
+import os.log
 
 /// What the person tells assistants, as their work in VOSpace (plan 36
 /// 3.4): their guides, their descriptions of Verbinal's tools, and their
@@ -54,45 +55,68 @@ extension SessionApprovals {
 
 /// The guides and tool descriptions, read and kept for the sync (plan 36 3.4).
 extension AIGuideService {
+    private static let syncLogger = Logger(subsystem: "com.codebg.Verbinal", category: "GuideSync")
+
     /// The person's guides and tool descriptions, each with when it last changed.
     func syncEntries() -> [GuideEntry] {
-        let rows = try? db.reader.read { d in
-            (try Row.fetchAll(d, sql: "SELECT name, description, body, updatedAt FROM aiGuideTool WHERE deletedAt IS NULL"),
-             try Row.fetchAll(d, sql: "SELECT toolName, userDescription, updatedAt FROM aiToolOverride WHERE deletedAt IS NULL"))
+        do {
+            let (guideRows, overrideRows) = try db.reader.read { d in
+                (try Row.fetchAll(d, sql: "SELECT name, description, body, updatedAt FROM aiGuideTool WHERE deletedAt IS NULL"),
+                 try Row.fetchAll(d, sql: "SELECT toolName, userDescription, updatedAt FROM aiToolOverride WHERE deletedAt IS NULL"))
+            }
+            return guideRows.compactMap { row -> GuideEntry? in
+                guard let name: String = row["name"], let text: String = row["description"] else { return nil }
+                return GuideEntry(kind: .guide, name: name, text: text, body: row["body"], modified: Self.date(row["updatedAt"]))
+            } + overrideRows.compactMap { row -> GuideEntry? in
+                guard let name: String = row["toolName"], let text: String = row["userDescription"] else { return nil }
+                return GuideEntry(kind: .toolDescription, name: name, text: text, modified: Self.date(row["updatedAt"]))
+            }
+        } catch {
+            // An empty answer would tell the sync every one of them was removed:
+            // answer with what was last read.
+            Self.syncLogger.error("read failed: \(error.localizedDescription, privacy: .public)")
+            return guides.map { GuideEntry(kind: .guide, name: $0.name, text: $0.description, body: $0.body) }
+                + overrides.sorted { $0.key < $1.key }.map { GuideEntry(kind: .toolDescription, name: $0.key, text: $0.value) }
         }
-        let guides = rows?.0.compactMap { row -> GuideEntry? in
-            guard let name: String = row["name"], let text: String = row["description"] else { return nil }
-            return GuideEntry(kind: .guide, name: name, text: text, body: row["body"], modified: Self.date(row["updatedAt"]))
-        } ?? []
-        let descriptions = rows?.1.compactMap { row -> GuideEntry? in
-            guard let name: String = row["toolName"], let text: String = row["userDescription"] else { return nil }
-            return GuideEntry(kind: .toolDescription, name: name, text: text, modified: Self.date(row["updatedAt"]))
-        } ?? []
-        return guides + descriptions
     }
 
     /// Keeps a guide or a tool's description as another device has it.
     func keep(_ entry: GuideEntry) {
-        switch entry.kind {
-        case .guide:
-            if let guide = guides.first(where: { $0.name == entry.name }) {
-                try? updateGuide(id: guide.id, name: entry.name, description: entry.text, body: entry.body)
-            } else {
-                _ = try? addGuide(name: entry.name, description: entry.text, body: entry.body)
+        do {
+            switch entry.kind {
+            case .guide:
+                if let guide = guides.first(where: { $0.name == entry.name }) {
+                    try updateGuide(id: guide.id, name: entry.name, description: entry.text, body: entry.body)
+                } else {
+                    try addGuide(name: entry.name, description: entry.text, body: entry.body)
+                }
+            case .toolDescription:
+                try setOverride(toolName: entry.name, description: entry.text)
+            case .sessionInstructions:
+                break
             }
-        case .toolDescription:
-            try? setOverride(toolName: entry.name, description: entry.text)
-        case .sessionInstructions:
-            break
+        } catch {
+            Self.syncLogger.error("keep failed: \(error.localizedDescription, privacy: .public)")
+            // A refusal by the checks was not recorded by the store: the person
+            // is told. A failed write was.
+            if error is AIGuideError {
+                changes.failed(entry.kind == .guide ? "add_guide_tool" : "set_tool_description",
+                               Self.title(entry), because: error.localizedDescription)
+            }
         }
     }
 
     /// Removes a guide, or puts a tool's description back: another device did.
     func remove(_ kind: GuideEntry.Kind, named name: String) {
-        switch kind {
-        case .guide: if let guide = guides.first(where: { $0.name == name }) { deleteGuide(id: guide.id) }
-        case .toolDescription: clearOverride(toolName: name)
-        case .sessionInstructions: break
+        do {
+            switch kind {
+            case .guide: if let guide = guides.first(where: { $0.name == name }) { try deleteGuide(id: guide.id) }
+            case .toolDescription: try clearOverride(toolName: name)
+            case .sessionInstructions: break
+            }
+        } catch {
+            // The store recorded it for the person.
+            Self.syncLogger.error("remove failed: \(error.localizedDescription, privacy: .public)")
         }
     }
 

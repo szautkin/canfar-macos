@@ -111,7 +111,12 @@ final class TaskRegistry {
             await handle.succeed()
             return result
         } catch {
-            if error is CancellationError { await handle.abandon() } else { await handle.fail(error.localizedDescription) }
+            // URLSession says a cancel its own way.
+            if error is CancellationError || (error as? URLError)?.code == .cancelled {
+                await handle.abandon()
+            } else {
+                await handle.fail(error.localizedDescription)
+            }
             throw error
         }
     }
@@ -157,6 +162,8 @@ final class TaskRegistry {
     // MARK: - Retrying (plan 44 E)
 
     fileprivate func offerRetry(_ id: Int, _ offer: Retrying) {
+        // Kept only while the task can still fail: nothing would let it go.
+        guard task(id)?.isFinished == false else { return }
         retrying[id] = offer
     }
 
@@ -237,6 +244,7 @@ final class TaskRegistry {
 
     /// Forgets what has finished, leaving what is running.
     func clearFinished() {
+        for task in tasks where task.isFinished { retrying[task.id] = nil }
         tasks.removeAll(where: \.isFinished)
     }
 
@@ -350,6 +358,8 @@ final class RepeatedWork {
     private let tasks: TaskRegistry
     private let after: Duration
     private var label = ""
+    /// When the newest time began: it is shown later than that.
+    private var beganAt = Date()
     /// The newest time, by its number.
     private var newest = 0
     private var shown: TaskHandle?
@@ -366,16 +376,14 @@ final class RepeatedWork {
     /// this time's number, for `ended`.
     func began(_ label: String) -> Int {
         waiting?.cancel()
-        if let shown {
-            // Still running when the next begins: the next says how it stands.
-            shown.abandon()
-            tasks.forget(shown.id)
-        }
+        // Still running when the next begins: the next says how it stands.
+        shown?.abandon()
         if let last { tasks.forget(last) }
         shown = nil
         last = nil
         newest += 1
         self.label = label
+        beganAt = Date()
         waiting = Task { [weak self, after] in
             try? await Task.sleep(for: after)
             guard !Task.isCancelled, let self else { return }
@@ -402,7 +410,7 @@ final class RepeatedWork {
 
     @discardableResult
     private func show() -> TaskHandle {
-        let handle = tasks.begin(kind, label)
+        let handle = tasks.begin(kind, label, started: beganAt)
         shown = handle
         last = handle.id
         return handle

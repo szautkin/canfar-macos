@@ -7,23 +7,23 @@
 import Foundation
 import VerbinalKit
 
-/// The sessions a write names: ids or their starts, `all`, or this session.
-private func sessions(_ raw: [String]?, context: AIToolContext, query: SessionLogQuery) async throws -> [UUID] {
+/// The sessions a write names, by id or its start, each once; the caller's
+/// own when none is named. `among` are those there are: the open ones, then
+/// the files'.
+private func sessions(_ raw: [String]?, context: AIToolContext, among known: [UUID]) throws -> [UUID] {
     guard let raw, !raw.isEmpty else {
         guard let own = context.session else {
             throw ToolFailureReason.invalidArgument("name the sessions — list_session_logs lists them")
         }
         return [own]
     }
-    if raw.contains(where: { $0.lowercased() == "all" }) {
-        return query.store.list().map(\.header.session)
-    }
     var found: [UUID] = []
+    var seen: Set<UUID> = []
     for name in raw {
-        guard let id = await query.session(named: name) else {
+        guard let id = SessionLogQuery.match(name, among: known), known.contains(id) else {
             throw ToolFailureReason.unknownTarget("no session log \(name) — list_session_logs lists them")
         }
-        found.append(id)
+        if seen.insert(id).inserted { found.append(id) }
     }
     return found
 }
@@ -63,9 +63,18 @@ struct ExportSessionLogTool: JSONWriteTool {
     let query: SessionLogQuery
 
     func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
-        let ids = try await sessions(args.sessions, context: context, query: query)
+        let open = await query.hub.openSessions
+        // The files first, newest first, as `all` writes them.
+        let known = query.store.list().map(\.header.session) + Array(open)
+        let all = args.sessions?.count == 1 && args.sessions?.first?.lowercased() == "all"
+        var seen: Set<UUID> = []
+        // An open session is in both lists.
+        let ids = all ? known.filter { seen.insert($0).inserted }
+                      : try sessions(args.sessions, context: context, among: known)
         guard !ids.isEmpty else { throw ToolFailureReason.invalidArgument("there is no session log to export") }
-        let format = SessionLogExport.Format(rawValue: args.format ?? "text") ?? .text
+        guard let format = SessionLogExport.Format(rawValue: args.format ?? "text") else {
+            throw ToolFailureReason.invalidArgument("format is text or jsonl")
+        }
         return try .encoding(kind: "export_session_log",
                              summary: "Export \(ids.count) session \(ids.count == 1 ? "log" : "logs") as \(format == .text ? "text" : "JSON Lines") to Downloads",
                              payload: Payload(sessions: ids, format: format))
@@ -78,10 +87,6 @@ struct ExportSessionLogApplier: ResultReportingApplier {
     let activity: AgentActivityStore
     /// Where the file goes: Downloads.
     var folder: @Sendable () -> URL = { DownloadsFolder.url }
-
-    func apply(_ proposal: PendingProposal) async throws {
-        _ = try await applyReturningResult(proposal)
-    }
 
     func applyReturningResult(_ proposal: PendingProposal) async throws -> Data {
         let payload = try JSONDecoder().decode(ExportSessionLogTool.Payload.self, from: proposal.payload)
@@ -138,20 +143,22 @@ struct DeleteSessionLogsTool: JSONWriteTool {
 
     func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
         let open = await query.hub.openSessions
+        // Read once: each read decodes every file.
+        let stored = query.store.list()
         let named: [UUID]
         if args.allClosed == true {
-            named = query.store.list().map(\.header.session)
+            named = stored.map(\.header.session)
         } else {
             guard let raw = args.sessions, !raw.isEmpty else {
                 throw ToolFailureReason.invalidArgument("name the sessions, or pass allClosed — list_session_logs lists them")
             }
-            named = try await sessions(raw, context: context, query: query)
+            named = try sessions(raw, context: context, among: Array(open) + stored.map(\.header.session))
         }
         let closed = named.filter { !open.contains($0) }
         guard !closed.isEmpty else {
             throw ToolFailureReason.invalidArgument("an open session's log is never deleted; none of those named is closed")
         }
-        let logs = query.store.list().filter { closed.contains($0.header.session) }
+        let logs = stored.filter { closed.contains($0.header.session) }
         let names = logs.prefix(3).map { "\($0.header.client), \($0.header.session.uuidString.prefix(8))" }.joined(separator: "; ")
         return try .encoding(kind: "delete_session_logs",
                              summary: "Delete \(closed.count) session \(closed.count == 1 ? "log" : "logs") (\(names)\(logs.count > 3 ? "; …" : ""))",
@@ -164,15 +171,12 @@ struct DeleteSessionLogsApplier: ResultReportingApplier {
     let query: SessionLogQuery
     let activity: AgentActivityStore
 
-    func apply(_ proposal: PendingProposal) async throws {
-        _ = try await applyReturningResult(proposal)
-    }
-
     func applyReturningResult(_ proposal: PendingProposal) async throws -> Data {
         let payload = try JSONDecoder().decode(DeleteSessionLogsTool.Payload.self, from: proposal.payload)
         let open = await query.hub.openSessions
-        let deleted = query.store.delete(Set(payload.sessions), open: open)
-        let kept = payload.sessions.count - deleted.count
+        let asked = Set(payload.sessions)
+        let deleted = query.store.delete(asked, open: open)
+        let kept = asked.count - deleted.count
         await MainActor.run { activity.append(.applied(proposal: proposal, kind: kind)) }
         let note = kept == 0 ? nil : "\(kept) not deleted: open again, gone already, or not deletable"
         return (try? JSONEncoder().encode(AutoAppliedAck.Extra(succeeded: deleted.map(\.uuidString), note: note))) ?? Data()

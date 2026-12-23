@@ -71,12 +71,15 @@ struct StartSessionTool: AITool {
         func clip(_ text: String?, _ max: Int) -> String? {
             text.map { ToolFailureReason.clip($0.trimmingCharacters(in: .whitespacesAndNewlines), max: max) }.flatMap { $0.isEmpty ? nil : $0 }
         }
+        guard let agent = clip(args.agent, 80) else {
+            return .failed(.invalidArgument("agent is empty: say your name, as the person should see it"))
+        }
         let request = SessionApprovals.Request(
             id: session, client: context.client ?? "an unnamed client", mcpVersion: context.mcpVersion,
-            agent: clip(args.agent, 80) ?? "an unnamed assistant", model: clip(args.model, 80),
+            agent: agent, model: clip(args.model, 80),
             purpose: clip(args.purpose, 300), askedAt: Date())
-        let already = await approvals.approval(for: session) != nil
-        switch await approvals.ask(request) {
+        let (decision, already) = await approvals.askSayingWhetherStarted(request)
+        switch decision {
         case .allowed(let approval):
             if !already { await note(session, SessionLogLine.started(approval)) }
             let output = Output(session: session.uuidString, alreadyStarted: already, instructions: approval.instructions,
@@ -85,7 +88,11 @@ struct StartSessionTool: AITool {
                                 note: already ? Self.alreadyStartedNote : nil)
             let encoder = JSONEncoder()
             encoder.dateEncodingStrategy = .iso8601
-            return .data((try? encoder.encode(output)) ?? Data())
+            do {
+                return .data(try encoder.encode(output))
+            } catch {
+                return .failed(.backendError("the session is allowed, but its answer could not be written: \(error.localizedDescription)"))
+            }
         case .declined:
             await note(session, SessionLogLine.declined(request))
             return .failed(.sessionDeclined)
@@ -93,5 +100,14 @@ struct StartSessionTool: AITool {
             await note(session, SessionLogLine.abandoned(request))
             return .failed(.sessionRequired)
         }
+    }
+}
+
+extension SessionApprovals {
+    /// `ask`, saying whether the session was allowed already. One step on the
+    /// main actor, so it cannot end or be allowed between the two.
+    fileprivate func askSayingWhetherStarted(_ request: Request) async -> (Decision, alreadyStarted: Bool) {
+        let already = approval(for: request.id) != nil
+        return (await ask(request), already)
     }
 }

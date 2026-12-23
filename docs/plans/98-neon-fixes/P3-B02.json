@@ -1,0 +1,305 @@
+{
+ "batch": "P3-B02",
+ "findings": [
+  {
+   "id": "NR-P3-002",
+   "severity": "S1",
+   "category": "CONC",
+   "file": "Verbinal/AgentSession/Services/AppEventHub.swift",
+   "title": "AppEventHub leaks all 7 observer registrations and consumer Task, and ignores yield termination on CheckedContinuation",
+   "status": "fixed",
+   "note": "The hub keeps each observer's undo and, on deinit, stops observing and finishes its stream. The yield-result part cannot happen: the stream is unbounded and only finishes in deinit, when no submit can be running. In the app there is one hub, so only tests leaked. No test: Observers exposes no count."
+  },
+  {
+   "id": "NR-P3-017",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Activity/Services/TaskRegistry.swift",
+   "title": "TaskRegistry.track misclassifies URLError(.cancelled) as task failure instead of cancellation",
+   "status": "fixed",
+   "note": "URLError(.cancelled) abandons the task.",
+   "tests": [
+    "ActivityTests.testACancelledRequestIsNotAFailure"
+   ]
+  },
+  {
+   "id": "NR-P3-018",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Activity/Services/TaskRegistry.swift",
+   "title": "TaskRegistry.clearFinished() leaks retrying closures permanently",
+   "status": "fixed",
+   "note": "clearFinished drops the retry closures; offerRetry only for an unfinished task.",
+   "tests": [
+    "ActivityTests.testClearingFinishedLetsGoOfWhatRetryingHeld"
+   ]
+  },
+  {
+   "id": "NR-P3-019",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Activity/Views/ActivityBar.swift",
+   "title": "ActivityList keys ForEach by array offset on a newest-first dynamic list",
+   "status": "fixed",
+   "note": "Line is Identifiable and ForEach keys on the task id."
+  },
+  {
+   "id": "NR-P3-020",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/AgentSession/MCP/SessionLogReadTools.swift",
+   "title": "get_session_log reports stale non-nil ending on open reconnected sessions",
+   "status": "fixed",
+   "note": "ending is nil while open, else the last entry's if it is the closing one.",
+   "tests": [
+    "SessionLogReadingTests.testAReopenedSessionHasNoEnding"
+   ]
+  },
+  {
+   "id": "NR-P3-021",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/AgentSession/MCP/SessionLogReadTools.swift",
+   "title": "GetSessionLogTool rejects fractional ISO8601 dates via per-call formatter and silently swallows invalid filter arguments",
+   "status": "fixed",
+   "note": "from/to read with or without fractions and refused when unreadable; unknown only/who refused.",
+   "tests": [
+    "SessionLogReadingTests.testAFilterThatSaysNothingIsRefused"
+   ]
+  },
+  {
+   "id": "NR-P3-022",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/AgentSession/MCP/SessionLogReadTools.swift",
+   "title": "GetSessionLogTool.expired misses trimmed gaps whenever token since+1 is retained",
+   "status": "fixed",
+   "note": "expired when any token after since is missing.",
+   "tests": [
+    "SessionLogReadingTests.testAGapAfterSinceIsSaidWhereverItIs"
+   ]
+  },
+  {
+   "id": "NR-P3-023",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/AgentSession/MCP/SessionLogWriteTools.swift",
+   "title": "Duplicate session IDs cause duplicate exports and false deletion errors; 'all' leaks into delete_session_logs",
+   "status": "fixed",
+   "note": "Named sessions are deduplicated; 'all' only alone and only for export; delete counts distinct ids.",
+   "tests": [
+    "SessionLogManagingTests.testANamedSessionIsWrittenOnceAndMustBeThere"
+   ]
+  },
+  {
+   "id": "NR-P3-024",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/AgentSession/MCP/SessionLogWriteTools.swift",
+   "title": "Nonexistent full UUIDs bypass validation and enqueue bogus export/delete proposals",
+   "status": "fixed",
+   "note": "A named id must be an open session or a kept file, else unknownTarget before anything is proposed.",
+   "tests": [
+    "SessionLogManagingTests.testANamedSessionIsWrittenOnceAndMustBeThere"
+   ]
+  },
+  {
+   "id": "NR-P3-025",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/AgentSession/Services/AppState+SessionLog.swift",
+   "title": "sessionLogHeader omits externalBaseURL and uses mismatched key names vs overridden EndpointField rawValues",
+   "status": "fixed",
+   "note": "Header endpoints are keyed by EndpointField raw values, external included, as `overridden` names them. Keys in new headers change from login/skaha/… ."
+  },
+  {
+   "id": "NR-P3-064",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/AgentSession/MCP/StartSessionTool.swift",
+   "title": "TOCTOU race between approvals.approval(for:) and approvals.ask(request) in StartSessionTool",
+   "status": "fixed",
+   "note": "Whether it was started is read and asked in one main-actor step (extension in StartSessionTool.swift)."
+  },
+  {
+   "id": "NR-P3-065",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/AgentSession/Services/AppSurface.swift",
+   "title": "SurfaceWatch lacks lifecycle cleanup, leaking WindowWatch's NotificationCenter observers and ending polling Task",
+   "status": "fixed",
+   "note": "SurfaceWatch cancels its task on deinit; WindowWatch's observations remove themselves when let go. In the app both live as long as the app."
+  },
+  {
+   "id": "NR-P3-080",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/AgentSession/Services/AppEventHub.swift",
+   "title": "Unbounded growth of AppEventHub.proposals and side-effect mutation inside per-journal loop",
+   "status": "fixed",
+   "note": "proposals is capped at 500 and the decision's update happens once, in handle. Not dropped on terminal events: an auto-applied call ends after proposalApplied and would add it back."
+  },
+  {
+   "id": "NR-P3-094",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/AgentSession/Services/AgentEventFeed.swift",
+   "title": "Leaky .callBegan state split in AgentEventFeed and stale pause timestamp fallback for activity.finished",
+   "status": "fixed",
+   "note": "occurrences handles callBegan; seconds uses elapsed(); the time is chosen by event name."
+  },
+  {
+   "id": "NR-P3-108",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Activity/MCP/PauseActivityTools.swift",
+   "title": "Post-action task re-lookup can fail after retry already ran, plus duplicated stringly-typed refusal mapping",
+   "status": "fixed",
+   "note": "The task is read before the action and used if the bar dropped it since; one helper for the three answers. Signatures of TaskRegistry kept.",
+   "tests": [
+    "ActivityTests.testARetryThatDropsItsTaskOffAFullBarStillAnswers"
+   ]
+  },
+  {
+   "id": "NR-P3-109",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Activity/Models/TrackedTask.swift",
+   "title": "TrackedTask.fraction lacks lower-bound clamp and elapsed(now:) allows negative durations",
+   "status": "fixed",
+   "note": "fraction and elapsed are clamped at 0.",
+   "tests": [
+    "ActivityTests.testCountsAndTimesStayInRange"
+   ]
+  },
+  {
+   "id": "NR-P3-110",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Activity/Services/TaskRegistry.swift",
+   "title": "RepeatedWork drops actual start time, double-forgets task IDs, and emits spurious cancellation events on overlap",
+   "status": "partial",
+   "note": "The bar entry now starts when the save began; the double forget is gone. Left: an overtaken run still ends as .cancelled (a new non-failure outcome would change the event vocabulary of oracle O6), the cause is read at show time (the Task inherits began's task locals), and no deinit (the waiting task holds self weakly and ends within a second)."
+  },
+  {
+   "id": "NR-P3-111",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/AgentSession/MCP/SessionLogWriteTools.swift",
+   "title": "ExportSessionLogTool silently falls back to text on invalid format argument",
+   "status": "fixed",
+   "note": "An unknown format is refused.",
+   "tests": [
+    "SessionLogManagingTests.testANamedSessionIsWrittenOnceAndMustBeThere"
+   ]
+  },
+  {
+   "id": "NR-P3-112",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/AgentSession/MCP/StartSessionTool.swift",
+   "title": "StartSessionTool accepts empty agent despite minLength: 1 schema and swallows JSON encoding errors",
+   "status": "fixed",
+   "note": "A blank agent is refused before anyone is asked; an encoding failure is a backendError.",
+   "tests": [
+    "SessionApprovalTests.testABlankAgentIsRefusedAndNobodyIsAsked"
+   ]
+  },
+  {
+   "id": "NR-P3-167",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/AgentSession/Services/AppEventHub.swift",
+   "title": "Synchronous multi-MB disk scans on AppEventHub actor and open-session registration gap across awaits",
+   "status": "partial",
+   "note": "The journal is listed before any await, and url(of:) reads only files named for the session. Left: applyRetention on close still decodes every file on the actor (it needs their dates and sizes)."
+  },
+  {
+   "id": "NR-P3-168",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/AgentSession/Services/AppState+SessionLog.swift",
+   "title": "AppState.sessionNow() captures inconsistent split snapshot across await and couples to RequestLedger.shared",
+   "status": "fixed",
+   "note": "The proposals are awaited first, everything else read after at one time; the ledger is a parameter."
+  },
+  {
+   "id": "NR-P3-176",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/AgentSession/Services/AppEventCatalogue+Sources.swift",
+   "title": "Hardcoded computeStates and interfaces arrays duplicate enum definitions in AppEventCatalogue+Sources",
+   "status": "fixed",
+   "note": "Both word lists derive from CaseIterable enums, same words and order."
+  },
+  {
+   "id": "NR-P3-191",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Activity/Views/ActivityBar.swift",
+   "title": "ActivityList runs a 1 Hz TimelineView even when zero tasks are running",
+   "status": "fixed",
+   "note": "The 1 Hz timeline only while something runs."
+  },
+  {
+   "id": "NR-P3-192",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/AgentSession/MCP/SessionLogWriteTools.swift",
+   "title": "DeleteSessionLogsTool.plan performs repeated full-disk SessionLogStore.list() scans per call",
+   "status": "fixed",
+   "note": "plan reads the store once and passes the list on; a named session no longer lists the files again.",
+   "tests": [
+    "SessionLogManagingTests.testANamedSessionIsWrittenOnceAndMustBeThere"
+   ]
+  },
+  {
+   "id": "NR-P3-215",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/Activity/Models/ActivitySummary.swift",
+   "title": "ActivitySummary.duration traps on non-finite TimeInterval before range check",
+   "status": "fixed",
+   "note": "Non-finite or under 1 s is 'just now'; the Int conversion is capped.",
+   "tests": [
+    "ActivityTests.testCountsAndTimesStayInRange"
+   ]
+  },
+  {
+   "id": "NR-P3-221",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "Verbinal/Activity/Models/TrackedTask.swift",
+   "title": "Duplicate terminal-state predicate (TrackedTask.isFinished vs TaskProgress.isOver)",
+   "status": "fixed",
+   "note": "TaskProgress.isFinished is the one predicate."
+  },
+  {
+   "id": "NR-P3-226",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "Verbinal/Activity/Views/ActivityBar.swift",
+   "title": "ActivityBar recomputes summary text twice per render and omits failures from accessibilityLabel",
+   "status": "fixed",
+   "note": "Summary and failures computed once; the accessibility label says the failures too."
+  },
+  {
+   "id": "NR-P3-227",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "Verbinal/AgentSession/Services/AgentEventFeed.swift",
+   "title": "O(N) Array.removeFirst() eviction on every MCP call in AgentEventFeed.called",
+   "status": "fixed",
+   "note": "The recent calls are a ring; a repeated call id is not added twice."
+  },
+  {
+   "id": "NR-P3-236",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/AgentSession/MCP/SessionLogReadTools.swift",
+   "title": "Unused GetSessionLogTool.kinds constant duplicated inline in schema",
+   "status": "fixed",
+   "note": "kinds validates `only` and writes the schema enum (types stay plain strings)."
+  }
+ ]
+}

@@ -152,6 +152,14 @@ final class SessionApprovalTests: XCTestCase {
         guard case .failed(.invalidArgument) = result else { return XCTFail("\(result)") }
     }
 
+    func testABlankAgentIsRefusedAndNobodyIsAsked() async {
+        let approvals = SessionApprovals(defaults: defaults)
+        let tool = StartSessionTool(approvals: approvals, note: { _, _ in })
+        let result = await tool.invoke(arguments: Data(#"{"agent":"  "}"#.utf8), context: context(UUID()))
+        guard case .failed(.invalidArgument) = result else { return XCTFail("\(result)") }
+        XCTAssertTrue(approvals.pending.isEmpty)
+    }
+
     // MARK: - One session per assistant (plan 34 S)
 
     private final class Clock: @unchecked Sendable {

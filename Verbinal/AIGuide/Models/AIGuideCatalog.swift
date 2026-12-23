@@ -11,8 +11,8 @@ import VerbinalKit
 
 /// Static grouping of the built-in MCP tools into logical categories for the AI
 /// Guide UI. The mapping is keyed by tool name; any tool not listed falls into
-/// ``other`` so a newly-added tool is never silently dropped from the screen
-/// (it surfaces under "Other", a visible signal to slot it into a category).
+/// ``guides`` — the person's own, so never silently dropped from the screen (a
+/// test holds every built-in tool to an area of its own).
 enum AIGuideCatalog {
 
     /// One widget's worth of tools.
@@ -89,13 +89,18 @@ enum AIGuideCatalog {
     ]
 
     /// Fallback bucket for any tool not explicitly categorized.
+    ///
     /// The person's own guide tools: every built-in tool has its area (a
     /// test holds them to it), so a tool in none is one they wrote (plan 30 N1).
     static let guides = Category(id: "guides", title: "Your guide tools", systemImage: "book.closed",
                                  summary: "The instruction tools you wrote in the AI Guide: each answers with your text.")
 
     /// All categories including the person's guides, for iteration in the view.
-    static var allCategories: [Category] { categories + [guides] }
+    static let allCategories: [Category] = categories + [guides]
+
+    private static let categoriesByID = Dictionary(uniqueKeysWithValues: allCategories.map { ($0.id, $0) })
+
+    static func category(forID id: String) -> Category? { categoriesByID[id] }
 
     /// Tool name → category id. Authored from the composition in
     /// `AppState+AgentTools.makeAgentTools()`; kept here so the grouping lives
@@ -406,7 +411,7 @@ enum AIGuideCatalog {
     private static let analysisTools: [String: String] = Dictionary(
         uniqueKeysWithValues: AnalysisCatalog.standard.all.map { ($0.id, "analysis") })
 
-    /// Category id for a tool name, defaulting to ``other``.
+    /// Category id for a tool name, defaulting to ``guides``.
     static func categoryID(forTool name: String) -> String {
         categoryByTool[name] ?? analysisTools[name] ?? guides.id
     }
@@ -424,4 +429,7 @@ enum AIGuidePreferences {
     /// Showing/hiding it only toggles the launchpad shortcut — saved description
     /// overrides and guide tools stay active in the MCP server regardless.
     static let showLandingTileKey = "verbinal.aiGuide.showLandingTile"
+
+    /// The AI Guide screen's Tiles / See Everything choice.
+    static let viewModeKey = "aiGuide.viewMode"
 }

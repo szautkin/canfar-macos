@@ -43,7 +43,7 @@ final class AIGuideServiceTests: XCTestCase {
     func testClearOverrideRestoresDefault() throws {
         let svc = try makeService()
         try svc.setOverride(toolName: "tool_a", description: "Custom.")
-        svc.clearOverride(toolName: "tool_a")
+        try svc.clearOverride(toolName: "tool_a")
         XCTAssertFalse(svc.isOverridden("tool_a"))
         XCTAssertEqual(svc.effectiveDescription(toolName: "tool_a", default: "Default."), "Default.")
     }
@@ -122,7 +122,7 @@ final class AIGuideServiceTests: XCTestCase {
     func testDeleteGuideRemovesItAndFreesTheName() throws {
         let svc = try makeService()
         let entry = try svc.addGuide(name: "Temp Guide", description: "d", body: nil)
-        svc.deleteGuide(id: entry.id)
+        try svc.deleteGuide(id: entry.id)
         XCTAssertTrue(svc.guides.isEmpty)
         // The freed name can be reused (uniqueness is enforced over LIVE rows).
         XCTAssertNoThrow(try svc.addGuide(name: "Temp Guide", description: "d2", body: nil))
@@ -193,5 +193,86 @@ final class AIGuideServiceTests: XCTestCase {
         } catch let failure as ToolFailureReason {
             XCTAssertTrue(failure.description.contains("list_guide_tools"), failure.description)
         }
+    }
+
+    // MARK: - Refused before anything waits, and failures that are told
+
+    func testWritesThatFailAreThrown() throws {
+        let db = try AppDatabase.makeInMemory()
+        let svc = AIGuideService(database: db)
+        try svc.addGuide(name: "Kept", description: "d", body: nil)
+        try svc.setOverride(toolName: "tool_a", description: "Custom.")
+        let id = try XCTUnwrap(svc.guides.first?.id)
+        try db.writer.write { d in
+            try d.execute(sql: "DROP TABLE aiGuideTool")
+            try d.execute(sql: "DROP TABLE aiToolOverride")
+        }
+        XCTAssertThrowsError(try svc.addGuide(name: "Other", description: "d", body: nil))
+        XCTAssertThrowsError(try svc.updateGuide(id: id, name: "Kept", description: "new", body: nil))
+        XCTAssertThrowsError(try svc.deleteGuide(id: id))
+        XCTAssertThrowsError(try svc.setOverride(toolName: "tool_b", description: "x"))
+        XCTAssertThrowsError(try svc.clearOverride(toolName: "tool_a"))
+        XCTAssertEqual(Set(svc.syncEntries().map(\.key)), ["guide:kept", "toolDescription:tool_a"],
+                       "a failed read is not an empty collection")
+    }
+
+    func testAGuideThatIsGoneIsNotChanged() throws {
+        let svc = try makeService()
+        XCTAssertThrowsError(try svc.updateGuide(id: UUID(), name: "a", description: "d", body: nil)) {
+            XCTAssertEqual($0 as? AIGuideError, .notFound)
+        }
+        XCTAssertThrowsError(try svc.deleteGuide(id: UUID())) { XCTAssertEqual($0 as? AIGuideError, .notFound) }
+    }
+
+    func testAnEmptyDescriptionIsRefused() throws {
+        let svc = try makeService()
+        XCTAssertThrowsError(try svc.addGuide(name: "a", description: " \n ", body: nil)) {
+            XCTAssertEqual($0 as? AIGuideError, .descriptionEmpty)
+        }
+    }
+
+    func testANewGuideFollowsTheLastAfterOneIsDeleted() throws {
+        let db = try AppDatabase.makeInMemory()
+        let svc = AIGuideService(database: db)
+        try svc.addGuide(name: "a", description: "d", body: nil)
+        try svc.addGuide(name: "z", description: "d", body: nil)
+        try svc.addGuide(name: "y", description: "d", body: nil)
+        try svc.deleteGuide(id: try XCTUnwrap(svc.guides.first { $0.name == "z" }?.id))
+        try svc.addGuide(name: "b", description: "d", body: nil)
+        XCTAssertEqual(svc.guides.map(\.name), ["a", "y", "b"])
+    }
+
+    func testTheGuideToolsRefuseBeforeAnythingWaits() async throws {
+        let ctx = AIToolContext(origin: .external(clientID: "t"), proposals: InMemoryProposalStore(), budget: ProposalBudget(limit: 9))
+        let taken = UUID()
+        var add = AddGuideToolTool(toolNames: { ["describe_app"] })
+        add.findGuide = { $0 == "team_conventions" ? taken : nil }
+        var update = UpdateGuideToolTool()
+        update.findGuide = add.findGuide
+        update.guideExists = { $0 == taken }
+        var delete = DeleteGuideToolTool()
+        delete.guideExists = update.guideExists
+        var clear = ClearToolDescriptionTool()
+        clear.toolNames = add.toolNames
+        let long = String(repeating: "x", count: AIGuideService.maxDescriptionChars + 1)
+        let gone = UUID().uuidString
+        let refused: [(String, () async throws -> ProposalPlan)] = [
+            ("no letters", { try await add.plan(.init(name: "!!!", description: "d", body: nil), context: ctx) }),
+            ("only a line break", { try await add.plan(.init(name: "a", description: "\n", body: nil), context: ctx) }),
+            ("too long", { try await add.plan(.init(name: "a", description: long, body: nil), context: ctx) }),
+            ("name taken", { try await add.plan(.init(name: "Team Conventions", description: "d", body: nil), context: ctx) }),
+            ("update to nothing", { try await update.plan(.init(id: taken.uuidString, name: "a", description: "", body: nil), context: ctx) }),
+            ("update of none", { try await update.plan(.init(id: gone, name: "a", description: "d", body: nil), context: ctx) }),
+            ("delete of none", { try await delete.plan(.init(id: gone), context: ctx) }),
+            ("clear of no tool", { try await clear.plan(.init(toolName: "no_such_tool"), context: ctx) }),
+        ]
+        for (what, plan) in refused {
+            do {
+                _ = try await plan()
+                XCTFail(what)
+            } catch is ToolFailureReason {}
+        }
+        _ = try await update.plan(.init(id: taken.uuidString, name: "team_conventions", description: "d", body: nil), context: ctx)
+        _ = try await clear.plan(.init(toolName: "describe_app"), context: ctx)
     }
 }

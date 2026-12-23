@@ -43,6 +43,9 @@ enum TaskProgress: String, Codable, Sendable, CaseIterable {
     /// It was given what it cannot take, and said why (QA 2026-11-17): the
     /// reason is its message. Nothing went wrong, so it counts as no failure.
     case refused
+
+    /// It ended, one way or another.
+    var isFinished: Bool { self != .running && self != .paused }
 }
 
 /// One piece of slow work, as the activity bar shows it.
@@ -75,7 +78,7 @@ struct TrackedTask: Identifiable, Equatable, Sendable {
     /// Who last paused or resumed it, why and when.
     var pause: PauseMark?
 
-    var isFinished: Bool { progress != .running && progress != .paused }
+    var isFinished: Bool { progress.isFinished }
     var isPaused: Bool { progress == .paused }
     var wentWrong: Bool { progress == .failed || progress == .cancelled }
 
@@ -88,12 +91,13 @@ struct TrackedTask: Identifiable, Equatable, Sendable {
     /// How much of it is done, 0 to 1, when that is known.
     var fraction: Double? {
         guard let done, let total, total > 0 else { return nil }
-        return min(1, Double(done) / Double(total))
+        return min(1, max(0, Double(done) / Double(total)))
     }
 
     /// How long it ran, or has been running.
     func elapsed(now: Date = Date()) -> TimeInterval {
-        (finished ?? now).timeIntervalSince(started)
+        // Never less than none: the clock can be set back while it runs.
+        max(0, (finished ?? now).timeIntervalSince(started))
     }
 }
 

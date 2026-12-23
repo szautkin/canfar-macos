@@ -30,7 +30,9 @@ struct AgentEventFeed {
     /// The tool of each recent call, when it is one of Verbinal's own: a guide tool's name is the person's
     /// words (E5). The newest `remembered`, for requests a call's work makes after it answered.
     private var tools: [UUID: String] = [:]
+    /// A ring once full: `oldest` is where the next goes.
     private var called: [UUID] = []
+    private var oldest = 0
     static let remembered = 500
     static let ownTools = Set(AIGuideCatalog.allMappedToolNames)
 
@@ -96,7 +98,10 @@ struct AgentEventFeed {
                                session: nil, at: Date())]
         case .happening(let happening, let at, let cause):
             return [Self.occurrence(happening, at: at, cause: cause)]
-        case .opened, .callBegan, .callEnded, .closed, .note, .settled:
+        case .callBegan(_, let call, let tool):
+            self.called(call, tool)
+            return []
+        case .opened, .callEnded, .closed, .note, .settled:
             return []
         }
     }
@@ -106,9 +111,11 @@ struct AgentEventFeed {
     /// A call began: its requests name its tool (plan 97 tier 2).
     mutating func called(_ call: UUID, _ tool: String) {
         guard Self.ownTools.contains(tool) else { return }
-        tools[call] = tool
-        called.append(call)
-        if called.count > Self.remembered { tools[called.removeFirst()] = nil }
+        guard tools.updateValue(tool, forKey: call) == nil else { return }
+        guard called.count == Self.remembered else { return called.append(call) }
+        tools[called[oldest]] = nil
+        called[oldest] = call
+        oldest = (oldest + 1) % Self.remembered
     }
 
     /// A start, a pause, a resume or an end: by the task's progress, and what it was before.
@@ -138,12 +145,16 @@ struct AgentEventFeed {
         if name == "activity.finished" {
             let made = requests.removeValue(forKey: task.id) ?? (0, 0)
             kinds[task.id] = nil
-            data["seconds"] = .double((task.finished ?? Date()).timeIntervalSince(task.started))
+            data["seconds"] = .double(task.elapsed())
             data["requests"] = .int(made.made)
             data["failedRequests"] = .int(made.failed)
         }
         Self.link(task.cause, into: &data)
-        let at = task.finished ?? (name == "activity.started" ? task.started : task.pause?.at ?? Date())
+        let at = switch name {
+        case "activity.started": task.started
+        case "activity.finished": task.finished ?? Date()
+        default: task.pause?.at ?? Date()
+        }
         return Occurrence(name: name, data: data, session: task.cause.session, at: at)
     }
 

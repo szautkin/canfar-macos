@@ -29,7 +29,7 @@ struct AIGuideFocusPanel: View {
     @Binding var editingToolName: String?
     /// Persist an override; `nil` on success, else an inline error string.
     let onSave: (_ toolName: String, _ description: String) -> String?
-    let onReset: (AIGuideTool) -> Void
+    let onReset: (AIGuideTool) -> String?
     let onClose: () -> Void
 
     var body: some View {

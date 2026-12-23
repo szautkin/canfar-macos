@@ -28,14 +28,14 @@ struct AIGuideView: View {
     @State private var searchText = ""
 
     /// Persisted launchpad/full-grid choice. Tiles is the default mode.
-    @AppStorage("aiGuide.viewMode") private var viewMode: AIGuideViewMode = .tiles
+    @AppStorage(AIGuidePreferences.viewModeKey) private var viewMode: AIGuideViewMode = .tiles
     /// `nil` = launchpad; non-nil = a category's focus panel is expanded.
     @State private var focusedCategoryID: String?
-    /// The focus panel's inline-edit target. Lives here (not on the panel) so it
-    /// survives the open/close animation; reset to `nil` in `close()`.
-    @State private var focusEditingToolName: String?
+    /// The one inline editor open on the screen, on a card or in the focus
+    /// panel. Lives here so it survives the panel's animation.
+    @State private var editingToolName: String?
     /// Each tile's frame in `"aiGuideRoot"` space — drives the panel scale anchor.
-    @State private var tileFrames: [String: CGRect] = [:]
+    @State private var tileFrames = TileFrames()
     /// Viewport size, for the scale anchor `UnitPoint` and the panel height cap.
     @State private var rootSize: CGSize = .zero
     /// Moves keyboard/VoiceOver focus into the panel once it mounts.
@@ -49,6 +49,16 @@ struct AIGuideView: View {
     /// Launchpad (tiles) vs the full categorized grid ("See Everything").
     enum AIGuideViewMode: String, CaseIterable { case tiles, everything }
 
+    /// A box, not view state: frames change on every scroll step, and are read
+    /// only when a panel opens or closes.
+    private final class TileFrames {
+        var byID: [String: CGRect] = [:]
+    }
+
+    private typealias Group = (category: AIGuideCatalog.Category, rows: [AIGuideTool])
+
+    private var trimmedQuery: String { searchText.trimmingCharacters(in: .whitespacesAndNewlines) }
+
     private var service: AIGuideService { appState.aiGuideService }
 
     /// Persist a built-in tool's description override. Returns `nil` on success,
@@ -58,8 +68,16 @@ struct AIGuideView: View {
     /// and behave identically. `setOverride` trims and clears the override on an
     /// empty value, and throws over the char cap.
     private func saveOverride(_ name: String, _ description: String) -> String? {
+        message { try service.setOverride(toolName: name, description: description) }
+    }
+
+    private func resetOverride(_ name: String) -> String? {
+        message { try service.clearOverride(toolName: name) }
+    }
+
+    private func message(_ write: () throws -> Void) -> String? {
         do {
-            try service.setOverride(toolName: name, description: description)
+            try write()
             return nil
         } catch {
             return error.localizedDescription
@@ -81,7 +99,8 @@ struct AIGuideView: View {
 
     /// Live tool rows (built-in default ⊕ user override), grouped + ordered by
     /// category. Empty categories are dropped so the screen has no dead panels.
-    private var grouped: [(category: AIGuideCatalog.Category, rows: [AIGuideTool])] {
+    /// Worked out once per `body` and handed down.
+    private var grouped: [Group] {
         let rows = service.rows(forTools: appState.aiGuideToolInputs())
         let byCategory = Dictionary(grouping: rows, by: { $0.category })
         return AIGuideCatalog.allCategories.compactMap { category in
@@ -90,20 +109,10 @@ struct AIGuideView: View {
         }
     }
 
-    // MARK: - Derived (presentation-only projections over `grouped`)
-
-    /// Every live tool row, flattened from `grouped` (no second data source).
-    private var allRows: [AIGuideTool] { grouped.flatMap(\.rows) }
-
-    /// How many built-in tools currently carry a user override.
-    private var overriddenCount: Int { allRows.lazy.filter(\.isOverridden).count }
-
-    /// Tools matching the live query (name or effective description), sorted by
-    /// name. Empty while the query is blank — the categorized grid renders then.
-    private var filteredRows: [AIGuideTool] {
-        let q = searchText.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !q.isEmpty else { return [] }
-        return allRows
+    /// Tools matching the query (name or effective description), sorted by name.
+    private func matches(_ query: String, in rows: [AIGuideTool]) -> [AIGuideTool] {
+        let q = query.lowercased()
+        return rows
             .filter { $0.name.lowercased().contains(q)
                    || $0.effectiveDescription.lowercased().contains(q) }
             .sorted { $0.name < $1.name }
@@ -111,28 +120,24 @@ struct AIGuideView: View {
 
     /// Human title for a category id, for the flat-search card subtitle.
     private func categoryTitle(_ id: String) -> String {
-        AIGuideCatalog.allCategories.first { $0.id == id }?.shownTitle ?? AIGuideCatalog.guides.shownTitle
-    }
-
-    /// The grouped `(category, rows)` pair for a category id, or `nil`.
-    private func group(forID id: String) -> (category: AIGuideCatalog.Category, rows: [AIGuideTool])? {
-        grouped.first { $0.category.id == id }
+        (AIGuideCatalog.category(forID: id) ?? AIGuideCatalog.guides).shownTitle
     }
 
     var body: some View {
-        ZStack {
-            scrollContent
+        let groups = grouped
+        return ZStack {
+            scrollContent(groups)
                 // Pin the named space to the root so tile frames + the scale
                 // anchor stay correct regardless of how far the grid scrolled.
                 .coordinateSpace(name: "aiGuideRoot")
-                .onPreferenceChange(TileFrameKey.self) { tileFrames = $0 }
+                .onPreferenceChange(TileFrameKey.self) { tileFrames.byID = $0 }
                 // While a panel is up, dim + (unless Reduce Motion) blur the
                 // grid in place — never relaid out — and trap focus in the panel.
                 .blur(radius: (focusedCategoryID == nil || reduceMotion) ? 0 : 8)
                 .disabled(focusedCategoryID != nil)
                 .accessibilityHidden(focusedCategoryID != nil)
 
-            if let id = focusedCategoryID, let group = group(forID: id) {
+            if let id = focusedCategoryID, let group = groups.first(where: { $0.category.id == id }) {
                 focusOverlay(group)
                     .zIndex(1)
             }
@@ -146,8 +151,8 @@ struct AIGuideView: View {
         .onPreferenceChange(RootSizeKey.self) { rootSize = $0 }
         // Typing while a panel is open closes it first, so search never stacks
         // over the overlay.
-        .onChange(of: searchText) { _, new in
-            if !new.isEmpty, focusedCategoryID != nil { close() }
+        .onChange(of: searchText) { _, _ in
+            if !trimmedQuery.isEmpty, focusedCategoryID != nil { close() }
         }
         .uiPresented("Edit Guide Tool", .sheet, item: $editingGuide)
         .sheet(item: $editingGuide) { guide in
@@ -164,36 +169,39 @@ struct AIGuideView: View {
     /// The launchpad's scrollable column. Routing precedence: a non-empty search
     /// supersedes the mode and shows the flat results in either mode; otherwise
     /// the persisted `viewMode` decides tiles vs. the full grid.
-    private var scrollContent: some View {
-        ScrollView {
+    private func scrollContent(_ groups: [Group]) -> some View {
+        let allRows = groups.flatMap(\.rows)
+        let query = trimmedQuery
+        let found = query.isEmpty ? [] : matches(query, in: allRows)
+        return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 AIGuideSummaryHeader(
                     totalTools: allRows.count,
-                    overriddenCount: overriddenCount,
-                    categoryCount: grouped.count,
+                    overriddenCount: allRows.lazy.filter(\.isOverridden).count,
+                    categoryCount: groups.count,
                     searchText: $searchText,
-                    matchCount: searchText.isEmpty ? nil : filteredRows.count
+                    matchCount: query.isEmpty ? nil : found.count
                 )
                 myGuidesWidget
 
-                if !searchText.isEmpty {
-                    searchResults.transition(.appFade)
-                } else if grouped.isEmpty {
+                if !query.isEmpty {
+                    searchResults(found, query: query).transition(.appFade)
+                } else if groups.isEmpty {
                     noToolsUnavailable.transition(.appFade)
                 } else {
                     modeToggle
                     switch viewMode {
-                    case .tiles:      tileLaunchpad.transition(.appFade)
-                    case .everything: everythingGrid.transition(.appFade)
+                    case .tiles:      tileLaunchpad(groups).transition(.appFade)
+                    case .everything: everythingGrid(groups).transition(.appFade)
                     }
                 }
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             // Cross-fade two STATE BOUNDARIES — entering/leaving search
-            // (`searchText.isEmpty`) and toggling Tiles↔See-Everything
+            // (`trimmedQuery.isEmpty`) and toggling Tiles↔See-Everything
             // (`viewMode`). Keyed on the boundary, NOT on `searchText` or
-            // `filteredRows`, so per-keystroke re-filtering stays instant.
+            // the matches, so per-keystroke re-filtering stays instant.
             .appAnimation(AppMotion.stateSwap, value: routeKey)
         }
     }
@@ -208,24 +216,25 @@ struct AIGuideView: View {
     }
 
     private var routeKey: RouteKey {
-        RouteKey(searching: !searchText.isEmpty, mode: viewMode)
+        RouteKey(searching: !trimmedQuery.isEmpty, mode: viewMode)
     }
 
     /// Flat search results (and the empty state) — shown in both modes. Verbatim
     /// from the prior implementation.
     @ViewBuilder
-    private var searchResults: some View {
-        if filteredRows.isEmpty {
-            ContentUnavailableView.search(text: searchText)
+    private func searchResults(_ rows: [AIGuideTool], query: String) -> some View {
+        if rows.isEmpty {
+            ContentUnavailableView.search(text: query)
                 .frame(maxWidth: .infinity)
         } else {
             LazyVGrid(columns: cardColumns, alignment: .leading, spacing: 16) {
-                ForEach(filteredRows) { row in
+                ForEach(rows) { row in
                     AIGuideToolCard(
                         row: row,
                         categoryTitle: categoryTitle(row.category),
+                        editingToolName: $editingToolName,
                         onSave: saveOverride,
-                        onReset: { service.clearOverride(toolName: row.name) }
+                        onReset: { resetOverride(row.name) }
                     )
                 }
             }
@@ -267,9 +276,9 @@ struct AIGuideView: View {
 
     // MARK: - Tile launchpad (default mode)
 
-    private var tileLaunchpad: some View {
+    private func tileLaunchpad(_ groups: [Group]) -> some View {
         LazyVGrid(columns: tileColumns, alignment: .leading, spacing: 16) {
-            ForEach(grouped, id: \.category.id) { group in
+            ForEach(groups, id: \.category.id) { group in
                 AIGuideCategoryTile(
                     category: group.category,
                     toolCount: group.rows.count,
@@ -295,14 +304,15 @@ struct AIGuideView: View {
 
     // MARK: - Full grid ("See Everything" mode, verbatim from before)
 
-    private var everythingGrid: some View {
+    private func everythingGrid(_ groups: [Group]) -> some View {
         LazyVGrid(columns: cardColumns, alignment: .leading, spacing: 16) {
-            ForEach(grouped, id: \.category.id) { group in
+            ForEach(groups, id: \.category.id) { group in
                 AIGuideCategoryCard(
                     category: group.category,
                     rows: group.rows,
+                    editingToolName: $editingToolName,
                     onSave: saveOverride,
-                    onReset: { service.clearOverride(toolName: $0.name) }
+                    onReset: { resetOverride($0.name) }
                 )
             }
         }
@@ -311,7 +321,7 @@ struct AIGuideView: View {
     // MARK: - Focus overlay (dim backdrop + centered panel)
 
     @ViewBuilder
-    private func focusOverlay(_ g: (category: AIGuideCatalog.Category, rows: [AIGuideTool])) -> some View {
+    private func focusOverlay(_ g: Group) -> some View {
         // Backdrop: dim + tap-to-close. Blur is applied to the GRID (see body),
         // so the panel stays crisp. Hidden from VoiceOver — it never lands here.
         Color.black.opacity(0.32)
@@ -324,11 +334,14 @@ struct AIGuideView: View {
         AIGuideFocusPanel(
             category: g.category,
             rows: g.rows,
-            editingToolName: $focusEditingToolName,
+            editingToolName: $editingToolName,
             onSave: saveOverride,
-            onReset: { service.clearOverride(toolName: $0.name) },
+            onReset: { resetOverride($0.name) },
             onClose: { close() }
         )
+        // Focusable, so it can take the keyboard and hear Esc before a click.
+        .focusable()
+        .focusEffectDisabled()
         .focused($panelFocused)
         .frame(maxWidth: 560)
         .frame(maxHeight: panelMaxHeight)
@@ -341,7 +354,7 @@ struct AIGuideView: View {
             // Single, edit-aware Esc owner for the panel: cancel an in-progress
             // inline edit first; close the panel only when nothing is editing —
             // so a mid-edit Esc can never lose the panel + draft.
-            if focusEditingToolName != nil { focusEditingToolName = nil } else { close() }
+            if editingToolName != nil { editingToolName = nil } else { close() }
         }
         .transition(reduceMotion
                     ? .opacity
@@ -354,13 +367,13 @@ struct AIGuideView: View {
 
     /// Cap the panel to the visible viewport so tall categories scroll inside.
     private var panelMaxHeight: CGFloat {
-        rootSize.height > 0 ? min(rootSize.height - 96, rootSize.height * 0.82) : 560
+        rootSize.height > 0 ? max(120, min(rootSize.height - 96, rootSize.height * 0.82)) : 560
     }
 
     /// The tapped tile's center as a `UnitPoint`, for the scale-from-tile anchor.
     /// Falls back to `.center` before the frame/size are known.
     private func anchorPoint(for id: String) -> UnitPoint {
-        guard let f = tileFrames[id], rootSize.width > 0, rootSize.height > 0 else { return .center }
+        guard let f = tileFrames.byID[id], rootSize.width > 0, rootSize.height > 0 else { return .center }
         return UnitPoint(x: min(max(f.midX / rootSize.width, 0), 1),
                          y: min(max(f.midY / rootSize.height, 0), 1))
     }
@@ -368,6 +381,7 @@ struct AIGuideView: View {
     // MARK: - open / close
 
     private func open(_ id: String) {
+        editingToolName = nil
         if reduceMotion {
             focusedCategoryID = id                       // instant; .opacity cross-fades
         } else {
@@ -375,6 +389,7 @@ struct AIGuideView: View {
         }
         // Move keyboard + VoiceOver focus into the panel once it mounts.
         DispatchQueue.main.async {
+            guard focusedCategoryID == id else { return }   // closed meanwhile
             panelFocused = true
             a11yPanel = true
         }
@@ -384,13 +399,17 @@ struct AIGuideView: View {
         let returning = focusedCategoryID
         panelFocused = false
         // A reopened panel should start collapsed, not mid-edit.
-        focusEditingToolName = nil
+        editingToolName = nil
         if reduceMotion {
             focusedCategoryID = nil
         } else {
             withAnimation(AppMotion.hero) { focusedCategoryID = nil }
         }
-        if let returning { DispatchQueue.main.async { a11yTile = returning } }
+        if let returning {
+            DispatchQueue.main.async {
+                if focusedCategoryID == nil { a11yTile = returning }
+            }
+        }
     }
 
     // MARK: - My Guides widget

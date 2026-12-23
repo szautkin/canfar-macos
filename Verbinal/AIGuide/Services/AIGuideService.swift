@@ -44,12 +44,12 @@ final class AIGuideService {
 
     // Validation caps — generous enough for a re-tuning paragraph, bounded so a
     // pathological value can't bloat the wire manifest or a tool-call response.
-    static let maxDescriptionChars = 600
-    static let maxBodyChars = 4000
+    nonisolated static let maxDescriptionChars = 600
+    nonisolated static let maxBodyChars = 4000
 
     /// Where each change to what assistants are told is recorded — the AI
     /// Guide screen's and an assistant's alike (plan 23 C).
-    private let changes: ChangeLog
+    let changes: ChangeLog
 
     init(database: AppDatabase = .shared, changes: ChangeLog = .shared) {
         self.db = database
@@ -60,27 +60,38 @@ final class AIGuideService {
 
     // MARK: - Read / merge
 
-    /// Reload both in-memory mirrors from the DB (live rows only).
+    /// Reload both in-memory mirrors from the DB (live rows only), as one
+    /// read so they agree.
     func reload() {
         do {
-            let ovRows = try db.reader.read { d in
-                try Row.fetchAll(d, sql: "SELECT toolName, userDescription FROM aiToolOverride WHERE deletedAt IS NULL")
+            let (ovRows, gRows) = try db.reader.read { d in
+                (try Row.fetchAll(d, sql: "SELECT toolName, userDescription FROM aiToolOverride WHERE deletedAt IS NULL"),
+                 try Self.guideRows(d))
             }
             overrides = Dictionary(uniqueKeysWithValues: ovRows.compactMap { row -> (String, String)? in
                 guard let name: String = row["toolName"], let desc: String = row["userDescription"] else { return nil }
                 return (name, desc)
             })
-
-            let gRows = try db.reader.read { d in
-                try Row.fetchAll(d, sql: """
-                    SELECT uuid, name, description, body FROM aiGuideTool
-                    WHERE deletedAt IS NULL ORDER BY orderIndex ASC, name ASC
-                    """)
-            }
             guides = gRows.compactMap { Self.guide(from: $0) }
         } catch {
             Self.logger.error("reload failed: \(error.localizedDescription, privacy: .public)")
         }
+    }
+
+    /// The guides alone, after a change to one of them.
+    private func reloadGuides() {
+        do {
+            guides = try db.reader.read { try Self.guideRows($0) }.compactMap { Self.guide(from: $0) }
+        } catch {
+            Self.logger.error("reload failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    nonisolated private static func guideRows(_ d: Database) throws -> [Row] {
+        try Row.fetchAll(d, sql: """
+            SELECT uuid, name, description, body FROM aiGuideTool
+            WHERE deletedAt IS NULL ORDER BY orderIndex ASC, name ASC
+            """)
     }
 
     func effectiveDescription(toolName: String, default def: String) -> String {
@@ -117,7 +128,7 @@ final class AIGuideService {
         guard trimmed.count <= Self.maxDescriptionChars else {
             throw AIGuideError.tooLong(field: "Description", limit: Self.maxDescriptionChars)
         }
-        if trimmed.isEmpty { clearOverride(toolName: toolName); return }
+        if trimmed.isEmpty { try clearOverride(toolName: toolName); return }
 
         let now = Self.iso(Date())
         do {
@@ -140,11 +151,12 @@ final class AIGuideService {
             Self.logger.error("setOverride failed: \(error.localizedDescription, privacy: .public)")
             changes.failed("set_tool_description", "the description of \(toolName) for assistants",
                            because: error.localizedDescription)
+            throw error
         }
     }
 
     /// Reset a tool to its built-in description (soft-delete the override row).
-    func clearOverride(toolName: String) {
+    func clearOverride(toolName: String) throws {
         guard overrides[toolName] != nil else { return }
         let now = Self.iso(Date())
         do {
@@ -161,6 +173,7 @@ final class AIGuideService {
             Self.logger.error("clearOverride failed: \(error.localizedDescription, privacy: .public)")
             changes.failed("clear_tool_description", "\(toolName)'s description back to the built-in one",
                            because: error.localizedDescription)
+            throw error
         }
     }
 
@@ -171,25 +184,27 @@ final class AIGuideService {
     @discardableResult
     func addGuide(name: String, description: String, body: String?) throws -> AIGuideToolEntry {
         let slug = try validatedName(name, excluding: nil)
-        let desc = try validatedDescription(description)
-        let bod = try validatedBody(body)
+        let desc = try Self.checkedDescription(description)
+        let bod = try Self.checkedBody(body)
 
         let entry = AIGuideToolEntry(id: UUID(), name: slug, description: desc, body: bod)
-        let order = guides.count
         let now = Self.iso(Date())
         do {
             try db.writer.write { [deviceID] d in
+                // After the last live one: counting them repeats a number once one is deleted.
+                let order = try Int.fetchOne(d, sql: "SELECT COALESCE(MAX(orderIndex), -1) + 1 FROM aiGuideTool WHERE deletedAt IS NULL")
                 try d.execute(sql: """
                     INSERT INTO aiGuideTool
                         (uuid, name, description, body, orderIndex, createdAt, updatedAt, version, deletedAt, lastWriterDeviceID)
                     VALUES (?, ?, ?, ?, ?, ?, ?, 1, NULL, ?)
                     """, arguments: [entry.id.uuidString, slug, desc, bod, order, now, now, deviceID])
             }
-            reload()
+            reloadGuides()
             changes.done("add_guide_tool", "the guide \(slug) for assistants")
         } catch {
             Self.logger.error("addGuide failed: \(error.localizedDescription, privacy: .public)")
             changes.failed("add_guide_tool", "the guide \(slug) for assistants", because: error.localizedDescription)
+            throw error
         }
         return entry
     }
@@ -197,8 +212,8 @@ final class AIGuideService {
     /// Update an existing guide. Re-validates the (possibly changed) name.
     func updateGuide(id: UUID, name: String, description: String, body: String?) throws {
         let slug = try validatedName(name, excluding: id)
-        let desc = try validatedDescription(description)
-        let bod = try validatedBody(body)
+        let desc = try Self.checkedDescription(description)
+        let bod = try Self.checkedBody(body)
         let now = Self.iso(Date())
         do {
             try db.writer.write { [deviceID] d in
@@ -207,17 +222,19 @@ final class AIGuideService {
                     SET name = ?, description = ?, body = ?, updatedAt = ?, version = version + 1, lastWriterDeviceID = ?
                     WHERE uuid = ? AND deletedAt IS NULL
                     """, arguments: [slug, desc, bod, now, deviceID, id.uuidString])
+                guard d.changesCount > 0 else { throw AIGuideError.notFound }
             }
-            reload()
+            reloadGuides()
             changes.done("update_guide_tool", "the guide \(slug) for assistants")
         } catch {
             Self.logger.error("updateGuide failed: \(error.localizedDescription, privacy: .public)")
             changes.failed("update_guide_tool", "the guide \(slug) for assistants", because: error.localizedDescription)
+            throw error
         }
     }
 
     /// Soft-delete a guide tool.
-    func deleteGuide(id: UUID) {
+    func deleteGuide(id: UUID) throws {
         let what = "the guide \(guides.first { $0.id == id }?.name ?? id.uuidString) for assistants"
         let now = Self.iso(Date())
         do {
@@ -227,12 +244,14 @@ final class AIGuideService {
                     SET deletedAt = ?, updatedAt = ?, version = version + 1, lastWriterDeviceID = ?
                     WHERE uuid = ? AND deletedAt IS NULL
                     """, arguments: [now, now, deviceID, id.uuidString])
+                guard d.changesCount > 0 else { throw AIGuideError.notFound }
             }
-            reload()
+            reloadGuides()
             changes.done("delete_guide_tool", what)
         } catch {
             Self.logger.error("deleteGuide failed: \(error.localizedDescription, privacy: .public)")
             changes.failed("delete_guide_tool", what, because: error.localizedDescription)
+            throw error
         }
     }
 
@@ -247,20 +266,23 @@ final class AIGuideService {
         return slug
     }
 
-    private func validatedDescription(_ raw: String) throws -> String {
+    /// A guide's description as it is kept: trimmed, not empty, within the cap.
+    nonisolated static func checkedDescription(_ raw: String) throws -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.count <= Self.maxDescriptionChars else {
-            throw AIGuideError.tooLong(field: "Description", limit: Self.maxDescriptionChars)
+        guard !trimmed.isEmpty else { throw AIGuideError.descriptionEmpty }
+        guard trimmed.count <= maxDescriptionChars else {
+            throw AIGuideError.tooLong(field: "Description", limit: maxDescriptionChars)
         }
         return trimmed
     }
 
-    private func validatedBody(_ raw: String?) throws -> String? {
+    /// A guide's body as it is kept: nil when blank.
+    nonisolated static func checkedBody(_ raw: String?) throws -> String? {
         guard let raw else { return nil }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
-        guard trimmed.count <= Self.maxBodyChars else {
-            throw AIGuideError.tooLong(field: "Instructions", limit: Self.maxBodyChars)
+        guard trimmed.count <= maxBodyChars else {
+            throw AIGuideError.tooLong(field: "Instructions", limit: maxBodyChars)
         }
         return trimmed
     }
@@ -274,11 +296,10 @@ final class AIGuideService {
         for ch in s.lowercased() {
             if ch.isASCII, ch.isLetter || ch.isNumber {
                 out.append(ch)
-            } else if ch == " " || ch == "-" || ch == "_" || ch == "." {
+            } else if ch == " " || ch == "-" || ch == "_" || ch == ".", out.last != "_" {
                 out.append("_")
             }
         }
-        while out.contains("__") { out = out.replacingOccurrences(of: "__", with: "_") }
         return out.trimmingCharacters(in: CharacterSet(charactersIn: "_"))
     }
 

@@ -16,11 +16,11 @@ import SwiftUI
 struct AIGuideCategoryCard: View {
     let category: AIGuideCatalog.Category
     let rows: [AIGuideTool]
-    /// Card-owned edit target — one-at-a-time within this card.
-    @State private var editingToolName: String?
+    /// The screen's one edit target: two open editors would both claim ⌘↩.
+    @Binding var editingToolName: String?
     /// Persist an override; `nil` on success, else an inline error string.
     let onSave: (_ toolName: String, _ description: String) -> String?
-    let onReset: (AIGuideTool) -> Void
+    let onReset: (AIGuideTool) -> String?
 
     var body: some View {
         GroupBox {

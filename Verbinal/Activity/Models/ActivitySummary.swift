@@ -12,7 +12,7 @@ import VerbinalKit
 /// bar becomes furniture.
 enum ActivitySummary {
     /// One task in the expanded list: what it is, and where it got to.
-    struct Line: Equatable {
+    struct Line: Equatable, Identifiable {
         let title: String
         let detail: String
         let progress: TaskProgress
@@ -118,9 +118,10 @@ enum ActivitySummary {
 
     /// At the precision a person reads: under a second is "just now".
     static func duration(_ seconds: TimeInterval) -> String {
-        let whole = Int(seconds)
+        guard seconds.isFinite, seconds >= 1 else { return String(localized: "just now") }
+        // Held within what an Int takes.
+        let whole = Int(min(seconds, 1e12))
         switch seconds {
-        case ..<1: return String(localized: "just now")
         case ..<60: return "\(whole)s"
         case ..<3600: return "\(whole / 60)m \(whole % 60)s"
         default: return "\(whole / 3600)h \(whole % 3600 / 60)m"

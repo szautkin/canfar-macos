@@ -67,14 +67,10 @@ struct PauseActivityTool: JSONReadTool {
     private static func act(_ registry: TaskRegistry, _ args: Args, pause: Bool) async throws -> ListActivityTool.Entry {
         let initiator = Initiator.current
         return try await MainActor.run {
-            let refusal = pause ? registry.pause(args.id, by: initiator, why: args.reason)
-                                : registry.resume(args.id, by: initiator, why: args.reason)
-            if let refusal {
-                throw registry.task(args.id) == nil ? ToolFailureReason.unknownTarget(refusal)
-                                                    : ToolFailureReason.invalidArgument(refusal)
+            try ActivityControl.entry(after: args.id, in: registry) {
+                pause ? registry.pause(args.id, by: initiator, why: args.reason)
+                      : registry.resume(args.id, by: initiator, why: args.reason)
             }
-            guard let task = registry.task(args.id) else { throw ToolFailureReason.unknownTarget("No task \(args.id).") }
-            return ListActivityTool.Entry(task, now: Date())
         }
     }
 }
@@ -111,12 +107,27 @@ struct RetryActivityTool: JSONReadTool {
     func handle(_ args: Args, context: AIToolContext) async throws -> Output {
         let initiator = Initiator.current
         return try await MainActor.run {
-            if let refusal = registry.retry(args.id, by: initiator) {
-                throw registry.task(args.id) == nil ? ToolFailureReason.unknownTarget(refusal)
-                                                    : ToolFailureReason.invalidArgument(refusal)
-            }
-            guard let task = registry.task(args.id) else { throw ToolFailureReason.unknownTarget("No task \(args.id).") }
-            return Output(task: ListActivityTool.Entry(task, now: Date()))
+            Output(task: try ActivityControl.entry(after: args.id, in: registry) {
+                registry.retry(args.id, by: initiator)
+            })
         }
+    }
+}
+
+/// What pausing, resuming and retrying answer alike.
+private enum ActivityControl {
+    /// Runs `act`, which answers why not, and reads task `id` as it then stands.
+    @MainActor
+    static func entry(after id: Int, in registry: TaskRegistry, _ act: () -> String?) throws -> ListActivityTool.Entry {
+        // Read first: what `act` sets going can begin tasks, which drops a
+        // finished one off a full bar — after it has been done.
+        let before = registry.task(id)
+        if let refusal = act() {
+            throw before == nil ? ToolFailureReason.unknownTarget(refusal) : ToolFailureReason.invalidArgument(refusal)
+        }
+        if let task = registry.task(id) { return ListActivityTool.Entry(task, now: Date()) }
+        guard var task = before else { throw ToolFailureReason.unknownTarget("No task \(id).") }
+        task.canRetry = false
+        return ListActivityTool.Entry(task, now: Date())
     }
 }
