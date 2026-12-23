@@ -36,18 +36,11 @@ extension AppState {
     #endif
 
     enum AppAction {
-        case openFITS(url: URL)
-        case openCube(url: URL)
         case searchCoordinates(ra: Double, dec: Double)
     }
 
-    /// Files open through the router, which runs the open itself (plan 56).
     func dispatch(_ action: AppAction) {
         switch action {
-        case .openFITS(let url):
-            open(url, in: .astronomy(.fits))
-        case .openCube(let url):
-            open(url, in: .astronomy(.cube))
         case .searchCoordinates(let ra, let dec):
             pendingSearchCoordinate = PendingCoordinate(ra: ra, dec: dec)
             navigateTo(.search)

@@ -1,0 +1,272 @@
+{
+ "batch": "P2-B10",
+ "findings": [
+  {
+   "id": "NR-P2-088",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Views/ContentView.swift",
+   "title": "Stacked `.sheet(item:)` modifiers on root ZStack contradict single-sheet guarantee",
+   "status": "already-ok",
+   "note": "Several .sheet modifiers on one view are supported on macOS 14.4: a second waits for the first, none is lost. Unifying would put URL and model payloads into ActiveSheet, whose rawValue and title name hint screens (AppState.swift, UIPointer/AppState+UIScreens.swift:32)."
+  },
+  {
+   "id": "NR-P2-089",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Views/ContentView.swift",
+   "title": "Stale StorageBrowserModel persists across sign-out, account switch, and endpoint changes",
+   "status": "fixed",
+   "note": "The browser was kept after sign-out, so another account saw the first one's listing. It is now shown only when its username is the signed-in one, else rebuilt, in a task keyed on the username. Endpoints are read live (liveEndpoints).",
+   "tests": [
+    "StorageBrowserAccountTests.testAnotherAccountGetsItsOwnBrowser"
+   ]
+  },
+  {
+   "id": "NR-P2-090",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Views/ContentView.swift",
+   "title": "File Browser and Storage open handlers bypass Spec Viewer for non-FITS spectrum files",
+   "status": "by-design",
+   "note": "docs/plans/56-figure-source-and-opening.md:11: CSV and ECSV files in the Storage and file browsers open in their apps; a text file is not taken for a spectrum by extension alone."
+  },
+  {
+   "id": "NR-P2-091",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Views/DashboardView.swift",
+   "title": "`apply(_ request:)` misroutes headless/custom images and leaks resources to `sessionLaunchModel`",
+   "status": "fixed",
+   "note": "A catalogue image with headless and other types, asked on the Headless tab, went to the Standard form; it now goes to the Headless form. The other two cases are not defects: a custom image is the Advanced tab's by the tool's description, and headlessLaunchModel is never nil here (DashboardModels.headless).",
+   "tests": [
+    "HeadlessGPUTests"
+   ]
+  },
+  {
+   "id": "NR-P2-092",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Views/DashboardView.swift",
+   "title": "Stacked `.sheet` modifiers, unguarded nil sheet body, and unconditional `openLaunchFormAfterDiscovery`",
+   "status": "already-ok",
+   "note": "Two sheets on one view queue. Both discovery models exist whenever the dashboard does (AppState+SignIn.swift:140-170, DashboardView only when signed in), and the headless model is non-optional in DashboardModels, so neither the empty sheet nor the early return is reachable."
+  },
+  {
+   "id": "NR-P2-093",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Views/PortalSettingsTab.swift",
+   "title": "`PortalSettingsTab` does not resync when `appState.username` changes while Settings is open",
+   "status": "fixed",
+   "note": "The pickers no longer hold copies: they read the signed-in account's saved settings, so a switch of account shows at once."
+  },
+  {
+   "id": "NR-P2-094",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Views/PortalSettingsTab.swift",
+   "title": "Changing session type with a shared project name leaves `selectedImageID` stale and mismatched",
+   "status": "fixed",
+   "note": "A choice saves once and drops a project or image the new type does not have.",
+   "tests": [
+    "PortalSettingsDefaultsTests.testAnImageTheNewTypeDoesNotHaveIsNotKept"
+   ]
+  },
+  {
+   "id": "NR-P2-095",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Views/PortalSettingsTab.swift",
+   "title": "`isSyncing` guard is defeated by SwiftUI `.onChange` timing, causing write-echo and silent default saves",
+   "status": "fixed",
+   "note": "No sync, onChange or isSyncing: disk is written only from a picker's own setter, so opening Settings writes nothing and shows 'No default' when nothing is saved. Clear All is one write.",
+   "tests": [
+    "PortalSettingsDefaultsTests.testASizeNoLongerOfferedShowsAsThePlatformsDefault"
+   ]
+  },
+  {
+   "id": "NR-P2-128",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Views/SettingsPlacement.swift",
+   "title": "`SettingsPlacementReader.Probe` leaks NotificationCenter observers due to missing `deinit`",
+   "status": "fixed",
+   "note": "Probe removes its observers in deinit too."
+  },
+  {
+   "id": "NR-P2-133",
+   "severity": "S2",
+   "category": "DRY",
+   "file": "Verbinal/Views/ContentViewToolbars.swift",
+   "title": "Triplicated toolbar builders break DRY and destroy SwiftUI chrome identity on mode switches",
+   "status": "fixed",
+   "note": "The three builders are one modeToolbar view, so a mode switch keeps it. Same items and spacers; the Portal subtitle now cross-fades as the others did."
+  },
+  {
+   "id": "NR-P2-230",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Views/ContentViewToolbars.swift",
+   "title": "Empty `firstName` renders a blank account toolbar label instead of falling back to `username`",
+   "status": "fixed",
+   "note": "A blank button cannot happen (AuthService.parseUserXML turns empty elements into nil), but a last name alone was ignored; names are joined, else the username.",
+   "tests": [
+    "ToolbarContentTests.testTheAccountIsNamedByWhatItsProfileHoldsElseByItsUsername"
+   ]
+  },
+  {
+   "id": "NR-P2-231",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Views/ContentViewToolbars.swift",
+   "title": "Pending-proposals toolbar button lacks `.hitArea()` and VoiceOver badge count",
+   "status": "fixed",
+   "note": "hitArea on icon and badge together; the count is the button's accessibility value."
+  },
+  {
+   "id": "NR-P2-232",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Views/DashboardView.swift",
+   "title": "Row-offset `ForEach` identity resets Portal card `@State` on breakpoint resize or card appearance",
+   "status": "fixed",
+   "note": "A card moving row on crossing 1000 pt was a new view and lost its filter and open sheets. The Grid is replaced by PortalGrid, a Layout over one ForEach keyed by card, placing by PortalLayout.rows.",
+   "tests": [
+    "PortalLayoutTests.testTheGridStacksOnlyTheRowsThatHoldACard"
+   ]
+  },
+  {
+   "id": "NR-P2-233",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Views/LandingView.swift",
+   "title": "`columnCount(_:)` traps on non-finite widths and leaves 0pt horizontal margin at column multiples",
+   "status": "by-design",
+   "note": "A window never gives a non-finite width. Tiles flush within a few points above a boundary is flex-wrap of full-size tiles (plan 84 D4, columnCount's comment, LandingLayoutTests); a margin would move the breakpoints."
+  },
+  {
+   "id": "NR-P2-234",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Views/LandingView.swift",
+   "title": "Addon tile click silently discards `AddonRegistry.activate` failure result",
+   "status": "fixed",
+   "note": "A false from activate now says 'Could not open …' in the toolbar status. activate only fails on encoding; a launch failure in its completion handler is still only logged (kit AddonRegistry, outside this batch)."
+  },
+  {
+   "id": "NR-P2-235",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Views/PortalLayout.swift",
+   "title": "`PortalLayout.width(ofSpan:in:)` exceeds available `width` when `width < 32`",
+   "status": "fixed",
+   "note": "The card width is clamped to the room there is.",
+   "tests": [
+    "PortalLayoutTests.testNoCardIsWiderThanTheRoomThereIs"
+   ]
+  },
+  {
+   "id": "NR-P2-236",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Views/PortalSettingsTab.swift",
+   "title": "\"Refresh Now\" silently swallows fetch errors via `try?` and uses an uncancellable `Task`",
+   "status": "fixed",
+   "note": "A failed refresh now says why beside the button. Sign-out already cancels the fetch (PortalImageCacheService.clear)."
+  },
+  {
+   "id": "NR-P2-237",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Views/SettingsPlacement.swift",
+   "title": "`Probe.closed()` does not reset `shown = false`, breaking re-centering after occluded close",
+   "status": "fixed",
+   "note": "closed() resets shown, so the next opening is placed afresh."
+  },
+  {
+   "id": "NR-P2-278",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Views/PortalSettingsTab.swift",
+   "title": "Duplicated excluded session-type list `[\"headless\", \"desktop-app\"]` across Settings and Services",
+   "status": "fixed",
+   "note": "SessionService.excludedTypes is the one set, used by SessionLaunchModel and the Settings tab."
+  },
+  {
+   "id": "NR-P2-302",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Views/LandingView.swift",
+   "title": "Duplicate `NSImage` symbol lookups per tile on every resize frame and hover state change",
+   "status": "fixed",
+   "note": "The icon lookup is made once per name (Image(symbol:) already cached its own), and skipped when the fallback is the same."
+  },
+  {
+   "id": "NR-P2-303",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Views/MainWindowMinimum.swift",
+   "title": "`mainWindowMinimum(_:)` unnecessarily subscribes the root window view to `appState.currentMode`",
+   "status": "fixed",
+   "note": "mainWindowMinimum no longer takes AppState or reads currentMode."
+  },
+  {
+   "id": "NR-P2-306",
+   "severity": "S3",
+   "category": "REDUND",
+   "file": "Verbinal/Views/ContentView.swift",
+   "title": "Redundant local `showAbout` `@State` + `.onChange` bridge to `appState.activeSheet`",
+   "status": "fixed",
+   "note": "showAbout, its bridge and the toolbar parameter are gone; the button sets activeSheet."
+  },
+  {
+   "id": "NR-P2-307",
+   "severity": "S3",
+   "category": "REDUND",
+   "file": "Verbinal/Views/SettingsView.swift",
+   "title": "Redundant nested `#if os(macOS)` guards, redundant `.environment(appState)`, and stale locale comment",
+   "status": "fixed",
+   "note": "Nested os(macOS) guards and repeated .environment(appState) removed; the locale comment says next launch."
+  },
+  {
+   "id": "NR-P2-315",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "Verbinal/Views/ContentView.swift",
+   "title": "Direct `@AppStorage` for `welcomeSeenVersion` leaks `UserDefaults.standard` into tests",
+   "status": "already-ok",
+   "note": "@AppStorage reads the view's default store, which tests replace: .defaultAppStorage in VerbinalTests/Helpers/TermsForTests.swift:36 and LegalAgreementGateTests.swift:116."
+  },
+  {
+   "id": "NR-P2-326",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/Views/SettingsView.swift",
+   "title": "Audit list displays truncation caption when exactly 5 entries exist",
+   "status": "fixed",
+   "note": "Six entries are asked for, five shown, the caption only when there are more."
+  },
+  {
+   "id": "NR-P2-327",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/Views/SettingsView.swift",
+   "title": "`SettingsOpener` in `ContentView` stops responding to `open_settings` when main window is closed",
+   "status": "fixed",
+   "note": "open_settings with the main window closed was heard by nothing. The main window is brought back and Settings opened by the action SettingsOpener handed to AppWindows.",
+   "tests": [
+    "AppWindowsTests.testSettingsAskedWithNoMainWindowBringsItBackAndOpens"
+   ]
+  },
+  {
+   "id": "NR-P2-358",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/Views/LandingView.swift",
+   "title": "Dead iOS branches, redundant wrapper, private \"shared\" extension, and stale layout comments",
+   "status": "partial",
+   "note": "Stale comments fixed and the one-line wrapper removed. The iOS branches are left: the file is compiled out of iOS by project.yml:192, so they are inert; trustBadge stays private since only this file draws it."
+  }
+ ]
+}

@@ -74,4 +74,18 @@ final class AppWindowsTests: XCTestCase {
         XCTAssertFalse(settings.isVisible, "Settings closes")
         XCTAssertTrue(main.isVisible, "the main window shows the sheet")
     }
+    /// open_settings with the main window closed was heard by nothing.
+    func testSettingsAskedWithNoMainWindowBringsItBackAndOpens() {
+        let places = UIWindowPlaces()
+        let windows = AppWindows(places: places) { _ in }
+        var opened: [String] = []
+        windows.openMain = { opened.append("main") }
+        windows.openSettings = { opened.append("settings") }
+        windows.openSettingsIfMainClosed()
+        XCTAssertEqual(opened, ["main", "settings"])
+        let main = window(.main, in: places, x: 100)
+        defer { main.close() }
+        windows.openSettingsIfMainClosed()
+        XCTAssertEqual(opened.count, 2, "with a main window, the window itself opens Settings")
+    }
 }

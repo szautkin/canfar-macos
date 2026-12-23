@@ -17,21 +17,7 @@ struct SessionCardView: View {
         VStack(spacing: 10) {
             // Icon + status
             HStack {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(typeColor.opacity(0.15))
-                    if let assetName = typeImageAsset {
-                        Image(assetName)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 32, height: 32)
-                    } else {
-                        Image(systemName: typeIcon)
-                            .font(.title3)
-                            .foregroundStyle(typeColor)
-                    }
-                }
-                .frame(width: 42, height: 42)
+                SessionTypeIcon(type: session.sessionType, side: 42, artSide: 32, font: .title3, cornerRadius: 8)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(session.sessionName)
@@ -61,8 +47,10 @@ struct SessionCardView: View {
 
             // Info rows
             VStack(alignment: .leading, spacing: 4) {
-                Label(formatTime(session.startedTime), systemImage: "clock")
-                Label(formatTime(session.expiresTime), systemImage: "timer")
+                timeLabel(Text("Started \(formatTime(session.startedTime))"), shown: formatTime(session.startedTime),
+                          systemImage: "clock")
+                timeLabel(Text("Expires \(formatTime(session.expiresTime))"), shown: formatTime(session.expiresTime),
+                          systemImage: "timer")
             }
             .font(.caption2)
             .foregroundStyle(.secondary)
@@ -94,6 +82,8 @@ struct SessionCardView: View {
             }
             .font(.caption2)
             .foregroundStyle(.tertiary)
+            // One line in a narrow card: what does not fit is cut short.
+            .lineLimit(1)
 
             Divider()
 
@@ -135,10 +125,14 @@ struct SessionCardView: View {
     // MARK: - Display Helpers
 
     private var statusColor: Color { SessionDisplay.statusColor(of: session) }
-    private var typeColor: Color { SessionDisplay.typeColor(session.sessionType) }
-    private var typeImageAsset: String? { SessionDisplay.typeImageAsset(session.sessionType) }
-    private var typeIcon: String { SessionDisplay.typeIcon(session.sessionType) }
     private func formatTime(_ s: String) -> String { SessionDisplay.formatTime(s) }
+
+    /// A time the card shows bare, named to the pointer and to VoiceOver.
+    private func timeLabel(_ name: Text, shown: String, systemImage: String) -> some View {
+        Label(shown, systemImage: systemImage)
+            .help(name)
+            .accessibilityLabel(name)
+    }
 
     @ViewBuilder
     private func actionRow(compact: Bool) -> some View {
@@ -146,6 +140,7 @@ struct SessionCardView: View {
             Spacer()
             cardActionButton(
                 label: "Open",
+                name: Text("Open \(session.sessionName)"),
                 systemImage: "arrow.up.forward.square.fill",
                 role: nil,
                 enabled: session.isRunning,
@@ -155,6 +150,7 @@ struct SessionCardView: View {
             )
             cardActionButton(
                 label: "Renew",
+                name: Text("Renew \(session.sessionName)"),
                 systemImage: "clock.arrow.circlepath",
                 role: nil,
                 enabled: session.isRunning,
@@ -165,10 +161,10 @@ struct SessionCardView: View {
             // Each card's Renew and Delete, by session id and by its session's
             // name, so an assistant can point at the one it means (plan 21 N2)
             // and VoiceOver says whose it is.
-            .accessibilityLabel(Text("Renew \(session.sessionName)"))
             .pointable("portal.session.\(session.id).renew")
             cardActionButton(
                 label: "Events",
+                name: Text("Events of \(session.sessionName)"),
                 systemImage: "doc.text.fill",
                 role: nil,
                 enabled: true,
@@ -179,6 +175,7 @@ struct SessionCardView: View {
             .opens("Session Events")
             cardActionButton(
                 label: "Delete",
+                name: Text("Delete \(session.sessionName)"),
                 systemImage: "trash.fill",
                 role: .destructive,
                 enabled: true,
@@ -186,14 +183,13 @@ struct SessionCardView: View {
                 help: "Stop and delete this session",
                 action: onDelete
             )
-            .accessibilityLabel(Text("Delete \(session.sessionName)"))
             .pointable("portal.session.\(session.id).delete")
         }
     }
 
     /// Circular icon-on-tint action button matching the original
     /// CANFAR Science Portal's session-card affordance style.
-    /// Filled SF Symbol on a 28pt circular `accent` (or `red`
+    /// Filled SF Symbol on a 26pt circular `accent` (or `red`
     /// for destructive) background, with the action label kept
     /// underneath in caption2 — gives users coming from the web
     /// UI the recognisable visual language plus the discoverable
@@ -202,6 +198,7 @@ struct SessionCardView: View {
     @ViewBuilder
     private func cardActionButton(
         label: LocalizedStringKey,
+        name: Text,
         systemImage: String,
         role: ButtonRole?,
         enabled: Bool,
@@ -231,6 +228,6 @@ struct SessionCardView: View {
         .buttonStyle(.borderless)
         .disabled(!enabled)
         .help(help)
-        .accessibilityLabel(label)
+        .accessibilityLabel(name)
     }
 }

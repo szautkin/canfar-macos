@@ -75,12 +75,16 @@ extension ViewerTabHosting {
         }
     }
 
-    /// Closes the tabs nothing was ever opened in, keeping `kept` focused.
+    /// Closes the tabs nothing was ever opened in. The tab in front stays in
+    /// front — the person may have chosen another while `kept` loaded.
     private func closeEmptyTabs(besides kept: Document) {
+        let front = focusedTab
         for tab in tabs where tab !== kept && tab.fileURL == nil && !tab.document.state.isOpening {
             closeTab(tab)
         }
-        if let index = tabs.firstIndex(where: { $0 === kept }) { activeTabIndex = index }
+        if let index = tabs.firstIndex(where: { $0 === front }) ?? tabs.firstIndex(where: { $0 === kept }) {
+            activeTabIndex = index
+        }
     }
 
     func closeTab(_ tab: Document) {
@@ -96,8 +100,12 @@ extension ViewerTabHosting {
     /// - Returns: the failure reason, or `nil` when the document loaded.
     func openFileDiscardingFailure(url: URL) async -> String? {
         let previous = focusedTab
+        let existing = self.tab(showing: url)
         let tab = await openFile(url: url)
         guard let failure = tab.loadFailure else { return nil }
+        // A tab that was already there is the person's, and one still opening
+        // (the wait was cancelled) has not failed: neither is closed.
+        if tab === existing || tab.document.state.isOpening { return failure }
         // Only hand focus back if nobody moved it while the load ran.
         let stillFocused = focusedTab === tab
         closeTab(tab)

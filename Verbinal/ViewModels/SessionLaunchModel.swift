@@ -34,7 +34,6 @@ final class SessionLaunchModel {
 
     private var imagesByTypeAndProject: [String: [String: [ParsedImage]]] = [:]
     private let userImages: UserImageStore?
-    private let tasks: TaskRegistry
     private let launches: SessionLaunches
     private var cachedImages: [RawImage] = []
 
@@ -48,7 +47,7 @@ final class SessionLaunchModel {
     }
 
     // Default images per session type
-    private static let defaultImageNames: [String: String] = [
+    static let defaultImageNames: [String: String] = [
         "notebook": "astroml:latest",
         "desktop": "desktop:latest",
         "carta": "carta:latest",
@@ -82,7 +81,12 @@ final class SessionLaunchModel {
     var useCustomImage = false
     var customImageUrl = ""
     var repositoryHost = "" {
-        didSet { if oldValue != repositoryHost { onRegistryChanged() } }
+        didSet {
+            guard oldValue != repositoryHost else { return }
+            // A secret typed for one registry is not kept for the next.
+            if !oldValue.isEmpty { repositorySecret = "" }
+            onRegistryChanged()
+        }
     }
     var repositoryUsername = ""
     var repositorySecret = ""
@@ -123,7 +127,6 @@ final class SessionLaunchModel {
     var showRecentLaunchConflict = false
 
     // Callbacks to query session state from SessionListModel
-    var sessionCounter: ((String) -> Int)?
     var totalSessionCounter: (() -> Int)?
     var sessionNamesForType: ((String) -> [String])?
 
@@ -142,7 +145,6 @@ final class SessionLaunchModel {
         self.settingsService = settingsService
         self.userImages = userImages
         self.username = username
-        self.tasks = tasks
         self.launches = SessionLaunches(service: sessionService, tasks: tasks)
         recomputeDefaultFlags()
     }
@@ -172,8 +174,7 @@ final class SessionLaunchModel {
                                 username: self.username,
                                 imageService: self.imageService
                             )
-                            self.apply(cache: fresh)
-                            self.applyDefaults()
+                            self.takeFresh(fresh)
                         } catch {
                             // Silent — we already have the stale data visible
                         }
@@ -214,21 +215,20 @@ final class SessionLaunchModel {
                 username: username,
                 imageService: imageService
             )
-            apply(cache: fresh)
-            applyDefaults()
+            takeFresh(fresh)
             options.finish(attempt, with: .success(Date()))
         } catch {
             options.finish(attempt, with: .failure(error))
         }
     }
 
-    private func apply(cache: PortalImageCache) {
+    func apply(cache: PortalImageCache) {
         // The images the person added join the catalogue here, not in the
         // cache, so taking one out shows without waiting for a refresh.
         cachedImages = userImages?.merged(into: cache.images) ?? cache.images
-        imagesByTypeAndProject = ImageParser.groupByTypeAndProject(cachedImages)
         repositories = cache.repositories
 
+        // A first registry chosen here regroups by it; so does the call below.
         if repositoryHost.isEmpty, let first = cache.repositories.first {
             repositoryHost = first
         }
@@ -247,50 +247,14 @@ final class SessionLaunchModel {
         generateSessionName()
     }
 
-    /// Apply the user's saved Portal defaults on top of the freshly-loaded data.
-    /// Silently falls through if the saved default no longer exists in the current list.
-    private func applyDefaults() {
-        guard let settings = settingsService?.settings(for: username) else { return }
-
-        // Default session type → triggers the cascade via didSet
-        if let type = settings.defaultSessionType,
-           sessionTypes.contains(type),
-           selectedType != type {
-            selectedType = type
-        }
-
-        // Default project (projects is now populated for the current session type)
-        if let project = settings.defaultProject,
-           projects.contains(project),
-           selectedProject != project {
-            selectedProject = project
-        }
-
-        // Default container image (images list now reflects the chosen project)
-        if let imageID = settings.defaultContainerImageID,
-           let match = images.first(where: { $0.id == imageID }) {
-            selectedImage = match
-        }
-
-        // Default resources (falls back to context defaults if saved values are out of range)
-        if let type = settings.defaultResourceType {
-            resourceType = type
-            if type == "fixed" {
-                if let c = settings.defaultCores, coreOptions.contains(c) { cores = c }
-                if let r = settings.defaultRam, ramOptions.contains(r) { ram = r }
-                if let g = settings.defaultGpus { gpus = gpuOffer.offersAny ? min(g, 1) : 0 }
-            }
-        }
-    }
-
     /// Cached "current selection matches saved default" flags.
     ///
     /// Recomputed eagerly via ``recomputeDefaultFlags()`` whenever an input
     /// changes (session type / resource type / cores / ram / gpus, through
     /// their `didSet`) or the saved defaults are toggled — instead of
     /// re-reading `settingsService.settings(for:)` on every SwiftUI body
-    /// evaluation (ticket 059). Exposed read-only so views observe a plain
-    /// stored property and nothing mutates model state during rendering.
+    /// evaluation (ticket 059). Views only read them, so nothing mutates
+    /// model state during rendering.
     var isSelectedSessionTypeDefault = false
     var isSelectedResourcesDefault = false
     // MARK: - Cascading Selection
@@ -323,9 +287,8 @@ final class SessionLaunchModel {
 
         imagesByTypeAndProject = ImageParser.groupByTypeAndProject(filtered)
 
-        let excludedTypes: Set<String> = ["headless", "desktop-app"]
         let availableTypes = Array(Set(imagesByTypeAndProject.keys))
-            .filter { !excludedTypes.contains($0) }
+            .filter { !SessionService.excludedTypes.contains($0) }
             .sorted()
         if !availableTypes.isEmpty {
             sessionTypes = availableTypes
@@ -411,6 +374,13 @@ final class SessionLaunchModel {
         return host.isEmpty || namesRegistry ? image : "\(host)/\(image)"
     }
 
+    /// The last launch's outcome, put away before the next one's progress shows.
+    func clearLaunchOutcome() {
+        guard !isLaunching else { return }
+        launchPhase = .idle
+        launchStatus = ""
+    }
+
     /// The form's own check failed: said like a failed launch, with no
     /// Try Again — the form is to put right.
     private func refuse(_ message: String) {
@@ -422,6 +392,7 @@ final class SessionLaunchModel {
     /// (plan 42). The tab, not what was last launched, says which image: the
     /// Standard tab had launched the Advanced tab's image after it.
     func launch(from tab: FormTab) async {
+        guard !isLaunching else { return }
         useCustomImage = tab == .advanced
         guard !sessionName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             refuse(String(localized: "Session name is required"))
@@ -492,8 +463,9 @@ final class SessionLaunchModel {
                 name: sessionName,
                 type: selectedType,
                 image: imageId,
-                imageLabel: selectedImage?.label ?? customImageUrl,
-                project: selectedProject,
+                // A custom image has its own name and project, not the Standard tab's.
+                imageLabel: useCustomImage ? imageId : selectedImage?.label ?? imageId,
+                project: useCustomImage ? ImageParser.parse(RawImage(id: imageId, types: [])).project : selectedProject,
                 resourceType: resourceType,
                 cores: params.cores,
                 ram: params.ram,
@@ -513,6 +485,13 @@ final class SessionLaunchModel {
 
     /// Relaunches with parameters from a recent launch.
     func relaunch(_ launch: RecentLaunch) async -> Bool {
+        guard !isLaunching else { return false }
+        // A recent launch keeps no command, which a batch job cannot run without.
+        guard launch.type.lowercased() != "headless" else {
+            refuse(String(localized: "A batch job's command is not kept: launch it again from the Headless tab"))
+            launchStatus = String(localized: "Relaunch failed")
+            return false
+        }
         let attempt = launchPhase.begin()
         launchStatus = String(localized: "Relaunching session…")
 
@@ -527,6 +506,11 @@ final class SessionLaunchModel {
             params.cores = launch.cores
             params.ram = launch.ram
             params.gpus = gpus.count
+        } else {
+            // Flexible: no size is asked for, as from the form.
+            params.cores = 0
+            params.ram = 0
+            params.gpus = 0
         }
 
         do {

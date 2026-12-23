@@ -4,6 +4,7 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
+#if os(macOS)
 import SwiftUI
 
 /// Choose 2D FITS vs 3D Cube when opening a file with NAXIS≥3
@@ -26,8 +27,11 @@ struct ViewerChoiceSheet: View {
                 Button("FITS Viewer (2D)") {
                     appState.openPendingViewerChoiceAsFITS()
                 }
-                .keyboardShortcut(.cancelAction)
                 Spacer()
+                Button("Cancel") {
+                    appState.pendingViewerChoiceURL = nil
+                }
+                .keyboardShortcut(.cancelAction)
                 Button("Cube Viewer (3D)") {
                     appState.openPendingViewerChoiceAsCube()
                 }
@@ -36,7 +40,8 @@ struct ViewerChoiceSheet: View {
             }
         }
         .padding(24)
-        .frame(minWidth: 420)
+        .sheetFrame(minWidth: 420)
         .onEscape { appState.pendingViewerChoiceURL = nil }
     }
 }
+#endif

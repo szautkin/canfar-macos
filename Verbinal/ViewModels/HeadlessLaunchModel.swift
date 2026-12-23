@@ -82,6 +82,32 @@ final class HeadlessLaunchModel {
         if let gpus = asked.gpus { self.gpus = gpus }
     }
 
+    /// Keeps the picked image one that its project's list holds: else the list's first.
+    func followProject(in imagesByProject: [String: [ParsedImage]]) {
+        let images = imagesByProject[selectedProject] ?? []
+        if let selectedImage, images.contains(selectedImage) { return }
+        selectedImage = images.first
+    }
+
+    /// With nothing picked yet: the first project's first image, as the Standard form starts.
+    func chooseFirst(in imagesByProject: [String: [ParsedImage]]) {
+        guard selectedProject.isEmpty, selectedImage == nil, let project = imagesByProject.keys.sorted().first else { return }
+        selectedProject = project
+        selectedImage = imagesByProject[project]?.first
+    }
+
+    /// The catalogue changed under the form: an image gone from it is not launched.
+    func follow(_ imagesByProject: [String: [ParsedImage]]) {
+        if selectedProject.isEmpty { chooseFirst(in: imagesByProject) } else { followProject(in: imagesByProject) }
+    }
+
+    /// What the last launch said, put away when the form opens again.
+    func clearOutcome() {
+        guard !isLaunching else { return }
+        launchPhase = .idle
+        launchStatus = ""
+    }
+
     // MARK: - Validation
 
     var canLaunch: Bool {
@@ -95,6 +121,7 @@ final class HeadlessLaunchModel {
     // MARK: - Launch
 
     func launch() async {
+        guard !isLaunching else { return }
         let trimmedName = sessionName.trimmingCharacters(in: .whitespaces)
         let trimmedCmd = cmd.trimmingCharacters(in: .whitespaces)
         let trimmedArgs = args.trimmingCharacters(in: .whitespaces)
@@ -104,6 +131,10 @@ final class HeadlessLaunchModel {
         guard let image = selectedImage else { return refuse(String(localized: "Please select an image")) }
         guard !trimmedCmd.isEmpty else { return refuse(String(localized: "Command is required")) }
         guard replicas >= 1 else { return refuse(String(localized: "Replicas must be at least 1")) }
+        // The longest name the platform gets is the last replica's.
+        guard SessionNameRule.problem(HeadlessService.replicaName(trimmedName, replicas - 1, of: replicas)) == nil else {
+            return refuse(String(localized: "A session's name is at most \(SessionNameRule.maxLength) characters."))
+        }
 
         let attempt = launchPhase.begin()
         launchStatus = String(localized: "Launching headless job…")
@@ -161,15 +192,11 @@ final class HeadlessLaunchModel {
         params: HeadlessLaunchParams,
         image: ParsedImage
     ) {
-        // One RecentLaunch entry per replica so the dashboard's
-        // "Recent Launches" surface shows them individually with their
-        // own ids. Headless launches use the type "headless".
-        for (idx, _) in ids.enumerated() {
-            let displayName = ids.count == 1
-                ? params.name
-                : "\(params.name)-\(idx + 1)"
+        // One RecentLaunch entry per launched replica, under the name the
+        // platform got. Headless launches use the type "headless".
+        for replica in ids.indices {
             let launch = RecentLaunch(
-                name: displayName,
+                name: HeadlessService.replicaName(params.name, replica, of: params.replicas),
                 type: "headless",
                 image: image.id,
                 imageLabel: image.label,

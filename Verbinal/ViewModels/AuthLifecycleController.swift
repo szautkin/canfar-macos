@@ -82,8 +82,13 @@ final class AuthLifecycleController {
     /// Storage and shows the login sheet.
     var onSessionExpired: (@MainActor () -> Void)?
 
-    init(authService: AuthService) {
+    /// Where the renewal's decisions are recorded, each with its reason
+    /// (plan 23 A).
+    private let decisions: DecisionLog
+
+    init(authService: AuthService, decisions: DecisionLog = .shared) {
         self.authService = authService
+        self.decisions = decisions
     }
 
     /// What a renewal came to (plan 34 A).
@@ -170,21 +175,7 @@ final class AuthLifecycleController {
               connectivityProvider() == .satisfied else { return }
         awaitingConnectivity = false
         if isAuthenticated {
-            let (storedToken, _) = await KeychainStorage.loadTokenAway()
-            guard let token = storedToken else {
-                handleTokenExpired()
-                return
-            }
-            switch await authService.validateToken(token) {
-            case .valid:
-                return
-            case .expired:
-                await renew(from: .expiredToken)
-            case .unavailable(let why):
-                settle(.unavailable(why), wasAuthenticated: true)
-            case .networkError:
-                awaitingConnectivity = true
-            }
+            await renew()
         } else {
             await validateStoredToken()
         }
@@ -236,9 +227,11 @@ final class AuthLifecycleController {
     /// `recheckAfter` is checked now, so a session that ended while Verbinal
     /// was away asks to sign in at once, not at the next failing request.
     func recheckIfStale() async {
-        guard isAuthenticated, activity == .idle, renewal == nil,
-              connectivityProvider() != .unsatisfied else { return }
-        if let confirmedAt, now().timeIntervalSince(confirmedAt) < Self.recheckAfter { return }
+        guard activity == .idle, renewal == nil, connectivityProvider() != .unsatisfied else { return }
+        // A launch that could not check the stored sign-in: coming back checks it, as the
+        // network path may not change again.
+        guard isAuthenticated else { return await retryValidationIfConnectivityRestored() }
+        if !awaitingConnectivity, let confirmedAt, now().timeIntervalSince(confirmedAt) < Self.recheckAfter { return }
         await renew()
     }
 
@@ -281,12 +274,13 @@ final class AuthLifecycleController {
         let task = Task { [weak self] () -> Renewal in
             guard let self else { return .ended }
             let outcome = await Renewing.$now.withValue(true) { await self.silentReauth(from: start) }
-            self.settle(outcome, wasAuthenticated: wasAuthenticated)
+            // Signed out meanwhile: that renewal says nothing to anyone.
+            if !Task.isCancelled { self.settle(outcome, wasAuthenticated: wasAuthenticated) }
             return outcome
         }
         renewal = task
         let outcome = await task.value
-        renewal = nil
+        if renewal == task { renewal = nil }
         return outcome
     }
 
@@ -296,6 +290,8 @@ final class AuthLifecycleController {
         case .renewed:
             awaitingConnectivity = false
             confirmedAt = now()
+            // Replaces what a failed check left, such as the offline words.
+            if isAuthenticated { statusMessage = welcomeMessage }
         case .unavailable(let why):
             awaitingConnectivity = true
             statusMessage = String(localized: "CADC's account service is unavailable (\(why)). Verbinal keeps your sign-in and checks it again.")
@@ -330,13 +326,11 @@ final class AuthLifecycleController {
     /// token NOR usable stored credentials. `.offline` means neither
     /// success nor failure could be established — callers must keep the
     /// stored credentials and defer to the connectivity retry path.
-    /// Where the renewal's decisions are recorded, each with its reason
-    /// (plan 23 A).
-    private let decisions: DecisionLog = .shared
-
     private func silentReauth(from start: RenewalStart) async -> Renewal {
         let (storedToken, storedUsername) = await KeychainStorage.loadTokenAway()
-        guard let token = storedToken, let storedUser = storedUsername else {
+        // After each wait: a sign-out meanwhile ends this renewal before it writes anything.
+        if Task.isCancelled { return .ended }
+        guard let token = storedToken, !token.isEmpty, let storedUser = storedUsername else {
             await authService.logout()
             username = ""
             userInfo = nil
@@ -355,9 +349,15 @@ final class AuthLifecycleController {
         // Stage 1: try the stored token — unless the caller knows it is gone.
         // Quiet: a 401 on a good token changes nothing the person sees.
         if start == .storedToken {
-            switch await authService.validateToken(token) {
+            let checked = await authService.validateToken(token)
+            if Task.isCancelled { return .ended }
+            switch checked {
             case .valid(let canonical):
-                if !isAuthenticated || canonical != username { apply(username: canonical, userInfo: nil) }
+                if !isAuthenticated || canonical != username {
+                    let info = await authService.getUserInfo(username: canonical, allowAuthRetry: false)
+                    if Task.isCancelled { return .ended }
+                    apply(username: canonical, userInfo: info)
+                }
                 return .renewed
             case .networkError(let why):
                 // Don't burn the password on a transient network blip —
@@ -376,6 +376,7 @@ final class AuthLifecycleController {
         // Stage 2: token's gone. If the user said Remember-me, the
         // password is in the Keychain; try a fresh login.
         let (_, storedPassword) = await KeychainStorage.loadCredentialsAway()
+        if Task.isCancelled { return .ended }
         if let password = storedPassword, !password.isEmpty {
             statusMessage = String(localized: "Re-authenticating…")
             activity = .renewing
@@ -384,6 +385,10 @@ final class AuthLifecycleController {
                 password: password,
                 rememberMe: true
             )
+            if Task.isCancelled {
+                activity = .idle
+                return .ended
+            }
             if result.success {
                 signedInAt = now()
                 apply(
@@ -401,6 +406,8 @@ final class AuthLifecycleController {
             if !result.isCredentialRejection {
                 activity = .idle
                 decisions.record(.signInKept, "the stored password was kept: CADC did not answer the sign-in (\(result.errorMessage ?? "no reason given"))")
+                // An outage is said as one, not as this Mac being offline.
+                if let why = await authService.accountServiceUnavailable() { return .unavailable(why) }
                 return .offline
             }
             // Password rejected by CADC — likely user changed it.
@@ -425,6 +432,7 @@ final class AuthLifecycleController {
     func clear() async {
         renewal?.cancel()
         renewal = nil
+        awaitingConnectivity = false
         signedInAt = nil
         confirmedAt = nil
         signInReason = nil

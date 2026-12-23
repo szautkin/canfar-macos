@@ -404,6 +404,22 @@ final class RemoteComputeServiceTests: XCTestCase {
         XCTAssertEqual(store.find("fresh")?.state, "ok")
     }
 
+    /// A sign-out while a result is being read: the runs after it are not watched.
+    func testStoppingWhileResumingWatchesNothingMore() async {
+        let store = ComputeRunStore(persistence: nil)
+        store.add(ComputeRun(request("fresh", timeout: 600), author: .user))
+        store.add(ComputeRun(request("lost", timeout: 480), author: .agent, submittedAt: Date().addingTimeInterval(-3 * 24 * 3600)))
+        let registry = TaskRegistry()
+        let compute = RemoteComputeService(
+            runs: store, sessions: sessions, files: files,
+            username: { [user] in user }, configuration: { [image] in .init(image: image, cores: 2, ram: 8) },
+            registryAuth: { nil }, pollInterval: .milliseconds(10), tasks: registry)
+        files.onRead = { @MainActor in compute.stopWatching() }
+
+        await compute.resumeWatching()
+        XCTAssertTrue(registry.tasks.isEmpty, "\"fresh\" was taken up after the stop")
+    }
+
     /// A compute session CANFAR cannot pull the image of is not ready, and
     /// says why — not "starting" for good — and no code is sent to it
     /// (handout 31: ImagePullBackOff for 17 minutes).

@@ -39,16 +39,9 @@ struct ResourceFormSection: View {
                     .pickerStyle(.segmented)
 
                     if let isDefault, let onToggleDefault {
-                        Button(action: onToggleDefault) {
-                            Image(systemName: isDefault ? "star.fill" : "star")
-                                .foregroundStyle(isDefault ? Color.yellow : Color.secondary)
-                                .font(.caption)
-                        }
-                        .buttonStyle(.borderless)
-                        .help(isDefault ? "Current default — tap to clear"
-                                        : "Set current resources as default")
-                        .accessibilityLabel("Save resources as default")
-                        .accessibilityValue(isDefault ? Text("On") : Text("Off"))
+                        DefaultStarButton(isOn: isDefault, tipOn: "Current default — tap to clear",
+                                          tipOff: "Set current resources as default",
+                                          name: "Save resources as default", action: onToggleDefault)
                     }
                 }
             }
@@ -99,9 +92,7 @@ struct GPUCheckbox: View {
 
     var body: some View {
         Toggle("Use a GPU", isOn: $isOn)
-            #if os(macOS)
-            .toggleStyle(.checkbox)
-            #endif
+            .platformCheckboxToggle()
             .disabled(!offered)
             .help(offered ? Text("One GPU for this session; the resources become Fixed") : Text("This platform offers no GPUs"))
             .pointable("portal.launch.gpu")

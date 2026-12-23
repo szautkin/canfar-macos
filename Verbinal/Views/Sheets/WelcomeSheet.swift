@@ -14,8 +14,8 @@ import SwiftUI
 /// been accepted; it stamps `WelcomePreferences.seenVersionKey` on dismiss so
 /// it never reappears for the current version.
 ///
-/// macOS-only — it routes to the macOS-only MCP wizard; the iOS ContentView
-/// switch maps `.welcome` to EmptyView.
+/// macOS-only — it routes to the macOS-only MCP wizard; on iOS `.welcome` is
+/// `iOSWelcomeSheet`.
 struct WelcomeSheet: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
@@ -48,7 +48,7 @@ struct WelcomeSheet: View {
                        line: "See exactly what's inside a session image before you launch it.")
                 pillar(icon: "robot",
                        title: "AI assistant",
-                       line: "Connect Claude Desktop or Claude Code (~60 tools) to drive Verbinal for you.")
+                       line: "Connect Claude Desktop or Claude Code to drive Verbinal for you.")
             }
             .padding(.horizontal, 8)
 
@@ -80,6 +80,8 @@ struct WelcomeSheet: View {
         }
         .padding(28)
         .sheetFrame(width: 440)
+        // Closed any way, an assistant's close_ui too, the card has been seen.
+        .onDisappear { markSeen() }
     }
 
     private func pillar(icon: String, title: LocalizedStringKey, line: LocalizedStringKey) -> some View {

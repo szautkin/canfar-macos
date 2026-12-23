@@ -5,6 +5,7 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import SwiftUI
+import VerbinalKit
 
 /// Pure, view-agnostic decisions for what the toolbars should render.
 ///
@@ -18,35 +19,67 @@ enum ToolbarContent {
     static func showsStatusMessage(_ statusMessage: String) -> Bool {
         !statusMessage.isEmpty
     }
+
+    /// The account menu's name: the person's names, else the username.
+    static func accountName(_ info: UserInfo?, username: String) -> String {
+        let name = [info?.firstName, info?.lastName]
+            .compactMap { $0?.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+        return name.isEmpty ? username : name
+    }
 }
 
 #if os(macOS)
 extension ContentView {
 
-    func makeLandingToolbar(showAbout: Binding<Bool>) -> some View {
-        HStack(spacing: 12) {
+    /// The persistent toolbar, chosen by `currentMode`. It lives above the
+    /// transitioning body, so it does not fade with it, and it is one view for
+    /// every mode, so a switch keeps it: only the subtitle cross-fades. Home
+    /// and Portal carry the app's tagline and the status; every other screen
+    /// its own title, and every screen but Home the back arrow.
+    var modeToolbar: some View {
+        let mode = appState.currentMode
+        let isTagline = mode == .landing || mode == .portal
+        // The mode's own title, in the person's language (`AppMode.toolbarTitle`).
+        let title = isTagline ? nil : mode.toolbarTitle ?? ""
+        return HStack(spacing: 12) {
+            if mode != .landing {
+                Button {
+                    appState.navigateBack()
+                } label: {
+                    Image(systemName: "chevron.left").hitArea()
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Go back")
+            }
+
             Image("VerbinalIcon")
                 .resizable()
                 .scaledToFit()
                 .frame(width: 24, height: 24)
             Text("Verbinal")
                 .font(.headline)
-            Text("- a CANFAR Science Platform Companion")
+            (title.map { Text($0) } ?? Text("- a CANFAR Science Platform Companion"))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
+                .contentTransition(.opacity)
+                .appAnimation(AppMotion.quick, value: title)
 
             Spacer()
 
-            if ToolbarContent.showsStatusMessage(appState.statusMessage) {
-                Text(appState.statusMessage)
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-                    // One line, always — a long "Cannot connect: …" must
-                    // truncate, not wrap and change the toolbar height.
-                    .lineLimit(1)
+            if isTagline {
+                if ToolbarContent.showsStatusMessage(appState.statusMessage) {
+                    Text(appState.statusMessage)
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                        // One line, always — a long "Cannot connect: …" must
+                        // truncate, not wrap and change the toolbar height.
+                        .lineLimit(1)
+                }
+
+                Spacer()
             }
-
-            Spacer()
 
             agentProposalsToolbarItem
 
@@ -55,7 +88,7 @@ extension ContentView {
             settingsToolbarItem
 
             Button {
-                showAbout.wrappedValue = true
+                appState.activeSheet = .about
             } label: {
                 Image(systemName: "info.circle").hitArea()
             }
@@ -124,12 +157,7 @@ extension ContentView {
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "person.crop.circle.fill")
-                    if let info = appState.userInfo,
-                       let first = info.firstName {
-                        Text(verbatim: [first, info.lastName].compactMap { $0 }.joined(separator: " "))
-                    } else {
-                        Text(verbatim: appState.username)
-                    }
+                    Text(verbatim: ToolbarContent.accountName(appState.userInfo, username: appState.username))
                 }
             }
             .help("Your CADC account")
@@ -143,61 +171,6 @@ extension ContentView {
             .controlSize(.small)
             .help("Sign in to CADC to use Portal, Storage, and other authenticated services")
         }
-    }
-
-    func makeModeToolbar(title: String, showAbout: Binding<Bool>) -> some View {
-        HStack(spacing: 12) {
-            Button {
-                appState.navigateBack()
-            } label: {
-                Image(systemName: "chevron.left").hitArea()
-            }
-            .buttonStyle(.borderless)
-            .accessibilityLabel("Go back")
-
-            Image("VerbinalIcon")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 24, height: 24)
-            Text("Verbinal")
-                .font(.headline)
-            Text(title)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                // The chrome persists across the mode cross-fade (it lives
-                // above the transitioning body); only this title changes when
-                // switching among same-structure mode toolbars (Search →
-                // Research → Storage → …), so cross-fade it in place rather
-                // than hard-swapping. RM-aware via `.appAnimation`.
-                .contentTransition(.opacity)
-                .appAnimation(AppMotion.quick, value: title)
-
-            Spacer()
-
-            agentProposalsToolbarItem
-
-            fileBrowserToolbarItem
-
-            settingsToolbarItem
-
-            Button {
-                showAbout.wrappedValue = true
-            } label: {
-                Image(systemName: "info.circle").hitArea()
-            }
-            .buttonStyle(.borderless)
-            .accessibilityLabel("About Verbinal")
-            .help("About Verbinal")
-
-            if appState.isSigningIn {
-                ProgressView().scaleEffect(0.7)
-            }
-
-            accountToolbarItem
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .background(.bar)
     }
 
     /// Pending changes — what assistants proposed that waits for the
@@ -240,70 +213,14 @@ extension ContentView {
             // Drive the count/badge changes through the RM-aware quick
             // settle so the numericText tween + insert/remove animate.
             .appAnimation(AppMotion.quick, value: count)
+            // Round icon and badge together, so the badge stays on the icon's corner.
+            .hitArea()
         }
         .buttonStyle(.borderless)
         .accessibilityLabel("Pending changes")
+        .accessibilityValue(Text(verbatim: count > 0 ? "\(count)" : ""))
         .help("Pending changes — what your assistant proposed that waits for your approval")
         .pointable("agent.pending")
-    }
-
-    func makePortalToolbar(showAbout: Binding<Bool>) -> some View {
-        HStack(spacing: 12) {
-            Button {
-                appState.navigateBack()
-            } label: {
-                Image(systemName: "chevron.left").hitArea()
-            }
-            .buttonStyle(.borderless)
-            .accessibilityLabel("Go back")
-
-            Image("VerbinalIcon")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 24, height: 24)
-            Text("Verbinal")
-                .font(.headline)
-            Text("- a CANFAR Science Platform Companion")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-
-            Spacer()
-
-            if ToolbarContent.showsStatusMessage(appState.statusMessage) {
-                Text(appState.statusMessage)
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-                    // One line, always — see the landing toolbar's note.
-                    .lineLimit(1)
-            }
-
-            Spacer()
-
-            agentProposalsToolbarItem
-
-            fileBrowserToolbarItem
-
-            settingsToolbarItem
-
-            Button {
-                showAbout.wrappedValue = true
-            } label: {
-                Image(systemName: "info.circle").hitArea()
-            }
-            .buttonStyle(.borderless)
-            .accessibilityLabel("About Verbinal")
-            .help("About Verbinal")
-
-            if appState.isSigningIn {
-                ProgressView()
-                    .scaleEffect(0.7)
-            }
-
-            accountToolbarItem
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .background(.bar)
     }
 }
 #endif

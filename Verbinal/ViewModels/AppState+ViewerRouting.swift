@@ -5,14 +5,7 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import Foundation
-import Observation
 import VerbinalKit
-#if os(macOS)
-import AppKit
-#endif
-#if canImport(MetricKit)
-import MetricKit
-#endif
 
 /// Opening a FITS file in the viewer it needs: the 2D viewer, the cube, or the person's choice.
 extension AppState {
@@ -56,6 +49,8 @@ extension AppState {
         case spec
     }
 
+    // Mac only, as far as `openForAgent`: iPhone and iPad open files from their own shell.
+    #if os(macOS)
     /// Opens a file of the person's in the viewer it is for — from Research,
     /// Storage, the file browser or the Open As sheet (plan 56): a spectrum in
     /// Spec Viewer, any other FITS file in the FITS Viewer, a cube in Cube
@@ -71,22 +66,13 @@ extension AppState {
             if let viewer { chosen = viewer } else { chosen = await fileViewer(for: url) }
             switch chosen {
             case .spec?:
-                #if os(macOS)
                 await openInSpecViewer(url).value
-                #endif
             case .astronomy(.fits)?:
-                #if os(macOS)
                 navigateTo(.fitsViewer)
                 await fitsTabHost.openFile(url: url)
-                #else
-                pendingFITSURL = url
-                navigateTo(.fitsViewer)
-                #endif
             case .astronomy(.cube)?:
-                #if os(macOS)
                 navigateTo(.cubeViewer)
                 await cubeTabHost.openFile(url: url)
-                #endif
             case nil:
                 pendingViewerChoiceURL = url
             }
@@ -96,15 +82,11 @@ extension AppState {
     /// The viewer `url`'s content is for, from its headers alone; nil when
     /// the person chooses (a cube may be read as images too).
     func fileViewer(for url: URL) async -> FileViewer? {
-        #if os(macOS)
         let ext = FileHelper.innerExtension(of: url.lastPathComponent)
         if !FileHelper.isFITS(ext), SpecViewerModel.fileExtensions.contains(ext) { return .spec }
-        #endif
         switch await Self.fitsContent(url) {
         case .cube: return nil
-        #if os(macOS)
         case .spectrum: return .spec
-        #endif
         default: return .astronomy(.fits)
         }
     }
@@ -124,7 +106,6 @@ extension AppState {
         return await Self.fitsIsCube(url) ? nil : .fits
     }
 
-    #if os(macOS)
     /// Agent path: shows the viewer, opens `url` there, and waits for the
     /// pixels — or until `agentOpenWait`, answering `.loading` while the
     /// load carries on. A failed load leaves no dead tab and throws.
@@ -157,9 +138,7 @@ extension AppState {
         case .stillLoading: return .loading(viewer)
         }
     }
-    #endif
 
-    #if os(macOS)
     /// The assistants' `open(_:in:)` (plan 55 1.5): `url` in `viewer`, else in
     /// the viewer its content is for, as the person's Open takes it — waiting
     /// for the load as `loadForAgent` does. Answers what the assistant should
@@ -170,12 +149,7 @@ extension AppState {
         if let viewer { chosen = viewer } else { chosen = await fileViewer(for: url) }
         switch chosen {
         case .spec?:
-            navigateTo(.specViewer)
-            guard await specViewer.openItem(url) != nil else {
-                throw AstronomyOpenError(message: specViewer.document.state.problem?.message
-                                         ?? "\(name) holds no spectrum, image or photometry Spec Viewer reads")
-            }
-            return nil
+            return try await loadInSpecViewer(url)
         case .astronomy(let choice)?:
             switch try await loadForAgent(url: url, in: choice) {
             case .loading(let viewer): return Self.stillLoadingAgentNote(filename: name, viewer: viewer)
@@ -186,6 +160,29 @@ extension AppState {
             return Self.viewerChoiceAgentNote(filename: name)
         }
     }
+
+    /// `url` in Spec Viewer, waited for as long as `loadNow` waits: nil once
+    /// it shows, or the note that the load carries on.
+    private func loadInSpecViewer(_ url: URL) async throws -> String? {
+        let name = url.lastPathComponent
+        navigateTo(.specViewer)
+        let viewer = specViewer
+        let race = await withHardDeadline(
+            seconds: agentOpenWait,
+            cancelsWork: false,
+            onDeadline: { LoadRace.stillLoading },
+            work: { @MainActor in
+                if await viewer.openItem(url) != nil { return .finished(failure: nil) }
+                return .finished(failure: viewer.document.state.problem?.message
+                                 ?? "\(name) holds no spectrum, image or photometry Spec Viewer reads")
+            })
+        switch race {
+        case .finished(nil): return nil
+        case .finished(let failure?): throw AstronomyOpenError(message: failure)
+        case .stillLoading:
+            return "\(name) is still loading in Spec Viewer — it is large, not failed. Do not open it again; check get_spec_view until it is there."
+        }
+    }
     #endif
 
     /// Error from a viewer load that failed after the file was handed off.
@@ -194,6 +191,7 @@ extension AppState {
         var errorDescription: String? { message }
     }
 
+    #if os(macOS)
     /// Same routing as `openAstronomyFITS`, but waits for the header-only
     /// cube detection so MCP tools can return `pendingViewerChoice`, and
     /// for the load (up to `agentOpenWait`) so `opened: true` is honest.
@@ -206,12 +204,7 @@ extension AppState {
             pendingViewerChoiceURL = url
             return .awaitingViewerChoice
         }
-        #if os(macOS)
         return try await loadForAgent(url: url, in: viewer)
-        #else
-        dispatch(viewer == .fits ? .openFITS(url: url) : .openCube(url: url))
-        return .opened(viewer)
-        #endif
     }
 
     @discardableResult
@@ -227,6 +220,7 @@ extension AppState {
         pendingViewerChoiceURL = nil
         return open(url, in: .astronomy(.cube))
     }
+    #endif
 
     /// What a FITS file holds, from its headers alone (plan 56), so Research
     /// names its button with the viewer the router will pick.

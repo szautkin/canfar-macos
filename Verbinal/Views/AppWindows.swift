@@ -20,6 +20,8 @@ final class AppWindows {
     /// Opens a new main window: SwiftUI's `openWindow`, handed over by the
     /// main window when it shows — AppKit's reopen makes none (handout 31).
     var openMain: (@MainActor () -> Void)?
+    /// Opens Settings: SwiftUI's `openSettings`, handed over the same way.
+    var openSettings: (@MainActor () -> Void)?
 
     private let places: UIWindowPlaces
     private var observer: NSObjectProtocol?
@@ -31,7 +33,10 @@ final class AppWindows {
                                                           queue: .main) { [places] note in
             MainActor.assumeIsolated {
                 guard let closing = note.object as? NSWindow, places.place(of: closing) == .main,
-                      !places.windows(.main).contains(where: { $0 !== closing }) else { return }
+                      // A minimized main window is still open.
+                      !NSApp.windows.contains(where: {
+                          $0 !== closing && ($0.isVisible || $0.isMiniaturized) && places.place(of: $0) == .main
+                      }) else { return }
                 lastMainWindowClosed(closing)
             }
         }
@@ -44,15 +49,25 @@ final class AppWindows {
     func showMain() {
         if NSApp.isHidden { NSApp.unhide(nil) }
         let mains = NSApp.windows.filter { places.place(of: $0) == .main }
-        if let window = mains.first(where: \.isMiniaturized) {
-            window.deminiaturize(nil)
-        } else if let window = mains.first(where: \.isVisible) {
+        if let window = mains.first(where: \.isVisible) {
             window.orderFrontRegardless()
+        } else if let window = mains.first(where: \.isMiniaturized) {
+            window.deminiaturize(nil)
         } else if let openMain {
             openMain()
         } else {
             _ = NSApp.delegate?.applicationShouldHandleReopen?(NSApp, hasVisibleWindows: false)
         }
+    }
+
+    /// For `open_settings` with the main window closed: the view that hears the request is in that
+    /// window, so it is brought back — Settings does not show without it — and Settings opened by
+    /// the action it handed over.
+    func openSettingsIfMainClosed() {
+        let shows = NSApp.windows.contains { places.place(of: $0) == .main && ($0.isVisible || $0.isMiniaturized) }
+        guard !shows else { return }
+        showMain()
+        openSettings?()
     }
 
     /// From Settings, to what the main window shows: Settings closes and the

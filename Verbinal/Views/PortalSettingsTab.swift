@@ -12,17 +12,9 @@ import VerbinalKit
 
 struct PortalSettingsTab: View {
     @Environment(AppState.self) private var appState
-    @State private var selectedType: String = "notebook"
-    @State private var selectedProject: String = ""
-    @State private var selectedImageID: String = ""
-    @State private var resourceMode: String = "none" // "none" | "flexible" | "fixed"
-    @State private var resourceCores: Int = 2
-    @State private var resourceRam: Int = 8
-    @State private var resourceGpus: Int = 0
     @State private var isRefreshing = false
-    /// Guards `onChange` handlers from firing during `syncFromSettings()` to prevent
-    /// a write-echo cascade (sync sets @State → onChange fires → writes back to disk).
-    @State private var isSyncing = false
+    /// Why the last Refresh Now failed; nil when it did not.
+    @State private var refreshError: String?
     /// Cached grouping — recomputed only when the cache's `fetchedAt` changes,
     /// not on every body recomputation. Previously `groupByTypeAndProject` was
     /// called on every render through `availableTypes`/`availableProjects`/`availableImages`.
@@ -33,9 +25,48 @@ struct PortalSettingsTab: View {
         appState.portalSettingsService.settings(for: appState.username)
     }
 
+    // The pickers show what is saved and write only what the person picks: copies of it here were
+    // written back as they were filled, and stayed the last account's after another signed in.
+    private var selectedType: String { settings?.defaultSessionType ?? "" }
+    private var selectedProject: String { settings?.defaultProject ?? "" }
+    private var selectedImageID: String { settings?.defaultContainerImageID ?? "" }
+    private var resourceMode: String { settings?.defaultResourceType ?? "none" } // "none" | "flexible" | "fixed"
+    private var resourceCores: Int {
+        Self.offered(settings?.defaultCores ?? 2, by: coreOptions, or: cache?.context?.cores.default ?? 2)
+    }
+    private var resourceRam: Int {
+        Self.offered(settings?.defaultRam ?? 8, by: ramOptions, or: cache?.context?.memoryGB.default ?? 8)
+    }
+    private var resourceGpus: Int { Self.defaultGPUs(saved: settings?.defaultGpus ?? 0, offer: gpuOffer) }
+
+    /// `saved` while the platform still offers it, or before its options are known; else `fallback`.
+    static func offered(_ saved: Int, by options: [Int], or fallback: Int) -> Int {
+        options.isEmpty || options.contains(saved) ? saved : fallback
+    }
+
+    /// Drops the project and the image that the type and project chosen do not have.
+    static func dropUnoffered(_ settings: inout PortalSettings, in grouped: [String: [String: [ParsedImage]]]) {
+        let projects = settings.defaultSessionType.flatMap { grouped[$0] } ?? [:]
+        if let project = settings.defaultProject, projects[project] == nil { settings.defaultProject = nil }
+        let images = settings.defaultProject.flatMap { projects[$0] } ?? []
+        if let id = settings.defaultContainerImageID, !images.contains(where: { $0.id == id }) {
+            settings.defaultContainerImageID = nil
+        }
+    }
+
+    /// A picker's choice: saved at once, with what no longer goes with it.
+    private func choice(_ field: WritableKeyPath<PortalSettings, String?>, shows value: String) -> Binding<String> {
+        Binding(get: { value }, set: { picked in
+            appState.portalSettingsService.update(for: appState.username) {
+                $0[keyPath: field] = picked.isEmpty ? nil : picked
+                Self.dropUnoffered(&$0, in: grouped)
+            }
+        })
+    }
+
     private var availableTypes: [String] {
         grouped.keys
-            .filter { !["headless", "desktop-app"].contains($0) }
+            .filter { !SessionService.excludedTypes.contains($0) }
             .sorted()
     }
 
@@ -105,14 +136,9 @@ struct PortalSettingsTab: View {
             }
         }
         .formStyle(.grouped)
-        .onAppear {
-            rebuildGrouped()
-            syncFromSettings()
-        }
-        .onChange(of: appState.portalImageCacheService.cache?.fetchedAt) { _, _ in
-            rebuildGrouped()
-            syncFromSettings()
-        }
+        .onAppear { rebuildGrouped() }
+        .onChange(of: appState.portalImageCacheService.cache?.fetchedAt) { _, _ in rebuildGrouped() }
+        .onChange(of: appState.username) { _, _ in refreshError = nil }
     }
 
     // Resource option lists derived from the cached context.
@@ -132,59 +158,32 @@ struct PortalSettingsTab: View {
     // MARK: - Rows
 
     private var typePicker: some View {
-        Picker("Session Type", selection: $selectedType) {
+        Picker("Session Type", selection: choice(\.defaultSessionType, shows: selectedType)) {
             Text("No default").tag("")
             ForEach(availableTypes, id: \.self) { type in
                 Text(type.capitalized).tag(type)
             }
         }
-        .onChange(of: selectedType) { _, newValue in
-            guard !isSyncing else { return }
-            appState.portalSettingsService.setDefaultSessionType(
-                newValue.isEmpty ? nil : newValue,
-                for: appState.username
-            )
-            if !availableProjects.contains(selectedProject) {
-                selectedProject = ""
-            }
-        }
     }
 
     private var projectPicker: some View {
-        Picker("Project", selection: $selectedProject) {
+        Picker("Project", selection: choice(\.defaultProject, shows: selectedProject)) {
             Text("No default").tag("")
             ForEach(availableProjects, id: \.self) { project in
                 Text(project).tag(project)
             }
         }
         .disabled(selectedType.isEmpty || availableProjects.isEmpty)
-        .onChange(of: selectedProject) { _, newValue in
-            guard !isSyncing else { return }
-            appState.portalSettingsService.setDefaultProject(
-                newValue.isEmpty ? nil : newValue,
-                for: appState.username
-            )
-            if !availableImages.contains(where: { $0.id == selectedImageID }) {
-                selectedImageID = ""
-            }
-        }
     }
 
     private var imagePicker: some View {
-        Picker("Container Image", selection: $selectedImageID) {
+        Picker("Container Image", selection: choice(\.defaultContainerImageID, shows: selectedImageID)) {
             Text("No default").tag("")
             ForEach(availableImages, id: \.id) { img in
                 Text(img.label).tag(img.id)
             }
         }
         .disabled(selectedProject.isEmpty || availableImages.isEmpty)
-        .onChange(of: selectedImageID) { _, newValue in
-            guard !isSyncing else { return }
-            appState.portalSettingsService.setDefaultImage(
-                newValue.isEmpty ? nil : newValue,
-                for: appState.username
-            )
-        }
     }
 
     private var clearRow: some View {
@@ -199,36 +198,30 @@ struct PortalSettingsTab: View {
     }
 
     private var resourceModePicker: some View {
-        Picker("Preset", selection: $resourceMode) {
+        Picker("Preset", selection: Binding(get: { resourceMode }, set: { saveResourceDefaults(mode: $0) })) {
             Text("None").tag("none")
             Text("Flexible").tag("flexible")
             Text("Fixed").tag("fixed")
-        }
-        .onChange(of: resourceMode) { _, _ in
-            guard !isSyncing else { return }
-            saveResourceDefaults()
         }
     }
 
     private var resourceValuePickers: some View {
         Group {
-            Picker("Cores", selection: $resourceCores) {
+            Picker("Cores", selection: Binding(get: { resourceCores }, set: { saveResourceDefaults(cores: $0) })) {
                 ForEach(coreOptions, id: \.self) { Text("\($0)").tag($0) }
             }
             .disabled(coreOptions.isEmpty)
-            .onChange(of: resourceCores) { _, _ in guard !isSyncing else { return }; saveResourceDefaults() }
 
-            Picker("RAM (GB)", selection: $resourceRam) {
+            Picker("RAM (GB)", selection: Binding(get: { resourceRam }, set: { saveResourceDefaults(ram: $0) })) {
                 ForEach(ramOptions, id: \.self) { Text("\($0)").tag($0) }
             }
             .disabled(ramOptions.isEmpty)
-            .onChange(of: resourceRam) { _, _ in guard !isSyncing else { return }; saveResourceDefaults() }
 
             if let gpuOffer {
-                Toggle("Use a GPU by default", isOn: Binding(get: { resourceGpus > 0 }, set: { resourceGpus = $0 ? 1 : 0 }))
+                Toggle("Use a GPU by default", isOn: Binding(get: { resourceGpus > 0 },
+                                                             set: { saveResourceDefaults(gpus: $0 ? 1 : 0) }))
                     .disabled(!gpuOffer.offersAny)
                     .help(gpuOffer.offersAny ? Text("New sessions start with one GPU") : Text("This platform offers no GPUs"))
-                    .onChange(of: resourceGpus) { _, _ in guard !isSyncing else { return }; saveResourceDefaults() }
             }
         }
     }
@@ -255,14 +248,26 @@ struct PortalSettingsTab: View {
 
     private var cacheActionsRow: some View {
         HStack {
+            if let refreshError {
+                Text("Could not refresh: \(refreshError)")
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
             Spacer()
             Button {
                 Task {
                     isRefreshing = true
-                    _ = try? await appState.portalImageCacheService.fetchFresh(
-                        username: appState.username,
-                        imageService: appState.imageService
-                    )
+                    refreshError = nil
+                    do {
+                        try await appState.portalImageCacheService.fetchFresh(
+                            username: appState.username,
+                            imageService: appState.imageService
+                        )
+                    } catch is CancellationError {
+                        // Sign-out or Clear Cache stopped it.
+                    } catch {
+                        refreshError = error.localizedDescription
+                    }
                     isRefreshing = false
                 }
             } label: {
@@ -288,67 +293,22 @@ struct PortalSettingsTab: View {
 
     // MARK: - Helpers
 
-    private func syncFromSettings() {
-        isSyncing = true
-        defer { isSyncing = false }
-
-        guard let settings else {
-            selectedType = availableTypes.first ?? ""
-            selectedProject = ""
-            selectedImageID = ""
-            resourceMode = "none"
-            return
-        }
-        selectedType = settings.defaultSessionType ?? ""
-        selectedProject = settings.defaultProject ?? ""
-        selectedImageID = settings.defaultContainerImageID ?? ""
-        resourceMode = settings.defaultResourceType ?? "none"
-        if let c = settings.defaultCores { resourceCores = c }
-        if let r = settings.defaultRam { resourceRam = r }
-        if let g = settings.defaultGpus { resourceGpus = g }
-
-        // Snap values to valid options if the context has changed since last save.
-        if !coreOptions.isEmpty && !coreOptions.contains(resourceCores) {
-            resourceCores = cache?.context?.cores.default ?? coreOptions.first ?? 2
-        }
-        if !ramOptions.isEmpty && !ramOptions.contains(resourceRam) {
-            resourceRam = cache?.context?.memoryGB.default ?? ramOptions.first ?? 8
-        }
-        resourceGpus = Self.defaultGPUs(saved: resourceGpus, offer: gpuOffer)
-    }
-
-    private func saveResourceDefaults() {
-        guard !appState.username.isEmpty else { return }
-        if resourceMode == "none" {
-            appState.portalSettingsService.setDefaultResources(
-                resourceType: nil, cores: nil, ram: nil, gpus: nil,
-                for: appState.username
-            )
-        } else if resourceMode == "fixed" {
-            appState.portalSettingsService.setDefaultResources(
-                resourceType: "fixed",
-                cores: resourceCores,
-                ram: resourceRam,
-                gpus: resourceGpus,
-                for: appState.username
-            )
-        } else {
-            appState.portalSettingsService.setDefaultResources(
-                resourceType: "flexible", cores: nil, ram: nil, gpus: nil,
-                for: appState.username
-            )
-        }
+    /// Saves the resource preset with the one value the person changed.
+    private func saveResourceDefaults(mode: String? = nil, cores: Int? = nil, ram: Int? = nil, gpus: Int? = nil) {
+        let mode = mode ?? resourceMode
+        let fixed = mode == "fixed"
+        appState.portalSettingsService.setDefaultResources(
+            resourceType: mode == "none" ? nil : mode,
+            cores: fixed ? cores ?? resourceCores : nil,
+            ram: fixed ? ram ?? resourceRam : nil,
+            gpus: fixed ? gpus ?? resourceGpus : nil,
+            for: appState.username
+        )
     }
 
     private func clearDefaults() {
-        appState.portalSettingsService.setDefaultSessionType(nil, for: appState.username)
-        appState.portalSettingsService.setDefaultProject(nil, for: appState.username)
-        appState.portalSettingsService.setDefaultImage(nil, for: appState.username)
-        appState.portalSettingsService.setDefaultResources(
-            resourceType: nil, cores: nil, ram: nil, gpus: nil,
-            for: appState.username
-        )
-        syncFromSettings()
+        let username = appState.username
+        appState.portalSettingsService.update(for: username) { $0 = PortalSettings(username: username) }
     }
 
 }

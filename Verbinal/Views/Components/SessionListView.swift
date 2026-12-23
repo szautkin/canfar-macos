@@ -13,18 +13,14 @@ struct SessionListView: View {
     @Environment(\.openURL) private var openURL
     @State private var sessionToDelete: Session?
     @State private var showDeleteConfirmation = false
-    @State private var eventsContent: String?
-    @State private var logsContent: String?
-    @State private var eventsTitle = ""
-    @State private var showEventsSheet = false
+    @State private var events: EventsAndLogs?
+    @State private var eventsFetch: Task<Void, Never>?
 
     // Action feedback
     @State private var showActionSheet = false
-    @State private var actionInProgress = false
-    @State private var actionSuccess = false
-    @State private var actionError = false
-    @State private var actionTitle = ""
-    @State private var actionMessage = ""
+    @State private var actionStep = ActionProgressSheet.Step.waiting
+    /// Which action the sheet reports: an earlier one, dismissed, says nothing.
+    @State private var actionCount = 0
 
     /// Boundary discriminator for the empty↔content cross-fade. The header
     /// spinner covers the loading affordance, so there is no `.loading`
@@ -101,14 +97,12 @@ struct SessionListView: View {
                 } error: {
                     EmptyView()
                 } content: {
-                    HStack(alignment: .top, spacing: 12) {
+                    // Three to a row, each a third: more wrap rather than squeeze.
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: 3),
+                              spacing: 12) {
                         ForEach(model.sessions) { session in
                             sessionCard(session)
                                 .frame(maxWidth: .infinity)
-                        }
-                        // Invisible spacers keep cards from stretching when < 3
-                        ForEach(0..<max(0, 3 - model.sessions.count), id: \.self) { _ in
-                            Color.clear.frame(maxWidth: .infinity)
                         }
                     }
                 }
@@ -139,81 +133,39 @@ struct SessionListView: View {
         }
         .uiPresented("Session Action", .sheet, isPresented: $showActionSheet)
         .sheet(isPresented: $showActionSheet) {
-            actionFeedbackSheet
+            ActionProgressSheet(step: actionStep) { showActionSheet = false }
         }
-        .uiPresented("Session Events", .sheet, isPresented: $showEventsSheet)
-        .sheet(isPresented: $showEventsSheet) {
-            SessionEventsSheet(
-                title: eventsTitle,
-                events: eventsContent ?? "No events available",
-                logs: logsContent ?? "No logs available"
-            )
+        .uiPresented("Session Events", .sheet, item: $events)
+        .sheet(item: $events) { shown in
+            SessionEventsSheet(title: shown.title, events: shown.events, logs: shown.logs)
         }
+        .onDisappear { eventsFetch?.cancel() }
     }
 
-    private func performAction(title: String, successMessage: String, action: @escaping () async -> Void) {
-        actionTitle = title
-        actionMessage = ""
-        actionInProgress = true
-        actionSuccess = false
-        actionError = false
+    /// `action` answers why it failed, or nil.
+    private func performAction(title: String, successMessage: String, action: @escaping () async -> String?) {
+        actionCount += 1
+        let mine = actionCount
+        actionStep = .working("\(title)…")
         showActionSheet = true
         Task {
-            await action()
-            actionInProgress = false
-            if model.load.problem != nil {
-                actionError = true
-                actionMessage = model.load.problem?.message ?? ""
-            } else {
-                actionSuccess = true
-                actionMessage = successMessage
-            }
+            let failure = await action()
+            guard mine == actionCount else { return }
+            actionStep = failure.map { .failed(String(localized: "Action Failed"), $0) }
+                ?? .succeeded(title, successMessage)
         }
     }
 
-    @ViewBuilder
-    private var actionFeedbackSheet: some View {
-        VStack(spacing: 20) {
-            if actionInProgress {
-                ProgressView()
-                    .controlSize(.large)
-                Text("\(actionTitle)…")
-                    .font(.body)
-            } else if actionSuccess {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 48))
-                    .foregroundStyle(.green)
-                Text(actionTitle)
-                    .font(.headline)
-                Text(actionMessage)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else if actionError {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 48))
-                    .foregroundStyle(.red)
-                Text("Action Failed")
-                    .font(.headline)
-                Text(actionMessage)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            }
-
-            if !actionInProgress {
-                Button("Done") {
-                    showActionSheet = false
-                }
-                .keyboardShortcut(.defaultAction)
-                .buttonStyle(.borderedProminent)
-            }
+    private func showEvents(of session: Session) {
+        eventsFetch?.cancel()
+        eventsFetch = Task {
+            async let e = model.getSessionEvents(id: session.id)
+            async let l = model.getSessionLogs(id: session.id)
+            let fetched = EventsAndLogs(title: session.sessionName, events: await e, logs: await l)
+            // Another session's were asked for meanwhile.
+            guard !Task.isCancelled else { return }
+            events = fetched
         }
-        .padding(32)
-        .sheetFrame(width: 380)
-        // Escape always dismisses — including mid-action, so a hung
-        // request can't trap the user in a buttonless sheet (the action
-        // itself continues in its Task and lands its result silently).
-        .onEscape { showActionSheet = false }
     }
 
     @ViewBuilder
@@ -235,16 +187,7 @@ struct SessionListView: View {
                     await model.renewSession(id: session.id)
                 }
             },
-            onEvents: {
-                Task {
-                    eventsTitle = session.sessionName
-                    async let e = model.getSessionEvents(id: session.id)
-                    async let l = model.getSessionLogs(id: session.id)
-                    eventsContent = SessionDisplay.logResultText(await e, emptyFallback: String(localized: "No events available"))
-                    logsContent = SessionDisplay.logResultText(await l, emptyFallback: String(localized: "No logs available"))
-                    showEventsSheet = true
-                }
-            }
+            onEvents: { showEvents(of: session) }
         )
     }
 }

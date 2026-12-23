@@ -16,13 +16,14 @@ import SwiftUI
 /// ``AgentLiveActivity`` (which lives on `AgentsService`).
 struct AgentActivitySnackbar: View {
     var live: AgentLiveActivity
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack {
             if let banner = live.banner {
                 content(banner)
                     .id(banner.id)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .transition(reduceMotion ? .appFade : .move(edge: .top).combined(with: .opacity))
                 Spacer()
             }
         }
@@ -30,7 +31,7 @@ struct AgentActivitySnackbar: View {
         // place. Animated on every call, the last tool's name faded out over the
         // new one's, and a capture_view, a call itself, caught it so each time
         // (QA 84, 84-H-3).
-        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: live.banner?.id)
+        .appAnimation(.spring(response: 0.35, dampingFraction: 0.85), value: live.banner?.id)
         .allowsHitTesting(live.banner != nil)
     }
 
@@ -43,7 +44,7 @@ struct AgentActivitySnackbar: View {
                 Image.agentRobot
                     .foregroundStyle(.tint)
                     .font(.callout.weight(.semibold))
-                    .symbolEffect(.pulse, options: .repeating, isActive: true)
+                    .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion)
 
                 VStack(alignment: .leading, spacing: 1) {
                     // Generic on purpose (Windows `MainWindow_AgentWorking`
@@ -87,9 +88,7 @@ struct AgentActivitySnackbar: View {
 
     private func subtitle(_ banner: AgentLiveActivity.Banner) -> String {
         if banner.count > 1 {
-            return String(
-                format: String(localized: "%d tool calls · %@"),
-                banner.count, banner.latestTool)
+            return String(localized: "\(banner.count) tool calls · \(banner.latestTool)")
         }
         return banner.latestTool
     }

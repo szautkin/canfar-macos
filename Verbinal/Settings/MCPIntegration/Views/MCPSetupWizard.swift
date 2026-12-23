@@ -106,7 +106,7 @@ struct MCPSetupWizard: View {
             model?.runAll()
             // If agents are already on, skip the enable step so a returning
             // user lands straight on client selection.
-            if agents.isEnabled, step == .enable {
+            if agents.isEnabled, agents.isRunning, step == .enable {
                 step = .pickClient
             }
         }
@@ -176,9 +176,12 @@ struct MCPSetupWizard: View {
                 .foregroundStyle(.secondary)
 
             if agents.isEnabled {
-                Label("AI agents are allowed — the server is on.", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
-                    .font(.callout)
+                // Allowed but not listening: the status row below says why.
+                if agents.isRunning {
+                    Label("AI agents are allowed — the server is on.", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                        .font(.callout)
+                }
             } else {
                 Button {
                     agents.isEnabled = true
@@ -422,11 +425,14 @@ struct MCPSetupWizard: View {
         .padding(20)
     }
 
-    /// The enable step blocks Next until the master switch is on; every
-    /// other step advances freely.
     private var canAdvance: Bool {
-        if step == .enable { return agents.isEnabled }
-        return true
+        Self.canAdvance(from: step, enabled: agents.isEnabled, running: agents.isRunning)
+    }
+
+    /// The enable step blocks Next until the master switch is on and the server listens; every
+    /// other step advances freely.
+    static func canAdvance(from step: Step, enabled: Bool, running: Bool) -> Bool {
+        step != .enable || (enabled && running)
     }
 
     private func goNext() {

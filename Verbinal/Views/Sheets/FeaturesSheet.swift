@@ -16,11 +16,12 @@ import VerbinalKit
 ///
 /// macOS-only: every capability listed here (FITS, Storage, Image Discovery,
 /// the MCP agent) is macOS-only or routes through a macOS-only sheet, and the
-/// action verbs (`navigateTo`, `activeSheet`, `SettingsLink`) target the
+/// action verbs (`navigateTo`, `activeSheet`, `openSettings`) target the
 /// desktop shell. The iOS ContentView switch routes `.features` to EmptyView.
 struct FeaturesSheet: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         VStack(spacing: 0) {
@@ -86,8 +87,12 @@ struct FeaturesSheet: View {
                             icon: "cpu",
                             title: "AI Compute",
                             line: "Let the agent run code on a contributed session via the run_code tool. Configure the compute image in Settings. macOS only.",
-                            actionLabel: settingsLinkSlot
-                        )
+                            actionLabel: "Open Settings"
+                        ) {
+                            // Closed first: Settings would open behind a modal.
+                            dismiss()
+                            openSettings()
+                        }
                     }
                 }
                 .padding(24)
@@ -148,26 +153,22 @@ struct FeaturesSheet: View {
         }
     }
 
-    /// AI Compute is reached through Settings (no dedicated mode), so its
-    /// action is a `SettingsLink` rather than a plain button. Dismissing the
-    /// sheet first keeps the Settings window from opening behind a modal.
-    private var settingsLinkSlot: some View {
-        SettingsLink {
-            Text("Open Settings")
-        }
-        .controlSize(.small)
-        .simultaneousGesture(TapGesture().onEnded { dismiss() })
-    }
-
     // MARK: - Actions
 
+    // Where sign-in is needed, the login sheet takes this one's place: no
+    // dismiss() first, which would drop it.
+
     private func open(_ mode: AppMode) {
-        dismiss()
-        appState.navigateTo(mode)
+        if mode.requiresAuthentication && !appState.isAuthenticated {
+            appState.navigateOrPromptLogin(mode)
+        } else {
+            dismiss()
+            appState.navigateTo(mode)
+        }
     }
 
     private func openImageDiscovery() {
-        dismiss()
+        if appState.isAuthenticated { dismiss() }
         appState.openImageDiscovery()
     }
 }
@@ -175,31 +176,20 @@ struct FeaturesSheet: View {
 // MARK: - Feature row
 
 /// One capability row: icon + title + one honest line + a trailing action.
-/// The action is type-erased so a plain Button row and a `SettingsLink` row
-/// share the same layout.
-private struct FeatureRow<Action: View>: View {
+private struct FeatureRow: View {
     let icon: String
     let title: LocalizedStringKey
     let line: LocalizedStringKey
-    let action: Action
+    let actionLabel: LocalizedStringKey
+    let perform: () -> Void
 
-    /// Button convenience init — the common case.
     init(icon: String, title: LocalizedStringKey, line: LocalizedStringKey,
-         actionLabel: LocalizedStringKey, perform: @escaping () -> Void)
-    where Action == Button<Text> {
+         actionLabel: LocalizedStringKey, perform: @escaping () -> Void) {
         self.icon = icon
         self.title = title
         self.line = line
-        self.action = Button(actionLabel, action: perform)
-    }
-
-    /// Custom-trailing-control init (e.g. a `SettingsLink`).
-    init(icon: String, title: LocalizedStringKey, line: LocalizedStringKey,
-         actionLabel: Action) {
-        self.icon = icon
-        self.title = title
-        self.line = line
-        self.action = actionLabel
+        self.actionLabel = actionLabel
+        self.perform = perform
     }
 
     var body: some View {
@@ -217,7 +207,7 @@ private struct FeatureRow<Action: View>: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
-            action
+            Button(actionLabel, action: perform)
                 .controlSize(.small)
         }
         .padding(.vertical, 8)

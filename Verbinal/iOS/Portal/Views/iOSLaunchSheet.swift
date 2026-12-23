@@ -58,6 +58,8 @@ struct iOSLaunchSheet: View {
                     resourcesSection
                     Section {
                         Button {
+                            // The last launch's success is not this one's.
+                            launchModel.clearLaunchOutcome()
                             showLaunchProgress = true
                             Task { await launchModel.launch(from: .standard) }
                         } label: {
@@ -80,6 +82,9 @@ struct iOSLaunchSheet: View {
                     Section {
                         Label(problem.message, systemImage: "xmark.circle")
                             .foregroundStyle(.red)
+                        if model.options.problem != nil {
+                            Button("Try Again") { Task { await launchModel.loadImagesAndContext() } }
+                        }
                     }
                 }
             }
@@ -94,38 +99,47 @@ struct iOSLaunchSheet: View {
                 if model.launchSuccess {
                     model.savePendingRecentLaunch()
                 }
+                finish()
             }) {
-                LaunchProgressSheet(model: launchModel) {
-                    showLaunchProgress = false
-                    finish()
-                }
-                .iosSheetChrome([.medium, .large])
+                LaunchProgressSheet(model: launchModel) { showLaunchProgress = false }
+                    .iosSheetChrome([.medium, .large])
             }
-            .sheet(isPresented: $showRelaunchProgress) {
-                LaunchProgressSheet(model: launchModel) {
-                    showRelaunchProgress = false
-                    finish()
-                }
-                .iosSheetChrome([.medium, .large])
+            .sheet(isPresented: $showRelaunchProgress, onDismiss: finish) {
+                LaunchProgressSheet(model: launchModel) { showRelaunchProgress = false }
+                    .iosSheetChrome([.medium, .large])
             }
             .alert(
                 "Replace Recent Launch?",
                 isPresented: $launchModel.showRecentLaunchConflict
             ) {
-                Button("Replace") { model.confirmRecentLaunchOverride() }
-                Button("Skip", role: .cancel) { model.skipRecentLaunchSave() }
+                Button("Replace") {
+                    model.confirmRecentLaunchOverride()
+                    dismiss()
+                }
+                Button("Skip", role: .cancel) {
+                    model.skipRecentLaunchSave()
+                    dismiss()
+                }
             } message: {
                 Text("'\(model.pendingRecentLaunch?.name ?? "")' already exists. Replace it?")
             }
         }
         .iosSheetChrome()
+        .task {
+            launchModel.clearLaunchOutcome()
+            // The images that did not load at sign-in are asked for again.
+            if model.options.problem != nil || (model.images.isEmpty && !model.options.isWorking) {
+                await launchModel.loadImagesAndContext()
+            }
+        }
     }
 
-    /// Done: the Portal reloads its sessions, and this sheet goes once the
-    /// launch worked.
+    /// The progress sheet has gone, by Done or a swipe: the Portal reloads
+    /// its sessions, and this sheet goes once the launch worked, after any
+    /// question about Recent is answered.
     private func finish() {
         onLaunched()
-        if model.launchSuccess { dismiss() }
+        if model.launchSuccess && !model.showRecentLaunchConflict { dismiss() }
     }
 
     // MARK: - Recent launches
@@ -174,11 +188,13 @@ struct iOSLaunchSheet: View {
                 .buttonStyle(.bordered)
                 .tint(.green)
                 .controlSize(.small)
-                .disabled(model.isLaunching || model.isAtSessionLimit)
+                // A batch job keeps no command to launch it with.
+                .disabled(model.isLaunching || model.isAtSessionLimit || launch.type.lowercased() == "headless")
         }
     }
 
     private func relaunch(_ launch: RecentLaunch) {
+        launchModel.clearLaunchOutcome()
         showRelaunchProgress = true
         Task { _ = await launchModel.relaunch(launch) }
     }
@@ -189,7 +205,7 @@ struct iOSLaunchSheet: View {
         Section("Session Configuration") {
             Picker("Type", selection: $launchModel.selectedType) {
                 ForEach(model.sessionTypes, id: \.self) { type in
-                    Text(type.capitalized).tag(type)
+                    Text(verbatim: SessionDisplay.typeName(type)).tag(type)
                 }
             }
 

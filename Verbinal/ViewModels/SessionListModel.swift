@@ -42,12 +42,16 @@ final class SessionListModel: CadencedPoller, PhaseOwner {
 
     func loadSessions() async {
         await run(\.load) {
+            let attempt = load.attempt
             let fetched = try await sessionService.getSessions()
+            // A newer load began meanwhile: this older list changes nothing.
+            guard load.attempt == attempt else { return Date() }
             let transitions = StatusTransitions(
                 previous: previousStatuses,
                 current: Dictionary(fetched.map { ($0.id, $0.status) }, uniquingKeysWith: { _, last in last }))
             // Each move, for assistants: what was listed before names a session gone (plan 96 tier 4).
-            let types = Dictionary((sessions + fetched).map { ($0.id, $0.sessionType) }, uniquingKeysWith: { _, last in last })
+            let types = transitions.moves.isEmpty ? [:]
+                : Dictionary((sessions + fetched).map { ($0.id, $0.sessionType) }, uniquingKeysWith: { _, last in last })
             for move in transitions.moves {
                 happenings.notify(.sessionStatus(session: move.id, type: types[move.id] ?? "", from: move.from, to: move.to))
             }
@@ -62,7 +66,7 @@ final class SessionListModel: CadencedPoller, PhaseOwner {
                 }
             }
             previousStatuses = transitions.current
-            sessions = fetched
+            if fetched != sessions { sessions = fetched }
             onSessionsRefreshed?()
 
             // Keep watching: quickly while a session is pending, at the idle
@@ -73,23 +77,34 @@ final class SessionListModel: CadencedPoller, PhaseOwner {
         }
     }
 
-    func deleteSession(id: String) async {
+    /// Why it failed, or nil. A list that could not be read afterwards is
+    /// `load`'s to say, not the action's.
+    @discardableResult
+    func deleteSession(id: String) async -> String? {
         do {
             // The delete returns once the platform no longer runs it.
             try await actions.delete(id: id)
-            await loadSessions()
         } catch {
-            load.fail(Problem(.other, String(localized: "Delete failed: \(error.localizedDescription)")))
+            return failed(String(localized: "Delete failed: \(error.localizedDescription)"))
         }
+        await loadSessions()
+        return nil
     }
 
-    func renewSession(id: String) async {
+    @discardableResult
+    func renewSession(id: String) async -> String? {
         do {
             try await actions.renew(id: id)
-            await loadSessions()
         } catch {
-            load.fail(Problem(.other, String(localized: "Renew failed: \(error.localizedDescription)")))
+            return failed(String(localized: "Renew failed: \(error.localizedDescription)"))
         }
+        await loadSessions()
+        return nil
+    }
+
+    private func failed(_ message: String) -> String {
+        load.fail(Problem(.other, message))
+        return message
     }
 
     /// Fetches session events. Returns `.failure` (with the underlying error)
@@ -113,16 +128,15 @@ final class SessionListModel: CadencedPoller, PhaseOwner {
     }
 
     func connectURL(for session: Session) -> URL? {
-        guard session.isRunning else { return nil }
-        return URL(string: session.connectUrl)
+        // Opened in the browser as it is: only a web address.
+        guard session.isRunning, let url = URL(string: session.connectUrl),
+              url.scheme?.lowercased() == "https" || url.scheme?.lowercased() == "http",
+              url.host() != nil else { return nil }
+        return url
     }
 
     var hasPendingSessions: Bool {
         sessions.contains { $0.isPending }
-    }
-
-    func sessionCount(forType type: String) -> Int {
-        sessions.filter { $0.sessionType.lowercased() == type.lowercased() }.count
     }
 
     // MARK: - Polling

@@ -16,7 +16,8 @@ import AppKit
 @MainActor
 final class StorageBrowserModel {
     private let service: VOSpaceBrowserService
-    private let username: String
+    /// Whose storage this browses.
+    let username: String
 
     /// Opens a file in a viewer: the one named, else the one its content is
     /// for (the app's router, plan 56).

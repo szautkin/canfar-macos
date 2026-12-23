@@ -11,22 +11,18 @@ struct HeadlessJobsDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @State private var selectedTab = "running"
+    @State private var selectedTab = JobTab.running
+    @State private var listing = JobListing()
     /// Words to narrow the list by: a job's name, image or id.
     @State private var filter = ""
     /// How many of the matching jobs the list holds — a page at a time, so it
     /// never holds ten thousand; the filter finds any of them.
     @State private var shownUpTo = Self.pageSize
     static let pageSize = 500
-    @State private var eventsSheetJob: HeadlessJob?
-    @State private var eventsText = ""
-    @State private var logsText = ""
+    @State private var events: EventsAndLogs?
+    @State private var eventsFetch: Task<Void, Never>?
 
-    /// Job currently anchoring the info popover. Per-row `@State`
-    /// bools would force a popover modifier on each row, which
-    /// SwiftUI handles poorly inside a `List`. Single optional at
-    /// the parent level + per-row identity check keeps the
-    /// hierarchy clean.
+    /// The job whose info popover is showing: one at a time.
     @State private var infoPopoverJobID: String?
 
     /// Job awaiting the running-only delete confirmation dialog.
@@ -34,27 +30,19 @@ struct HeadlessJobsDetailSheet: View {
     /// they're metadata-only removal (no live container to stop).
     @State private var deleteConfirmJob: HeadlessJob?
 
-    // Labels routed through the catalog — tuple Strings interpolated
-    // into Text are NOT auto-localized like Text literals are.
-    private var tabs: [(id: String, label: String, count: Int, color: Color)] {
-        [
-            ("running", String(localized: "Running"), model.runningCount, .green),
-            ("pending", String(localized: "Pending"), model.pendingCount, .orange),
-            ("completed", String(localized: "Completed"), model.completedCount, .blue),
-            ("failed", String(localized: "Failed"), model.failedCount, .red),
-        ] + (model.history.map { [("history", String(localized: "History"), $0.jobs.count, .gray)] } ?? [])
+    enum JobTab: String {
+        case running, pending, completed, failed, history
     }
 
-    private var filteredJobs: [HeadlessJob] {
-        model.jobs.filter { job in
-            switch selectedTab {
-            case "running": return job.isRunning
-            case "pending": return job.isPending
-            case "completed": return job.isCompleted
-            case "failed": return job.isFailed
-            default: return true
-            }
-        }
+    // Labels routed through the catalog — tuple Strings interpolated
+    // into Text are NOT auto-localized like Text literals are.
+    private var tabs: [(id: JobTab, label: String, count: Int, color: Color)] {
+        [
+            (.running, String(localized: "Running"), model.runningCount, .green),
+            (.pending, String(localized: "Pending"), model.pendingCount, .orange),
+            (.completed, String(localized: "Completed"), model.completedCount, .blue),
+            (.failed, String(localized: "Failed"), model.failedCount, .red),
+        ] + (model.history.map { [(.history, String(localized: "History"), $0.jobs.count, .gray)] } ?? [])
     }
 
     var body: some View {
@@ -125,16 +113,16 @@ struct HeadlessJobsDetailSheet: View {
             // The filter, on every tab, always (the person, plan 30 B).
             filterField
             // Job list: the tab's jobs the filter leaves, newest first, a page at a time.
-            let inTab = filteredJobs
-            if selectedTab == "history", let history = model.history {
+            let listed = listing.of(model.jobs, tab: selectedTab, filter: filter)
+            if selectedTab == .history, let history = model.history {
                 JobHistoryList(history: history, filter: filter)
-            } else if inTab.isEmpty {
+            } else if listed.inTab == 0 {
                 Spacer()
                 Text(emptyStateText)
                     .foregroundStyle(.secondary)
                 Spacer()
             } else {
-                let matching = Self.matching(inTab, filter: filter)
+                let matching = listed.matching
                 if matching.isEmpty {
                     Spacer()
                     Text("No jobs match")
@@ -154,14 +142,13 @@ struct HeadlessJobsDetailSheet: View {
         .onChange(of: filter) { _, _ in shownUpTo = Self.pageSize }
         .onChange(of: selectedTab) { _, _ in shownUpTo = Self.pageSize }
         .sheetFrame(minWidth: 600, minHeight: 400)
-        .onAppear { selectedTab = Self.firstTab(tabs.map { ($0.id, $0.count) }) }
-        .uiPresented("Job Events and Logs", .sheet, item: $eventsSheetJob)
-        .sheet(item: $eventsSheetJob) { job in
-            SessionEventsSheet(
-                title: job.name,
-                events: eventsText,
-                logs: logsText
-            )
+        .onAppear { selectedTab = JobTab(rawValue: Self.firstTab(tabs.map { ($0.id.rawValue, $0.count) })) ?? .running }
+        .onDisappear { eventsFetch?.cancel() }
+        // Registered once here, not on each of the rows.
+        .uiPresented("Job Details", .popover, item: $infoPopoverJobID)
+        .uiPresented("Job Events and Logs", .sheet, item: $events)
+        .sheet(item: $events) { shown in
+            SessionEventsSheet(title: shown.title, events: shown.events, logs: shown.logs)
         }
         // Single confirmation dialog at sheet level — only
         // running / pending jobs trip this (terminated ones
@@ -253,50 +240,30 @@ struct HeadlessJobsDetailSheet: View {
             // The icons just make the actions discoverable for
             // everyone else.
             Button("View Events & Logs") {
-                Task { await showEvents(for: job) }
+                showEvents(for: job)
             }
             Divider()
             Button(job.isTerminal ? "Delete" : "Stop and Delete",
                    role: .destructive) {
-                if job.isTerminal {
-                    Task { await model.deleteJob(id: job.id) }
-                } else {
-                    deleteConfirmJob = job
-                }
+                requestDelete(job)
             }
+            .disabled(model.deletingJobIDs.contains(job.id))
         }
-        // Single popover per parent View, anchored to the row
-        // currently held in `infoPopoverJobID`. Per-row
-        // `.popover(isPresented:)` modifiers inside a `List`
-        // misbehave in SwiftUI (popover anchor shifts to the
-        // first row on scroll). This pattern keeps the anchor
-        // stable.
-        .uiPresented("Job Details", .popover, isPresented: infoPopover(job))
+        // On the row, so that it is anchored to the job it describes.
         .popover(
             isPresented: infoPopover(job),
             arrowEdge: .trailing
         ) {
             HeadlessJobInfoPopover(job: job)
         }
-        // Group children for VoiceOver so a 15-row list is 15
-        // focusable elements, not 45 (one row + 2 icons each).
-        // Custom actions expose the icon behaviours to assistive
-        // tech without bloating the focus chain — pattern from
-        // Mail / Reminders per HIG's "Actions in Lists" guidance.
+        // The row's buttons stay elements of their own, for VoiceOver and for
+        // assistants; the actions offer the same from the row.
         .accessibilityElement(children: .contain)
         .accessibilityActions {
-            // Per the 2026-05-19 UX consult: keep the row a
-            // single focusable element while still exposing
-            // both icon behaviours to assistive tech via the
-            // rotor. Mirrors Mail / Reminders.
             Button("Show details") { infoPopoverJobID = job.id }
             if !model.deletingJobIDs.contains(job.id) {
                 Button(job.isTerminal ? "Delete job" : "Stop and delete job") {
-                    if job.isTerminal {
-                        Task { await model.deleteJob(id: job.id) }
-                    } else {
-                        deleteConfirmJob = job
-                    }
+                    requestDelete(job)
                 }
             }
         }
@@ -318,7 +285,6 @@ struct HeadlessJobsDetailSheet: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }
-        .accessibilityLabel(Text("Job details"))
         .buttonStyle(.borderless)
         .controlSize(.small)
         .help("Show job details")
@@ -343,18 +309,11 @@ struct HeadlessJobsDetailSheet: View {
                 .accessibilityLabel("Delete in progress")
         } else {
             Button(role: .destructive) {
-                if job.isTerminal {
-                    // Metadata-only removal — single tap.
-                    Task { await model.deleteJob(id: job.id) }
-                } else {
-                    // Live container — destructive confirm first.
-                    deleteConfirmJob = job
-                }
+                requestDelete(job)
             } label: {
                 Image(systemName: "trash")
                     .font(.callout)
             }
-            .accessibilityLabel(Text("Delete job"))
             .buttonStyle(.borderless)
             .controlSize(.small)
             .foregroundStyle(.secondary)
@@ -367,13 +326,24 @@ struct HeadlessJobsDetailSheet: View {
     }
 
 
+    /// An ended job goes at once, being only its record; a live one is asked about.
+    private func requestDelete(_ job: HeadlessJob) {
+        guard !model.deletingJobIDs.contains(job.id) else { return }
+        if job.isTerminal {
+            Task { await model.deleteJob(id: job.id) }
+        } else {
+            deleteConfirmJob = job
+        }
+    }
+
     // MARK: - Filter and pages
 
     /// The jobs the filter leaves — every word in a job's name, image or id —
     /// newest first.
     static func matching(_ jobs: [HeadlessJob], filter: String) -> [HeadlessJob] {
         SearchableChoice.matches(jobs, query: filter) { "\($0.name) \($0.image) \($0.id)" }
-            .sorted { ($0.startedTime, $0.id) > ($1.startedTime, $1.id) }
+            // To the second: with and without a fraction, the strings do not compare.
+            .sorted { ($0.startedTime.prefix(19), $0.id) > ($1.startedTime.prefix(19), $1.id) }
     }
 
     private var filterField: some View {
@@ -413,21 +383,19 @@ struct HeadlessJobsDetailSheet: View {
     /// tab id interpolated into a template.
     private var emptyStateText: String {
         switch selectedTab {
-        case "running":   return String(localized: "No running jobs")
-        case "pending":   return String(localized: "No pending jobs")
-        case "completed": return String(localized: "No completed jobs")
-        default:          return String(localized: "No failed jobs")
+        case .running:   return String(localized: "No running jobs")
+        case .pending:   return String(localized: "No pending jobs")
+        case .completed: return String(localized: "No completed jobs")
+        // History is listed by JobHistoryList, which words its own.
+        case .failed, .history: return String(localized: "No failed jobs")
         }
     }
 
     private func statusColor(for job: HeadlessJob) -> Color {
-        switch job.status.lowercased() {
-        case "running": return .green
-        case "pending": return .orange
-        case "completed", "succeeded": return .blue
-        case "failed", "error": return .red
-        default: return .gray
-        }
+        if job.isRunning { return .green }
+        if job.isPending { return .orange }
+        if job.isCompleted { return .blue }
+        return job.isFailed ? .red : .gray
     }
 
     /// Parsed by the shared formatters: a list of ten thousand scrolls
@@ -436,12 +404,41 @@ struct HeadlessJobsDetailSheet: View {
         SharedFormatters.isoDate(isoString)?.formatted(date: .abbreviated, time: .shortened) ?? isoString
     }
 
-    private func showEvents(for job: HeadlessJob) async {
-        async let events = model.getEvents(id: job.id)
-        async let logs = model.getLogs(id: job.id)
-        eventsText = SessionDisplay.logResultText(await events, emptyFallback: String(localized: "No events available"))
-        logsText = SessionDisplay.logResultText(await logs, emptyFallback: String(localized: "No logs available"))
-        eventsSheetJob = job
+    private func showEvents(for job: HeadlessJob) {
+        eventsFetch?.cancel()
+        eventsFetch = Task {
+            async let e = model.getEvents(id: job.id)
+            async let l = model.getLogs(id: job.id)
+            let fetched = EventsAndLogs(title: job.name, events: await e, logs: await l)
+            // Another job's were asked for meanwhile.
+            guard !Task.isCancelled else { return }
+            events = fetched
+        }
+    }
+}
+
+/// The tab's jobs the filter leaves, remembered: ten thousand are not filtered
+/// and sorted again each time something else on the sheet changes.
+@MainActor
+final class JobListing {
+    private var asked: (jobs: [HeadlessJob], tab: HeadlessJobsDetailSheet.JobTab, filter: String)?
+    private var answer: (inTab: Int, matching: [HeadlessJob]) = (0, [])
+
+    func of(_ jobs: [HeadlessJob], tab: HeadlessJobsDetailSheet.JobTab,
+            filter: String) -> (inTab: Int, matching: [HeadlessJob]) {
+        if let asked, asked.tab == tab, asked.filter == filter, asked.jobs == jobs { return answer }
+        let inTab = jobs.filter { job in
+            switch tab {
+            case .running: job.isRunning
+            case .pending: job.isPending
+            case .completed: job.isCompleted
+            case .failed: job.isFailed
+            case .history: true
+            }
+        }
+        answer = (inTab.count, HeadlessJobsDetailSheet.matching(inTab, filter: filter))
+        asked = (jobs, tab, filter)
+        return answer
     }
 }
 
@@ -451,6 +448,7 @@ struct JobHistoryList: View {
     var history: JobHistoryStore
     /// The sheet's filter: words of a job's name, image, id or why it failed.
     var filter = ""
+    @State private var confirmingClear = false
 
     /// The kept jobs the filter leaves, in the history's order.
     static func matching(_ jobs: [JobRecord], filter: String) -> [JobRecord] {
@@ -470,8 +468,16 @@ struct JobHistoryList: View {
             HStack {
                 Text("Kept on this Mac after CANFAR removes the job.").font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                Button("Clear History") { history.clear() }
+                Button("Clear History", role: .destructive) { confirmingClear = true }
                     .controlSize(.small)
+                    .uiPresented("Clear the Job History?", .confirmation, isPresented: $confirmingClear)
+                    .confirmationDialog("Clear the job history?", isPresented: $confirmingClear,
+                                        titleVisibility: .visible) {
+                        Button("Clear History", role: .destructive) { history.clear() }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text("Why each job failed is kept only here. This cannot be undone.")
+                    }
             }
             .padding(.horizontal, 20)
             .padding(.top, 8)

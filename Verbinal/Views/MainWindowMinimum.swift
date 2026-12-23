@@ -23,8 +23,8 @@ enum MainWindowSize {
 
 extension View {
     /// The main window's least size, the same on every screen.
-    func mainWindowMinimum(_ appState: AppState) -> some View {
-        frame(minWidth: MainWindowSize.minWidth(appState.currentMode), minHeight: MainWindowSize.minHeight)
+    func mainWindowMinimum() -> some View {
+        frame(minWidth: MainWindowSize.minWidth, minHeight: MainWindowSize.minHeight)
     }
 }
 #endif

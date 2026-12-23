@@ -66,7 +66,10 @@ struct SearchablePicker<Value: Hashable>: View {
                 }
             }
             .labelsHidden()
+            // A list that grows long again does not open by itself.
+            .onAppear { isOpen = false }
         } else {
+            let current = current
             Button {
                 isOpen.toggle()
             } label: {
@@ -83,7 +86,7 @@ struct SearchablePicker<Value: Hashable>: View {
             .accessibilityIdentifier(isOpen ? PointableID.popUpOpen : PointableID.popUp)
             .uiPresented(title, .popover, isPresented: $isOpen)
             .popover(isPresented: $isOpen, arrowEdge: .bottom) {
-                SearchablePickerPanel(title: LocalizedStringKey(title), selection: $selection, options: options, label: label) {
+                SearchablePickerPanel(selection: $selection, options: options, label: label) {
                     isOpen = false
                 }
             }
@@ -98,7 +101,6 @@ struct SearchablePicker<Value: Hashable>: View {
 /// The panel of a long `SearchablePicker`: its search field, how many match,
 /// and the matching rows.
 private struct SearchablePickerPanel<Value: Hashable>: View {
-    let title: LocalizedStringKey
     @Binding var selection: Value
     let options: [Value]
     let label: (Value) -> String
@@ -119,6 +121,8 @@ private struct SearchablePickerPanel<Value: Hashable>: View {
                 .accessibilityLabel(Text("Search"))
                 .onKeyPress(.downArrow) { highlighted = SearchableChoice.moved(highlighted, by: 1, in: matches); return .handled }
                 .onKeyPress(.upArrow) { highlighted = SearchableChoice.moved(highlighted, by: -1, in: matches); return .handled }
+                // The field would keep Escape to itself.
+                .onKeyPress(.escape) { close(); return .handled }
                 .onSubmit {
                     if let chosen = highlighted.flatMap({ matches.contains($0) ? $0 : nil }) ?? matches.first { choose(chosen) }
                 }

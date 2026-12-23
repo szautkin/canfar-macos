@@ -5,6 +5,7 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import XCTest
+import VerbinalKit
 @testable import Verbinal
 
 /// Covers the conditional-rendering rules the Portal/Landing toolbars call:
@@ -25,5 +26,15 @@ final class ToolbarContentTests: XCTestCase {
         // Whitespace is non-empty: behaviour-preserving with the existing
         // `!isEmpty` guard, which does not trim.
         XCTAssertTrue(ToolbarContent.showsStatusMessage(" "))
+    }
+    @MainActor
+    func testTheAccountIsNamedByWhatItsProfileHoldsElseByItsUsername() {
+        func name(_ first: String?, _ last: String?) -> String {
+            ToolbarContent.accountName(UserInfo(username: "jdoe", firstName: first, lastName: last), username: "jdoe")
+        }
+        XCTAssertEqual(name("Jo", "Doe"), "Jo Doe")
+        XCTAssertEqual(name(nil, "Doe"), "Doe")
+        XCTAssertEqual(name("", nil), "jdoe")
+        XCTAssertEqual(ToolbarContent.accountName(nil, username: "jdoe"), "jdoe")
     }
 }

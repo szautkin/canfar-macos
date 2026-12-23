@@ -53,7 +53,7 @@ enum HostedContentView {
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: LaidOut.held(size)),
                               styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        let root = TermsForTests.agreed(removedAfter: test).uiWindowPlace(.main).environment(state).mainWindowMinimum(state)
+        let root = TermsForTests.agreed(removedAfter: test).uiWindowPlace(.main).environment(state).mainWindowMinimum()
         if let locale {
             let host = NSHostingView(rootView: root.environment(\.locale, locale))
             host.sizingOptions = [.minSize]

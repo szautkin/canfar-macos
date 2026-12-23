@@ -1,0 +1,314 @@
+{
+ "batch": "P2-B08",
+ "findings": [
+  {
+   "id": "NR-P2-005",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/ViewModels/AppState+ViewerRouting.swift",
+   "title": "Viewer routing silently no-ops for cubes and spectra on iOS",
+   "status": "fixed",
+   "note": "Viewer routing for FITS/agent openings and ViewerChoiceSheet are macOS only; no iOS caller existed. iOS build not run."
+  },
+  {
+   "id": "NR-P2-006",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/ViewModels/AppState.swift",
+   "title": "KeychainStorage.configure runs after settings services already probe Keychain in AppState.init",
+   "status": "already-ok",
+   "note": "A search without kSecAttrAccessGroup covers all the app's groups; registry services pass their own service ids."
+  },
+  {
+   "id": "NR-P2-059",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Settings/MCPIntegration/Views/MCPSetupWizard.swift",
+   "title": "MCPSetupWizard shows green \"server is on\" and allows Next even when the MCP server failed to start",
+   "status": "fixed",
+   "note": "Wizard says connected only when agents.isRunning; canAdvance and the onAppear skip need enabled and running. No retry button in the wizard when the server fails (Cancel or Settings).",
+   "tests": [
+    "AppStateSessionTests.testTheWizardWaitsForAServerThatListens"
+   ]
+  },
+  {
+   "id": "NR-P2-060",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Settings/Shared/RegistryCredentialsSection.swift",
+   "title": "Whitespace-only secret passes Save Secret validation, silently deletes Keychain entry, and shows \"Secret saved\"",
+   "status": "fixed",
+   "note": "canSaveSecret trims; Save Secret is disabled by it; Test Connection trims newlines too.",
+   "tests": [
+    "AppStateSessionTests.testASecretOfSpacesCannotBeSaved"
+   ]
+  },
+  {
+   "id": "NR-P2-061",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/VerbinalApp.swift",
+   "title": "macOS requests notification permission at launch over the first-run Terms of Use gate",
+   "status": "fixed",
+   "note": "Notification permission is asked only after the terms are accepted (scene code, no test)."
+  },
+  {
+   "id": "NR-P2-062",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/VerbinalApp.swift",
+   "title": "macOS menu commands and keyboard shortcuts bypass the blocking Terms of Use gate",
+   "status": "fixed",
+   "note": "Export, About, Go and the Help discovery group are disabled until the terms are accepted (menus, no test; Help links stay on)."
+  },
+  {
+   "id": "NR-P2-063",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/ViewModels/AppState+ExportAll.swift",
+   "title": "runExport checks sign-in precondition only after writing the full export bundle to disk",
+   "status": "fixed",
+   "note": "runExport checks the sign-in first; signed out nothing is written.",
+   "tests": [
+    "AppStateSessionTests.testAnUploadAskedSignedOutWritesNothing"
+   ]
+  },
+  {
+   "id": "NR-P2-064",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/ViewModels/AppState+Localization.swift",
+   "title": "relaunch() terminates the app even if openApplication fails and races MCP sidecar teardown",
+   "status": "fixed",
+   "note": "Terminates only once the new copy launched, else logs. The sidecar race claimed does not exist: the socket path is per PID."
+  },
+  {
+   "id": "NR-P2-065",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/ViewModels/AppState+SignIn.swift",
+   "title": "afterAuthenticated silently drops pendingModeAfterLogin when login is triggered outside Landing",
+   "status": "fixed",
+   "note": "The mode asked for before signing in is honoured when the person is still where they asked from.",
+   "tests": [
+    "AppStateSessionTests.testSignInAskedFromAFreeScreenGoesWhereAsked"
+   ]
+  },
+  {
+   "id": "NR-P2-066",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/ViewModels/AppState+SignOut.swift",
+   "title": "Session teardown leaks auth-scoped sheet flags and skips prewarmTask cancellation on expiry",
+   "status": "fixed",
+   "note": "Sign-out and expiry cancel the prewarm and close what was open over the Portal.",
+   "tests": [
+    "AppStateSessionTests.testTheSessionsEndClosesWhatWasOpenOverThePortal"
+   ]
+  },
+  {
+   "id": "NR-P2-067",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/ViewModels/AppState+ViewerRouting.swift",
+   "title": "openForAgent lacks a hard deadline for Spec Viewer loads unlike FITS and Cube loads",
+   "status": "fixed",
+   "note": "Spec Viewer loads under the same hard deadline as the other viewers, with a 'still loading' note (timing, no test)."
+  },
+  {
+   "id": "NR-P2-068",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/ViewModels/AppState.swift",
+   "title": "AppState.init triggers preferredLocaleIdentifier didSet and mutates UserDefaults.standard on every launch",
+   "status": "fixed",
+   "note": "Preferences are injectable and a launch no longer writes the language back.",
+   "tests": [
+    "AppStateSessionTests.testALaunchReadsTheLanguageWithoutWritingIt"
+   ]
+  },
+  {
+   "id": "NR-P2-121",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/ViewModels/AppState+SignIn.swift",
+   "title": "Post-authentication background Tasks are never cancelled on sign-out or session expiry",
+   "status": "fixed",
+   "note": "resumeWatching gives up if stopWatching happened meanwhile.",
+   "tests": [
+    "RemoteComputeServiceTests.testStoppingWhileResumingWatchesNothingMore"
+   ]
+  },
+  {
+   "id": "NR-P2-122",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/ViewModels/AppState.swift",
+   "title": "NetworkClient 401 interceptor is registered in a fire-and-forget Task inside init",
+   "status": "already-ok",
+   "note": "No token is set before validateStoredToken, and the handler install is queued in init before ContentView's task."
+  },
+  {
+   "id": "NR-P2-157",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/Settings/Shared/RegistryCredentialsSection.swift",
+   "title": "RegistryCredentialsSection's 16-parameter binding surface forces callers to duplicate credential state and orchestration",
+   "status": "needs-lead",
+   "note": "Give RegistryCredentialsSection ownership of its draft state through a protocol both services conform to; touches both Settings tabs."
+  },
+  {
+   "id": "NR-P2-158",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/ViewModels/AppState+ExportAll.swift",
+   "title": "AppState+ExportAll couples ViewModel layer directly to SwiftUI View types",
+   "status": "fixed",
+   "note": "The collections' titles are StorageKindCatalog.title's (StorageSync/Models/SyncWords.swift), and ExportDialogView makes its own rows from ExportAll.Entry: AppState names no view.",
+   "tests": [
+    "ExportAllTests"
+   ]
+  },
+  {
+   "id": "NR-P2-159",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/ViewModels/AppState.swift",
+   "title": "AppState is a 735-line God Object mutating process-wide singletons in init",
+   "status": "partial",
+   "note": "prewarmTask is @ObservationIgnored; splitting AppState is structural work for the lead."
+  },
+  {
+   "id": "NR-P2-205",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Settings/Shared/RegistryCredentialsSection.swift",
+   "title": "Unconditional TextField .onSubmit clears Test Connection result on unchanged fields; SecureField lacks .onSubmit",
+   "status": "fixed",
+   "note": "onSubmit saves only on changes; SecureField got onSubmit."
+  },
+  {
+   "id": "NR-P2-206",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/ViewModels/AppState.swift",
+   "title": "agentsService.navigator bypasses authentication gating when navigating to auth-required modes",
+   "status": "fixed",
+   "note": "An assistant's change no longer navigates to a locked screen when signed out.",
+   "tests": [
+    "AppStateSessionTests.testAChangeNeverOpensALockedScreen"
+   ]
+  },
+  {
+   "id": "NR-P2-253",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/Settings/MCPIntegration/Views/MCPSetupWizard.swift",
+   "title": "MCPSetupWizard self-test Task is not cancelled when the sheet is dismissed",
+   "status": "already-ok",
+   "note": "Self test is bounded and its probe ends its own helper; it runs detached so cancelling the outer task would not reach it (MCPDiagnosticsModel.swift:254-297, 354-434)."
+  },
+  {
+   "id": "NR-P2-254",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/ViewModels/AppState+SignOut.swift",
+   "title": "logout() lacks re-entrancy protection and tears down models before leaving auth-gated modes",
+   "status": "fixed",
+   "note": "Logout leaves gated screens first and again after the token is cleared."
+  },
+  {
+   "id": "NR-P2-271",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Settings/MCPIntegration/Views/MCPSetupWizard.swift",
+   "title": "MCPSetupWizard duplicates client configuration and self-test UI with MCPIntegrationSettingsTab",
+   "status": "needs-lead",
+   "note": "Share Claude Desktop, Claude Code and self-test subviews between MCPSetupWizard and MCPIntegrationSettingsTab and generalize the 'Claude' header copy (another batch's file, wording change)."
+  },
+  {
+   "id": "NR-P2-272",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/ViewModels/AppState+ExportAll.swift",
+   "title": "Repeated ad-hoc VOSpaceBrowserService construction across AppState extensions",
+   "status": "fixed",
+   "note": "makeVOSpaceBrowser() used in the three places."
+  },
+  {
+   "id": "NR-P2-273",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/ViewModels/AppState+ViewerRouting.swift",
+   "title": "Duplicated viewer routing APIs diverge on 1D FITS spectrum classification",
+   "status": "by-design",
+   "note": "docs/plans/56 line 8: open_local_file routes FITS and cubes as before; open_spectrum opens Spec Viewer."
+  },
+  {
+   "id": "NR-P2-293",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/ViewModels/AppState+SignIn.swift",
+   "title": "ImageDiscoveryCoordinator typesLookup hits live network catalogueImages() on every probe instead of cache",
+   "status": "fixed",
+   "note": "cachedImageTypes uses this user's fresh portal cache before fetching the catalogue."
+  },
+  {
+   "id": "NR-P2-325",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/VerbinalApp.swift",
+   "title": "Zoom to Fit menu command stays enabled when active FITS tab has zero canvas size",
+   "status": "already-ok",
+   "note": "lastCanvasSize defaults to 800x600 and is only set from real geometry (FITSViewerModel.swift:124)."
+  },
+  {
+   "id": "NR-P2-348",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/ViewModels/AppState+HandOff.swift",
+   "title": "Redundant AppAction.openFITS and AppAction.openCube wrappers left over from pre-plan-56 routing",
+   "status": "fixed",
+   "note": "Removed AppAction.openFITS/openCube; the one test uses open(url, in:) with the same assertions.",
+   "tests": [
+    "AppNavigationTests.testOpenInTheFITSViewerOpensItOnTheAppsHost"
+   ]
+  },
+  {
+   "id": "NR-P2-349",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/ViewModels/AppState+SignIn.swift",
+   "title": "Dead settingsService variable with misleading comment and unused imports in AppState+SignIn",
+   "status": "fixed",
+   "note": "Removed the unused settingsService wiring and imports."
+  },
+  {
+   "id": "NR-P2-350",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/ViewModels/AppState+SignOut.swift",
+   "title": "Unused imports copied from AppState.swift in AppState+SignOut",
+   "status": "fixed",
+   "note": "Unused import removed."
+  },
+  {
+   "id": "NR-P2-351",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/ViewModels/AppState+ViewerRouting.swift",
+   "title": "Unused imports copied from AppState.swift in AppState+ViewerRouting",
+   "status": "fixed",
+   "note": "Unused import removed."
+  },
+  {
+   "id": "NR-P2-352",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/ViewModels/AppState.swift",
+   "title": "Outdated doc comments in AppState.swift contradict current MCP tool registration and HandOff properties",
+   "status": "fixed",
+   "note": "Stale comments updated."
+  }
+ ]
+}

@@ -1,0 +1,314 @@
+{
+ "batch": "P2-B12",
+ "findings": [
+  {
+   "id": "NR-P2-096",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Views/Sheets/FeaturesSheet.swift",
+   "title": "open(.storage) bypasses authentication gating when user is signed out",
+   "status": "fixed",
+   "note": "Storage opened from Features while signed out asks to sign in."
+  },
+  {
+   "id": "NR-P2-097",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Views/Sheets/HeadlessJobsDetailSheet.swift",
+   "title": "Broken VoiceOver row grouping (.contain vs .combine) and conflicting duplicate .accessibilityLabel modifiers",
+   "status": "partial",
+   "note": "The doubled labels are removed and the comment corrected. .contain stays: .combine with hidden icons would take the row's buttons away from assistants and VoiceOver."
+  },
+  {
+   "id": "NR-P2-098",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Views/Sheets/LoginSheet.swift",
+   "title": "LoginSheet ignores AuthResult.isCredentialRejection and misclassifies network/server failures as .refused",
+   "status": "fixed",
+   "note": "Only a credential rejection is refused; other failures can be tried again."
+  },
+  {
+   "id": "NR-P2-099",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Views/Sheets/ViewerChoiceSheet.swift",
+   "title": "Escape/.cancelAction is bound to 'FITS Viewer (2D)' instead of cancelling, conflicting with .onEscape",
+   "status": "fixed",
+   "note": "Escape is a new Cancel button's, not the 2D viewer's."
+  },
+  {
+   "id": "NR-P2-126",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Views/Components/SessionListView.swift",
+   "title": "Action feedback sheet conflates model.load.problem with action outcome and races after Escape dismissal",
+   "status": "fixed",
+   "note": "delete/renew answer their own failure, so a failed reload no longer reports a finished action as failed; a dismissed action's late answer is ignored."
+  },
+  {
+   "id": "NR-P2-127",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Views/Components/SessionListView.swift",
+   "title": "Concurrent Events/Logs fetches race on shared @State and can mismatch title with content",
+   "status": "fixed",
+   "note": "Title, events and logs are one item-driven payload; a new request cancels the last, as does leaving the view."
+  },
+  {
+   "id": "NR-P2-129",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Views/Sheets/FeaturesSheet.swift",
+   "title": "openImageDiscovery() calls dismiss() before setting activeSheet = .login, racing and dropping LoginSheet when signed out",
+   "status": "fixed",
+   "note": "No dismiss() before the login sheet takes the place."
+  },
+  {
+   "id": "NR-P2-130",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Views/Sheets/HeadlessJobsDetailSheet.swift",
+   "title": "Concurrent showEvents(for:) fetches race on separate @State properties without cancellation",
+   "status": "fixed",
+   "note": "One payload for the events sheet, cancelled when another is asked for."
+  },
+  {
+   "id": "NR-P2-131",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Views/Sheets/LaunchProgressSheet.swift",
+   "title": "Auto-dismiss .task swallows CancellationError and double-invokes onDone() on manual dismiss",
+   "status": "fixed",
+   "note": "A cancelled wait returns without calling onDone again."
+  },
+  {
+   "id": "NR-P2-132",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Views/Sheets/LoginSheet.swift",
+   "title": "Cancelling LoginSheet mid-authentication leaves login Task running and mutating global auth state",
+   "status": "fixed",
+   "note": "The sign-in task is cancelled by Cancel or by the sheet closing; AuthService saves nothing for a cancelled one."
+  },
+  {
+   "id": "NR-P2-137",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/Views/Sheets/HeadlessJobsDetailSheet.swift",
+   "title": "Per-row .popover and .uiPresented modifiers are still attached inside List despite comments claiming single parent-level popover",
+   "status": "fixed",
+   "note": "The popover is registered once on the sheet; the popover stays on the row to be anchored to it."
+  },
+  {
+   "id": "NR-P2-138",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/Views/Sheets/HeadlessJobsDetailSheet.swift",
+   "title": "Full-list filter, string concatenation, and O(N log N) sort run inside body on every SwiftUI state change",
+   "status": "fixed",
+   "note": "The tab's filtered, sorted list is remembered until jobs, tab or filter change.",
+   "tests": [
+    "BatchJobsAtScaleTests.testTheRememberedListFollowsWhatItIsAsked"
+   ]
+  },
+  {
+   "id": "NR-P2-167",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/Views/Sheets/ViewerChoiceSheet.swift",
+   "title": "ViewerChoiceSheet displays let url but buttons operate on unrelated global pendingViewerChoiceURL",
+   "status": "partial",
+   "note": "The sheet is item-bound to the pending URL, so it shows the file its buttons open; only the frame changed to sheetFrame."
+  },
+  {
+   "id": "NR-P2-227",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Views/Components/SessionListView.swift",
+   "title": "Non-wrapping 3-column HStack compresses >3 sessions and uses vertically unconstrained Color.clear spacers",
+   "status": "fixed",
+   "note": "Three-column grid: a third each, and more than three wrap."
+  },
+  {
+   "id": "NR-P2-228",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Views/Components/StorageQuotaView.swift",
+   "title": "VoiceOver announces 0.0% storage usage before quota data has loaded",
+   "status": "fixed",
+   "note": "VoiceOver hears Loading or Unavailable before there is a figure."
+  },
+  {
+   "id": "NR-P2-229",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Views/Components/StorageQuotaView.swift",
+   "title": "StorageQuotaView.bar omits lower-bound and NaN/Infinity guards before ProgressView",
+   "status": "fixed",
+   "note": "Clamped to 0...100, non-finite is 0.",
+   "tests": [
+    "PortalCardsLayoutTests"
+   ]
+  },
+  {
+   "id": "NR-P2-238",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Views/Sheets/AboutSheet.swift",
+   "title": "Split sentence breaks localization and iOS About sheet advertises macOS-only features",
+   "status": "fixed",
+   "note": "One sentence on the Mac; the iOS build has its own, naming only what it has."
+  },
+  {
+   "id": "NR-P2-239",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Views/Sheets/FeaturesSheet.swift",
+   "title": "settingsLinkSlot relies on TapGesture to dismiss sheet, failing for keyboard and VoiceOver users",
+   "status": "fixed",
+   "note": "A plain button that dismisses and calls openSettings, for keyboard and VoiceOver too."
+  },
+  {
+   "id": "NR-P2-240",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Views/Sheets/HeadlessJobsDetailSheet.swift",
+   "title": "Context menu delete bypasses model.deletingJobIDs in-flight guard",
+   "status": "fixed",
+   "note": "The context menu disables Delete while one is under way (the model already refuses a second)."
+  },
+  {
+   "id": "NR-P2-241",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Views/Sheets/HeadlessJobsDetailSheet.swift",
+   "title": "Clear History irreversibly wipes persisted failure history on a single click without confirmation",
+   "status": "fixed",
+   "note": "Clear History asks first."
+  },
+  {
+   "id": "NR-P2-242",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Views/Sheets/LaunchProgressSheet.swift",
+   "title": "Unhandled .idle launchPhase renders an empty sheet with only a Done button",
+   "status": "fixed",
+   "note": "The idle phase shows a spinner with Done."
+  },
+  {
+   "id": "NR-P2-243",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Views/Sheets/WelcomeSheet.swift",
+   "title": "WelcomeSheet does not stamp seenVersion on programmatic/close_ui dismissal unlike iOSWelcomeSheet",
+   "status": "fixed",
+   "note": "Seen is stamped when the card goes away however it went."
+  },
+  {
+   "id": "NR-P2-277",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Views/Components/SessionListView.swift",
+   "title": "Duplicated 3-state progress/success/error sheet layout with LaunchProgressSheet",
+   "status": "fixed",
+   "note": "ActionProgressSheet is shared by the session actions and the launch progress."
+  },
+  {
+   "id": "NR-P2-279",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Views/Sheets/HeadlessJobsDetailSheet.swift",
+   "title": "Duplicated delete/confirm branching (3x) and duplicated statusColor mapping",
+   "status": "fixed",
+   "note": "One requestDelete; status colours use the job's own predicates."
+  },
+  {
+   "id": "NR-P2-304",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Views/Sheets/AboutSheet.swift",
+   "title": "RuntimeInfo.facts() runs synchronously in View.init() on every parent re-render",
+   "status": "already-ok",
+   "note": "RuntimeInfo.facts() returns a static value read once; View init does no work after the first."
+  },
+  {
+   "id": "NR-P2-305",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Views/Sheets/SessionEventsSheet.swift",
+   "title": "Unbounded selectable Text in ScrollView can hang main thread on large container logs and Copy gives no feedback",
+   "status": "fixed",
+   "note": "The last 100000 characters are laid out, Copy takes all and says so.",
+   "tests": [
+    "BatchJobsAtScaleTests.testALongLogIsShownFromItsEnd"
+   ]
+  },
+  {
+   "id": "NR-P2-310",
+   "severity": "S3",
+   "category": "SEC",
+   "file": "Verbinal/Views/Sheets/LoginSheet.swift",
+   "title": "Username prefill loads Keychain password into memory unnecessarily just to discard it",
+   "status": "fixed",
+   "note": "loadUsernameAway reads the username only."
+  },
+  {
+   "id": "NR-P2-328",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/Views/Sheets/AboutSheet.swift",
+   "title": "Copy Details sets copied = true even if PlatformClipboard.copy returns false",
+   "status": "fixed",
+   "note": "'Copied' only when the clipboard took it."
+  },
+  {
+   "id": "NR-P2-329",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/Views/Sheets/HeadlessJobsDetailSheet.swift",
+   "title": "Stringly-typed selectedTab has misleading default fallthroughs in filteredJobs and emptyStateText",
+   "status": "fixed",
+   "note": "The tab is an enum."
+  },
+  {
+   "id": "NR-P2-330",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/Views/Sheets/HeadlessJobsDetailSheet.swift",
+   "title": "Lexicographic ISO-8601 string sort misorders mixed fractional-second or timezone timestamps",
+   "status": "fixed",
+   "note": "Sorted to the second, so a fraction no longer misorders.",
+   "tests": [
+    "BatchJobsAtScaleTests.testNewestFirstWithOrWithoutAFractionOfASecond"
+   ]
+  },
+  {
+   "id": "NR-P2-335",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "Verbinal/Views/Sheets/LoginSheet.swift",
+   "title": "Inline macOS checkbox ToggleStyle duplicates platformCheckboxToggle() helper",
+   "status": "fixed",
+   "note": "platformCheckboxToggle."
+  },
+  {
+   "id": "NR-P2-359",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/Views/Sheets/SessionEventsSheet.swift",
+   "title": "Magic integer tab selection and empty Picker accessibility label",
+   "status": "fixed",
+   "note": "Enum tab and a named picker."
+  },
+  {
+   "id": "NR-P2-360",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/Views/Sheets/WelcomeSheet.swift",
+   "title": "Stale doc comment contradicting iOS ContentView routing and hardcoded '~60 tools' copy",
+   "status": "fixed",
+   "note": "Comment corrected, tool count dropped."
+  }
+ ]
+}

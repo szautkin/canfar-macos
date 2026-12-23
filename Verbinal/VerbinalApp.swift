@@ -38,8 +38,12 @@ struct VerbinalApp: App {
                 .uiWindowPlace(.main)
                 .environment(appState)
                 .environment(\.locale, appState.locale)
-                .mainWindowMinimum(appState)
-                .task { NotificationService.requestPermissionIfNeeded() }
+                .mainWindowMinimum()
+                // Not over the Terms gate: asked once they are accepted.
+                .task(id: legal.hasAcceptedCurrent) {
+                    guard legal.hasAcceptedCurrent else { return }
+                    NotificationService.requestPermissionIfNeeded()
+                }
         }
         .defaultSize(width: 1200, height: 800)
         .commands {
@@ -50,6 +54,7 @@ struct VerbinalApp: App {
                     appState.activeSheet = .export
                 }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
+                .disabled(!legal.hasAcceptedCurrent)
             }
 
             // App → About Verbinal (replaces the auto-generated "About" so
@@ -59,6 +64,7 @@ struct VerbinalApp: App {
                 Button("About Verbinal") {
                     appState.activeSheet = .about
                 }
+                .disabled(!legal.hasAcceptedCurrent)
             }
 
             // Go menu — mode navigation with ⌘-number shortcuts.
@@ -67,74 +73,77 @@ struct VerbinalApp: App {
             // `pendingModeAfterLogin` set so a successful sign-in lands
             // the user on the intended screen.
             CommandMenu("Go") {
-                Button("Landing") {
-                    appState.navigateBack()
+                Group {
+                    Button("Landing") {
+                        appState.navigateBack()
+                    }
+                    .keyboardShortcut("0", modifiers: .command)
+
+                    Divider()
+
+                    Button("Search") {
+                        appState.navigateTo(.search)
+                    }
+                    .keyboardShortcut("1", modifiers: .command)
+
+                    Button("Research") {
+                        appState.navigateTo(.research)
+                    }
+                    .keyboardShortcut("2", modifiers: .command)
+
+                    Button("FITS Viewer") {
+                        appState.navigateTo(.fitsViewer)
+                    }
+                    .keyboardShortcut("3", modifiers: .command)
+
+                    Button("Cube Viewer") {
+                        appState.navigateTo(.cubeViewer)
+                    }
+                    .keyboardShortcut("4", modifiers: .command)
+
+                    Button("Spec Viewer") {
+                        appState.navigateTo(.specViewer)
+                    }
+                    .keyboardShortcut("9", modifiers: .command)
+
+                    Button("Workflows") {
+                        appState.navigateTo(.workflows)
+                    }
+
+                    Divider()
+
+                    Button("Portal") {
+                        appState.navigateOrPromptLogin(.portal)
+                    }
+                    .keyboardShortcut("5", modifiers: .command)
+
+                    Button("Storage") {
+                        appState.navigateOrPromptLogin(.storage)
+                    }
+                    .keyboardShortcut("6", modifiers: .command)
+
+                    // Locked like Portal and Storage (plan 69 D6, D7). ⌘8: Go's numbers
+                    // are screens, and Image Discovery is a sheet in Portal (plan 84 D3).
+                    Button("Remote Analysis") {
+                        appState.navigateOrPromptLogin(.remoteAnalysis)
+                    }
+                    .keyboardShortcut("8", modifiers: .command)
+
+                    Divider()
+
+                    // AI features. The AI Guide route exists independent of the
+                    // landing-tile toggle. Image Discovery has no AppMode — it's a
+                    // sheet on Portal — so Portal first (openImageDiscovery).
+                    Button("AI Guide") {
+                        appState.navigateTo(.aiGuide)
+                    }
+                    .keyboardShortcut("7", modifiers: .command)
+
+                    Button("Image Discovery…") {
+                        appState.openImageDiscovery()
+                    }
                 }
-                .keyboardShortcut("0", modifiers: .command)
-
-                Divider()
-
-                Button("Search") {
-                    appState.navigateTo(.search)
-                }
-                .keyboardShortcut("1", modifiers: .command)
-
-                Button("Research") {
-                    appState.navigateTo(.research)
-                }
-                .keyboardShortcut("2", modifiers: .command)
-
-                Button("FITS Viewer") {
-                    appState.navigateTo(.fitsViewer)
-                }
-                .keyboardShortcut("3", modifiers: .command)
-
-                Button("Cube Viewer") {
-                    appState.navigateTo(.cubeViewer)
-                }
-                .keyboardShortcut("4", modifiers: .command)
-
-                Button("Spec Viewer") {
-                    appState.navigateTo(.specViewer)
-                }
-                .keyboardShortcut("9", modifiers: .command)
-
-                Button("Workflows") {
-                    appState.navigateTo(.workflows)
-                }
-
-                Divider()
-
-                Button("Portal") {
-                    appState.navigateOrPromptLogin(.portal)
-                }
-                .keyboardShortcut("5", modifiers: .command)
-
-                Button("Storage") {
-                    appState.navigateOrPromptLogin(.storage)
-                }
-                .keyboardShortcut("6", modifiers: .command)
-
-                // Locked like Portal and Storage (plan 69 D6, D7). ⌘8: Go's numbers
-                // are screens, and Image Discovery is a sheet in Portal (plan 84 D3).
-                Button("Remote Analysis") {
-                    appState.navigateOrPromptLogin(.remoteAnalysis)
-                }
-                .keyboardShortcut("8", modifiers: .command)
-
-                Divider()
-
-                // AI features. The AI Guide route exists independent of the
-                // landing-tile toggle. Image Discovery has no AppMode — it's a
-                // sheet on Portal — so Portal first (openImageDiscovery).
-                Button("AI Guide") {
-                    appState.navigateTo(.aiGuide)
-                }
-                .keyboardShortcut("7", modifiers: .command)
-
-                Button("Image Discovery…") {
-                    appState.openImageDiscovery()
-                }
+                .disabled(!legal.hasAcceptedCurrent)
             }
 
             // View menu additions — FITS-viewer zoom, targeting the
@@ -183,12 +192,15 @@ struct VerbinalApp: App {
             // tracker. macOS users reflexively check Help, so the flagship AI
             // setup and the feature index live at the top.
             CommandGroup(replacing: .help) {
-                Button("What Verbinal Can Do…") {
-                    appState.activeSheet = .features
+                Group {
+                    Button("What Verbinal Can Do…") {
+                        appState.activeSheet = .features
+                    }
+                    Button("Connect an AI Agent…") {
+                        appState.activeSheet = .mcpSetupWizard
+                    }
                 }
-                Button("Connect an AI Agent…") {
-                    appState.activeSheet = .mcpSetupWizard
-                }
+                .disabled(!legal.hasAcceptedCurrent)
                 Divider()
                 Button("Verbinal Help") { NSWorkspace.shared.open(AppLinks.help()) }
                     .keyboardShortcut("?", modifiers: .command)

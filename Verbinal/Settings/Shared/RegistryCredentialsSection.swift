@@ -52,6 +52,12 @@ struct RegistryCredentialsSection: View {
     /// from Image Discovery.
     var credentialsFooterNote: String? = nil
 
+    /// A secret of spaces is no secret — the services take it as "remove it" — and one needs a username.
+    static func canSaveSecret(_ secret: String, username: String) -> Bool {
+        !secret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     var body: some View {
         registrySection
         credentialsSection
@@ -65,7 +71,7 @@ struct RegistryCredentialsSection: View {
                 TextField("Registry host", text: $registryHost, prompt: Text("images.canfar.net"))
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
-                    .onSubmit { onSaveRegistryHost() }
+                    .onSubmit { if registryHost != savedRegistryHost { onSaveRegistryHost() } }
                 Button("Save") { onSaveRegistryHost() }
                     .controlSize(.small)
                     .disabled(registryHost == savedRegistryHost)
@@ -85,7 +91,7 @@ struct RegistryCredentialsSection: View {
                 TextField("Username", text: $username, prompt: Text("CADC username"))
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
-                    .onSubmit { onSaveUsername() }
+                    .onSubmit { if username != savedUsername { onSaveUsername() } }
                 Button("Save") { onSaveUsername() }
                     .controlSize(.small)
                     .disabled(username == savedUsername)
@@ -93,6 +99,7 @@ struct RegistryCredentialsSection: View {
 
             SecureField("Secret", text: $secret, prompt: Text(hasSecret ? "•••••••• (set)" : "Harbor CLI secret"))
                 .textFieldStyle(.roundedBorder)
+                .onSubmit { if Self.canSaveSecret(secret, username: username) { onSaveSecret() } }
 
             HStack {
                 Spacer()
@@ -102,7 +109,7 @@ struct RegistryCredentialsSection: View {
                 }
                 Button("Save Secret") { onSaveSecret() }
                     .controlSize(.small)
-                    .disabled(secret.isEmpty || username.isEmpty)
+                    .disabled(!Self.canSaveSecret(secret, username: username))
                 Button(action: onTestConnection) {
                     if isTestingCredentials {
                         HStack(spacing: 4) {
@@ -115,8 +122,8 @@ struct RegistryCredentialsSection: View {
                 }
                 .controlSize(.small)
                 .disabled(isTestingCredentials
-                          || registryHost.trimmingCharacters(in: .whitespaces).isEmpty
-                          || username.trimmingCharacters(in: .whitespaces).isEmpty
+                          || registryHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                          || username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                           || !hasSecret)
                 .help("Verify the stored credentials by performing the Docker Registry V2 token-auth flow against the configured host.")
             }

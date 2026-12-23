@@ -36,8 +36,7 @@ struct StorageQuotaView: View {
                 // A reload runs the bar back to the start, quickly; the
                 // answer fills it to the usage, slower.
                 .appAnimation(refreshing ? .easeIn(duration: 0.3) : .easeOut(duration: 0.8), value: barValue)
-                .accessibilityValue(refreshing ? Text("Refreshing")
-                                               : Text(verbatim: (model.usagePercent / 100).formatted(.percent.precision(.fractionLength(1)))))
+                .accessibilityValue(spokenUsage)
 
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
@@ -81,10 +80,17 @@ struct StorageQuotaView: View {
         }
     }
 
+    /// The bar, read aloud: never a figure that has not been loaded.
+    private var spokenUsage: Text {
+        if refreshing { return Text("Refreshing") }
+        guard model.hasData else { return model.load.isWorking ? Text("Loading…") : Text("Unavailable") }
+        return Text(verbatim: (model.usagePercent / 100).formatted(.percent.precision(.fractionLength(1))))
+    }
+
     /// Where the bar stands, of 100: at the start while a reload is under
     /// way, then at the usage (the person's ask, 2026-10-16). With Reduce
     /// Motion it stays at the usage: no running back.
     static func bar(usage: Double, refreshing: Bool, reduceMotion: Bool) -> Double {
-        refreshing && !reduceMotion ? 0 : min(usage, 100)
+        refreshing && !reduceMotion || !usage.isFinite ? 0 : min(max(usage, 0), 100)
     }
 }

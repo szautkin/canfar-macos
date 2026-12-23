@@ -16,20 +16,15 @@ struct RecentLaunchesView: View {
 
     private var filteredLaunches: [RecentLaunch] {
         guard !filterText.isEmpty else { return store.launches }
-        let query = filterText.lowercased()
         return store.launches.filter {
-            $0.name.lowercased().contains(query) ||
-            $0.type.lowercased().contains(query) ||
-            $0.imageLabel.lowercased().contains(query)
+            $0.name.localizedStandardContains(filterText) ||
+            $0.type.localizedStandardContains(filterText) ||
+            $0.imageLabel.localizedStandardContains(filterText)
         }
     }
 
-    /// Boundary discriminator for the empty↔content cross-fade.
-    private var launchesState: DataState {
-        filteredLaunches.isEmpty ? .empty : .content
-    }
-
     var body: some View {
+        let filtered = filteredLaunches
         GroupBox {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
@@ -41,6 +36,7 @@ struct RecentLaunchesView: View {
                             // User-initiated removal — animate the collapse.
                             withAppAnimation(AppMotion.stateSwap, reduceMotion: reduceMotion) {
                                 store.clear()
+                                filterText = ""
                             }
                         }
                         .font(.caption)
@@ -57,7 +53,7 @@ struct RecentLaunchesView: View {
                 // Cross-fade only the empty↔content BOUNDARY. Narrowing a
                 // non-empty list with the filter keeps the state at `.content`,
                 // so the rows re-filter instantly with no per-keystroke churn.
-                DataStateContainer(state: launchesState) {
+                DataStateContainer(state: filtered.isEmpty ? .empty : .content) {
                     EmptyView()
                 } empty: {
                     HStack {
@@ -73,7 +69,7 @@ struct RecentLaunchesView: View {
                 } content: {
                     ScrollView {
                         VStack(spacing: 8) {
-                            ForEach(filteredLaunches) { launch in
+                            ForEach(filtered) { launch in
                                 recentLaunchCard(launch)
                             }
                         }
@@ -86,10 +82,7 @@ struct RecentLaunchesView: View {
         .uiPresented("Relaunch Progress", .sheet, isPresented: $showRelaunchProgress)
         .sheet(isPresented: $showRelaunchProgress) {
             if let model = launchModel {
-                LaunchProgressSheet(model: model) {
-                    showRelaunchProgress = false
-                    onRelaunched?()
-                }
+                LaunchProgressSheet(model: model) { showRelaunchProgress = false }
             }
         }
     }
@@ -97,22 +90,7 @@ struct RecentLaunchesView: View {
     @ViewBuilder
     private func recentLaunchCard(_ launch: RecentLaunch) -> some View {
         HStack(alignment: .top, spacing: 10) {
-            // Type icon
-            ZStack {
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(typeColor(launch.type).opacity(0.15))
-                if let asset = typeImageAsset(launch.type) {
-                    Image(asset)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 24, height: 24)
-                } else {
-                    Image(systemName: typeIcon(launch.type))
-                        .font(.caption)
-                        .foregroundStyle(typeColor(launch.type))
-                }
-            }
-            .frame(width: 32, height: 32)
+            SessionTypeIcon(type: launch.type, side: 32, artSide: 24, font: .caption, cornerRadius: 6)
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
@@ -158,6 +136,7 @@ struct RecentLaunchesView: View {
                     // borderless is reserved for the destructive Remove,
                     // which should read quieter than the CTA.
                     Button("Relaunch") {
+                        launchModel?.clearLaunchOutcome()
                         showRelaunchProgress = true
                         Task {
                             if let model = launchModel {
@@ -168,7 +147,10 @@ struct RecentLaunchesView: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
-                    .disabled(launchModel?.isAtSessionLimit ?? true)
+                    .disabled(Self.isBatchJob(launch) || (launchModel.map { $0.isAtSessionLimit || $0.isLaunching } ?? true))
+                    .help(Self.isBatchJob(launch)
+                          ? Text("A batch job's command is not kept: launch it again from the Headless tab")
+                          : Text(verbatim: ""))
 
                     Spacer()
 
@@ -196,8 +178,7 @@ struct RecentLaunchesView: View {
     // MARK: - Display Helpers (delegated to shared SessionDisplay)
 
     private func typeColor(_ type: String) -> Color { SessionDisplay.typeColor(type) }
-    private func typeImageAsset(_ type: String) -> String? { SessionDisplay.typeImageAsset(type) }
-    private func typeIcon(_ type: String) -> String { SessionDisplay.typeIcon(type) }
+    private static func isBatchJob(_ launch: RecentLaunch) -> Bool { launch.type.lowercased() == "headless" }
 
     private func formatDate(_ date: Date) -> String {
         // Locale-aware; a hardcoded dateFormat ignores region ordering.

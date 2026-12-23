@@ -47,9 +47,12 @@ struct AboutSheet: View {
             Divider()
                 .frame(width: 200)
 
-            VStack(spacing: 4) {
-                Text("A native CANFAR companion for Search, Research, Storage,")
-                Text("and FITS — with an optional AI agent that drives it for you.")
+            Group {
+                #if os(macOS)
+                Text("A native CANFAR companion for Search, Research, Storage, and FITS — with an optional AI agent that drives it for you.")
+                #else
+                Text("A native CANFAR companion for sessions, batch jobs, and FITS images and cubes.")
+                #endif
             }
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -82,8 +85,7 @@ struct AboutSheet: View {
             .accessibilityElement(children: .combine)
 
             Button(copied ? "Copied" : "Copy Details") {
-                PlatformClipboard.copy(RuntimeInfo.text(facts))
-                copied = true
+                copied = PlatformClipboard.copy(RuntimeInfo.text(facts))
             }
             .font(.caption)
             .help("Copy these details, for a bug report")

@@ -77,7 +77,7 @@ extension AppState {
     func setUIOpen(_ args: OpenCloseUITool.Args, open: Bool) async -> OpenCloseUITool.Output {
         let presenter = uiHintPresenter
         await presenter.ready()
-        let before = Set(presenter.snapshot().elements.map(\.id))
+        var before = Set(presenter.snapshot().elements.map(\.id))
         // A sheet, popover, confirmation or alert: closed by its name, or the
         // front one, as Esc would; opened by its name when it needs nothing
         // chosen first (plan 30 T).
@@ -99,9 +99,19 @@ extension AppState {
                 return .init(done: false, target: args.target, id: "presented:\(openable.name)", kind: "presentation",
                              message: "\(front.name) is open in front, and \(openable.name) cannot open over it: close_ui \"\(front.name)\" first, or ask the person")
             }
+            if let why = openable.unavailable() {
+                return .init(done: false, target: args.target, id: "presented:\(openable.name)", kind: "presentation", message: why)
+            }
             if let screen = openable.screen, let mode = AppMode(rawValue: screen), currentMode != mode {
                 navigateTo(mode)
                 try? await Task.sleep(for: .milliseconds(300))
+                // What the new screen shows is not inside what opens on it.
+                before = Set(presenter.snapshot().elements.map(\.id))
+            }
+            // A call given up on changes nothing more.
+            guard !Task.isCancelled else {
+                return .init(done: false, target: args.target, id: "presented:\(openable.name)", kind: "presentation",
+                             message: "cancelled before it opened")
             }
             openable.open()
             try? await Task.sleep(for: .milliseconds(600))
@@ -119,6 +129,11 @@ extension AppState {
         if let panel = UIPanel.named(args.target) {
             let was = isShown(panel)
             setShown(panel, open)
+            if was != open {
+                agentsService.activityStore.append(.live(
+                    kind: open ? "open_ui" : "close_ui", summary: "\(open ? "Opened" : "Closed") \(panel.name)",
+                    origin: .external(clientID: open ? "open_ui" : "close_ui")))
+            }
             var inside: [UIElement] = []
             if open, !was {
                 try? await Task.sleep(for: .milliseconds(400))
@@ -167,7 +182,7 @@ extension AppState {
             return .init(done: done, target: args.target, id: current.id, kind: current.kind.rawValue,
                          waiting: open && menu && done ? true : nil,
                          inside: appeared.map(UITargetView.init),
-                         message: !done ? "\(current.id) did not \(open ? "open" : "close")"
+                         message: !done ? "\(current.id) did not \(open ? "open" : "close")\(current.enabled ? "" : ": it is disabled now")"
                              : open && menu ? "the menu waits for the person: they choose from it or press Esc" : nil)
         }
     }
@@ -263,6 +278,14 @@ extension AppState {
             output.dropped = max(0, scoped.count - ShowUIHintsTool.maxRings)
         }
         for hint in (args.hints ?? []).prefix(ShowUIHintsTool.maxHints) {
+            // Matched before the scroll and not found again: matching its name
+            // anew could land on another, as derived ids renumber.
+            if wasInSight[hint.target] != nil, now[hint.target] == nil {
+                let reason = "went out of sight when the screen scrolled, and could not be found again"
+                output.missing.append(.init(target: hint.target, candidates: [], closed: [], reason: reason))
+                output.message = "\(hint.target) \(reason)"
+                continue
+            }
             let match = now[hint.target].map(UITargetScope.Match.found) ?? UITargetScope.match(hint.target, in: snapshot)
             switch match {
             case .found(let element) where !element.inSight:
@@ -295,7 +318,7 @@ extension AppState {
             requests, numbered: args.numbered ?? false, dim: args.dim ?? false,
             seconds: UIHintStore.seconds(asked: args.seconds, untilClosed: args.untilClosed ?? false,
                                          bubbles: requests.contains { $0.style == .bubble }),
-            replace: args.mode == "replace")
+            replace: args.mode == .replace)
         presenter.render()
         output.set = set
         for hint in uiHints.hints(in: set) {
@@ -306,7 +329,7 @@ extension AppState {
                                       number: entry?.number ?? hint.number))
         }
         output.listed = output.shown.filter { $0.as == "list" }.count
-        let named = requests.compactMap { $0.element.name }.prefix(3).joined(separator: ", ")
+        let named = requests.map { $0.element.name ?? $0.element.id }.prefix(3).joined(separator: ", ")
         agentsService.activityStore.append(.live(
             kind: "show_ui_hints",
             summary: requests.count == 1 ? "Pointed at \(named)" : "Showed \(requests.count) hints",
@@ -320,7 +343,7 @@ extension AppState {
         if let set = args.set {
             uiHints.clear(set: set)
         } else if let targets = args.targets {
-            let up = uiHints.hints.map { UIPointerMatcher.Target(id: $0.id, label: $0.id, screen: $0.screen) }
+            let up = uiHints.hints.map { UIPointerMatcher.Target(id: $0.id, label: $0.label ?? $0.id, screen: $0.screen) }
             let ids = Set(targets.compactMap { UIPointerMatcher.best(up, for: $0)?.id })
             uiHints.clear(ids: ids)
         } else {
@@ -341,6 +364,7 @@ extension AppState {
             }
             await MainActor.run {
                 self.requestSettings(.open, section: section)
+                self.appWindows?.openSettingsIfMainClosed()
                 self.agentsService.activityStore.append(.live(
                     kind: "open_settings", summary: "Opened Settings", origin: .external(clientID: "open_settings")))
             }

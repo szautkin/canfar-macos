@@ -301,6 +301,8 @@ final class PortalCardsLayoutTests: XCTestCase {
         XCTAssertEqual(StorageQuotaView.bar(usage: 79, refreshing: false, reduceMotion: false), 79)
         XCTAssertEqual(StorageQuotaView.bar(usage: 79, refreshing: true, reduceMotion: true), 79)
         XCTAssertEqual(StorageQuotaView.bar(usage: 104, refreshing: false, reduceMotion: false), 100, "never past full")
+        XCTAssertEqual(StorageQuotaView.bar(usage: -3, refreshing: false, reduceMotion: false), 0)
+        XCTAssertEqual(StorageQuotaView.bar(usage: .nan, refreshing: false, reduceMotion: false), 0, "not a full bar")
     }
 
     /// Pictures of the bar on a reload, to look at: running back, at the

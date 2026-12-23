@@ -5,14 +5,7 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import Foundation
-import Observation
 import VerbinalKit
-#if os(macOS)
-import AppKit
-#endif
-#if canImport(MetricKit)
-import MetricKit
-#endif
 
 /// Signing in, and what the app starts for the person once they are: their sessions, jobs, images and storage.
 extension AppState {
@@ -71,9 +64,9 @@ extension AppState {
     /// prewarm the Portal image cache.
     func afterAuthenticated() {
         if let pending = pendingModeAfterLogin {
-            // Only honor return-intent while still on Landing. If the user
-            // already moved to a free module, do not steal them back.
-            if currentMode == .landing {
+            // Only honor return-intent while still on Landing, or where the
+            // sign-in was asked from. A person who moved on is not taken back.
+            if currentMode == .landing || currentMode == pendingModeAskedFrom {
                 navigateTo(pending)
                 #if os(macOS)
                 if pending == .portal, discoveryAfterLogin { showImageDiscoverySheet = true }
@@ -81,6 +74,7 @@ extension AppState {
             }
             pendingModeAfterLogin = nil
         }
+        pendingModeAskedFrom = nil
 
         // What an assistant read signed out is not what it would read now.
         agentsService.forgetLateAnswers()
@@ -122,6 +116,7 @@ extension AppState {
         // catalogue fetch failure means we fall back to in-target,
         // which is the prior single-strategy behaviour.
         let typesLookup: @Sendable (String) async -> [String]? = { [weak self] id in
+            if let types = await self?.cachedImageTypes(id) { return types }
             guard let raws = try? await self?.catalogueImages() else { return nil }
             return raws.first(where: { $0.id == id })?.types
         }
@@ -132,15 +127,10 @@ extension AppState {
         // to MainActor on demand to read the current settings
         // snapshot. Reading on every probe (not caching) means
         // Settings changes take effect on the next attempt.
-        let settingsService = imageDiscoverySettings
         let authProvider: @Sendable () async -> String? = { [weak self] in
             guard let self else { return nil }
             return await MainActor.run { self.imageDiscoverySettings.currentAuthHeader() }
         }
-        // Keep `settingsService` referenced inside the resolver so
-        // it doesn't get optimised away — the coordinator captures
-        // it through this closure.
-        _ = settingsService
         let inspectorResolver: @Sendable () async -> String = { [weak self] in
             guard let self else { return ImageDiscoverySettings.defaultInspectorImage }
             return await MainActor.run { self.imageDiscoverySettings.settings.inspectorImage }
@@ -149,7 +139,7 @@ extension AppState {
         let coord = ImageDiscoveryCoordinator(
             store: store,
             headless: headlessService,
-            vospace: VOSpaceBrowserService(network: network, endpoints: liveEndpoints),
+            vospace: makeVOSpaceBrowser(),
             username: username,
             imageTypesLookup: typesLookup,
             registryAuthProvider: authProvider,
@@ -175,4 +165,14 @@ extension AppState {
 
         prewarmPortalCache()
     }
+
+    #if os(macOS)
+    /// An image's types from the Portal's kept list, while it is fresh and this
+    /// person's: every probe asks, and the whole catalogue need not be fetched for each.
+    private func cachedImageTypes(_ id: String) -> [String]? {
+        guard !portalImageCacheService.isStale, let cache = portalImageCacheService.cache,
+              cache.username == username else { return nil }
+        return cache.images.first { $0.id == id }?.types
+    }
+    #endif
 }

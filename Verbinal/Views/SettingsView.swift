@@ -19,13 +19,11 @@ struct SettingsView: View {
         TabView(selection: $appState.settingsSection) {
             GeneralSettingsTab()
                 .pointableArea("settings.general", label: String(localized: "General"))
-                .environment(appState)
                 .tabItem { Label("General", systemImage: "gear") }
                 .tag(SettingsSection.general)
 
             PortalSettingsTab()
                 .pointableArea("settings.portal", label: String(localized: "Portal"))
-                .environment(appState)
                 .tabItem { Label("Portal", systemImage: "play.circle") }
                 .tag(SettingsSection.portal)
 
@@ -34,39 +32,31 @@ struct SettingsView: View {
             // external-client setup that talks to the server.
             AgentsSettingsTab()
                 .pointableArea("settings.agent", label: String(localized: "AI Agent"))
-                .environment(appState)
                 .tabItem { Label("AI Agent", image: "robot") }
                 .tag(SettingsSection.agent)
 
             ImageDiscoverySettingsTab()
                 .pointableArea("settings.imageDiscovery", label: String(localized: "Image Discovery"))
-                .environment(appState)
                 .tabItem { Label("Image Discovery", systemImage: "shippingbox.and.arrow.backward") }
                 .tag(SettingsSection.imageDiscovery)
 
             AIComputeSettingsTab()
                 .pointableArea("settings.aiCompute", label: String(localized: "AI Compute"))
-                .environment(appState)
                 .tabItem { Label("AI Compute", systemImage: "cpu") }
                 .tag(SettingsSection.aiCompute)
 
-            #if os(macOS)
             StorageSettingsTab()
                 .pointableArea("settings.storage", label: String(localized: "Storage"))
-                .environment(appState)
                 .tabItem { Label("Storage", systemImage: "externaldrive.connected.to.line.below") }
                 .tag(SettingsSection.storage)
-            #endif
 
             MCPIntegrationSettingsTab()
                 .pointableArea("settings.mcpClients", label: String(localized: "MCP Clients"))
-                .environment(appState)
                 .tabItem { Label("MCP Clients", systemImage: "network") }
                 .tag(SettingsSection.mcpClients)
 
             EndpointsSettingsTab()
                 .pointableArea("settings.endpoints", label: String(localized: "Endpoints"))
-                .environment(appState)
                 .tabItem { Label("Endpoints", systemImage: "server.rack") }
                 .tag(SettingsSection.endpoints)
 
@@ -87,7 +77,6 @@ struct SettingsView: View {
     }
 }
 
-#if os(macOS)
 /// Opens the Settings window when app state asks (open_settings). Lives in
 /// the main window, which has the `openSettings` action.
 struct SettingsOpener: View {
@@ -97,12 +86,16 @@ struct SettingsOpener: View {
     var body: some View {
         Color.clear
             .frame(width: 0, height: 0)
+            .onAppear {
+                // Kept for a request made once this window has closed, which nothing here hears.
+                let openSettings = openSettings
+                appState.appWindows?.openSettings = { openSettings() }
+            }
             .onChange(of: appState.settingsRequest) { _, request in
                 if request?.action == .open { openSettings() }
             }
     }
 }
-#endif
 
 // MARK: - General tab
 
@@ -110,8 +103,8 @@ private struct GeneralSettingsTab: View {
     @Environment(AppState.self) private var appState
 
     /// Bridges AppState.preferredLocaleIdentifier (UserDefaults-backed) to a
-    /// SwiftUI Picker binding so selection writes-through on change and
-    /// re-renders the whole app via the .environment(\.locale) at the root.
+    /// SwiftUI Picker binding so selection writes-through on change. The app
+    /// takes the new language at its next launch (the footer below).
     private var localeBinding: Binding<String> {
         Binding(
             get: { appState.preferredLocaleIdentifier },
@@ -161,9 +154,7 @@ private struct GeneralSettingsTab: View {
                     .foregroundStyle(.secondary)
             }
 
-            #if os(macOS)
             DownloadFolderSection()
-            #endif
         }
         .formStyle(.grouped)
     }
@@ -212,11 +203,9 @@ private struct AgentsSettingsTab: View {
                     .foregroundStyle(.secondary)
             }
 
-            #if os(macOS)
             if appState.agentsService.isRunning {
                 ConnectedAssistantsSection()
             }
-            #endif
 
             if appState.agentsService.isEnabled {
                 ChangePermissionsSection(agents: appState.agentsService)
@@ -281,11 +270,9 @@ private struct AgentsSettingsTab: View {
                 }
             }
 
-            #if os(macOS)
             SessionIdleSection()
             SessionInstructionsSection()
             SessionLogsSection()
-            #endif
         }
         .formStyle(.grouped)
     }
@@ -325,8 +312,10 @@ private struct AgentsSettingsTab: View {
 
     private var auditList: some View {
         // Plain Form rows (no nested ScrollView-in-Form): the 5 most recent
-        // calls, newest first, with a caption noting the truncation.
-        let entries = appState.agentsService.recentAuditEntries(limit: 5)
+        // calls, newest first, with a caption when there are more. One more
+        // than is shown is asked for, to know that.
+        let recent = appState.agentsService.recentAuditEntries(limit: 6)
+        let entries = recent.suffix(5)
         return Group {
             if entries.isEmpty {
                 Text("No agent calls yet.")
@@ -355,7 +344,7 @@ private struct AgentsSettingsTab: View {
                             .foregroundStyle(.tertiary)
                     }
                 }
-                if entries.count == 5 {
+                if recent.count > entries.count {
                     Text("Showing the 5 most recent")
                         .font(.caption2)
                         .foregroundStyle(.tertiary)

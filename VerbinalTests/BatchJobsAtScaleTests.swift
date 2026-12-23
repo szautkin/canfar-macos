@@ -214,4 +214,28 @@ final class BatchJobsAtScaleTests: XCTestCase {
         XCTAssertEqual(history.jobs.first?.id, "job999", "the last on top")
         XCTAssertEqual(Set(history.jobs.map(\.id)).count, JobHistoryStore.maxJobs, "each once")
     }
+    /// Start times with and without a fraction are still newest first.
+    func testNewestFirstWithOrWithoutAFractionOfASecond() {
+        var two = jobs(2, status: { _ in "Running" })
+        two[0].startedTime = "2026-05-01T12:00:00Z"
+        two[1].startedTime = "2026-05-01T12:00:01.500Z"
+        XCTAssertEqual(HeadlessJobsDetailSheet.matching(two, filter: "").map(\.id), [two[1].id, two[0].id])
+    }
+
+    /// The remembered list is made again when the jobs, the tab or the filter change.
+    func testTheRememberedListFollowsWhatItIsAsked() {
+        let listing = JobListing()
+        let all = jobs(3, status: { $0 == 0 ? "Failed" : "Running" })
+        XCTAssertEqual(listing.of(all, tab: .running, filter: "").inTab, 2)
+        XCTAssertEqual(listing.of(all, tab: .failed, filter: "").inTab, 1)
+        XCTAssertEqual(listing.of(all, tab: .failed, filter: "no such job").matching, [])
+        XCTAssertEqual(listing.of([], tab: .failed, filter: "").inTab, 0)
+    }
+
+    /// A long log is shown from its end, a short one whole.
+    func testALongLogIsShownFromItsEnd() {
+        XCTAssertEqual(String(SessionEventsSheet.shown("abcdef", limit: 3).text), "def")
+        XCTAssertTrue(SessionEventsSheet.shown("abcdef", limit: 3).cut)
+        XCTAssertFalse(SessionEventsSheet.shown("abc", limit: 3).cut)
+    }
 }

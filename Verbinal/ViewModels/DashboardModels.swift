@@ -32,9 +32,6 @@ struct DashboardModels {
         appState.sessionLaunchModelForTools = launch
 
         // Wire session counter callbacks
-        launch.sessionCounter = { [weak sessions] type in
-            sessions?.sessionCount(forType: type) ?? 0
-        }
         launch.totalSessionCounter = { [weak sessions] in
             sessions?.sessions.count ?? 0
         }

@@ -35,7 +35,7 @@ struct HeadlessJobInfoPopover: View {
             Section {
                 row(label: "Job ID", value: job.id)
                 row(label: "Name", value: job.name)
-                row(label: "Type", value: "headless")
+                row(label: "Type", value: SessionDisplay.typeName("headless"))
             } header: {
                 Text("Identity")
             }
@@ -99,9 +99,10 @@ struct HeadlessJobInfoPopover: View {
     /// `"2"`. Append "core" / "cores" so the value is unambiguous
     /// when read in isolation. Empty → en dash.
     static func formatCPU(_ raw: String) -> String {
-        guard !raw.isEmpty else { return "—" }
-        let plural = raw == "1" ? "core" : "cores"
-        return "\(raw) \(plural)"
+        let text = raw.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return "—" }
+        let count = SessionDisplay.cores(text)
+        return Double(text) == 1 ? String(localized: "\(count) core") : String(localized: "\(count) cores")
     }
 
     /// Format the memory allocation string for display. Skaha
@@ -112,7 +113,9 @@ struct HeadlessJobInfoPopover: View {
     /// unit conversion). The user requested an integer GB and
     /// should see an integer GB — round the numeric prefix to
     /// the nearest whole unit and preserve any K8s suffix
-    /// (`Gi`, `Mi`, `G`, `M`, `Ti`, etc.) verbatim.
+    /// (`Gi`, `Mi`, `G`, `M`, `Ti`, etc.) verbatim. A bare number
+    /// is decimal GB, turned back as the session cards do
+    /// (`PlatformMemory`): "9.66" is the 9 asked for.
     ///
     /// Examples:
     ///   * `""` → `"—"`
@@ -141,10 +144,9 @@ struct HeadlessJobInfoPopover: View {
         }
         let numericPart = raw[..<splitIdx]
         let suffix = raw[splitIdx...]
-        guard let value = Double(numericPart) else {
-            return raw  // entirely non-numeric, echo it
-        }
-        let rounded = Int(value.rounded())
+        let value = suffix.isEmpty ? PlatformMemory.gigabytes(raw) : Double(numericPart)
+        // Non-numeric, or too large for a whole number: echo it.
+        guard let value, let rounded = Int(exactly: value.rounded()) else { return raw }
         return "\(rounded)\(suffix)"
     }
 
@@ -152,33 +154,25 @@ struct HeadlessJobInfoPopover: View {
     /// "None" for readability — the user shouldn't have to know
     /// "0" means none in this context.
     static func formatGPU(_ raw: String) -> String {
-        if raw.isEmpty || raw == "0" {
-            return "None"
+        let text = raw.trimmingCharacters(in: .whitespaces)
+        if text.isEmpty || Double(text) == 0 {
+            return String(localized: "None")
         }
-        let plural = raw == "1" ? "GPU" : "GPUs"
-        return "\(raw) \(plural)"
+        let count = SessionDisplay.cores(text)
+        return Double(text) == 1 ? String(localized: "\(count) GPU") : String(localized: "\(count) GPUs")
     }
 
-    /// Render an ISO8601 timestamp as `"MMM d, yyyy HH:mm"`.
+    /// Render an ISO8601 timestamp as the person's date and time, year and all.
     /// Empty input → en dash. Unparseable input → echoes the raw
     /// string (defensive: better to show "weird-format-string"
     /// than to silently drop information when Skaha changes its
     /// format).
     ///
     /// Intentionally separate from `HeadlessJobsDetailSheet`'s
-    /// `formatTime`: the row wants compact `"MMM d, HH:mm"`, the
-    /// popover wants verbose `"MMM d, yyyy HH:mm"`.
+    /// `formatTime`: the row wants the compact day and time, the
+    /// popover the year too.
     static func formatTime(_ isoString: String) -> String {
         guard !isoString.isEmpty else { return "—" }
-        let parser = ISO8601DateFormatter()
-        parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = parser.date(from: isoString) {
-            return date.formatted(date: .abbreviated, time: .shortened)
-        }
-        parser.formatOptions = [.withInternetDateTime]
-        if let date = parser.date(from: isoString) {
-            return date.formatted(date: .abbreviated, time: .shortened)
-        }
-        return isoString
+        return SharedFormatters.isoDate(isoString).map { $0.formatted(date: .abbreviated, time: .shortened) } ?? isoString
     }
 }

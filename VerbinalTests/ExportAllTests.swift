@@ -36,7 +36,7 @@ final class ExportAllTests: XCTestCase {
 
     /// The sheet offers every module, each chosen, its count read as it opens.
     func testTheSheetOffersEveryModuleChosen() {
-        let rows = AppState().exportAllSelections()
+        let rows = ExportDialogView.selections(AppState().exportModules(ExportAll.ids))
         XCTAssertEqual(rows.map(\.moduleID), ExportAll.ids)
         XCTAssertTrue(rows.allSatisfy(\.isEnabled))
         XCTAssertEqual(rows.filter { $0.count == nil }.map(\.moduleID), ["research", "search"], "known at once")

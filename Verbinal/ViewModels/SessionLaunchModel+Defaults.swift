@@ -9,6 +9,64 @@ import Observation
 
 /// The launch form's defaults: what the person keeps, and whether the form shows them.
 extension SessionLaunchModel {
+    // MARK: - A later catalogue
+
+    /// The catalogue fetched again, under an open form: the person's choices
+    /// stay where the new one still offers them.
+    func takeFresh(_ cache: PortalImageCache) {
+        // Nothing chosen yet, when the first load never came: as a first one.
+        guard knowsTheOffer else {
+            apply(cache: cache)
+            applyDefaults()
+            return
+        }
+        let (type, project, image, name) = (selectedType, selectedProject, selectedImage?.id, sessionName)
+        let (keptCores, keptRam) = (cores, ram)
+        apply(cache: cache)
+        if sessionTypes.contains(type) { selectedType = type }
+        if projects.contains(project) { selectedProject = project }
+        if let kept = images.first(where: { $0.id == image }) { selectedImage = kept }
+        if coreOptions.contains(keptCores) { cores = keptCores }
+        if ramOptions.contains(keptRam) { ram = keptRam }
+        sessionName = name
+    }
+
+    /// Apply the user's saved Portal defaults on top of the freshly-loaded data.
+    /// Silently falls through if the saved default no longer exists in the current list.
+    func applyDefaults() {
+        guard let settings = settingsService?.settings(for: username) else { return }
+
+        // Default session type → triggers the cascade via didSet
+        if let type = settings.defaultSessionType,
+           sessionTypes.contains(type),
+           selectedType != type {
+            selectedType = type
+        }
+
+        // Default project (projects is now populated for the current session type)
+        if let project = settings.defaultProject,
+           projects.contains(project),
+           selectedProject != project {
+            selectedProject = project
+        }
+
+        // Default container image (images list now reflects the chosen project)
+        if let imageID = settings.defaultContainerImageID,
+           let match = images.first(where: { $0.id == imageID }) {
+            selectedImage = match
+        }
+
+        // Default resources (falls back to context defaults if saved values are out of range)
+        if let type = settings.defaultResourceType {
+            resourceType = type
+            if type == "fixed" {
+                if let c = settings.defaultCores, coreOptions.contains(c) { cores = c }
+                if let r = settings.defaultRam, ramOptions.contains(r) { ram = r }
+                if let g = settings.defaultGpus { gpus = gpuOffer.offersAny ? min(g, 1) : 0 }
+            }
+        }
+    }
+
     // MARK: - Default management
 
     /// Toggle whether the current project selection is saved as the user's default.
@@ -60,7 +118,8 @@ extension SessionLaunchModel {
         if savedType == "flexible" { return true }
         return saved.defaultCores == cores
             && saved.defaultRam == ram
-            && saved.defaultGpus == gpus
+            // A saved default is one GPU or none (plan 42); none saved is none.
+            && min(saved.defaultGpus ?? 0, 1) == min(gpus, 1)
     }
 
     /// Recompute the cached default-match flags from the current form inputs
@@ -84,7 +143,7 @@ extension SessionLaunchModel {
                 resourceType: resourceType,
                 cores: resourceType == "fixed" ? cores : nil,
                 ram: resourceType == "fixed" ? ram : nil,
-                gpus: resourceType == "fixed" ? gpus : nil,
+                gpus: resourceType == "fixed" ? min(gpus, 1) : nil,
                 for: username
             )
         }

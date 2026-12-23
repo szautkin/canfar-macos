@@ -5,6 +5,7 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import Foundation
+import os
 import VerbinalKit
 
 /// The sessions remote compute needs from the platform.
@@ -103,13 +104,15 @@ enum RemoteComputeError: LocalizedError, Equatable {
 @Observable
 @MainActor
 final class RemoteComputeService {
+    nonisolated private static let logger = Logger(subsystem: "com.codebg.Verbinal", category: "RemoteCompute")
+
     /// What a session is launched from and at.
     struct Configuration: Equatable, Sendable {
         var image: String
         var cores: Int
         var ram: Int
 
-        var isConfigured: Bool { !image.isEmpty }
+        var isConfigured: Bool { !image.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
 
     let runs: ComputeRunStore
@@ -132,6 +135,10 @@ final class RemoteComputeService {
     @ObservationIgnored private var resuming = false
     /// How often watching was stopped: a resume under way across a stop watches nothing more.
     @ObservationIgnored private var stops = 0
+    /// The launch under way, waited for rather than launched beside; and how many have ended,
+    /// for one asked while the platform was not yet listing it.
+    @ObservationIgnored private var launching: Task<Void, any Error>?
+    @ObservationIgnored private var launches = 0
     /// Whose run folders are known to be there, this app run (plan 36 2.9).
     @ObservationIgnored private var treeReady: Set<String> = []
     /// Counts the sessions started or stopped here, whoever asked — the
@@ -166,6 +173,15 @@ final class RemoteComputeService {
     var isSignedIn: Bool { !username().isEmpty }
     var current: Configuration { configuration() }
 
+    /// The runs of the account signed in, newest first: another's code is not this one's to see,
+    /// and its result is in its own storage.
+    var history: [ComputeRun] { runs.runs.filter(belongs) }
+    func run(_ id: String) -> ComputeRun? { runs.find(id).flatMap { belongs($0) ? $0 : nil } }
+
+    private func belongs(_ run: ComputeRun) -> Bool {
+        run.account == nil || !isSignedIn || run.account == username()
+    }
+
     // MARK: - Where it stands
 
     /// The compute session whatever its state — a failed or terminating one
@@ -194,7 +210,10 @@ final class RemoteComputeService {
         let user = username()
         do {
             let data = try await files.readFile(username: user, path: ComputeRunner.statusPath, maxBytes: 64 * 1024)
-            return ComputeRunner(session: session, status: data.flatMap(ComputeRunner.Status.read), user: user)
+            let status = data.flatMap(ComputeRunner.Status.read)
+            let runner = ComputeRunner(session: session, status: status, user: user)
+            // A heartbeat there but not whole is a write on its way, not a runner gone.
+            return data != nil && status == nil && runner == .silent ? .unknown : runner
         } catch {
             return .unknown
         }
@@ -218,8 +237,10 @@ final class RemoteComputeService {
         guard let kept = try await reuseOrLaunch(launch) else {
             return .launched(cores: RunCodeContract.clampCores(asked.cores), ram: RunCodeContract.clampRam(asked.ram))
         }
-        return .reused(cores: kept.cpuAllocated, memory: kept.memoryAllocated,
-                       drift: ComputeDrift(session: kept, configuration: asked))
+        let drift = ComputeDrift(session: kept, configuration: asked)
+        return ComputeState(configured: true, sessionStatus: kept.status) == .starting
+            ? .reusedStarting(cores: kept.cpuAllocated, memory: kept.memoryAllocated, drift: drift)
+            : .reused(cores: kept.cpuAllocated, memory: kept.memoryAllocated, drift: drift)
     }
 
     /// The image the next run goes to: the live session's, which it keeps
@@ -238,6 +259,7 @@ final class RemoteComputeService {
         let config = launch ?? configuration()
         guard config.isConfigured else { throw RemoteComputeError.notSetUp }
         let user = try signedInUser()
+        let launchesBefore = launches
         if let live = try await warmSession() {
             // Code dropped in the inbox of a session that cannot start would never run.
             if ComputeState(configured: true, sessionStatus: live.status) == .starting, let why = await notReady(live) {
@@ -248,11 +270,25 @@ final class RemoteComputeService {
             if runner == .silent { throw RemoteComputeError.noRunner(runner.said(image: live.containerImage)) }
             return live
         }
+        // Two askers at once start one session between them.
+        if let launching {
+            try await launching.value
+            return nil
+        }
+        guard launches == launchesBefore else { return nil }
         let credentials = registryAuth()
-        _ = try await sessions.launchSession(SessionLaunchParams(
-            type: RunCodeContract.sessionType, name: RunCodeContract.sessionName, image: config.image,
-            cores: RunCodeContract.clampCores(config.cores), ram: RunCodeContract.clampRam(config.ram), gpus: 0,
-            cmd: nil, registryUsername: credentials?.username, registrySecret: credentials?.secret))
+        let task = Task { [sessions] in
+            // A failed one keeps the name until it is deleted: a new one replaces it.
+            await Self.clearFailed(sessions)
+            _ = try await sessions.launchSession(SessionLaunchParams(
+                type: RunCodeContract.sessionType, name: RunCodeContract.sessionName, image: config.image,
+                cores: RunCodeContract.clampCores(config.cores), ram: RunCodeContract.clampRam(config.ram), gpus: 0,
+                cmd: nil, registryUsername: credentials?.username, registrySecret: credentials?.secret))
+        }
+        launching = task
+        defer { launching = nil }
+        try await task.value
+        launches += 1
         sessionChanges += 1
         await ensureTree(user)
         return nil
@@ -267,10 +303,14 @@ final class RemoteComputeService {
     func stop(endedOnly: Bool = false) async throws -> Bool {
         let ours = try await sessions.getSessions().filter(Self.isComputeSession)
         let going = ours.filter { $0.hasEnded || (!endedOnly && RunCodeContract.isLive($0.status)) }
-        for session in going { try await sessions.deleteSession(id: session.id) }
-        guard !going.isEmpty else { return false }
-        sessionChanges += 1
-        return true
+        // Said even when a later delete fails: one session did go.
+        var deleted = false
+        defer { if deleted { sessionChanges += 1 } }
+        for session in going {
+            try await sessions.deleteSession(id: session.id)
+            deleted = true
+        }
+        return deleted
     }
 
     /// No compute session is live, and one has ended: stopping only clears
@@ -295,7 +335,8 @@ final class RemoteComputeService {
         let request = RunCodeContract.Request(id: request.id, language: request.language,
                                               code: RunCodeContract.normalizeNewlines(request.code),
                                               timeout_seconds: request.timeout_seconds)
-        let run = ComputeRun(request, author: author, purpose: purpose)
+        var run = ComputeRun(request, author: author, purpose: purpose)
+        run.account = user
         runs.add(run)
         let task = task(for: run)
         let drift: ComputeDrift?
@@ -326,7 +367,7 @@ final class RemoteComputeService {
         resuming = true
         defer { resuming = false }
         let started = stops
-        for run in runs.runs where watchers[run.id] == nil {
+        for run in history where watchers[run.id] == nil {
             // A sign-out while a result was being read.
             guard stops == started else { return }
             if !run.isFinished {
@@ -334,8 +375,8 @@ final class RemoteComputeService {
                     let task = task(for: run)
                     task.stage(String(localized: "Waiting for the result"))
                     watch(run, task)
-                } else if case .absent? = try? await fetchOut(run.id) {
-                    runs.close(run.id, as: ComputeRun.noResult)
+                } else {
+                    await giveUp(run.id)
                 }
                 // A read that failed — the sign-in not settled, storage slow —
                 // says nothing: the run stays open, looked at again next time.
@@ -360,11 +401,10 @@ final class RemoteComputeService {
         let running = reused?.containerImage.trimmingCharacters(in: .whitespaces) ?? ""
         let image = running.isEmpty ? (launch ?? configuration()).image : running
         runs.ranOn(request.id, image: image)
-        images.used(image)
         // A just-launched session may not have made its inbox yet, and a missing parent 404s the PUT.
         await ensureTree(user)
         let file = FileManager.default.temporaryDirectory
-            .appendingPathComponent("runcode-\(RunCodeContract.sanitize(request.id)).json")
+            .appendingPathComponent("runcode-\(RunCodeContract.sanitize(request.id))-\(UUID().uuidString).json")
         try JSONEncoder().encode(request).write(to: file)
         defer { try? FileManager.default.removeItem(at: file) }
         do {
@@ -374,6 +414,7 @@ final class RemoteComputeService {
             treeReady.remove(user)
             throw error
         }
+        images.used(image)
         return drift
     }
 
@@ -395,8 +436,7 @@ final class RemoteComputeService {
 
     /// A run's task on the activity bar, by who sent it: an analysis by its name.
     private func task(for run: ComputeRun) -> TaskHandle {
-        let what = run.purpose.map { Bundle.main.localizedString(forKey: $0.title, value: $0.title, table: nil) } ?? run.language
-        return tasks.begin(.compute, "\(what) on \(RunCodeContract.sessionName)", by: run.author == .agent ? .assistant : .person)
+        return tasks.begin(.compute, "\(run.subject) on \(RunCodeContract.sessionName)", by: run.author == .agent ? .assistant : .person)
     }
 
     /// How long until a run is looked for again: every second for the first
@@ -421,19 +461,33 @@ final class RemoteComputeService {
         watchers[id]?.cancel()
         watchers[id] = Task { [weak self] in
             while Date() < giveUpAt, !Task.isCancelled {
-                guard let self else { return }
+                guard let self else { break }
                 if await self.settled(id) { break }
                 try? await Task.sleep(for: Self.pollDelay(after: Date().timeIntervalSince(sent), quickly: quickly, interval: interval))
             }
-            guard let self, !Task.isCancelled else { return }
-            self.runs.close(id, as: ComputeRun.noResult)
+            // Stopped, or watched anew: this watch's line on the bar goes.
+            guard let self, !Task.isCancelled else { return task.abandon() }
+            // A last look, as it may have landed during the last wait.
+            if self.runs.find(id)?.isFinished == false { await self.giveUp(id) }
+            guard !Task.isCancelled else { return task.abandon() }
             self.watchers[id] = nil
             switch self.runs.find(id)?.state {
-            case "ok": task.succeed()
+            case ComputeRun.succeeded: task.succeed()
             case ComputeRun.noResult: task.fail(String(localized: "No result came back"))
+            // Storage could not be read: still out, looked at again later.
+            case ComputeRun.running, nil: task.abandon()
             case let status?: task.fail(status)
-            case nil: task.abandon()
             }
+        }
+    }
+
+    /// Reads a run past its time once more, and closes it as `noResult` when there is no whole
+    /// result there; a late one is still taken (`lateResultWindow`). A read that failed says
+    /// nothing: the run stays open.
+    private func giveUp(_ id: String) async {
+        switch try? await fetchOut(id) {
+        case .absent?, .incomplete?: runs.close(id, as: ComputeRun.noResult)
+        case .done?, nil: break
         }
     }
 
@@ -452,8 +506,24 @@ final class RemoteComputeService {
         session.sessionType.lowercased() == RunCodeContract.sessionType && session.sessionName == RunCodeContract.sessionName
     }
 
+    /// Best effort: one that will not go is logged, and the launch says what it then finds.
+    private static func clearFailed(_ sessions: any ComputeSessions) async {
+        do {
+            for session in try await sessions.getSessions()
+            where isComputeSession(session) && ComputeState(configured: true, sessionStatus: session.status) == .failed {
+                try await sessions.deleteSession(id: session.id)
+            }
+        } catch {
+            logger.error("The failed compute session was not deleted: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
     private func warmSession() async throws -> Session? {
-        try await sessions.getSessions().first { Self.isComputeSession($0) && RunCodeContract.isLive($0.status) }
+        let all = try await sessions.getSessions()
+        let id = RunCodeContract.reusableSessionID(
+            in: all.map { .init(id: $0.id, type: $0.sessionType, name: $0.sessionName, status: $0.status) },
+            name: RunCodeContract.sessionName)
+        return all.first { $0.id == id }
     }
 
     private func signedInUser() throws -> String {

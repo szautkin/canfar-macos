@@ -1,0 +1,320 @@
+{
+ "batch": "P2-B11",
+ "findings": [
+  {
+   "id": "NR-P2-008",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/Views/Components/HeadlessJobInfoPopover.swift",
+   "title": "formatMemory can fatally trap on Int conversion and mis-rounds GiB values instead of using PlatformMemory",
+   "status": "fixed",
+   "note": "A huge number trapped in Int(); Int(exactly:) now echoes it. A bare decimal GB is read by PlatformMemory as the cards do. 'Gi' values stay as they are (existing tests).",
+   "tests": [
+    "HeadlessJobInfoPopoverTests.testFormatMemoryReadsABareNumberAsTheCardsDoAndNeverTraps"
+   ]
+  },
+  {
+   "id": "NR-P2-009",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/Views/Components/LaunchFormView.swift",
+   "title": "Delayed onLaunched dismisses launch sheet 250ms after opening Recent Launch Conflict alert",
+   "status": "fixed",
+   "note": "The form closed 250 ms after the progress sheet even with the replace question up. It now waits for Replace or Skip. Not tested: it needs the stacked sheets on screen."
+  },
+  {
+   "id": "NR-P2-010",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/Views/Components/RecentLaunchesView.swift",
+   "title": "RecentLaunchesView routes headless entries through interactive SessionLaunchModel.relaunch without cmd",
+   "status": "fixed",
+   "note": "A batch job's Relaunch is disabled with the reason, and SessionLaunchModel.relaunch refuses it (iOS uses the same).",
+   "tests": [
+    "HeadlessGPUTests.testABatchJobIsNotRelaunchedAsASession"
+   ]
+  },
+  {
+   "id": "NR-P2-083",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Views/Components/HeadlessLaunchTabView.swift",
+   "title": "Project .onChange clobbers programmatic HeadlessLaunchModel.applyImageSelection(_:)",
+   "status": "fixed",
+   "note": "A project change keeps the picked image when the project's list holds it.",
+   "tests": [
+    "HeadlessGPUTests.testAPickedImageStaysWhenItsProjectFollows"
+   ]
+  },
+  {
+   "id": "NR-P2-084",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Views/Components/LaunchFormView.swift",
+   "title": "LaunchFormView renders blank form if launchFormTab is .headless when headlessModel is nil",
+   "status": "already-ok",
+   "note": "headlessModel is nil for no caller: only DashboardView makes this form, with DashboardModels.headless (non-optional), and the file is not in the iOS target (project.yml:194)."
+  },
+  {
+   "id": "NR-P2-085",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Views/Components/LoadDonutView.swift",
+   "title": "Donut progress arc is destroyed while refreshing, breaking its value transition animation",
+   "status": "fixed",
+   "note": "The ring stays mounted, hidden, while the spinner turns, so it eases to the new value."
+  },
+  {
+   "id": "NR-P2-086",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Views/Components/RecentLaunchesView.swift",
+   "title": "Relaunch double-invokes onRelaunched, fires it on failure, and lacks isLaunching guard",
+   "status": "fixed",
+   "note": "onRelaunched is called once, on success; Relaunch is disabled while a launch runs."
+  },
+  {
+   "id": "NR-P2-087",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Views/Components/ResourceSelectorView.swift",
+   "title": "CPU selector ignores discrete coreOptions, allows zero-width Slider range, and truncates Double to Int",
+   "status": "fixed",
+   "note": "Cores step through the offered values as RAM does; a single choice is disabled and its slider has a non-empty range.",
+   "tests": [
+    "HeadlessGPUTests.testASizeControlStepsThroughWhatIsOffered"
+   ]
+  },
+  {
+   "id": "NR-P2-125",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/Views/Components/LaunchFormView.swift",
+   "title": "Launch progress sheet opens before launchPhase resets, exposing stale launchSuccess race",
+   "status": "fixed",
+   "note": "The last outcome is cleared before the progress sheet shows, and a launch whose sheet was put away early is saved to recent launches when it succeeds."
+  },
+  {
+   "id": "NR-P2-136",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/Views/Components/HeadlessJobInfoPopover.swift",
+   "title": "formatTime allocates ISO8601DateFormatter per call and duplicates SharedFormatters.isoDate",
+   "status": "fixed",
+   "note": "SharedFormatters.isoDate, no formatter per call; comments say what is shown."
+  },
+  {
+   "id": "NR-P2-163",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/Views/Components/AgentActivitySnackbar.swift",
+   "title": "AgentActivitySnackbar bypasses AppMotion and ignores accessibilityReduceMotion",
+   "status": "fixed",
+   "note": "Under Reduce Motion the banner cross-fades with no slide or spring and the robot does not pulse."
+  },
+  {
+   "id": "NR-P2-164",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/Views/Components/HeadlessLaunchTabView.swift",
+   "title": "View-layer .onAppear/.onChange sync leaves HeadlessLaunchModel.gpuOffer stale when tab is unmounted",
+   "status": "by-design",
+   "note": "The offer matters only while the tab shows and can launch: onAppear sets it then, and assistants launch through HeadlessLaunches, not this model."
+  },
+  {
+   "id": "NR-P2-165",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/Views/Components/LaunchFormView.swift",
+   "title": "LaunchFormView is a 506-line God View mixing three tabs and multiple sheet/alert lifecycles",
+   "status": "fixed",
+   "note": "The Standard and Advanced tabs are in LaunchFormView+Tabs.swift."
+  },
+  {
+   "id": "NR-P2-166",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/Views/Components/ResourceFormSection.swift",
+   "title": "Stringly-typed resourceType (\"flexible\" | \"fixed\") lacks compile-time contract",
+   "status": "needs-lead",
+   "note": "A ResourceType enum spans SessionLaunchModel, HeadlessLaunchModel, RecentLaunch and PortalSettings (both persisted as strings), LaunchResources and the MCP launch tools. Proposal: enum ResourceType: String, Codable in Models/, unknown stored values decoding to flexible; change those types' fields, then ResourceFormSection's binding and iOSLaunchSheet's picker."
+  },
+  {
+   "id": "NR-P2-219",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Views/Components/AgentActivitySnackbar.swift",
+   "title": "C-vararg %d format specifier receives 64-bit Swift Int in AgentActivitySnackbar.subtitle",
+   "status": "fixed",
+   "note": "The count is interpolated into a localized string (%lld) instead of String(format:) with %d."
+  },
+  {
+   "id": "NR-P2-220",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Views/Components/HeadlessJobInfoPopover.swift",
+   "title": "HeadlessJobInfoPopover hardcodes unlocalized English labels and brittle string equality for CPU/GPU",
+   "status": "fixed",
+   "note": "Type, core(s), GPU(s) and None are localized; counts are trimmed and parsed.",
+   "tests": [
+    "HeadlessJobInfoPopoverTests.testFormatGPUAndCPUReadPaddedAndDecimalCounts"
+   ]
+  },
+  {
+   "id": "NR-P2-221",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Views/Components/HeadlessJobsView.swift",
+   "title": "HeadlessJobsView tooltip and next-poll string advertise 0s auto-refresh when not polling or loading",
+   "status": "fixed",
+   "note": "The tooltip no longer counts down, and 'next in' shows only while polling with time left."
+  },
+  {
+   "id": "NR-P2-222",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Views/Components/HeadlessLaunchTabView.swift",
+   "title": "HeadlessLaunchTabView never initializes or reconciles project/image selection when catalogue updates",
+   "status": "partial",
+   "note": "The first project and image are chosen on first showing, and a catalogue change under the tab drops a gone image. A change while the tab is not mounted is not reconciled: it cannot be told from an image picked from another registry, which must not be swapped.",
+   "tests": [
+    "HeadlessGPUTests.testAPickedImageStaysWhenItsProjectFollows"
+   ]
+  },
+  {
+   "id": "NR-P2-223",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Views/Components/LaunchFormView.swift",
+   "title": "SessionLaunchModel errors leak onto Headless tab and headless success banner stays stale across opens",
+   "status": "fixed",
+   "note": "The session form's problem is not shown on the Headless tab, and the headless banner is cleared when the form opens."
+  },
+  {
+   "id": "NR-P2-224",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Views/Components/PortalCardShell.swift",
+   "title": "PortalCardFooter prioritizes next-poll string over \"Loading…\" before first load completes",
+   "status": "fixed",
+   "note": "Before the first load, Loading comes before 'next'."
+  },
+  {
+   "id": "NR-P2-225",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Views/Components/SearchablePicker.swift",
+   "title": "SearchablePickerPanel overrides centered scroll on open, leaks stale isOpen state, and lacks explicit Escape handler",
+   "status": "fixed",
+   "note": "Escape closes the panel from the search field and a list that grows long again does not reopen. The scroll claim is wrong: the later scrollTo has no anchor, so a row already centred does not move."
+  },
+  {
+   "id": "NR-P2-226",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Views/Components/SessionCardView.swift",
+   "title": "SessionCardView timestamps lack Started/Expires accessibility labels and resources row overflows narrow cards",
+   "status": "fixed",
+   "note": "Start and expiry are named to VoiceOver and in tooltips; the resources row is one line."
+  },
+  {
+   "id": "NR-P2-274",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Views/Components/LaunchFormView.swift",
+   "title": "Duplicated Standard/Advanced form blocks drift in behavior and bypass SessionDisplay.typeName localization",
+   "status": "fixed",
+   "note": "Session type, registry, name, launch button and grouped style are shared. Types read through typeName; the magnifier's words are localized; a blank custom image disables Launch."
+  },
+  {
+   "id": "NR-P2-275",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Views/Components/ResourceFormSection.swift",
+   "title": "ResourceFormSection duplicates defaultStar button and platformCheckboxToggle modifier",
+   "status": "fixed",
+   "note": "DefaultStarButton and platformCheckboxToggle are used."
+  },
+  {
+   "id": "NR-P2-276",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Views/Components/SessionCardView.swift",
+   "title": "Session-type icon badge and SessionDisplay forwarding wrappers duplicated across SessionCardView and RecentLaunchesView",
+   "status": "fixed",
+   "note": "SessionTypeIcon is shared and the forwarding wrappers are gone."
+  },
+  {
+   "id": "NR-P2-297",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Views/Components/HeadlessJobsView.swift",
+   "title": "Reading pollCountdown in HeadlessJobsView.body invalidates the entire card every second",
+   "status": "fixed",
+   "note": "PortalCardShell takes 'next' as a closure read by a footer view of its own, so the tick redraws the footer alone."
+  },
+  {
+   "id": "NR-P2-298",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Views/Components/HeadlessLaunchTabView.swift",
+   "title": "HeadlessLaunchTabView rebuilds label dictionary and sorts projects repeatedly instead of binding ParsedImage? directly",
+   "status": "fixed",
+   "note": "Projects sorted once a body; the image picker binds selectedImage as the Standard tab does."
+  },
+  {
+   "id": "NR-P2-299",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Views/Components/RecentLaunchesView.swift",
+   "title": "RecentLaunchesView filters twice per render with lowercased() allocations and keeps stale filterText after Clear",
+   "status": "fixed",
+   "note": "Filtered once a body; Clear empties the filter."
+  },
+  {
+   "id": "NR-P2-300",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Views/Components/ResourceSelectorView.swift",
+   "title": "ResourceSelectorView repeatedly allocates Sets and sorts ramOptions/gpuOptions during renders and slider drags",
+   "status": "fixed",
+   "note": "Each row's values are made once and the GPU offer once a body. The [Int]? parameter is kept (iOSLaunchSheet passes it)."
+  },
+  {
+   "id": "NR-P2-301",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/Views/Components/SearchablePicker.swift",
+   "title": "SearchablePicker evaluates O(N) options.contains(selection) twice per render on large lists",
+   "status": "fixed",
+   "note": "current is made once a body."
+  },
+  {
+   "id": "NR-P2-355",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/Views/Components/ResourceSelectorView.swift",
+   "title": "minRam and maxRam are dead computed properties only reached when ramOptions is empty",
+   "status": "fixed",
+   "note": "minRam and maxRam are gone; the fallback is a literal list."
+  },
+  {
+   "id": "NR-P2-356",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/Views/Components/SearchablePicker.swift",
+   "title": "Unused SearchablePickerPanel.title property and inaccurate matches doc comment",
+   "status": "fixed",
+   "note": "The unused title is removed. 'in their order' is right: it is the order of the options returned."
+  },
+  {
+   "id": "NR-P2-357",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/Views/Components/SessionCardView.swift",
+   "title": "Redundant accessibilityLabel override and stale 28pt doc comment in SessionCardView.cardActionButton",
+   "status": "fixed",
+   "note": "Each card button takes its spoken name with the session's; the comment says 26pt."
+  }
+ ]
+}

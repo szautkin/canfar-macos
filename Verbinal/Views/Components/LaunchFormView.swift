@@ -19,8 +19,9 @@ struct LaunchFormView: View {
     var imageDiscoveryModel: ImageDiscoveryModel?
     var onLaunched: (() -> Void)?
     @Environment(AppState.self) private var appState
-    @State private var showLaunchProgress = false
-    @State private var showImageDiscovery = false
+    // Not private: the two forms in LaunchFormView+Tabs open them.
+    @State var showLaunchProgress = false
+    @State var showImageDiscovery = false
 
     /// Bridge AppState's `launchFormTab` enum to the integer the
     /// segmented Picker expects. Keeping the picker's tag scheme
@@ -111,8 +112,8 @@ struct LaunchFormView: View {
                 }
 
                 // Why the launch did not go, else why the choices did not load
-                // (that one with Try Again).
-                if let problem = model.launchPhase.problem {
+                // (that one with Try Again). The Headless tab says its own launch's.
+                if let problem = model.launchPhase.problem, appState.launchFormTab != .headless {
                     InlineErrorLabel(message: problem.message)
                 } else {
                     ProblemView(problem: model.options.problem,
@@ -124,27 +125,31 @@ struct LaunchFormView: View {
         .sheet(isPresented: $showLaunchProgress, onDismiss: {
             guard model.launchSuccess else { return }    // A failed launch keeps the form, to put right.
             model.savePendingRecentLaunch()
-            // The form closes once its progress window is gone, a moment
-            // after: two stacked sheets closed at once left the form behind
-            // on the Mac, on its own when the window was minimized (handout 31).
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(250))
-                onLaunched?()
-            }
+            // A name already in recent launches asks first: the form waits for the answer.
+            if !model.showRecentLaunchConflict { closeForm() }
         }) {
             LaunchProgressSheet(model: model) { showLaunchProgress = false }
         }
         // The GPU offer as the cache has it now: Settings' Refresh Now
         // reaches an open form (plan 41).
-        .onAppear { model.followOffer() }
+        .onAppear {
+            model.followOffer()
+            headlessModel?.clearOutcome()
+        }
         .onChange(of: model.cacheService?.cache?.fetchedAt) { _, _ in model.followOffer() }
         .uiPresented("Recent Launch Conflict", .alert, isPresented: $model.showRecentLaunchConflict)
         .alert(
             "Replace Recent Launch?",
             isPresented: $model.showRecentLaunchConflict
         ) {
-            Button("Replace") { model.confirmRecentLaunchOverride() }
-            Button("Skip", role: .cancel) { model.skipRecentLaunchSave() }
+            Button("Replace") {
+                model.confirmRecentLaunchOverride()
+                closeForm()
+            }
+            Button("Skip", role: .cancel) {
+                model.skipRecentLaunchSave()
+                closeForm()
+            }
         } message: {
             Text("'\(model.pendingRecentLaunch?.name ?? "")' already exists in recent launches. Replace it?")
         }
@@ -174,6 +179,16 @@ struct LaunchFormView: View {
         }
     }
 
+    /// The form closes once the progress window, or the question after it, is
+    /// gone, a moment after: two stacked sheets closed at once left the form
+    /// behind on the Mac, on its own when the window was minimized (handout 31).
+    private func closeForm() {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(250))
+            onLaunched?()
+        }
+    }
+
     /// Flatten the launch-model's per-project catalogue for the
     /// current Standard/Advanced tab's session type. The discovery
     /// sheet shows everything the user can launch *of this type*.
@@ -181,26 +196,6 @@ struct LaunchFormView: View {
         model.images(forType: model.selectedType)
             .values.flatMap { $0 }
             .sorted { $0.label < $1.label }
-    }
-
-    /// Tooltip for the magnifier icon. Static when no probes are
-    /// running; adds a "(N in progress…)" suffix otherwise so the
-    /// user can hover-confirm the badge count without opening the
-    /// sheet.
-    private func magnifierHelp(probesRunning: Int) -> String {
-        if probesRunning == 0 {
-            return "Discover images by installed packages"
-        }
-        return "Discover images by installed packages (\(probesRunning) probe\(probesRunning == 1 ? "" : "s") running in background)"
-    }
-
-    /// VoiceOver label. Same content as `magnifierHelp` but phrased
-    /// for a screen-reader cadence (units explicit, no parens).
-    private func magnifierAccessibilityLabel(probesRunning: Int) -> String {
-        if probesRunning == 0 {
-            return "Discover images by installed packages"
-        }
-        return "Discover images by installed packages. \(probesRunning) probe\(probesRunning == 1 ? "" : "s") running in background."
     }
 
     // MARK: - Headless Form (the third tab)
@@ -229,278 +224,6 @@ struct LaunchFormView: View {
             Label(hm.launchStatus, systemImage: "checkmark.circle.fill")
                 .font(.caption)
                 .foregroundStyle(.green)
-        }
-    }
-
-    // MARK: - Standard Form
-
-    @ViewBuilder
-    private var standardForm: some View {
-        Form {
-            LabeledContent("Session Type") {
-                HStack(spacing: 4) {
-                    Picker("", selection: $model.selectedType) {
-                        ForEach(model.sessionTypes, id: \.self) { type in
-                            Text(type.capitalized).tag(type)
-                        }
-                    }
-                    .labelsHidden()
-                    defaultStar(isOn: model.isSelectedSessionTypeDefault,
-                                tipOn: "Current default — tap to clear",
-                                tipOff: "Set as default session type") {
-                        model.toggleDefaultSessionType()
-                    }
-                }
-            }
-
-            Picker("Registry", selection: $model.repositoryHost) {
-                ForEach(model.repositories, id: \.self) { repo in
-                    Text(repo).tag(repo)
-                }
-            }
-            .disabled(model.repositories.count <= 1)
-
-            LabeledContent("Project") {
-                HStack(spacing: 4) {
-                    SearchablePicker(title: "Project", selection: $model.selectedProject,
-                                     options: model.projects, label: { $0 })
-                    defaultStar(isOn: model.isSelectedProjectDefault,
-                                tipOn: "Current default — tap to clear",
-                                tipOff: "Set as default project") {
-                        model.toggleDefaultProject()
-                    }
-                    .disabled(model.selectedProject.isEmpty)
-                }
-            }
-
-            LabeledContent("Container Image") {
-                HStack(spacing: 4) {
-                    SearchablePicker(title: "Container Image", selection: $model.selectedImage,
-                                     options: model.images.map(Optional.some), label: { $0?.label ?? "" },
-                                     placeholder: "Select an image")
-                    defaultStar(isOn: model.isSelectedImageDefault,
-                                tipOn: "Current default — tap to clear",
-                                tipOff: "Set as default container image") {
-                        model.toggleDefaultImage()
-                    }
-                    .disabled(model.selectedImage == nil)
-                    if let discoveryModel = imageDiscoveryModel {
-                        Button {
-                            showImageDiscovery = true
-                        } label: {
-                            // ZStack badge pattern mirrors
-                            // ContentViewToolbars.agentProposalsToolbarItem —
-                            // small numeric pill in the top-right
-                            // corner when a count is present.
-                            // 2026-05-19 addition: surfaces the
-                            // in-flight probe count even when the
-                            // discovery sheet is closed, so the
-                            // user retains awareness of work
-                            // continuing in the background.
-                            ZStack(alignment: .topTrailing) {
-                                Image(systemName: "magnifyingglass.circle")
-                                    .font(.callout)
-                                let runningCount = discoveryModel.inFlightProbeCount
-                                if runningCount > 0 {
-                                    Text("\(runningCount)")
-                                        .font(.system(size: 9, weight: .bold))
-                                        .padding(.horizontal, 4)
-                                        .padding(.vertical, 1)
-                                        .background(Color.accentColor, in: Capsule())
-                                        .foregroundStyle(.white)
-                                        .offset(x: 8, y: -6)
-                                }
-                            }
-                        }
-                        .buttonStyle(.borderless)
-                        .help(magnifierHelp(probesRunning: discoveryModel.inFlightProbeCount))
-                        .accessibilityLabel(magnifierAccessibilityLabel(probesRunning: discoveryModel.inFlightProbeCount))
-                        .opens("Image Content Discovery")
-                    }
-                }
-            }
-
-            HStack {
-                TextField("Session Name", text: $model.sessionName)
-                Button {
-                    model.generateSessionName()
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Generate a new session name")
-                .help("Suggest a fresh name")
-            }
-
-            ResourceFormSection(
-                resourceType: $model.resourceType,
-                cores: $model.cores,
-                ram: $model.ram,
-                coreOptions: model.coreOptions,
-                ramOptions: model.ramOptions,
-                gpus: .oneOrNone($model.usesAGPU, offered: model.gpuOffer.offersAny),
-                isDefault: model.isSelectedResourcesDefault,
-                onToggleDefault: { model.toggleDefaultResources() }
-            )
-        }
-        .formStyle(.grouped)
-        #if os(macOS)
-        .fixedSize(horizontal: false, vertical: true)
-        #else
-        .scrollDisabled(true)
-        #endif
-
-        HStack {
-            Spacer()
-            Button {
-                showLaunchProgress = true
-                Task { await model.launch(from: .standard) }
-            } label: {
-                HStack {
-                    Image(systemName: "play.fill")
-                    Text("Launch Session")
-                }
-                .padding(.horizontal, 24)
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .disabled(model.isLaunching || model.isAtSessionLimit || model.selectedImage == nil)
-            .pointable("portal.launch")
-            Spacer()
-        }
-
-        cacheStatusBar
-    }
-
-    /// Small footer showing cache freshness + manual refresh.
-    @ViewBuilder
-    private var cacheStatusBar: some View {
-        if let age = model.cacheAgeDescription {
-            HStack(spacing: 6) {
-                Image(systemName: "clock.arrow.circlepath")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-                Text("Images cached \(age)")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-                Button("Refresh") {
-                    Task { await model.refreshImages() }
-                }
-                .buttonStyle(.borderless)
-                .controlSize(.mini)
-                .font(.caption2)
-                .disabled(model.options.isWorking)
-                Spacer()
-            }
-            .padding(.top, 2)
-        }
-    }
-
-    /// Small inline star button used next to Portal default pickers.
-    /// `LocalizedStringKey` tips so call-site literals hit the catalog;
-    /// explicit accessibility label + value because an icon-only toggle
-    /// otherwise announces nothing meaningful to VoiceOver.
-    @ViewBuilder
-    private func defaultStar(
-        isOn: Bool,
-        tipOn: LocalizedStringKey,
-        tipOff: LocalizedStringKey,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: isOn ? "star.fill" : "star")
-                .foregroundStyle(isOn ? Color.yellow : Color.secondary)
-                .font(.caption)
-        }
-        .buttonStyle(.borderless)
-        .help(isOn ? tipOn : tipOff)
-        .accessibilityLabel("Save as default")
-        .accessibilityValue(isOn ? Text("On") : Text("Off"))
-    }
-
-    // MARK: - Advanced Form
-
-    @ViewBuilder
-    private var advancedForm: some View {
-        Form {
-            LabeledContent("Session Type") {
-                HStack(spacing: 4) {
-                    Picker("", selection: $model.selectedType) {
-                        ForEach(model.sessionTypes, id: \.self) { type in
-                            Text(type.capitalized).tag(type)
-                        }
-                    }
-                    .labelsHidden()
-                    defaultStar(isOn: model.isSelectedSessionTypeDefault,
-                                tipOn: "Current default — tap to clear",
-                                tipOff: "Set as default session type") {
-                        model.toggleDefaultSessionType()
-                    }
-                }
-            }
-
-            if !model.repositories.isEmpty {
-                Picker("Registry", selection: $model.repositoryHost) {
-                    ForEach(model.repositories, id: \.self) { repo in
-                        Text(repo).tag(repo)
-                    }
-                }
-            }
-
-            TextField("Container Image URL", text: $model.customImageUrl)
-                .textFieldStyle(.roundedBorder)
-
-            Section("Registry Authentication (optional)") {
-                TextField("Username", text: $model.repositoryUsername)
-                SecureField("Secret", text: $model.repositorySecret)
-            }
-
-            HStack {
-                TextField("Session Name", text: $model.sessionName)
-                Button {
-                    model.generateSessionName()
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Generate a new session name")
-                .help("Suggest a fresh name")
-            }
-
-            ResourceFormSection(
-                resourceType: $model.resourceType,
-                cores: $model.cores,
-                ram: $model.ram,
-                coreOptions: model.coreOptions,
-                ramOptions: model.ramOptions,
-                gpus: .upTo($model.gpus, model.gpuOffer),
-                isDefault: model.isSelectedResourcesDefault,
-                onToggleDefault: { model.toggleDefaultResources() }
-            )
-        }
-        .formStyle(.grouped)
-        #if os(macOS)
-        .fixedSize(horizontal: false, vertical: true)
-        #else
-        .scrollDisabled(true)
-        #endif
-
-        HStack {
-            Spacer()
-            Button {
-                showLaunchProgress = true
-                Task { await model.launch(from: .advanced) }
-            } label: {
-                HStack {
-                    Image(systemName: "play.fill")
-                    Text("Launch (Custom Image)")
-                }
-                .padding(.horizontal, 24)
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .disabled(model.isLaunching || model.isAtSessionLimit || model.customImageUrl.isEmpty)
-            Spacer()
         }
     }
 }

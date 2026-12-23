@@ -17,7 +17,6 @@ struct ContentView: View {
     #if os(macOS)
     @Environment(\.openWindow) private var openWindow
     #endif
-    @State var showAbout = false
     /// First-launch Terms-of-Use acceptance gate; blocks the app until accepted.
     /// Given, never made here: the app's one (`VerbinalApp`), shared by its
     /// windows, or a test's own — made here, it read this Mac's defaults, and
@@ -216,15 +215,6 @@ struct ContentView: View {
             }
         }
         #endif
-        // Bridge local `showAbout` binding (used by toolbars) to the unified
-        // activeSheet on AppState. When toolbars set `showAbout = true`, we
-        // route it to `activeSheet = .about` and reset the local flag.
-        .onChange(of: showAbout) { _, newValue in
-            if newValue {
-                appState.activeSheet = .about
-                showAbout = false
-            }
-        }
         // Resume a connectivity-deferred sign-in as soon as the network
         // path recovers (launch while offline parks the auth check instead
         // of hanging on the spinner).
@@ -286,7 +276,7 @@ struct ContentView: View {
             // Every screen has its toolbar — the signed-out Portal and
             // Storage too — so Pending, where proposals wait for the person, is
             // always one click away (plan 17 U1).
-            hoistedModeToolbar
+            modeToolbar
             Divider()
             modeBody
             // What the app is doing, whatever the mode, and who is connected (plan 52 C4).
@@ -300,28 +290,6 @@ struct ContentView: View {
         modeBody
         #endif
     }
-
-    #if os(macOS)
-    /// The persistent macOS mode toolbar, chosen by `currentMode`. It lives
-    /// above the transitioning `modeBody` so it does NOT fade with the body;
-    /// only the title text cross-fades in place (each `make…Toolbar` renders a
-    /// title `Text`, and switching the toolbar variant animates under the
-    /// enclosing `withAppAnimation(AppMotion.screen)` transaction). Landing and
-    /// Portal keep their distinct toolbars (account menu, file-browser button);
-    /// the rest share the generic back-arrow mode toolbar.
-    @ViewBuilder
-    private var hoistedModeToolbar: some View {
-        switch appState.currentMode {
-        case .landing:
-            makeLandingToolbar(showAbout: $showAbout)
-        case .portal:
-            makePortalToolbar(showAbout: $showAbout)
-        default:
-            // The mode's own title, in the person's language (`AppMode.toolbarTitle`).
-            makeModeToolbar(title: appState.currentMode.toolbarTitle ?? "", showAbout: $showAbout)
-        }
-    }
-    #endif
 
     /// The transitioning body — everything BELOW the persistent macOS chrome.
     /// On iOS this is the whole screen (no hoisted toolbar). The mode-switch
@@ -421,7 +389,7 @@ struct ContentView: View {
     /// Everything that is the person's, each chosen (plan 85 D6).
     private var globalExportDialog: some View {
         ExportDialogView(
-            availableModules: appState.exportAllSelections(),
+            availableModules: ExportDialogView.selections(appState.exportModules(ExportAll.ids)),
             exportService: researchModel.exportService,
             onVOSpaceUpload: { bundleURL in
                 let vospace = VOSpaceBrowserService(
@@ -503,12 +471,14 @@ struct ContentView: View {
     @ViewBuilder
     private var storageBody: some View {
         if appState.isAuthenticated {
-            if let model = storageBrowserModel {
+            // Another account's browser is not shown: its listing and its requests are that account's.
+            if let model = storageBrowserModel, model.username == appState.username {
                 StorageBrowserRootView(model: model)
             } else {
                 ProgressView("Loading...")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .task { initStorageModel() }
+                    // Keyed on the name, which may land after the sign-in does.
+                    .task(id: appState.username) { initStorageModel() }
             }
         } else {
             loginRequiredView(for: .storage)
@@ -599,13 +569,20 @@ struct ContentView: View {
     // MARK: - Helpers
 
     #if os(macOS)
+    /// The browser for `username`: the one held when it is theirs, else a new one.
+    static func storageBrowser(_ held: StorageBrowserModel?, for username: String,
+                               make: () -> StorageBrowserModel) -> StorageBrowserModel {
+        if let held, held.username == username { return held }
+        return make()
+    }
+
     private func initStorageModel() {
-        guard storageBrowserModel == nil, !appState.username.isEmpty else { return }
-        let model = StorageBrowserModel(
-            service: VOSpaceBrowserService(
-                network: appState.network, endpoints: appState.liveEndpoints),
-            username: appState.username
-        )
+        guard !appState.username.isEmpty else { return }
+        let model = Self.storageBrowser(storageBrowserModel, for: appState.username) {
+            StorageBrowserModel(
+                service: VOSpaceBrowserService(network: appState.network, endpoints: appState.liveEndpoints),
+                username: appState.username)
+        }
         model.onOpenFile = { [weak appState] url, viewer in
             if viewer != nil || FileHelper.isFITS(name: url.lastPathComponent) { appState?.open(url, in: viewer) } else { NSWorkspace.shared.open(url) }
         }

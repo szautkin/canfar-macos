@@ -7,17 +7,21 @@
 import Foundation
 import Observation
 
-/// Images from outside the platform's list: a registry's, or one the person typed.
+/// What other screens and an assistant set on the form: its resources and its image.
 extension SessionLaunchModel {
     // MARK: - External resources
+
+    /// Why `asked` cannot be, whatever the platform offers; nil when it can.
+    static func contradiction(_ asked: LaunchResources) -> String? {
+        asked.type == "flexible" && asked.asksForASize
+            ? "cores, ram and gpus are a fixed size: resources \"flexible\" takes none" : nil
+    }
 
     /// Why the form cannot show `asked` on `tab`: a size with Flexible, or a
     /// size it does not offer there. Nil when it can, or when it has no sizes
     /// yet to check.
     func refusal(_ asked: LaunchResources, tab: FormTab) -> String? {
-        if asked.type == "flexible", asked.asksForASize {
-            return "cores, ram and gpus are a fixed size: resources \"flexible\" takes none"
-        }
+        if let contradiction = Self.contradiction(asked) { return contradiction }
         if let refusal = gpuRefusal(asked.gpus, tab: tab) { return refusal }
         for (name, value, offered) in [("cores", asked.cores, coreOptions), ("ram", asked.ram, ramOptions)] {
             if let value, !offered.isEmpty, !offered.contains(value) {
@@ -54,6 +58,10 @@ extension SessionLaunchModel {
     func applyImageSelection(_ image: ParsedImage, preferredType: String? = nil) {
         // Catalogue images bypass the advanced "custom image" mode.
         if useCustomImage { useCustomImage = false }
+
+        // The pickers list one registry: the image's own, when the form offers it.
+        let registry = image.id.split(separator: "/").first.map(String.init) ?? ""
+        if repositories.contains(registry), repositoryHost != registry { repositoryHost = registry }
 
         // 1. Session type — first cascade step. Honor the type the user was
         // filtering by (`preferredType`) when the image actually supports it;

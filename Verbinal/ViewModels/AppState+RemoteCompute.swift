@@ -20,7 +20,7 @@ extension AppState {
             runs: runs,
             images: images,
             sessions: sessionService,
-            files: VOSpaceBrowserService(network: network, endpoints: liveEndpoints),
+            files: makeVOSpaceBrowser(),
             username: { [weak self] in self?.username ?? "" },
             configuration: { [weak self] in
                 let settings = self?.aiComputeSettings.settings
@@ -29,5 +29,10 @@ extension AppState {
                     cores: settings?.cores ?? RunCodeContract.defaultCores, ram: settings?.ram ?? RunCodeContract.defaultRam)
             },
             registryAuth: { [weak self] in self?.aiComputeSettings.registryCredentials() })
+    }
+
+    /// A client of the person's VOSpace, at the services as they are now.
+    func makeVOSpaceBrowser() -> VOSpaceBrowserService {
+        VOSpaceBrowserService(network: network, endpoints: liveEndpoints)
     }
 }

@@ -4,6 +4,7 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
+import SwiftUI
 import XCTest
 import VerbinalKit
 @testable import Verbinal
@@ -118,5 +119,28 @@ final class PortalLayoutTests: XCTestCase {
         model.apply(LaunchResources(type: "flexible"))
         XCTAssertEqual(model.resourceType, "flexible")
         XCTAssertEqual(model.cores, 4, "Flexible keeps the steppers as they were")
+    }
+    /// The first layout pass may give no width: the spacing alone is not a card's.
+    func testNoCardIsWiderThanTheRoomThereIs() {
+        for width: CGFloat in [0, 10, 31] {
+            XCTAssertLessThanOrEqual(PortalLayout.width(ofSpan: 3, in: width), width)
+        }
+    }
+
+    /// The layout the dashboard places cards with: rows as tall as their tallest,
+    /// a row with no card in it not there.
+    @MainActor
+    func testTheGridStacksOnlyTheRowsThatHoldACard() {
+        func height(_ arrangement: [PortalCard: PortalCell], _ cards: [PortalCard]) -> CGFloat {
+            let grid = PortalGrid(arrangement: arrangement, width: 1200) {
+                ForEach(cards, id: \.self) { card in
+                    Color.clear.frame(height: card == .storage ? 40 : 10)
+                        .layoutValue(key: PortalGrid.CardKey.self, value: card)
+                }
+            }
+            return NSHostingController(rootView: grid).sizeThatFits(in: CGSize(width: 1200, height: 10_000)).height
+        }
+        XCTAssertEqual(height(PortalLayout.wide, PortalCard.allCases), 40 + 10 + 10 + 2 * PortalLayout.spacing)
+        XCTAssertEqual(height(PortalLayout.narrow, [.platformLoad, .sessions]), 20 + PortalLayout.spacing)
     }
 }

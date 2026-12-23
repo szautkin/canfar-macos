@@ -125,6 +125,11 @@ public enum KeychainStorage {
         await Task.detached(priority: .userInitiated) { loadCredentials() }.value
     }
 
+    /// The stored username alone, for a form to fill in: the password is not read.
+    public static func loadUsernameAway() async -> String? {
+        await Task.detached(priority: .userInitiated) { load(account: usernameAccount) }.value
+    }
+
     // MARK: - Private
 
     // The CADC slots are the generic items under `service`. A failure here is

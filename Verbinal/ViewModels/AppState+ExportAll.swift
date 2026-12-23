@@ -39,15 +39,6 @@ enum ExportAll {
 }
 
 extension AppState {
-    /// Export All's rows: every module, each chosen.
-    func exportAllSelections() -> [ExportDialogView.ModuleSelection] {
-        exportModules(ExportAll.ids).map {
-            ExportDialogView.ModuleSelection(moduleID: $0.module.moduleID, displayName: $0.name,
-                                             itemCountLabel: $0.label ?? "…", module: $0.module, isEnabled: true,
-                                             count: $0.count)
-        }
-    }
-
     /// The modules `ids` name, in Export All's order.
     func exportModules(_ ids: [String]) -> [ExportAll.Entry] {
         let work = Dictionary(workCollections(username: username).map { ($0.kind.id, $0.kind) },
@@ -58,7 +49,7 @@ extension AppState {
                 let research = researchModel
                 return ExportAll.Entry(
                     module: ResearchExporter(observationStore: research.observationStore, noteStore: research.noteStore),
-                    name: StorageSettingsTab.title(id),
+                    name: StorageKindCatalog.title(id),
                     label: ResearchExporter.itemCountLabel(observations: research.observationStore.observations.count,
                                                            notes: research.noteStore.notes.count),
                     count: nil)
@@ -87,6 +78,10 @@ extension AppState {
     /// Export All as an assistant asks it (`export_research_bundle`): the modules `ids` → a bundle in
     /// Downloads, and its zip in the person's storage when asked.
     func runExport(_ ids: [String], includeFileCopies: Bool, uploadToVOSpace: Bool) async throws {
+        // Asked first: a bundle that cannot be uploaded is not written and left in Downloads.
+        guard !uploadToVOSpace || !username.isEmpty else {
+            throw ProposalApplyError.backendError("Sign in to CADC before uploading to VOSpace")
+        }
         let service = ExportService()
         let modules = exportModules(ids).map(\.module)
         guard let bundleURL = await service.exportAll(to: DownloadsFolder.url, modules: modules,
@@ -94,9 +89,8 @@ extension AppState {
             throw ProposalApplyError.backendError(service.export.problem?.message ?? "export failed")
         }
         if uploadToVOSpace {
-            guard !username.isEmpty else { throw ProposalApplyError.backendError("Sign in to CADC before uploading to VOSpace") }
             _ = try await service.uploadBundleToVOSpace(
-                bundleURL: bundleURL, vospace: VOSpaceBrowserService(network: network, endpoints: liveEndpoints),
+                bundleURL: bundleURL, vospace: makeVOSpaceBrowser(),
                 username: username)
         }
     }

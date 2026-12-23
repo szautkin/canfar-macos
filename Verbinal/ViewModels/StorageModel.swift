@@ -33,9 +33,13 @@ final class StorageModel: PhaseOwner {
     }
 
     func loadQuota(username: String) async {
+        guard !username.isEmpty else { return }
         self.username = username
         await run(\.load) {
+            let attempt = load.attempt
             let quota = try await storageService.getQuota(username: username)
+            // A newer load began meanwhile: this older quota changes nothing.
+            guard load.attempt == attempt else { return Date() }
             usedGB = quota.usedGB
             quotaGB = quota.quotaGB
             usagePercent = quota.usagePercent

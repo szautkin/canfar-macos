@@ -18,6 +18,7 @@ struct LoginSheet: View {
     /// The sign-in (plan 38): under way, done, or why not.
     @State private var signIn: Phase<String> = .idle
     private var isLoggingIn: Bool { signIn.isWorking }
+    @State private var signInTask: Task<Void, Never>?
 
     private enum Field {
         case username, password
@@ -55,13 +56,11 @@ struct LoginSheet: View {
                     .focused($focusedField, equals: .username)
 
                 PasswordField("Password", text: $password, focus: $focusedField, field: .password) {
-                    Task { await login() }
+                    submit()
                 }
 
                 Toggle("Remember me", isOn: $rememberMe)
-                    #if os(macOS)
-                    .toggleStyle(.checkbox)
-                    #endif
+                    .platformCheckboxToggle()
             }
             .frame(maxWidth: 260)
 
@@ -77,12 +76,13 @@ struct LoginSheet: View {
 
             HStack(spacing: 16) {
                 Button("Cancel") {
+                    signInTask?.cancel()
                     dismiss()
                 }
                 .keyboardShortcut(.cancelAction)
 
                 Button("Log In") {
-                    Task { await login() }
+                    submit()
                 }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)
@@ -95,7 +95,7 @@ struct LoginSheet: View {
             guard !didPrefill else { return }
             didPrefill = true
             // Read away from the main thread; what the person already typed stays.
-            let (storedUsername, _) = await KeychainStorage.loadCredentialsAway()
+            let storedUsername = await KeychainStorage.loadUsernameAway()
             if let stored = storedUsername, !stored.isEmpty, username.isEmpty {
                 username = stored
             }
@@ -103,14 +103,19 @@ struct LoginSheet: View {
             // stored username was pre-filled, the username field otherwise.
             focusedField = username.isEmpty ? .username : .password
         }
+        // Closed any way while signing in: the sign-in is given up.
+        .onDisappear { signInTask?.cancel() }
     }
 
-    private func login() async {
+    private func submit() {
         // Return in the password field submits it, and Return is also Log
         // In's shortcut: one key could send two sign-ins.
         guard !isLoggingIn, !username.isEmpty, !password.isEmpty else { return }
         let attempt = signIn.begin()
+        signInTask = Task { await login(attempt) }
+    }
 
+    private func login(_ attempt: Attempt) async {
         let result = await appState.authService.login(
             username: username,
             password: password,
@@ -121,10 +126,15 @@ struct LoginSheet: View {
             let name = result.username ?? username
             signIn.finish(attempt, with: .success(name))
             appState.updateAuthState(username: name, userInfo: result.userInfo)
-            dismiss()
+            // Kept even when cancelled too late; the sheet is then already gone.
+            if !Task.isCancelled { dismiss() }
         } else {
-            // A wrong password is for the person to put right, not to try again.
-            signIn.finish(attempt, with: .failure(Problem(.refused, result.errorMessage ?? String(localized: "Login failed"), retry: false)))
+            // A wrong password is for the person to put right; anything else
+            // can be tried again.
+            let refused = result.isCredentialRejection
+            signIn.finish(attempt, with: .failure(Problem(refused ? .refused : .other,
+                                                          result.errorMessage ?? String(localized: "Login failed"),
+                                                          retry: !refused)))
         }
     }
 }

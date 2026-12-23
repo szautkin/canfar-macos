@@ -57,6 +57,26 @@
         }
       }
     },
+    "%@ core" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ cœur"
+          }
+        }
+      }
+    },
+    "%@ core · %@ GB" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ cœur · %@ Go"
+          }
+        }
+      }
+    },
     "%@ could not be kept as the download folder." : {
       "localizations" : {
         "fr" : {
@@ -73,6 +93,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Impossible d'enregistrer %@"
+          }
+        }
+      }
+    },
+    "%@ expires in %lld minutes" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ expire dans %lld minutes"
+          }
+        }
+      }
+    },
+    "%@ GPU" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ GPU"
+          }
+        }
+      }
+    },
+    "%@ GPUs" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ GPU"
           }
         }
       }
@@ -197,6 +247,16 @@
         }
       }
     },
+    "%lld tool calls · %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld appels d’outils · %@"
+          }
+        }
+      }
+    },
     "-" : {
       "shouldTranslate" : false
     },
@@ -206,6 +266,76 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "— un compagnon de la plateforme scientifique CANFAR"
+          }
+        }
+      }
+    },
+    "1 of them is not in your storage, so Verbinal cannot download it again; the rest stay there." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’un d’eux n’est pas dans votre espace de stockage : Verbinal ne pourra pas le télécharger de nouveau. Les autres y restent."
+          }
+        }
+      }
+    },
+    "^[%lld unreadable item](inflect: true)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "^[%lld élément illisible](inflect: true)"
+          }
+        }
+      }
+    },
+    "A batch job's command is not kept: launch it again from the Headless tab" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La commande d’une tâche par lots n’est pas conservée : relancez-la depuis l’onglet Sans interface"
+          }
+        }
+      }
+    },
+    "A compute session is already starting — it keeps its size until it is stopped." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une session de calcul démarre déjà — elle garde sa taille jusqu’à son arrêt."
+          }
+        }
+      }
+    },
+    "A cut on this computer needs a region; CADC's cut can take a wavelength range alone." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une découpe sur cet ordinateur demande une région ; celle du CADC accepte une plage de longueurs d’onde seule."
+          }
+        }
+      }
+    },
+    "A folder here is named “%@”." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un dossier porte ici le nom « %@ »."
+          }
+        }
+      }
+    },
+    "A native CANFAR companion for sessions, batch jobs, and FITS images and cubes." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un compagnon CANFAR natif pour les sessions, les tâches par lots et les images et cubes FITS."
           }
         }
       }
@@ -305,6 +435,16 @@
         }
       }
     },
+    "Cannot derive observation URI from publisher ID: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de tirer l'URI d'observation de l'identifiant d'éditeur : %@"
+          }
+        }
+      }
+    },
     "Catalogue cross-match sample builder (VizieR × CADC)" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -326,12 +466,102 @@
         }
       }
     },
+    "Clear all recent searches (%lld)?" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Effacer toutes les recherches récentes (%lld) ?"
+          }
+        }
+      }
+    },
+    "Clear all saved queries (%lld)?" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Effacer toutes les requêtes enregistrées (%lld) ?"
+          }
+        }
+      }
+    },
+    "Clear the job history?" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Effacer l’historique des tâches ?"
+          }
+        }
+      }
+    },
     "Clipping would leave too few channels to fit: the baseline is the one before it." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le rejet ne laisserait pas assez de canaux pour l’ajustement : la ligne de base est celle d’avant."
+          }
+        }
+      }
+    },
+    "Connect Claude Desktop or Claude Code to drive Verbinal for you." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connectez Claude Desktop ou Claude Code pour qu’il pilote Verbinal à votre place."
+          }
+        }
+      }
+    },
+    "Copies the value" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copie la valeur"
+          }
+        }
+      }
+    },
+    "Could not open %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible d’ouvrir %@"
+          }
+        }
+      }
+    },
+    "Could not refresh: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualisation impossible : %@"
+          }
+        }
+      }
+    },
+    "Couldn't change the workflow" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de modifier le flux de travail"
+          }
+        }
+      }
+    },
+    "DATASUM is not a number." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DATASUM n’est pas un nombre."
           }
         }
       }
@@ -353,6 +583,66 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dégradé"
+          }
+        }
+      }
+    },
+    "Discover images by installed packages" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trouver des images selon les paquets installés"
+          }
+        }
+      }
+    },
+    "Discover images by installed packages (%lld probes running in background)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trouver des images selon les paquets installés (%lld sondes en cours en arrière-plan)"
+          }
+        }
+      }
+    },
+    "Discover images by installed packages (1 probe running in background)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trouver des images selon les paquets installés (1 sonde en cours en arrière-plan)"
+          }
+        }
+      }
+    },
+    "Discover images by installed packages. %lld probes running in background." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trouver des images selon les paquets installés. %lld sondes en cours en arrière-plan."
+          }
+        }
+      }
+    },
+    "Discover images by installed packages. 1 probe running in background." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trouver des images selon les paquets installés. 1 sonde en cours en arrière-plan."
+          }
+        }
+      }
+    },
+    "does not import: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ne s’importe pas : %@"
           }
         }
       }
@@ -393,6 +683,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Saisissez une description."
+          }
+        }
+      }
+    },
+    "Events of %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Événements de %@"
+          }
+        }
+      }
+    },
+    "Events or logs" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Événements ou journaux"
+          }
+        }
+      }
+    },
+    "Events or Logs" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Événements ou journaux"
           }
         }
       }
@@ -471,6 +791,26 @@
         }
       }
     },
+    "has %@ of the %lld cores Settings ask" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "a %@ des %lld cœurs demandés par les réglages"
+          }
+        }
+      }
+    },
+    "has %@ of the %lld GB Settings ask" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "a %@ des %lld Go demandés par les réglages"
+          }
+        }
+      }
+    },
     "Hide the Bars" : {
       "localizations" : {
         "fr" : {
@@ -481,12 +821,52 @@
         }
       }
     },
+    "Intact: CHECKSUM matches" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Intact : CHECKSUM concorde"
+          }
+        }
+      }
+    },
+    "Intact: DATASUM matches" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Intact : DATASUM concorde"
+          }
+        }
+      }
+    },
+    "Invalid" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non valide"
+          }
+        }
+      }
+    },
     "it could not be read" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "il n’a pas pu être lu"
+          }
+        }
+      }
+    },
+    "It holds %lld items or more. One deletion removes at most %lld, then stops: delete it again to finish." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il contient %lld éléments ou plus. Une suppression en retire au plus %lld puis s’arrête : supprimez-le de nouveau pour terminer."
           }
         }
       }
@@ -541,12 +921,72 @@
         }
       }
     },
+    "Metadata server returned HTTP %lld: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur de métadonnées a répondu HTTP %lld : %@"
+          }
+        }
+      }
+    },
+    "No code to show: this analysis is not one of Verbinal's recipes." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun code à afficher : cette analyse n’est pas une recette de Verbinal."
+          }
+        }
+      }
+    },
+    "No default images marked yet. Use the star button on the launch form to set one." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune image par défaut pour l’instant. Utilisez le bouton étoile du formulaire de lancement pour en définir une."
+          }
+        }
+      }
+    },
     "No files Spec opens here." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucun fichier que Spec ouvre ici."
+          }
+        }
+      }
+    },
+    "No images match the current filter." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune image ne correspond au filtre actuel."
+          }
+        }
+      }
+    },
+    "No images of this type are available for your account." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune image de ce type n’est disponible pour votre compte."
+          }
+        }
+      }
+    },
+    "No recent launches yet." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun lancement récent pour l’instant."
           }
         }
       }
@@ -582,12 +1022,42 @@
         }
       }
     },
+    "Only the end of this long text is shown. Copy takes all of it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seule la fin de ce long texte est affichée. Copier prend la totalité."
+          }
+        }
+      }
+    },
+    "Platform load: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Charge de la plateforme : %@"
+          }
+        }
+      }
+    },
     "Read spectra" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lire des spectres"
+          }
+        }
+      }
+    },
+    "Refresh batch jobs now" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualiser les tâches par lots maintenant"
           }
         }
       }
@@ -609,6 +1079,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Appliquer le même traitement à de nombreux fichiers avec des répliques sans interface sur la plateforme scientifique CANFAR."
+          }
+        }
+      }
+    },
+    "runs %@, not %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "exécute %@, pas %@"
           }
         }
       }
@@ -675,6 +1155,16 @@
         }
       }
     },
+    "Sign in to save to your CANFAR storage" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connectez-vous pour enregistrer dans votre stockage CANFAR"
+          }
+        }
+      }
+    },
     "Sign in with your CADC account for the Portal, Compute and your storage. FITS, Cube, Spec and the files on this device need no account." : {
       "localizations" : {
         "fr" : {
@@ -715,6 +1205,16 @@
         }
       }
     },
+    "Source density" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Densité de sources"
+          }
+        }
+      }
+    },
     "Spec" : {
       "localizations" : {
         "fr" : {
@@ -732,6 +1232,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cinématique d’un nuage moléculaire en cube spectral (JCMT)"
+          }
+        }
+      }
+    },
+    "Started %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Début : %@"
+          }
+        }
+      }
+    },
+    "Storage: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stockage : %@"
+          }
+        }
+      }
+    },
+    "That area is too small: drag over at least %lld × %lld pixels" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zone trop petite : faites glisser sur au moins %lld × %lld pixels"
           }
         }
       }
@@ -796,6 +1326,16 @@
         }
       }
     },
+    "The result is still being written to your storage. It is read again shortly." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le résultat est encore en cours d’écriture dans votre stockage. Il sera relu sous peu."
+          }
+        }
+      }
+    },
     "The spectra you open to review appear here: a FITS spectrum such as an _x1d, a one-dimensional image, or a CSV or ECSV table." : {
       "localizations" : {
         "fr" : {
@@ -806,12 +1346,42 @@
         }
       }
     },
+    "The stretch around mark “%@” cannot be shown in %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La plage autour de la marque « %@ » ne peut pas être affichée en %@"
+          }
+        }
+      }
+    },
     "These spectra share no stretch of the axis: the earlier ones share %@, and %@ covers %@." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ces spectres n'ont aucun intervalle de l'axe en commun : les précédents partagent %@, et %@ couvre %@."
+          }
+        }
+      }
+    },
+    "This file is no longer where it was." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce fichier n’est plus à sa place."
+          }
+        }
+      }
+    },
+    "This stretch cannot be written in the file's units: write it in the units shown" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette plage ne peut pas être écrite dans les unités du fichier : écrivez-la dans les unités affichées"
           }
         }
       }
@@ -847,6 +1417,16 @@
         }
       }
     },
+    "Verbinal could not open “%@” from where it is." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbinal n’a pas pu ouvrir « %@ » à cet emplacement."
+          }
+        }
+      }
+    },
     "View the Spectrum" : {
       "localizations" : {
         "fr" : {
@@ -864,6 +1444,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quelles images existent déjà pour mon objet ? Trouver, examiner et télécharger les meilleures données CFHT MegaCam."
+          }
+        }
+      }
+    },
+    "Why each job failed is kept only here. This cannot be undone." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La raison de l’échec de chaque tâche n’est conservée qu’ici. Cette action est irréversible."
+          }
+        }
+      }
+    },
+    "written by a newer Verbinal (format %lld): left as it is" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "écrit par un Verbinal plus récent (format %lld) : laissé tel quel"
           }
         }
       }
@@ -976,6 +1576,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "« %@ » n’est pas une date : écrivez un jour comme 2020-01-01, un intervalle comme 2020..2021, ou une borne comme > 2019"
+          }
+        }
+      }
+    },
+    "“%@” is not a product of this run" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %@ » n’est pas un produit de ce calcul"
+          }
+        }
+      }
+    },
+    "“%@” is not a run's id, so its files are not deleted" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %@ » n’est pas l’identifiant d’un calcul : ses fichiers ne sont pas supprimés"
           }
         }
       }
@@ -3047,17 +3667,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld en %lld segments"
-          }
-        }
-      }
-    },
-    "%lld item%@ could not be read" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Impossible de lire %lld élément%@"
           }
         }
       }

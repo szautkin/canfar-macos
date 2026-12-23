@@ -54,15 +54,25 @@ final class SessionService: SessionLaunching {
     }
 
     /// Excluded session types — these are handled by their own dedicated modules.
-    private static let excludedTypes: Set<String> = ["headless", "desktop-app"]
+    static let excludedTypes: Set<String> = ["headless", "desktop-app"]
 
     /// Fetches interactive sessions only, excluding headless/desktop-app entries.
     func getSessions() async throws -> [Session] {
         let (data, _) = try await network.get(endpoints.sessionsURL, accept: "application/json")
+        return try Self.interactive(data)
+    }
+
+    /// The interactive sessions and the desktops' apps, from one listing.
+    func sessionsAndApps() async throws -> (sessions: [Session], apps: [ListedSession]) {
+        let (data, _) = try await network.get(endpoints.sessionsURL, accept: "application/json")
+        return (try Self.interactive(data), try Self.everything(data).filter(\.isDesktopApp))
+    }
+
+    private static func interactive(_ data: Data) throws -> [Session] {
         let containers = try JSONDecoder().decode([SafeDecodable<SkahaSessionResponse>].self, from: data)
         return containers
             .compactMap(\.value)
-            .filter { !Self.excludedTypes.contains($0.type.lowercased()) }
+            .filter { !excludedTypes.contains($0.type.lowercased()) }
             .map { Session(from: $0) }
     }
 
@@ -71,7 +81,11 @@ final class SessionService: SessionLaunching {
     /// app by its `appid`.
     func listing() async throws -> [ListedSession] {
         let (data, _) = try await network.get(endpoints.sessionsURL, accept: "application/json")
-        return try JSONDecoder().decode([SafeDecodable<ListedSession>].self, from: data).compactMap(\.value)
+        return try Self.everything(data)
+    }
+
+    private static func everything(_ data: Data) throws -> [ListedSession] {
+        try JSONDecoder().decode([SafeDecodable<ListedSession>].self, from: data).compactMap(\.value)
     }
 
     /// A desktop's apps, as the platform lists them.
@@ -81,17 +95,21 @@ final class SessionService: SessionLaunching {
 
     private static let defaultRegistry = "images.canfar.net"
 
-    /// Launches a new session. Returns the session ID on success.
-    func launchSession(_ params: SessionLaunchParams) async throws -> String? {
-        // Ensure image has the registry prefix (API requires it)
-        var image = params.image
+    /// `image` as a launch names it: with the default registry when it names none. Images are
+    /// compared by this, so "project/name:1" and the session's own reference are one image.
+    static func imageReference(_ image: String) -> String {
+        let image = image.trimmingCharacters(in: .whitespacesAndNewlines)
         let firstComponent = image.split(separator: "/").first.map(String.init) ?? ""
         // "localhost" or a ":port" names a registry only before a "/": alone, ":" is a tag.
         let namesRegistry = firstComponent.contains(".")
             || (image.contains("/") && (firstComponent.contains(":") || firstComponent == "localhost"))
-        if !image.isEmpty, !namesRegistry {
-            image = "\(Self.defaultRegistry)/\(image)"
-        }
+        return image.isEmpty || namesRegistry ? image : "\(defaultRegistry)/\(image)"
+    }
+
+    /// Launches a new session. Returns the session ID on success.
+    func launchSession(_ params: SessionLaunchParams) async throws -> String? {
+        // Ensure image has the registry prefix (API requires it)
+        let image = Self.imageReference(params.image)
         return try await changes.run("launch_session", "\(params.type) session \(params.name) (\(image))") {
             try await post(params, image: image)
         }

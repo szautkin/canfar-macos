@@ -4,7 +4,7 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
-import CoreGraphics
+import SwiftUI
 
 /// The Portal's cards.
 enum PortalCard: CaseIterable, Hashable, Sendable {
@@ -37,7 +37,8 @@ enum PortalLayout {
     static func width(ofSpan span: Int, in width: CGFloat) -> CGFloat {
         let column = max(0, (width - spacing * CGFloat(columns - 1)) / CGFloat(columns))
         let spanned = min(max(span, 1), columns)
-        return column * CGFloat(spanned) + spacing * CGFloat(spanned - 1)
+        // Never past the width there is: with none, the spacing alone overran it.
+        return min(max(0, width), column * CGFloat(spanned) + spacing * CGFloat(spanned - 1))
     }
 
     static let wide: [PortalCard: PortalCell] = [
@@ -66,5 +67,55 @@ enum PortalLayout {
             .sorted { $0.key < $1.key }
             .map { $0.value.sorted { $0.cell.column < $1.cell.column } }
             .filter { row in row.contains { present.contains($0.card) } }
+    }
+}
+
+/// Lays the Portal's cards out by an arrangement, across `width`. A layout of
+/// its own, not a `Grid` of rows: there a card moving to another row was a new
+/// view, and lost its filter and its open sheet.
+struct PortalGrid: Layout {
+    struct CardKey: LayoutValueKey {
+        static let defaultValue: PortalCard? = nil
+    }
+
+    let arrangement: [PortalCard: PortalCell]
+    let width: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let heights = rows(subviews).map(\.height)
+        let gaps = PortalLayout.spacing * CGFloat(max(0, heights.count - 1))
+        return CGSize(width: width, height: heights.reduce(0, +) + gaps)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let column = PortalLayout.width(ofSpan: 1, in: width) + PortalLayout.spacing
+        var y = bounds.minY
+        for row in rows(subviews) {
+            for (subview, cell) in row.cards {
+                subview.place(at: CGPoint(x: bounds.minX + column * CGFloat(cell.column), y: y), anchor: .topLeading,
+                              proposal: ProposedViewSize(width: PortalLayout.width(ofSpan: cell.span, in: width),
+                                                         height: row.height))
+            }
+            y += row.height + PortalLayout.spacing
+        }
+    }
+
+    /// The rows that hold a card, top down, each as tall as its tallest. A card
+    /// not there keeps its column empty; a row with none is not there at all.
+    private func rows(_ subviews: Subviews) -> [(height: CGFloat, cards: [(LayoutSubview, PortalCell)])] {
+        let placed = subviews.compactMap { subview -> (LayoutSubview, PortalCell)? in
+            guard let card = subview[CardKey.self], let cell = arrangement[card] else { return nil }
+            return (subview, cell)
+        }
+        let bySubview = Dictionary(uniqueKeysWithValues: placed.map { ($0.1, $0.0) })
+        return PortalLayout.rows(arrangement, present: Set(subviews.compactMap { $0[CardKey.self] }))
+            .map { row in
+                let cards = row.compactMap { entry in bySubview[entry.cell].map { ($0, entry.cell) } }
+                let height = cards.map { subview, cell in
+                    subview.sizeThatFits(ProposedViewSize(width: PortalLayout.width(ofSpan: cell.span, in: width),
+                                                          height: nil)).height
+                }.max() ?? 0
+                return (height, cards)
+            }
     }
 }

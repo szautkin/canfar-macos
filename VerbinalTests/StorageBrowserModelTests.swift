@@ -497,3 +497,16 @@ final class StorageBrowserNavigationTests: XCTestCase {
     }
     #endif
 }
+
+/// The browser kept by the window is one account's.
+@MainActor
+final class StorageBrowserAccountTests: XCTestCase {
+    func testAnotherAccountGetsItsOwnBrowser() {
+        func make(_ username: String) -> StorageBrowserModel {
+            StorageBrowserModel(service: VOSpaceBrowserService(network: NetworkClient()), username: username)
+        }
+        let first = ContentView.storageBrowser(nil, for: "alice") { make("alice") }
+        XCTAssertIdentical(ContentView.storageBrowser(first, for: "alice") { make("alice") }, first)
+        XCTAssertEqual(ContentView.storageBrowser(first, for: "bob") { make("bob") }.username, "bob")
+    }
+}

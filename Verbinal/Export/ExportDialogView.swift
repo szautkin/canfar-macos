@@ -25,6 +25,14 @@ struct ExportDialogView: View {
         var count: (@MainActor () async -> String)?
     }
 
+    /// Export All's rows: every module, each chosen.
+    static func selections(_ entries: [ExportAll.Entry]) -> [ModuleSelection] {
+        entries.map {
+            ModuleSelection(moduleID: $0.module.moduleID, displayName: $0.name, itemCountLabel: $0.label ?? "…",
+                            module: $0.module, isEnabled: true, count: $0.count)
+        }
+    }
+
     let exportService: ExportService
     let onVOSpaceUpload: ((URL) async throws -> String)?
     let canUploadToVOSpace: Bool

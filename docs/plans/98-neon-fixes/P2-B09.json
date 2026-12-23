@@ -1,0 +1,425 @@
+{
+ "batch": "P2-B09",
+ "findings": [
+  {
+   "id": "NR-P2-007",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/ViewModels/SessionLaunchModel.swift",
+   "title": "relaunch(_:) sends flexible sessions as fixed 2-core/8 GB sessions",
+   "status": "fixed",
+   "note": "A Flexible relaunch sends no cores, RAM or GPUs; it was sent as fixed 2 cores, 8 GB.",
+   "tests": [
+    "SessionLaunchGPUTests.testAFlexibleRelaunchAsksForNoSize"
+   ]
+  },
+  {
+   "id": "NR-P2-016",
+   "severity": "S1",
+   "category": "CONC",
+   "file": "Verbinal/ViewModels/AuthLifecycleController.swift",
+   "title": "clear() races with in-flight renew()/silentReauth() and can re-authenticate or trigger onSessionExpired after logout",
+   "status": "fixed",
+   "note": "A renewal cancelled by clear() checks after each wait and writes and says nothing; clear() drops awaitingConnectivity.",
+   "tests": [
+    "PortalModelTests.testSigningOutWhileARenewalSignsInStaysSignedOut"
+   ]
+  },
+  {
+   "id": "NR-P2-069",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/ViewModels/AuthLifecycleController.swift",
+   "title": "Mid-session connectivity recovery leaves stale offline statusMessage/confirmedAt and lacks activity guard",
+   "status": "fixed",
+   "note": "The signed-in retry goes through renew(), and a renewed outcome replaces the offline words.",
+   "tests": [
+    "PortalModelTests.testComingBackOnlineReplacesTheOfflineWords"
+   ]
+  },
+  {
+   "id": "NR-P2-070",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/ViewModels/AuthLifecycleController.swift",
+   "title": "renew(from:) signedInRecently short-circuit breaks .refusedToken and .expiredToken renewals",
+   "status": "by-design",
+   "note": "A renewal just made counts for the 401s that follow it (renew(from:) comment); the existing RenewalTests expects one sign-in for a service that refuses a fresh token."
+  },
+  {
+   "id": "NR-P2-071",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/ViewModels/HeadlessLaunchModel.swift",
+   "title": "HeadlessLaunchModel persists non-relaunchable RecentLaunch entries and misnames partial replica 1",
+   "status": "fixed",
+   "note": "Replicas are recorded under the names the platform got. Refusal and the Mac's disabled button came from another batch; disabled the iOS Relaunch too.",
+   "tests": [
+    "HeadlessGPUTests.testABatchJobIsNotRelaunchedAsASession"
+   ]
+  },
+  {
+   "id": "NR-P2-072",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/ViewModels/HeadlessLaunchModel.swift",
+   "title": "LaunchResources validation and application allow negative/unoffered GPUs and invalid resource types",
+   "status": "already-ok",
+   "note": "Types and negative sizes are stopped by the tool's schema (LaunchFormTools.swift:44-49, ToolInputSchema.outOfRange); unoffered counts by refusal and HeadlessLaunchModel.gpuOffer's didSet."
+  },
+  {
+   "id": "NR-P2-073",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/ViewModels/HeadlessMonitorModel.swift",
+   "title": "HeadlessMonitorModel permanently stops monitoring after a 401 even when silent reauth succeeds",
+   "status": "fixed",
+   "note": "A 401 no longer stops the jobs monitor; a confirmed expiry still tears it down.",
+   "tests": [
+    "PortalModelTests.testARefusedPollDoesNotStopTheJobsMonitor"
+   ]
+  },
+  {
+   "id": "NR-P2-074",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/ViewModels/PlatformLoadModel.swift",
+   "title": "ResourceLoad.init? accepts .infinity and produces NaN free/percent values",
+   "status": "fixed",
+   "note": "ResourceLoad refuses non-finite numbers.",
+   "tests": [
+    "PortalModelTests.testMemoryIsReadHoweverItIsWritten"
+   ]
+  },
+  {
+   "id": "NR-P2-075",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/ViewModels/SessionLaunchModel+Defaults.swift",
+   "title": "Cached default flags go stale on external settings changes and mismatch nil/multi-GPU defaults",
+   "status": "partial",
+   "note": "A saved default with no GPU matches none, and defaults save one GPU at most (plan 42). Left: the star stays stale until a form change after Settings or sync changes the defaults; needs a change hook on PortalSettingsService.",
+   "tests": [
+    "SessionLaunchDefaultFlagsTests.testASavedDefaultWithoutGPUsMatchesNone"
+   ]
+  },
+  {
+   "id": "NR-P2-076",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/ViewModels/SessionLaunchModel+GPU.swift",
+   "title": "GPU policy hardcodes 1-GPU availability contradicting GPUOffer.allows(1), and passes negative relaunch GPUs",
+   "status": "by-design",
+   "note": "'One is what the Standard tab asks for, offered wherever any is' (SessionLaunchModel+GPU.swift, relaunchGPUs doc; plan 42: Standard one or none). A negative recorded count is not produced by any writer."
+  },
+  {
+   "id": "NR-P2-077",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/ViewModels/SessionLaunchModel+NameAndLimits.swift",
+   "title": "isAutoGeneratedName treats hyphenated custom names like \"notebook-1\" as auto-generated and overwrites them",
+   "status": "fixed",
+   "note": "Only digits after the type make a generated name.",
+   "tests": [
+    "SessionLaunchGPUTests.testANameEndingInASignedNumberIsThePersonsOwn"
+   ]
+  },
+  {
+   "id": "NR-P2-078",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/ViewModels/SessionLaunchModel.swift",
+   "title": "Stale-while-revalidate background refresh wipes in-progress launch form edits and runs untracked",
+   "status": "fixed",
+   "note": "A catalogue refreshed under an open form keeps the person's type, project, image, sizes and name.",
+   "tests": [
+    "SessionLaunchGPUTests.testAFreshCatalogueKeepsTheChoices"
+   ]
+  },
+  {
+   "id": "NR-P2-079",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/ViewModels/SessionLaunchModel.swift",
+   "title": "launch(from:) records wrong label/project for custom images, skips whitespace trim, and lacks reentrancy guard",
+   "status": "fixed",
+   "note": "A custom image is recorded as itself; a second launch or relaunch while one runs is ignored. Blank names and headless relaunch were already handled.",
+   "tests": [
+    "SessionLaunchGPUTests.testACustomImageIsRecordedAsItself"
+   ]
+  },
+  {
+   "id": "NR-P2-080",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/ViewModels/SessionListModel.swift",
+   "title": "SessionListModel keeps polling indefinitely after HTTP 401 unauthorized",
+   "status": "already-ok",
+   "note": "NetworkClient's 401 interceptor renews (AuthLifecycleController.handleNetworkUnauthorized); the loop ends when the model is released (PollCadence.swift:95-99)."
+  },
+  {
+   "id": "NR-P2-081",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/ViewModels/ViewerTabHosting.swift",
+   "title": "openFileDiscardingFailure closes still-loading or pre-existing user tabs on cancellation/timeout",
+   "status": "fixed",
+   "note": "The agent path closes only a tab it made, and never one still opening.",
+   "tests": [
+    "PortalModelTests.testACancelledWaitDoesNotCloseATabStillOpening"
+   ]
+  },
+  {
+   "id": "NR-P2-082",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Views/AppWindows.swift",
+   "title": "AppWindows observer ignores minimized main windows and prematurely fires lastMainWindowClosed",
+   "status": "fixed",
+   "note": "A minimized main window counts as open (no test: miniaturizing is animated in the host)."
+  },
+  {
+   "id": "NR-P2-123",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/ViewModels/HeadlessMonitorModel.swift",
+   "title": "PhaseOwner models mutate state inside run(\\.load) before Attempt recency is verified, defeating stale-result dropping",
+   "status": "fixed",
+   "note": "The four models drop an older load's answer before changing anything.",
+   "tests": [
+    "PortalModelTests.testAnOlderListArrivingLateChangesNothing"
+   ]
+  },
+  {
+   "id": "NR-P2-124",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/ViewModels/SessionListModel.swift",
+   "title": "SessionListModel.stopPolling() is never called in production and pollTask is not cancelled on deinit or view disappear",
+   "status": "already-ok",
+   "note": "The loops hold their model weakly and end when it is released (PollCadence.swift:95-99); iOSShell.followSignIn drops the models at sign-out."
+  },
+  {
+   "id": "NR-P2-145",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "Verbinal/ViewModels/SessionLaunchModel.swift",
+   "title": "repositorySecret persists after launch and across registry changes, leaking credentials to other registries",
+   "status": "partial",
+   "note": "The secret is cleared when the registry picker changes. Matching the credentials to a pasted image's host is an owner decision: the picker lists only CANFAR registries, so a refusal would break valid pulls.",
+   "tests": [
+    "SessionLaunchGPUTests.testChangingTheRegistryForgetsTheSecret"
+   ]
+  },
+  {
+   "id": "NR-P2-160",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/ViewModels/AuthLifecycleController.swift",
+   "title": "AuthLifecycleController hardcodes DecisionLog.shared instead of injecting it",
+   "status": "fixed",
+   "note": "DecisionLog is injected into the controller, defaulting to .shared."
+  },
+  {
+   "id": "NR-P2-161",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/ViewModels/DashboardModels.swift",
+   "title": "DashboardModels.init mutates AppState.sessionLaunchModelForTools as a hidden side effect",
+   "status": "by-design",
+   "note": "DashboardModels is the factory that wires the models together (its doc comment); moving the registration to two hosts changes nothing about which wins."
+  },
+  {
+   "id": "NR-P2-162",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/ViewModels/SessionLaunchModel+GPU.swift",
+   "title": "knowsTheOffer uses !coreOptions.isEmpty as a fragile proxy for loaded SessionContext",
+   "status": "by-design",
+   "note": "knowsTheOffer's comment: nothing is judged before the context has loaded, which is when core options exist."
+  },
+  {
+   "id": "NR-P2-207",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/ViewModels/AuthLifecycleController.swift",
+   "title": "Transient CADC 5xx/unavailable at launch sets awaitingConnectivity without a retry trigger while online",
+   "status": "fixed",
+   "note": "Coming back to the app retries a sign-in the launch could not check, ignores the age test while unconfirmed, and says an account-service outage as one.",
+   "tests": [
+    "PortalModelTests.testComingBackToTheAppChecksASignInTheLaunchCouldNot"
+   ]
+  },
+  {
+   "id": "NR-P2-208",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/ViewModels/AuthLifecycleController.swift",
+   "title": "silentReauth omits empty-string token/username guards and wipes userInfo on canonical username update",
+   "status": "fixed",
+   "note": "An empty token is no sign-in; a changed or first canonical name keeps the person's details."
+  },
+  {
+   "id": "NR-P2-209",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/ViewModels/HeadlessLaunchModel.swift",
+   "title": "HeadlessLaunchModel omits 63-char SessionNameRule check and concurrent launch guard",
+   "status": "fixed",
+   "note": "Name length checked with the replica suffix; a second launch while one runs is ignored. The finish() result is left ungated: a launched job must still be recorded.",
+   "tests": [
+    "HeadlessGPUTests.testAJobNameTooLongForItsReplicasIsRefused"
+   ]
+  },
+  {
+   "id": "NR-P2-210",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/ViewModels/HeadlessMonitorModel.swift",
+   "title": "HeadlessMonitorModel.deleteJob lacks duplicate-delete guard and erases Problem.Kind on error",
+   "status": "fixed",
+   "note": "One delete per job at a time; the failure keeps its kind and retry."
+  },
+  {
+   "id": "NR-P2-211",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/ViewModels/PlatformLoadModel.swift",
+   "title": "PlatformLoadModel retains stale instance counts when a refresh omits stats.instances",
+   "status": "fixed",
+   "note": "Instance counts reset when the stats have none."
+  },
+  {
+   "id": "NR-P2-212",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/ViewModels/PlatformLoadModel.swift",
+   "title": "parseRamGB silently returns 0 for spaced, lowercase, or Ki/KB/B RAM quantities",
+   "status": "fixed",
+   "note": "RAM units are read without regard to case or spaces, with Ki and B.",
+   "tests": [
+    "PortalModelTests.testMemoryIsReadHoweverItIsWritten"
+   ]
+  },
+  {
+   "id": "NR-P2-213",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/ViewModels/SessionLaunchModel+ExternalImages.swift",
+   "title": "applyImageSelection leaves selectedImage inconsistent with selectedProject/images when project is absent",
+   "status": "fixed",
+   "note": "Choosing an image switches to its registry when the form offers it."
+  },
+  {
+   "id": "NR-P2-214",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/ViewModels/SessionLaunchModel+NameAndLimits.swift",
+   "title": "generateSessionName checks existing session name collisions case-sensitively",
+   "status": "fixed",
+   "note": "Generated names avoid existing ones without regard to case."
+  },
+  {
+   "id": "NR-P2-215",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/ViewModels/SessionListModel.swift",
+   "title": "SessionListModel delete/renew lack in-flight deduplication and erase Problem.Kind",
+   "status": "fixed",
+   "note": "One delete or renew per session at a time; failures keep their kind and retry."
+  },
+  {
+   "id": "NR-P2-216",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/ViewModels/StorageModel.swift",
+   "title": "StorageModel.loadQuota does not guard against empty username",
+   "status": "fixed",
+   "note": "loadQuota ignores an empty username."
+  },
+  {
+   "id": "NR-P2-217",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/ViewModels/ViewerTabHosting.swift",
+   "title": "closeEmptyTabs unconditionally steals tab focus after async load completes",
+   "status": "fixed",
+   "note": "The tab in front stays in front when the empty tab is closed.",
+   "tests": [
+    "PortalModelTests.testTheTabChosenMeanwhileStaysInFront"
+   ]
+  },
+  {
+   "id": "NR-P2-218",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Views/AppWindows.swift",
+   "title": "AppWindows.showMain prioritizes minimized windows over already-visible main windows",
+   "status": "fixed",
+   "note": "A visible main window is preferred over a minimized one."
+  },
+  {
+   "id": "NR-P2-294",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/ViewModels/HeadlessMonitorModel.swift",
+   "title": "HeadlessMonitorModel repeats O(N) count/badge work on unchanged polls and lexicographically sorts ISO-8601 dates",
+   "status": "already-ok",
+   "note": "Counts and jobs are set only when changed, so nothing redraws; what is left is a linear pass per poll over timestamps of one format."
+  },
+  {
+   "id": "NR-P2-295",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/ViewModels/SessionLaunchModel.swift",
+   "title": "Cascading didSet hooks in SessionLaunchModel regroup the image catalogue up to 3x and double-run updates",
+   "status": "partial",
+   "note": "Removed the first of the three groupings; the repeated cascade calls are harmless and left."
+  },
+  {
+   "id": "NR-P2-296",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/ViewModels/SessionListModel.swift",
+   "title": "SessionListModel allocates transition map and invalidates @Observable sessions on unchanged polls",
+   "status": "fixed",
+   "note": "Types are built only when something moved; sessions set only when changed."
+  },
+  {
+   "id": "NR-P2-334",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "Verbinal/ViewModels/SessionLaunchModel+ExternalImages.swift",
+   "title": "Duplicated LaunchResources application, terminal-status strings, default toggles, and stale file comment",
+   "status": "partial",
+   "note": "Header comment corrected; the two four-line apply() setters stay apart (different models). isTerminalStatus was already removed."
+  },
+  {
+   "id": "NR-P2-353",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/ViewModels/PlatformLoadModel.swift",
+   "title": "PlatformLoadModel.gpuFieldsNotRead is write-only dead state",
+   "status": "fixed",
+   "note": "Removed the unread gpuFieldsNotRead copy."
+  },
+  {
+   "id": "NR-P2-354",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/ViewModels/SessionLaunchModel.swift",
+   "title": "Dead sessionCounter/sessionCount(forType:) wiring, unused tasks property, and inaccurate read-only comment",
+   "status": "fixed",
+   "note": "Removed sessionCounter, sessionCount(forType:) and the unread tasks property; corrected the comment."
+  },
+  {
+   "id": "NR-P2-361",
+   "severity": "S4",
+   "category": "SEC",
+   "file": "Verbinal/ViewModels/SessionListModel.swift",
+   "title": "connectURL(for:) does not restrict URL scheme to http/https before openURL",
+   "status": "fixed",
+   "note": "Only http and https links with a host are opened."
+  }
+ ]
+}

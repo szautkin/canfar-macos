@@ -29,18 +29,15 @@ struct HeadlessLaunchTabView: View {
         Array(imagesByProject.keys).sorted()
     }
 
-    private var imagesForCurrentProject: [ParsedImage] {
-        imagesByProject[model.selectedProject] ?? []
-    }
-
     var body: some View {
+        let projects = availableProjects
         Form {
             LabeledContent("Job Name") {
                 TextField("e.g. nightly-reduction", text: $model.sessionName)
                     .textFieldStyle(.roundedBorder)
             }
 
-            if availableProjects.isEmpty {
+            if projects.isEmpty {
                 Label(
                     "No headless images available for this account. Contact CADC support if you expect to see batch images here.",
                     systemImage: "exclamationmark.triangle"
@@ -50,26 +47,15 @@ struct HeadlessLaunchTabView: View {
             } else {
                 LabeledContent("Project") {
                     SearchablePicker(title: "Project", selection: $model.selectedProject,
-                                     options: availableProjects, label: { $0 })
-                    .onChange(of: model.selectedProject) { _, _ in
-                        // Auto-select first image when project changes.
-                        if let first = imagesForCurrentProject.first {
-                            model.selectedImage = first
-                        } else {
-                            model.selectedImage = nil
-                        }
-                    }
+                                     options: projects, label: { $0 })
+                    // An image picked from elsewhere brings its project: it stays.
+                    .onChange(of: model.selectedProject) { _, _ in model.followProject(in: imagesByProject) }
                 }
 
                 LabeledContent("Image") {
-                    let images = imagesForCurrentProject
-                    let labels = Dictionary(images.map { ($0.id, $0.label) }, uniquingKeysWith: { first, _ in first })
-                    SearchablePicker(title: "Image", selection: Binding(
-                        get: { model.selectedImage?.id ?? "" },
-                        set: { newID in
-                            model.selectedImage = images.first { $0.id == newID }
-                        }
-                    ), options: images.map(\.id), label: { labels[$0] ?? $0 }, placeholder: "Select an image")
+                    SearchablePicker(title: "Image", selection: $model.selectedImage,
+                                     options: (imagesByProject[model.selectedProject] ?? []).map(Optional.some),
+                                     label: { $0?.label ?? "" }, placeholder: "Select an image")
                 }
             }
 
@@ -106,13 +92,13 @@ struct HeadlessLaunchTabView: View {
 
         }
         .formStyle(.grouped)
-        .onAppear { model.gpuOffer = gpuOffer }
+        .onAppear {
+            model.gpuOffer = gpuOffer
+            model.chooseFirst(in: imagesByProject)
+        }
         .onChange(of: gpuOffer) { _, offer in model.gpuOffer = offer }
-        #if os(macOS)
-        .fixedSize(horizontal: false, vertical: true)
-        #else
-        .scrollDisabled(true)
-        #endif
+        .onChange(of: imagesByProject) { _, images in model.follow(images) }
+        .launchFormStyle()
 
         // Same primary-action treatment as the Standard/Advanced tabs
         // (centered, prominent, large) — the three tabs of one launch

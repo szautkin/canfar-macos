@@ -150,6 +150,10 @@ final class HeadlessGPUTests: XCTestCase {
         session.gpuOffer = staging
         batch.gpuOffer = staging
 
+        XCTAssertEqual(DashboardView.preferredType(asked: .headless, types: ["notebook", "headless"]), "headless")
+        XCTAssertNil(DashboardView.preferredType(asked: .headless, types: ["notebook"]))
+        XCTAssertNil(DashboardView.preferredType(asked: nil, types: ["notebook", "headless"]))
+
         DashboardView.size(LaunchResources(cores: 1, gpus: 4), on: .headless, session: session, batch: batch)
         XCTAssertEqual(batch.resourceType, "fixed")
         XCTAssertEqual(batch.cores, 1)
@@ -162,5 +166,55 @@ final class HeadlessGPUTests: XCTestCase {
         DashboardView.size(LaunchResources(gpus: 2), on: .advanced, session: session, batch: batch)
         XCTAssertEqual(session.gpus, 2)
         XCTAssertEqual(batch.gpus, 4)
+    }
+
+    /// An image picked from elsewhere brings its project: the project's first had replaced it.
+    func testAPickedImageStaysWhenItsProjectFollows() {
+        let (batch, _) = model()
+        batch.selectedImage = nil
+        let one = ImageParser.parse(RawImage(id: "images.canfar.net/a/one:1", types: ["headless"]))
+        let two = ImageParser.parse(RawImage(id: "images.canfar.net/b/two:1", types: ["headless"]))
+        let three = ImageParser.parse(RawImage(id: "images.canfar.net/b/three:1", types: ["headless"]))
+        let catalogue = ["a": [one], "b": [two, three]]
+        batch.chooseFirst(in: catalogue)
+        XCTAssertEqual(batch.selectedImage, one)
+        batch.applyImageSelection(three)
+        batch.followProject(in: catalogue)
+        XCTAssertEqual(batch.selectedImage, three)
+        batch.follow(["a": [one], "b": [two]])
+        XCTAssertEqual(batch.selectedImage, two, "gone from the catalogue")
+        batch.follow(["a": [one]])
+        XCTAssertNil(batch.selectedImage, "its project gone: nothing is picked for the person")
+    }
+
+    /// A recent launch keeps no command, so a batch job's is not sent to run without one.
+    func testABatchJobIsNotRelaunchedAsASession() async {
+        let session = SessionLaunchModel(sessionService: NoLaunch(), imageService: ImageService(network: NetworkClient(session: .shared)),
+                                         recentLaunchStore: RecentLaunchStore())
+        let launched = await session.relaunch(RecentLaunch(
+            name: "job", type: "headless", image: "images.canfar.net/a/one:1", imageLabel: "one:1", project: "a",
+            resourceType: "flexible", cores: 0, ram: 0, gpus: 0, launchedAt: Date()))
+        XCTAssertFalse(launched)
+        XCTAssertEqual(session.launchPhase.problem?.message,
+                       "A batch job's command is not kept: launch it again from the Headless tab")
+    }
+
+    /// The sizes offered, each once and in order; a value between two is the nearest.
+    func testASizeControlStepsThroughWhatIsOffered() {
+        XCTAssertEqual(ResourceSelectorView.choices([8, 2, 4, 2], else: [1]), [2, 4, 8])
+        XCTAssertEqual(ResourceSelectorView.choices([], else: [1, 2]), [1, 2])
+        XCTAssertEqual(ResourceSelectorView.index(of: 7, in: [2, 4, 8]), 2)
+    }
+
+    // MARK: - The job's name
+
+    /// The platform takes 63 characters, the replica's number included.
+    func testAJobNameTooLongForItsReplicasIsRefused() async {
+        let (model, posted) = model()
+        model.sessionName = String(repeating: "a", count: 62)
+        model.replicas = 2
+        await model.launch()
+        XCTAssertNotNil(model.launchPhase.problem)
+        XCTAssertEqual(posted.last, "")
     }
 }

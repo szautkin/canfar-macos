@@ -67,7 +67,10 @@ final class FakeComputeFiles: ComputeFiles, @unchecked Sendable {
     private(set) var ensured = 0
 
     var failReads = false
+    /// Something that happens while a file is being read.
+    var onRead: (@Sendable () async -> Void)?
     func readFile(username: String, path: String, maxBytes: Int) async throws -> Data? {
+        await onRead?()
         if failReads { throw URLError(.userAuthenticationRequired) }
         return lock.withLock { stored[path] }
     }

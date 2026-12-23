@@ -42,13 +42,17 @@ struct LoadDonutView: View {
                 Circle().stroke(Color.secondary.opacity(load == nil ? 0.15 : 0.2), lineWidth: Self.line)
                 if refreshing {
                     spinner
-                } else if let load {
+                }
+                // Kept, unseen, while the spinner turns: a ring made anew had
+                // nothing to ease from.
+                if let load {
                     Circle()
                         .trim(from: 0, to: load.percent / 100)
                         .stroke(Self.tint(load.percent), style: StrokeStyle(lineWidth: Self.line, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                         // Eases from old to new on each refresh instead of jumping.
                         .appAnimation(AppMotion.quick, value: load.percent)
+                        .opacity(refreshing ? 0 : 1)
                 }
                 if refreshing {
                     ProgressView().controlSize(.small)

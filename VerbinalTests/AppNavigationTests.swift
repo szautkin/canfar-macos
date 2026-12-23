@@ -68,11 +68,11 @@ final class AppNavigationTests: XCTestCase {
         return nil
     }
 
-    func testDispatchOpenFITSOpensItOnTheAppsHost() async throws {
+    func testOpenInTheFITSViewerOpensItOnTheAppsHost() async throws {
         let state = AppState()
         let url = try FITSTestFixtures.writeImage()
         defer { try? FileManager.default.removeItem(at: url) }
-        state.dispatch(.openFITS(url: url))
+        state.open(url, in: .astronomy(.fits))
         let opened = await tab(for: url, on: state.fitsTabHost)
         XCTAssertEqual(state.currentMode, .fitsViewer)
         XCTAssertNotNil(opened?.renderedImage, "open and drawn")

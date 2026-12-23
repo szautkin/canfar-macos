@@ -25,7 +25,7 @@ struct LandingView: View {
         // becomes the scroll content's minHeight so the Spacer-centered
         // layout stays vertically centered when it fits — and scrolls,
         // instead of clipping tiles, when the window is short (at the
-        // 900×600 window minimum the grid + branding already overflow).
+        // 720×600 window minimum the grid + branding already overflow).
         GeometryReader { proxy in
             ScrollView(.vertical) {
                 launchpad(availableWidth: proxy.size.width)
@@ -146,7 +146,7 @@ struct LandingView: View {
     static func tiles(aiGuide: Bool) -> [Tile] { rows(aiGuide: aiGuide).flatMap { $0 } }
 
     /// Tiles on a line for `width`: as many full-size tiles with their gutters
-    /// as fit, four at most, two at the least — the first layout pass, where
+    /// as fit, `mostColumns` at most, two at the least — the first layout pass, where
     /// the width can still be 0, takes two.
     static func columnCount(_ width: CGFloat) -> Int {
         min(mostColumns, max(2, Int((width + gutter) / (tileWidth + gutter))))
@@ -169,7 +169,7 @@ struct LandingView: View {
                 subtitle: "Manage sessions & data",
                 locked: !appState.isAuthenticated
             ) {
-                navigateOrPromptLogin(.portal)
+                appState.navigateOrPromptLogin(.portal)
             }
             .pointable("home.portal")
         case .remoteCompute:
@@ -181,7 +181,7 @@ struct LandingView: View {
                 subtitle: "Run code on your CANFAR session",
                 locked: !appState.isAuthenticated
             ) {
-                navigateOrPromptLogin(.remoteCompute)
+                appState.navigateOrPromptLogin(.remoteCompute)
             }
             .pointable("home.remoteCompute")
             #endif
@@ -193,7 +193,7 @@ struct LandingView: View {
                 subtitle: "Browse VOSpace files",
                 locked: !appState.isAuthenticated
             ) {
-                navigateOrPromptLogin(.storage)
+                appState.navigateOrPromptLogin(.storage)
             }
             .pointable("home.storage")
         case .remoteAnalysis:
@@ -206,7 +206,7 @@ struct LandingView: View {
                 subtitle: "Analyse spectra on CANFAR, in projects",
                 locked: !appState.isAuthenticated
             ) {
-                navigateOrPromptLogin(.remoteAnalysis)
+                appState.navigateOrPromptLogin(.remoteAnalysis)
             }
             .pointable("home.remoteAnalysis")
             #endif
@@ -301,12 +301,6 @@ struct LandingView: View {
         }
     }
 
-    // MARK: - Auth-gated navigation
-
-    private func navigateOrPromptLogin(_ mode: AppMode) {
-        appState.navigateOrPromptLogin(mode)
-    }
-
     // MARK: - Addon slot
 
     @ViewBuilder
@@ -324,7 +318,10 @@ struct LandingView: View {
                 subtitle: LocalizedStringKey(addon.manifest.subtitle),
                 trustBadge: addon.manifest.trustBadge
             ) {
-                _ = appState.addonRegistry.activate(addon, context: .launchEmpty)
+                // The toolbar's status line says it: a tile that did nothing said nothing.
+                if !appState.addonRegistry.activate(addon, context: .launchEmpty) {
+                    appState.statusMessage = String(localized: "Could not open \(addon.manifest.displayName)")
+                }
             }
         } else {
             // Nothing installed → generic placeholder pointing at the App
@@ -513,16 +510,17 @@ private struct LandingTile: View {
     private var iconName: String {
         // Keep the primary icon when it resolves as a system SF Symbol or
         // a custom catalog symbol (e.g. "robot"); otherwise use fallback.
+        guard icon != fallbackIcon else { return icon }
+        if let known = Self.resolved[icon] { return known ? icon : fallbackIcon }
         #if os(macOS)
-        if NSImage(systemSymbolName: icon, accessibilityDescription: nil) != nil
-            || NSImage(named: icon) != nil {
-            return icon
-        }
+        let found = NSImage(systemSymbolName: icon, accessibilityDescription: nil) != nil || NSImage(named: icon) != nil
         #else
-        if UIImage(systemName: icon) != nil || UIImage(named: icon) != nil {
-            return icon
-        }
+        let found = UIImage(systemName: icon) != nil || UIImage(named: icon) != nil
         #endif
-        return fallbackIcon
+        Self.resolved[icon] = found
+        return found ? icon : fallbackIcon
     }
+
+    /// Which icons resolve: looked up once each, not at every hover and resize.
+    @MainActor private static var resolved: [String: Bool] = [:]
 }

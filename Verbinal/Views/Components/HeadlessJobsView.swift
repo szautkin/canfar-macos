@@ -13,9 +13,13 @@ struct HeadlessJobsView: View {
     var body: some View {
         PortalCardShell(title: "Batch Jobs", systemImage: "gearshape.2", phase: model.load,
                         reload: PortalReload(id: "portal.batchJobs.refresh", name: "Refresh batch jobs",
-                                             help: "Refresh batch jobs now (or wait \(model.pollCountdown)s for the next auto-refresh)",
+                                             help: "Refresh batch jobs now",
                                              action: { await model.loadJobs() }),
-                        next: model.isPolling ? String(localized: "next in \(model.pollCountdown) s") : nil) {
+                        // Read by the footer alone, so its second-by-second tick redraws no more.
+                        next: {
+                            model.isPolling && model.pollCountdown > 0
+                                ? String(localized: "next in \(model.pollCountdown) s") : nil
+                        }) {
             // What opens the sheet, in sight: the summary opens it too,
             // but nothing says so.
             Button("Jobs & History…") { model.detailPresented = true }

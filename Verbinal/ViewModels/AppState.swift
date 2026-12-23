@@ -83,8 +83,7 @@ final class AppState {
     let endpointRegistry: EndpointRegistryService
 
     /// MCP server lifecycle. Off by default — the user opts in via
-    /// Settings ▸ Agents. Read tools land in P4; until then the bridge
-    /// answers tools/list with an empty manifest.
+    /// Settings ▸ AI Agent.
     let agentsService: AgentsService
     #if os(macOS)
     let mcpIntegrationSettings = MCPIntegrationSettingsService()
@@ -184,7 +183,7 @@ final class AppState {
 
     /// UserDefaults key for the user's preferred language override.
     /// Values: "system" (follow macOS), "en", "fr".
-    private static let preferredLocaleKey = "VerbinalPreferredLocale"
+    static let preferredLocaleKey = "VerbinalPreferredLocale"
 
     /// Raw preference, stored so `@Observable` tracks mutations. Loaded
     /// from UserDefaults in `init()`. Changing it writes `AppleLanguages`
@@ -199,6 +198,9 @@ final class AppState {
         }
     }
 
+    /// Where that preference is kept: a test's own.
+    let preferences: UserDefaults
+
     /// The language this launch reads its strings in: the one saved when it
     /// started.
     @ObservationIgnored private var launchedLocaleIdentifier = "system"
@@ -210,24 +212,14 @@ final class AppState {
     /// "Restart required" (QA 82). Chosen back, it needs no restart.
     var languageChangePendingRelaunch: Bool { preferredLocaleIdentifier != launchedLocaleIdentifier }
 
-    /// Push the current preference into UserDefaults, including the
-    /// AppleLanguages override macOS uses for bundle lookups.
-    private func writePreferenceToDisk() {
-        UserDefaults.standard.set(preferredLocaleIdentifier, forKey: Self.preferredLocaleKey)
-        if preferredLocaleIdentifier == "system" {
-            UserDefaults.standard.removeObject(forKey: "AppleLanguages")
-        } else {
-            UserDefaults.standard.set([preferredLocaleIdentifier], forKey: "AppleLanguages")
-        }
-    }
-
     /// `marks` is injectable so tests never write to the person's marks.
     /// `searchModel`, `specViewer`, `aiComputeSettings` and `agents`: a test's
     /// own, with stores of its own (plan 95 U4, O2). iOS has no Search: there
     /// `searchModel` is always nil.
     init(marks: MarkStore? = nil, userImages: UserImageStore? = nil, searchModel: SearchModelSeam? = nil,
          specViewer: SpecViewerModel? = nil, aiComputeSettings: AIComputeSettingsService? = nil,
-         agents: AgentsService? = nil) {
+         agents: AgentsService? = nil, preferences: UserDefaults = .standard) {
+        self.preferences = preferences
         self.agentsService = agents ?? AgentsService()
         #if os(macOS)
         self.searchModel = searchModel ?? SearchFormModel()
@@ -294,9 +286,10 @@ final class AppState {
         #endif
 
         // Restore saved language preference: the one this launch reads.
-        if let stored = UserDefaults.standard.string(forKey: Self.preferredLocaleKey) {
+        if let stored = preferences.string(forKey: Self.preferredLocaleKey) {
             launchedLocaleIdentifier = stored
-            self.preferredLocaleIdentifier = stored
+            // The storage itself: the property's didSet would write back what was just read.
+            _preferredLocaleIdentifier = stored
         }
 
         #if os(macOS)
@@ -383,7 +376,8 @@ final class AppState {
         // outlives the registration moment.
         agentsService.navigator = { [weak self] mode in
             guard let self else { return }
-            await MainActor.run { self.navigateTo(mode) }
+            // Nothing opens a locked screen: a sign-in can end between a change and here.
+            await MainActor.run { if self.isAuthenticated || !mode.requiresAuthentication { self.navigateTo(mode) } }
         }
 
         // Bring up the MCP server only if the user has previously opted in.
@@ -417,11 +411,13 @@ final class AppState {
         installedAddons = addonRegistry.discoverInstalled()
     }
 
+    #if os(macOS)
     /// Quick lookup for the notebook addon (Pi) specifically — the landing tile
     /// uses this to decide "launch it" vs "suggest installing it".
     var notebookAddon: InstalledAddon? {
-        installedAddons.first { $0.manifest.addonID == "com.codebg.Verbinal.addon.notebook" }
+        installedAddons.first { $0.manifest.addonID == AddonTools.notebook }
     }
+    #endif
 
     // Navigation state
     var currentMode: AppMode = .landing
@@ -430,6 +426,8 @@ final class AppState {
     }
     /// Image Discovery, asked for signed out: on Portal once signed in (QA 83, 83-H-5).
     var discoveryAfterLogin = false
+    /// The screen a sign-in was asked from: still there, the person goes on to what they asked for.
+    var pendingModeAskedFrom: AppMode?
 
     /// Direction of the last mode change, used by the iOS-only directional
     /// slide transition (forward pushes from the trailing edge, back pulls
@@ -503,13 +501,14 @@ final class AppState {
             navigateTo(mode)
         } else {
             pendingModeAfterLogin = mode
+            pendingModeAskedFrom = currentMode
             showLoginSheet = true
         }
     }
 
     // Cross-module actions: one hand-off at a time (plan 38,
-    // AppState+HandOff) — pendingFITSURL, pendingCubeURL,
-    // pendingSearchCoordinate and pendingSearchLoad read it.
+    // AppState+HandOff) — pendingFITSURL, pendingSearchCoordinate and
+    // pendingSearchLoad read it.
     var handOff: HandOff?
 
     #if os(macOS)
@@ -731,6 +730,6 @@ final class AppState {
 
     /// Active prewarm task — cancelled on logout so an in-flight fetch cannot
     /// repopulate the cache with the previous user's data after `clear()` runs.
-    var prewarmTask: Task<Void, Never>?
+    @ObservationIgnored var prewarmTask: Task<Void, Never>?
 
 }

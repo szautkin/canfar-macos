@@ -91,14 +91,18 @@ final class HeadlessMonitorModel: CadencedPoller, PhaseOwner {
 
     func loadJobs() async {
         await run(\.load) {
+            let attempt = load.attempt
             let fetched: [HeadlessJob]
             do {
                 fetched = try await headlessService.getHeadlessJobs()
             } catch let error as NetworkError where error.isUnauthorized {
-                stopMonitoring()
+                // The polling goes on: nothing would restart it after a renewed sign-in,
+                // and a session that did end stops it (tearDownAuthenticatedSessionResources).
                 onAuthFailure?()
                 throw error
             }
+            // A newer load began meanwhile: this older list changes nothing.
+            guard load.attempt == attempt else { return Date() }
             let transitions = StatusTransitions(
                 previous: previousStateMap,
                 current: Dictionary(fetched.map { ($0.id, $0.status) }, uniquingKeysWith: { _, last in last }))
@@ -160,7 +164,7 @@ final class HeadlessMonitorModel: CadencedPoller, PhaseOwner {
         // Mark in-flight so the UI swaps the trash icon for the
         // pulsing in-flight indicator and disables further taps
         // on this row until the round-trip completes.
-        deletingJobIDs.insert(id)
+        guard deletingJobIDs.insert(id).inserted else { return }
         defer { deletingJobIDs.remove(id) }
         do {
             // The delete returns once the platform lists the job as gone
@@ -168,7 +172,8 @@ final class HeadlessMonitorModel: CadencedPoller, PhaseOwner {
             try await headlessService.deleteJob(id: id)
             await loadJobs()
         } catch {
-            load.fail(Problem(.other, String(localized: "Delete failed: \(error.localizedDescription)")))
+            let problem = Problem(error)
+            load.fail(Problem(problem.kind, String(localized: "Delete failed: \(error.localizedDescription)"), retry: problem.retry))
         }
     }
 

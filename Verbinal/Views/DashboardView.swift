@@ -22,18 +22,13 @@ struct DashboardView: View {
         GeometryReader { geometry in
             let width = max(0, geometry.size.width - 40)
             ScrollView {
-                Grid(alignment: .topLeading, horizontalSpacing: PortalLayout.spacing, verticalSpacing: PortalLayout.spacing) {
-                    ForEach(Array(PortalLayout.rows(PortalLayout.arrangement(forWidth: width), present: presentCards).enumerated()),
-                            id: \.offset) { _, row in
-                        GridRow(alignment: .top) {
-                            ForEach(row, id: \.card) { placed in
-                                card(placed.card)
-                                    // Its columns' width exactly, and its row's height.
-                                    .frame(width: PortalLayout.width(ofSpan: placed.cell.span, in: width))
-                                    .frame(maxHeight: .infinity, alignment: .top)
-                                    .gridCellColumns(placed.cell.span)
-                            }
-                        }
+                PortalGrid(arrangement: PortalLayout.arrangement(forWidth: width), width: width) {
+                    // One list of cards, whatever the arrangement: a card keeps its
+                    // state when the window crosses the breakpoint.
+                    ForEach(PortalCard.allCases.filter(presentCards.contains), id: \.self) { placed in
+                        card(placed)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                            .layoutValue(key: PortalGrid.CardKey.self, value: placed)
                     }
                 }
                 .groupBoxStyle(PortalCardStyle())
@@ -109,8 +104,6 @@ struct DashboardView: View {
         case .batchJobs:
             if let hm = appState.headlessMonitor {
                 HeadlessJobsView(model: hm)
-            } else {
-                emptyCell
             }
         case .sessions:
             SessionListView(model: sessionListModel, onLaunch: { appState.launchFormPresented = true })
@@ -125,8 +118,6 @@ struct DashboardView: View {
                     },
                     registrySearch: appState.registrySearch
                 )
-            } else {
-                emptyCell
             }
         case .recentLaunches:
             RecentLaunchesView(
@@ -146,11 +137,6 @@ struct DashboardView: View {
         if appState.headlessMonitor == nil { cards.remove(.batchJobs) }
         if appState.canfarImagesModel == nil { cards.remove(.images) }
         return cards
-    }
-
-    /// A card not there yet keeps its place, so the next does not slide into it.
-    private var emptyCell: some View {
-        Color.clear.frame(height: 0)
     }
 
     // MARK: - The launch form
@@ -187,7 +173,7 @@ struct DashboardView: View {
     private func apply(_ request: AppState.LaunchFormRequest) {
         if let id = request.image {
             if let match = appState.canfarImagesModel?.allImages.first(where: { $0.id == id }) {
-                sendImageToLaunchForm(match, preferredType: nil, open: false)
+                sendImageToLaunchForm(match, preferredType: Self.preferredType(asked: request.tab, types: match.types), open: false)
             } else {
                 sessionLaunchModel.customImageUrl = id
                 appState.launchFormTab = .advanced
@@ -196,6 +182,12 @@ struct DashboardView: View {
         if let tab = request.tab { appState.launchFormTab = tab }
         Self.size(request.resources, on: appState.launchFormTab, session: sessionLaunchModel, batch: headlessLaunchModel)
         appState.launchFormPresented = true
+    }
+
+    /// The Headless tab asked for takes an image that runs headless, one with other types too:
+    /// by its types alone such an image went to the Standard form, and the Headless tab showed without it.
+    static func preferredType(asked tab: AppState.LaunchFormTab?, types: [String]) -> String? {
+        tab == .headless && types.contains { $0.lowercased() == "headless" } ? "headless" : nil
     }
 
     /// The resources an agent asked for, on the form of the tab it shows:

@@ -18,8 +18,8 @@ struct PortalCardShell<Accessory: View, Content: View>: View {
     /// The card's load: working, loaded when, or why not.
     let phase: Phase<Date>
     let reload: PortalReload
-    /// After "Updated …": Batch Jobs' "next in 32 s".
-    var next: String? = nil
+    /// After "Updated …": Batch Jobs' "next in 32 s". Asked by the footer.
+    var next: (@MainActor () -> String?)? = nil
     @ViewBuilder var accessory: () -> Accessory
     @ViewBuilder var content: () -> Content
 
@@ -39,7 +39,7 @@ struct PortalCardShell<Accessory: View, Content: View>: View {
                 content()
                 // The footer at the card's foot: the row's on one line.
                 Spacer(minLength: 0)
-                footer
+                PortalCardFooterLine(phase: phase, next: next)
                 if phase.problem != nil {
                     ProblemView(problem: phase.problem, retry: { Task { await reload.action() } }, compact: true)
                 }
@@ -50,17 +50,19 @@ struct PortalCardShell<Accessory: View, Content: View>: View {
     /// A header's height: Batch Jobs' Jobs & History… fits it.
     static var headerHeight: CGFloat { 22 }
 
-    /// "Updated 16:04:05 · next in 32 s"; before the first load "Loading…",
-    /// or a dash: a line there from the first moment.
-    private var footer: some View {
-        Text(verbatim: footerText)
+}
+
+/// "Updated 16:04:05 · next in 32 s"; before the first load "Loading…",
+/// or a dash: a line there from the first moment.
+private struct PortalCardFooterLine: View {
+    let phase: Phase<Date>
+    let next: (@MainActor () -> String?)?
+
+    var body: some View {
+        Text(verbatim: PortalCardFooter.line(updated: phase.value, working: phase.isWorking, next: next?()))
             .font(.caption2)
             .foregroundStyle(.tertiary)
             .lineLimit(1)
-    }
-
-    private var footerText: String {
-        PortalCardFooter.line(updated: phase.value, working: phase.isWorking, next: next)
     }
 }
 
@@ -69,7 +71,7 @@ struct PortalCardShell<Accessory: View, Content: View>: View {
 enum PortalCardFooter {
     static func line(updated: Date?, working: Bool, next: String?) -> String {
         guard let updated else {
-            return next ?? (working ? String(localized: "Loading…") : "—")
+            return working ? String(localized: "Loading…") : next ?? "—"
         }
         let line = String(localized: "Updated \(SharedFormatters.clockTime.string(from: updated))")
         return next.map { "\(line) · \($0)" } ?? line
@@ -77,7 +79,8 @@ enum PortalCardFooter {
 }
 
 extension PortalCardShell where Accessory == EmptyView {
-    init(title: LocalizedStringKey, systemImage: String, phase: Phase<Date>, reload: PortalReload, next: String? = nil,
+    init(title: LocalizedStringKey, systemImage: String, phase: Phase<Date>, reload: PortalReload,
+         next: (@MainActor () -> String?)? = nil,
          @ViewBuilder content: @escaping () -> Content) {
         self.init(title: title, systemImage: systemImage, phase: phase, reload: reload, next: next,
                   accessory: { EmptyView() }, content: content)

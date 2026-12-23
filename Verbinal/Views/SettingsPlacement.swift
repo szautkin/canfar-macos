@@ -53,6 +53,11 @@ private struct SettingsPlacementReader: NSViewRepresentable {
         private var observers: [NSObjectProtocol] = []
         private var shown = false
 
+        deinit {
+            // A window released with its views may never move them out of it.
+            observers.forEach(NotificationCenter.default.removeObserver)
+        }
+
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             observers.forEach(NotificationCenter.default.removeObserver)
@@ -97,6 +102,8 @@ private struct SettingsPlacementReader: NSViewRepresentable {
 
         private func closed() {
             guard let window, !window.isVisible else { return }
+            // An occluded window may close without saying so: the next opening is looked at afresh.
+            shown = false
             place(window)
             SettingsPlacement.forgetSavedFrame(window.frameAutosaveName.isEmpty ? SettingsPlacement.autosaveName
                                                                                  : window.frameAutosaveName)

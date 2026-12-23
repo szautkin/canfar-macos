@@ -144,4 +144,14 @@ final class SessionLaunchDefaultFlagsTests: XCTestCase {
         model.toggleDefaultSessionType() // clears it
         XCTAssertFalse(model.isSelectedSessionTypeDefault, "flag recomputed false after clearing default")
     }
+
+    /// Settings saved before GPUs have none: with none chosen, that is the default.
+    func testASavedDefaultWithoutGPUsMatchesNone() {
+        settingsService.setDefaultResources(resourceType: "fixed", cores: 4, ram: 16, gpus: nil, for: username)
+        let model = makeModel()
+        model.resourceType = "fixed"
+        model.cores = 4
+        model.ram = 16
+        XCTAssertTrue(model.isSelectedResourcesDefault)
+    }
 }

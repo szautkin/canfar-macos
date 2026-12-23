@@ -151,4 +151,15 @@ final class HeadlessJobInfoPopoverTests: XCTestCase {
         XCTAssertTrue(model.deletingJobIDs.isEmpty,
                       "row should never show in-flight indicator on app start")
     }
+    /// A bare number is decimal GB of a request made in GiB, as the session card reads it; a number
+    /// too large for a whole one is echoed, not trapped on.
+    func testFormatMemoryReadsABareNumberAsTheCardsDoAndNeverTraps() {
+        XCTAssertEqual(HeadlessJobInfoPopover.formatMemory("9.66"), "9")
+        XCTAssertEqual(HeadlessJobInfoPopover.formatMemory("99999999999999999999Gi"), "99999999999999999999Gi")
+    }
+
+    func testFormatGPUAndCPUReadPaddedAndDecimalCounts() {
+        XCTAssertEqual(HeadlessJobInfoPopover.formatGPU("0.0"), "None")
+        XCTAssertEqual(HeadlessJobInfoPopover.formatCPU(" 1.0 "), "1 core")
+    }
 }

@@ -5,14 +5,7 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import Foundation
-import Observation
 import VerbinalKit
-#if os(macOS)
-import AppKit
-#endif
-#if canImport(MetricKit)
-import MetricKit
-#endif
 
 /// The session's end: an expired token, signing out, and what goes with it.
 extension AppState {
@@ -53,6 +46,13 @@ extension AppState {
     /// Stop headless monitoring and drop user-scoped discovery models.
     /// Shared by confirmed session expiry and voluntary logout.
     func tearDownAuthenticatedSessionResources() {
+        // A prewarm in flight is for the session that ended.
+        prewarmTask?.cancel()
+        prewarmTask = nil
+        // What was open over the Portal would come back on the next visit.
+        launchFormPresented = false
+        launchFormRequest = nil
+        storageFolderRequest = nil
         headlessMonitor?.stopMonitoring()
         headlessMonitor = nil
         remoteCompute.stopWatching()
@@ -62,6 +62,8 @@ extension AppState {
         imageDiscoveryCoordinator = nil
         imageDiscoveryModel = nil
         canfarImagesModel = nil
+        showImageDiscoverySheet = false
+        preselectedDiscoveryImageID = nil
         storageSync.signedOut()
         projectSession.projects.signedOut()
         researchModel.transfer.storage = nil
@@ -71,11 +73,12 @@ extension AppState {
     }
 
     func logout() async {
+        // Voluntary logout: leave Portal/Storage without re-entry intent — first,
+        // so no locked screen is drawn over what is being torn down.
+        pendingModeAfterLogin = nil
+        leaveAuthGatedModesIfNeeded(rememberForRelogin: false)
+        // The prewarm goes with the rest, so it cannot fill the cache again after clear().
         tearDownAuthenticatedSessionResources()
-
-        // Cancel any in-flight prewarm so it cannot repopulate the cache after clear().
-        prewarmTask?.cancel()
-        prewarmTask = nil
 
         // Drop user-scoped cached data — settings are per-user and survive logout/login.
         portalImageCacheService.clear()
@@ -83,8 +86,7 @@ extension AppState {
         // Tear down auth state via the controller (also cancels any
         // in-flight reauth and asks AuthService to clear the token).
         await auth.clear()
-        // Voluntary logout: leave Portal/Storage without re-entry intent.
-        pendingModeAfterLogin = nil
+        // Again: a screen opened while the token was being cleared.
         leaveAuthGatedModesIfNeeded(rememberForRelogin: false)
         statusMessage = String(localized: "Logged out")
     }

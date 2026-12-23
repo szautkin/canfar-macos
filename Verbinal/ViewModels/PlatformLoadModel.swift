@@ -14,7 +14,7 @@ struct ResourceLoad: Equatable, Sendable {
     let total: Double
 
     init?(used: Double, total: Double) {
-        guard total > 0, used >= 0 else { return nil }
+        guard total.isFinite, used.isFinite, total > 0, used >= 0 else { return nil }
         self.used = min(used, total)
         self.total = total
     }
@@ -38,8 +38,6 @@ final class PlatformLoadModel: PhaseOwner {
     private(set) var cpu: ResourceLoad?
     private(set) var ram: ResourceLoad?
     private(set) var gpu: ResourceLoad?
-    /// GPU fields the stats carried that were not read; for the tool.
-    private(set) var gpuFieldsNotRead: [String] = []
 
     // Instances
     var totalInstances: Int = 0
@@ -54,7 +52,10 @@ final class PlatformLoadModel: PhaseOwner {
 
     func loadStats() async {
         await run(\.load) {
+            let attempt = load.attempt
             let stats = try await platformService.getStats()
+            // A newer load began meanwhile: these older numbers change nothing.
+            guard load.attempt == attempt else { return Date() }
             // cpuCoresAvailable and ramAvailable are the cluster's capacity;
             // requested… is what is in use.
             cpu = stats.cores.flatMap { ResourceLoad(used: $0.requestedCPUCores, total: $0.cpuCoresAvailable) }
@@ -64,37 +65,30 @@ final class PlatformLoadModel: PhaseOwner {
                 }
             }
             gpu = stats.gpu.flatMap { ResourceLoad(used: $0.used, total: $0.total) }
-            gpuFieldsNotRead = stats.gpuFieldsNotRead
 
-            if let instances = stats.instances {
-                totalInstances = instances.total ?? 0
-                sessionInstances = instances.session ?? 0
-                desktopAppInstances = instances.desktopApp ?? 0
-                headlessInstances = instances.headless ?? 0
-                hasInstanceData = true
-            }
+            totalInstances = stats.instances?.total ?? 0
+            sessionInstances = stats.instances?.session ?? 0
+            desktopAppInstances = stats.instances?.desktopApp ?? 0
+            headlessInstances = stats.instances?.headless ?? 0
+            hasInstanceData = stats.instances != nil
 
             return Date()
         }
     }
 
-    /// Parses RAM strings like "16G", "512Mi", "2T" to a Double in GB.
+    /// Parses RAM strings like "16G", "512 Mi", "2T" to a Double in GB; 0 when it is none.
     nonisolated static func parseRamGB(_ ramString: String) -> Double {
-        let s = ramString.trimmingCharacters(in: .whitespaces)
-
-        if let v = stripSuffix(s, suffixes: ["GB", "Gi", "G"]) { return v }
-        if let v = stripSuffix(s, suffixes: ["MB", "Mi", "M"]) { return v / 1024.0 }
-        if let v = stripSuffix(s, suffixes: ["TB", "Ti", "T"]) { return v * 1024.0 }
-
-        return Double(s) ?? 0
-    }
-
-    nonisolated private static func stripSuffix(_ s: String, suffixes: [String]) -> Double? {
-        for suffix in suffixes {
-            if s.hasSuffix(suffix) {
-                return Double(String(s.dropLast(suffix.count)))
-            }
-        }
-        return nil
+        let s = ramString.trimmingCharacters(in: .whitespaces).lowercased()
+        // Longest first, so "gb" is not read as "b".
+        let units: [(suffix: String, gigabytes: Double)] = [
+            ("gib", 1), ("gb", 1), ("gi", 1), ("g", 1),
+            ("mib", 1 / 1024), ("mb", 1 / 1024), ("mi", 1 / 1024), ("m", 1 / 1024),
+            ("tib", 1024), ("tb", 1024), ("ti", 1024), ("t", 1024),
+            ("kib", 1 / 1_048_576), ("kb", 1 / 1_048_576), ("ki", 1 / 1_048_576), ("k", 1 / 1_048_576),
+            ("b", 1 / 1_073_741_824),
+        ]
+        guard let unit = units.first(where: { s.hasSuffix($0.suffix) }) else { return Double(s) ?? 0 }
+        let number = s.dropLast(unit.suffix.count).trimmingCharacters(in: .whitespaces)
+        return (Double(number) ?? 0) * unit.gigabytes
     }
 }
