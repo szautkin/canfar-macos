@@ -161,7 +161,11 @@ ORACLES = {
             ],
         },
         'reports': [r'\bstatus\b', r'saveActivity', r'\bChangeLog\b', r'\bchanges\.', r'\blogger\b', r'\btell\('],
-        'tests': ['VerbinalTests/ProjectSaveOracleTests/testO3EveryEditLandsInTheProjectItWasMadeIn'],
+        # With the project's own tests: O3 looks at where edits land once all is saved, not at the order of
+        # saves under way, nor at what is said of one that failed.
+        'tests': ['VerbinalTests/ProjectSaveOracleTests/testO3EveryEditLandsInTheProjectItWasMadeIn',
+                  'VerbinalTests/SpecProjectConcurrencyTests', 'VerbinalTests/SpecProjectTests',
+                  'VerbinalTests/SpecProjectMembershipTests', 'VerbinalTests/SpecProjectDeleteTests'],
     },
     # Plan 95 O2: the gate — what applies at once, by what a call does.
     'o2': {

@@ -353,6 +353,8 @@ final class StorageSyncRefusedItemTests: XCTestCase {
         await mine.sync(.asked)
         let found = await mine.status().conflicts
         XCTAssertEqual(found.map { $0.fields.map(\.path) }, [[["note", "text"]]])
+        let count = await arrived(mine)
+        XCTAssertEqual(count, 1, "storage's arrived, and this Mac's waits")
 
         await other.set(item("from there again", rating: 1, at: 40))
         await there.sync(.asked)
@@ -360,5 +362,18 @@ final class StorageSyncRefusedItemTests: XCTestCase {
         await mine.sync(.asked)
         let stays = await mine.status().conflicts
         XCTAssertEqual(stays, found)
+    }
+
+    /// A file there that this build cannot read, come since the folder was
+    /// listed, is another's: it is not written over.
+    func testAFileThatCannotBeReadIsNotWrittenOver() async throws {
+        let remote = await storage()
+        let here = Refusing()
+        await here.base.set(item("mine", rating: 3, at: 10))
+        let path = "\(folder)/\(ResearchItem.fileName(for: "one"))", theirs = Data("of a newer Verbinal".utf8)
+        await remote.whenListed(folder, alsoPut: path, theirs)
+        await sync(here, remote, "here").sync(.signedIn)
+        let there = try await remote.read(path)
+        XCTAssertEqual(there, theirs)
     }
 }
