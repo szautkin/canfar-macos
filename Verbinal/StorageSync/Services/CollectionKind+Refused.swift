@@ -13,6 +13,14 @@ extension CollectionKind {
         await fromAnotherDevice { await collection.apply(item) }
     }
 
+    /// Removed on another device. An item the store failed to remove is
+    /// refused too: with a base that says removed, the next sync would take it
+    /// for this device's change and bring it back everywhere.
+    func drop(_ item: Item, _ name: String, _ pass: inout Pass) async {
+        pass.applied.note(name, before: pass.here[name], applied: nil)
+        await fromAnotherDevice { await collection.remove(key: item.key) }
+    }
+
     /// An item the store refused is as it was before this sync: its base does
     /// not move, and nothing of it is left to choose.
     func putBackRefused(_ pass: inout Pass, _ context: StorageKindContext) async -> Set<String> {

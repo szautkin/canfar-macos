@@ -5,23 +5,25 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import Foundation
+import VerbinalKit
 
 /// An engine that answers what it is told to, and remembers what it was
 /// asked: for tests of the runner, the Inspector and the tools without a
-/// Mac's analysis code or a CANFAR session.
-public actor FixtureEngine: AnalysisEngine {
-    public typealias Answer = @Sendable (AnalysisCall) async throws -> AnalysisEnvelope
+/// Mac's analysis code or a CANFAR session. The app's tests compile this file
+/// too (project.yml); no app does.
+actor FixtureEngine: AnalysisEngine {
+    typealias Answer = @Sendable (AnalysisCall) async throws -> AnalysisEnvelope
 
-    public nonisolated let kind: AnalysisDescriptor.Kind
+    nonisolated let kind: AnalysisDescriptor.Kind
     private var answer: Answer
     private var availability: AnalysisAvailability
     private var code: String?
     /// Every call it was given, in order.
-    public private(set) var calls: [AnalysisCall] = []
+    private(set) var calls: [AnalysisCall] = []
 
     /// Answers `answer`, by default an envelope that holds to the
     /// descriptor (`FixtureEngine.holding(_:)`).
-    public init(kind: AnalysisDescriptor.Kind, availability: AnalysisAvailability = .ready, code: String? = nil,
+    init(kind: AnalysisDescriptor.Kind, availability: AnalysisAvailability = .ready, code: String? = nil,
                 answer: @escaping Answer = { FixtureEngine.holding($0) }) {
         self.kind = kind
         self.availability = availability
@@ -29,23 +31,23 @@ public actor FixtureEngine: AnalysisEngine {
         self.answer = answer
     }
 
-    public func availability(of descriptor: AnalysisDescriptor) -> AnalysisAvailability { availability }
+    func availability(of descriptor: AnalysisDescriptor) -> AnalysisAvailability { availability }
 
-    public func run(_ call: AnalysisCall) async throws -> AnalysisEnvelope {
+    func run(_ call: AnalysisCall) async throws -> AnalysisEnvelope {
         calls.append(call)
         return try await answer(call)
     }
 
-    public func codeIdentity() -> String? { code }
+    func codeIdentity() -> String? { code }
 
-    public func set(availability: AnalysisAvailability) { self.availability = availability }
-    public func set(code: String?) { self.code = code }
-    public func set(answer: @escaping Answer) { self.answer = answer }
+    func set(availability: AnalysisAvailability) { self.availability = availability }
+    func set(code: String?) { self.code = code }
+    func set(answer: @escaping Answer) { self.answer = answer }
 
     /// An answer that gives every output the descriptor declares: 1 in `unit`
     /// for a value (± 0.1 where it has a σ), `[0, 1]` for a series, and a file in
     /// `products/` for a product.
-    public static func holding(_ call: AnalysisCall) -> AnalysisEnvelope {
+    static func holding(_ call: AnalysisCall) -> AnalysisEnvelope {
         let descriptor = call.descriptor
         var envelope = AnalysisEnvelope(analysis: descriptor.id, version: descriptor.version,
                                         env: ["engine": "fixture"], timing: .init(seconds: 0))

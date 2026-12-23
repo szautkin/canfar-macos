@@ -214,8 +214,8 @@
    "category": "ARCH",
    "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/FixtureEngine.swift",
    "title": "Test-only FixtureEngine actor is shipped in the production VerbinalKit library target",
-   "status": "needs-lead",
-   "note": "VerbinalTests (app) uses FixtureEngine too, so moving it needs a new library product (e.g. VerbinalKitTestSupport depending on VerbinalKit) in Package.swift, linked by VerbinalKitTests and by the app test target in project.yml, then xcodegen, and imports in about a dozen test files."
+   "status": "fixed",
+   "note": "FixtureEngine is a test file (Tests/VerbinalKitTests/Helpers), which the app's test target compiles too; no app holds it."
   },
   {
    "id": "NR-P1-313",

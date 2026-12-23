@@ -106,12 +106,17 @@ final class GzipTests: XCTestCase {
     func testARemoteGzipsHeadersAreReadFromItsStart() async throws {
         let (fits, gzip) = try fixture()
         let local = try await FITSCube.parseStructure(source: LocalFileCubeSource(name: "x", data: fits))
+        // Each header starts at the block after the data before it.
+        let starts = [0] + local.dropLast().map { ($0.dataOffset + $0.dataLength + 2879) / 2880 * 2880 }
+        XCTAssertGreaterThan(local.count, 1)
+        XCTAssertEqual(local.map(\.headerOffset), starts)
         let five = Data((0..<5).flatMap { _ in gzip })
         XCTAssertLessThan(gzip.count, 2880)
         XCTAssertGreaterThan(five.count, 2880)
         for compressed in [gzip, five] {
             let remote = try await FITSCube.parseStructure(source: LocalFileCubeSource(name: "x1d.fits", data: compressed))
             XCTAssertEqual(remote.prefix(local.count).map(\.dataOffset), local.map(\.dataOffset))
+            XCTAssertEqual(remote.prefix(local.count).map(\.headerOffset), starts)
             XCTAssertEqual(remote.first?.header.string("TELESCOP"), local.first?.header.string("TELESCOP"))
         }
     }

@@ -56,25 +56,17 @@ final class SessionLaunchModel {
 
     // Form state
     var selectedType = "notebook" {
-        didSet { if oldValue != selectedType { onTypeChanged(); recomputeDefaultFlags() } }
+        didSet { if oldValue != selectedType { onTypeChanged() } }
     }
     var selectedProject = "" {
         didSet { if oldValue != selectedProject { onProjectChanged() } }
     }
     var selectedImage: ParsedImage?
     var sessionName = ""
-    var resourceType = ResourceType.flexible {
-        didSet { if oldValue != resourceType { recomputeDefaultFlags() } }
-    }
-    var cores = 2 {
-        didSet { if oldValue != cores { recomputeDefaultFlags() } }
-    }
-    var ram = 8 {
-        didSet { if oldValue != ram { recomputeDefaultFlags() } }
-    }
-    var gpus = 0 {
-        didSet { if oldValue != gpus { recomputeDefaultFlags() } }
-    }
+    var resourceType = ResourceType.flexible
+    var cores = 2
+    var ram = 8
+    var gpus = 0
 
     // Advanced mode
     var useCustomImage = false
@@ -145,7 +137,6 @@ final class SessionLaunchModel {
         self.userImages = userImages
         self.username = username
         self.launches = SessionLaunches(service: sessionService, tasks: tasks)
-        recomputeDefaultFlags()
     }
 
     // MARK: - Load Data
@@ -246,16 +237,6 @@ final class SessionLaunchModel {
         generateSessionName()
     }
 
-    /// Cached "current selection matches saved default" flags.
-    ///
-    /// Recomputed eagerly via ``recomputeDefaultFlags()`` whenever an input
-    /// changes (session type / resource type / cores / ram / gpus, through
-    /// their `didSet`) or the saved defaults are toggled — instead of
-    /// re-reading `settingsService.settings(for:)` on every SwiftUI body
-    /// evaluation (ticket 059). Views only read them, so nothing mutates
-    /// model state during rendering.
-    var isSelectedSessionTypeDefault = false
-    var isSelectedResourcesDefault = false
     // MARK: - Cascading Selection
 
     private func onRegistryChanged() {

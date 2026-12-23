@@ -216,6 +216,10 @@ targets:
     platform: macOS
     sources:
       - VerbinalTests
+      # The analysis engine the kit's tests use too: in no app, and no
+      # product of the kit, which would bring a second copy of the kit in.
+      - path: shared/VerbinalKit/Tests/VerbinalKitTests/Helpers/FixtureEngine.swift
+        group: VerbinalTests/Helpers
     dependencies:
       - target: Verbinal
       - package: GRDB
@@ -242,6 +246,7 @@ targets:
       - Verbinal/iOS/Compute/Models
       - Verbinal/RemoteCompute/Models/ComputeRun.swift
       - Verbinal/RemoteCompute/Models/RunCodeContract.swift
+      - Verbinal/Settings/AICompute/Models/AIComputeSettings.swift
       - Verbinal/Helpers/SharedFormatters.swift
       - Verbinal/iOS/FITS/Models
       - Verbinal/iOS/Cube/Models

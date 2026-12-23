@@ -29,8 +29,8 @@ enum RunCodeContract {
     /// and the ceiling agent-requested sizes are clamped to. Resources
     /// are an INSTANCE property — set once at `start_compute` (or the
     /// `run_code` self-launch) and fixed for that instance's lifetime.
-    static let defaultCores = AIComputeImage.builtinCores
-    static let defaultRam = AIComputeImage.builtinRam
+    static let defaultCores = AIComputeSettings.defaultCores
+    static let defaultRam = AIComputeSettings.defaultRam
     static let maxCores = 64
     static let maxRam = 256
 

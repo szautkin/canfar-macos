@@ -73,6 +73,12 @@ ORACLES = {
         'law': 'Plan 45, as plan 95 states it: S1–S7',
         'owns': [
             'Verbinal/StorageSync/Services/CollectionKind.swift',
+            # What the store refused (plan 98), and the conflicts' rows, moved out of CollectionKind.
+            'Verbinal/StorageSync/Services/CollectionKind+Refused.swift',
+            'Verbinal/StorageSync/Services/SyncApplied.swift',
+            ('Verbinal/StorageSync/Services/CollectionKind+Rows.swift', [
+                (r'func gone\(of', r'func exportedCount\('),
+            ]),
             'Verbinal/StorageSync/Services/CollectionSync.swift',
             'Verbinal/StorageSync/Services/SyncRevision.swift',
             'Verbinal/StorageSync/Services/SyncMerge.swift',

@@ -19,7 +19,7 @@ final class PortalAttentionTests: XCTestCase {
     }
 
     func testAnExpiredSessionListedAsFailedIsNotAFailure() {
-        let expired = session("1", status: "Failed", expiresIn: -60)
+        let expired = session("1", "Failed", expiresIn: -60)
         XCTAssertTrue(items(sessions: [expired]).isEmpty)
     }
 

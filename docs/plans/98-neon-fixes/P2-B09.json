@@ -97,10 +97,11 @@
    "category": "BUG",
    "file": "Verbinal/ViewModels/SessionLaunchModel+Defaults.swift",
    "title": "Cached default flags go stale on external settings changes and mismatch nil/multi-GPU defaults",
-   "status": "partial",
-   "note": "A saved default with no GPU matches none, and defaults save one GPU at most (plan 42). Left: the star stays stale until a form change after Settings or sync changes the defaults; needs a change hook on PortalSettingsService.",
+   "status": "fixed",
+   "note": "The stars read the saved defaults live, one dictionary lookup each, so a default changed in Settings, by an assistant or by the sync moves the star of an open form; the cached flags and their eight refresh calls are gone. A saved default with no GPU matches none, and defaults save one GPU at most (plan 42).",
    "tests": [
-    "SessionLaunchDefaultFlagsTests.testASavedDefaultWithoutGPUsMatchesNone"
+    "VerbinalTests/SessionLaunchDefaultFlagsTests/testADefaultChangedElsewhereMovesTheStarOfAnOpenForm",
+    "VerbinalTests/SessionLaunchDefaultFlagsTests/testASavedDefaultWithoutGPUsMatchesNone"
    ]
   },
   {

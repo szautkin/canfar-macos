@@ -308,7 +308,7 @@ struct CollectionKind<Collection: SyncCollection>: StorageKind {
                 }
                 // A choice waiting here is a change here too (plan 95).
                 if let base, mine.content == base.hash, pass.fieldsWaiting(name, of: id) == nil {
-                    await fromAnotherDevice { await collection.remove(key: theirs.key) }
+                    await drop(theirs, name, &pass)
                     pass.imported += 1
                     pass.bases[name] = CollectionSync.base(of: theirs)
                     return .done

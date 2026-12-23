@@ -12,7 +12,7 @@ import os
 /// failed write): the sync must not go on as though it were here, or it
 /// writes a removal, or an older copy, for every device.
 struct SyncApplied {
-    private var asked: [String: (before: String?, applied: String)] = [:]
+    private var asked: [String: (before: String?, applied: String?)] = [:]
 
     /// The items refused at an earlier sync, as `memory` keeps them.
     static func held(in memory: [String: String]) -> Set<String> {
@@ -22,9 +22,9 @@ struct SyncApplied {
     private static let prefix = "refused:"
     private static let logger = Logger(subsystem: "com.codebg.Verbinal", category: "StorageSync")
 
-    /// `applied` was asked of the store, which had `before` (nil: nothing) at
-    /// the first asking of this pass. Both are content hashes.
-    mutating func note(_ name: String, before: String?, applied: String) {
+    /// `applied` was asked of the store (nil: to remove the item), which had
+    /// `before` (nil: nothing) at the first asking of this pass. Both are content hashes.
+    mutating func note(_ name: String, before: String?, applied: String?) {
         asked[name] = (asked[name]?.before ?? before, applied)
     }
 

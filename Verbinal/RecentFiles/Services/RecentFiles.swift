@@ -7,6 +7,7 @@
 import Foundation
 import Observation
 import os.log
+import VerbinalKit
 
 /// A recently opened file — a security-scoped bookmark, so a sandboxed app
 /// can open it again after a relaunch.
@@ -22,10 +23,16 @@ struct RecentFile: Codable, Identifiable, Equatable, Sendable {
 @Observable
 @MainActor
 final class RecentFiles {
-    static let fits = RecentFiles(key: "fitsViewer.recents")
+    static let fits = shared("fitsViewer.recents")
     /// The key the cube viewer's recents were always kept under.
-    static let cubes = RecentFiles(key: "cubeViewer.recents")
-    static let spectra = RecentFiles(key: "specViewer.recents")
+    static let cubes = shared("cubeViewer.recents")
+    static let spectra = shared("specViewer.recents")
+
+    /// The app's own list; in a test host a list apart: a test that opens a
+    /// file pushed the oldest of the person's recents out of a full one.
+    private static func shared(_ key: String) -> RecentFiles {
+        RecentFiles(key: AppSupport.isTestHost ? "test.\(key)" : key)
+    }
 
     static let limit = 8
     private static let logger = Logger(subsystem: "com.codebg.Verbinal", category: "RecentFiles")

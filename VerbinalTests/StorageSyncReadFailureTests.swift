@@ -150,7 +150,10 @@ final class StorageSyncRefusedItemTests: XCTestCase {
             guard !state.withLock({ $0.refusing }) else { return }
             await base.apply(item)
         }
-        func remove(key: String) async { await base.remove(key: key) }
+        func remove(key: String) async {
+            guard !state.withLock({ $0.refusing }) else { return }
+            await base.remove(key: key)
+        }
         func title(of item: ResearchItem) -> String { base.title(of: item) }
     }
 
@@ -201,6 +204,32 @@ final class StorageSyncRefusedItemTests: XCTestCase {
         await mine.sync(.asked)
         let arrived = await here.items()
         XCTAssertEqual(arrived.map(\.content), [kept.content])
+    }
+
+    func testARemovalTheStoreFailsToMakeDoesNotBringTheItemBack() async throws {
+        let remote = await storage()
+        let other = StorageSyncTests.FakeResearch()
+        await other.apply(item("first", at: 10))
+        let there = sync(other, remote, "other")
+        await there.sync(.signedIn)
+        let here = Refusing()
+        let mine = sync(here, remote, "here")
+        await mine.sync(.signedIn)
+
+        await other.remove(key: "one")
+        await there.sync(.asked)
+        here.setRefusing(true)
+        await mine.sync(.asked)
+        await mine.sync(.asked)
+        let kept = try await stored(remote)
+        XCTAssertNotNil(kept.removedAt, "still removed in storage")
+        let status = await mine.status()
+        XCTAssertEqual(status.conflicts, [], "nothing for the person to choose")
+
+        here.setRefusing(false)
+        await mine.sync(.asked)
+        let left = await here.items()
+        XCTAssertEqual(left.map(\.content), [])
     }
 
     func testARefusedUpdateDoesNotWriteTheOlderOverTheNewer() async throws {

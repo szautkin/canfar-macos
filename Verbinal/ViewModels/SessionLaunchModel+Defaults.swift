@@ -91,8 +91,10 @@ extension SessionLaunchModel {
         let current = settingsService.settings(for: username)?.defaultSessionType
         let next = (current == selectedType) ? nil : selectedType
         settingsService.setDefaultSessionType(next, for: username)
-        recomputeDefaultFlags()
     }
+
+    // Read live, one lookup each: a default changed in Settings, by an
+    // assistant or by the sync moves the star at once.
 
     var isSelectedProjectDefault: Bool {
         guard let settingsService, !username.isEmpty, !selectedProject.isEmpty else { return false }
@@ -104,13 +106,13 @@ extension SessionLaunchModel {
         return settingsService.settings(for: username)?.defaultContainerImageID == img.id
     }
 
-    func computeIsSelectedSessionTypeDefault() -> Bool {
+    var isSelectedSessionTypeDefault: Bool {
         guard let settingsService, !username.isEmpty else { return false }
         return settingsService.settings(for: username)?.defaultSessionType == selectedType
     }
 
     /// True when the current resource selection matches the saved defaults.
-    func computeIsSelectedResourcesDefault() -> Bool {
+    var isSelectedResourcesDefault: Bool {
         guard let settingsService, !username.isEmpty,
               let saved = settingsService.settings(for: username),
               let savedType = saved.defaultResourceType else { return false }
@@ -120,14 +122,6 @@ extension SessionLaunchModel {
             && saved.defaultRam == ram
             // A saved default is one GPU or none (plan 42); none saved is none.
             && min(saved.defaultGpus ?? 0, 1) == min(gpus, 1)
-    }
-
-    /// Recompute the cached default-match flags from the current form inputs
-    /// and saved settings. Cheap (one settings lookup); called only at change
-    /// points, never from a view body.
-    func recomputeDefaultFlags() {
-        isSelectedSessionTypeDefault = computeIsSelectedSessionTypeDefault()
-        isSelectedResourcesDefault = computeIsSelectedResourcesDefault()
     }
 
     /// Save (or clear) the current resource selection as the user's default.
@@ -147,7 +141,6 @@ extension SessionLaunchModel {
                 for: username
             )
         }
-        recomputeDefaultFlags()
     }
 
     private static let cacheAgeFormatter: RelativeDateTimeFormatter = {

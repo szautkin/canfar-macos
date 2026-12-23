@@ -52,6 +52,7 @@ public enum FITSCube {
             var header = FITSHeader()
             var ended = false
             var sawAnyCard = false
+            let headerOffset = offset
 
             while !ended {
                 guard offset + blockSize <= source.size else {
@@ -93,7 +94,8 @@ public enum FITSCube {
             let dataOffset = offset
             let dataBytes = try dataLength(of: header)
             let wcs = FITSWCSTransform.fromHeader(header)
-            hdus.append(FITSHDUnit(id: index, header: header, dataOffset: dataOffset, dataLength: dataBytes, wcs: wcs))
+            hdus.append(FITSHDUnit(id: index, header: header, dataOffset: dataOffset, dataLength: dataBytes, wcs: wcs,
+                                   headerOffset: headerOffset))
 
             let dataBlocks = (dataBytes + blockSize - 1) / blockSize
             offset = dataOffset + dataBlocks * blockSize
