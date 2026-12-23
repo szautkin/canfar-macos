@@ -52,8 +52,15 @@ final class FITSTabHostModel {
     var blinkTabB: Int = 1
     /// Rendered CGImage of image B, overlaid on image A. Nil when not blinking.
     var blinkOverlayImage: CGImage?
-    /// Alignment transform for the overlay. Nil when not blinking or WCS unavailable.
-    var blinkTransform: BlinkTransform?
+    /// Alignment transform for the overlay, from where image A's view is now,
+    /// so it holds through a pan, a zoom or a turn. Nil when not blinking or
+    /// WCS unavailable.
+    var blinkTransform: BlinkTransform? {
+        guard isBlinking, let source = blinkSource, tabs.indices.contains(blinkTabA) else { return nil }
+        return computeBlinkTransform(tabAModel: tabs[blinkTabA], source: source)
+    }
+    /// Image B's WCS and size, taken with its picture.
+    private var blinkSource: (wcs: FITSWCSTransform, width: Int, height: Int)?
     /// Opacity of the overlay: 0 = show image A fully, 1 = show image B fully.
     var blinkOpacity: Double = 0
     /// Blink period in seconds (0.5–5.0s, matching Windows 500–5000ms range).
@@ -72,10 +79,13 @@ final class FITSTabHostModel {
     /// Active tab index — applies shared state on change (pull-on-activation).
     var activeTabIndex: Int = 0 {
         didSet {
-            guard activeTabIndex != oldValue else { return }
+            guard activeTabIndex != oldValue, !isClosingTab else { return }
             applySharedStateToActiveTab()
         }
     }
+
+    /// Closing a tab renumbers the active one without activating another.
+    private var isClosingTab = false
 
     var activeTab: FITSViewerModel? {
         guard activeTabIndex >= 0, activeTabIndex < tabs.count else { return nil }
@@ -108,10 +118,16 @@ final class FITSTabHostModel {
         if isBlinking && (index == blinkTabA || index == blinkTabB) {
             stopBlink()
         }
+        let shown = activeTab
         tabs.remove(at: index)
-        if activeTabIndex >= tabs.count {
-            activeTabIndex = max(0, tabs.count - 1)
-        }
+        // The blinking pair and the tab on screen keep their places.
+        if index < blinkTabA { blinkTabA -= 1 }
+        if index < blinkTabB { blinkTabB -= 1 }
+        isClosingTab = true
+        if index < activeTabIndex { activeTabIndex -= 1 }
+        activeTabIndex = max(0, min(activeTabIndex, tabs.count - 1))
+        isClosingTab = false
+        if activeTab !== shown { applySharedStateToActiveTab() }
     }
 
     func closeActiveTab() {
@@ -202,17 +218,19 @@ final class FITSTabHostModel {
     func writePixelToStore(from sourceTab: FITSViewerModel, pixel: CGPoint) {
         guard linkedState.linkCrosshair, !isApplyingSharedState else { return }
         linkedState.sharedPixel = pixel
+        // The latest click has no sky: an older one must not win over it.
+        linkedState.sharedCrosshair = nil
         Self.logger.info("writePixelToStore: pixel=(\(pixel.x), \(pixel.y))")
     }
 
     /// Write zoom/orientation to shared store. Only stores — does NOT touch other tabs.
     func writeToStore(zoomFrom sourceTab: FITSViewerModel) {
         guard linkedState.linkZoom, !isApplyingSharedState else { return }
-        guard let wcs = sourceTab.wcs else { return }
+        // A degenerate WCS has no angular scale to share.
+        guard let wcs = sourceTab.wcs, wcs.isValid, wcs.pixelScaleArcsec > 0 else { return }
         linkedState.sharedAngularZoom = wcs.pixelScaleArcsec / sourceTab.viewport.zoom
         // Store the source's North-relative user rotation for orientation matching
-        let northRotation = -wcs.northAngle * .pi / 180.0
-        linkedState.sharedUserRotation = sourceTab.viewport.rotation - northRotation
+        linkedState.sharedUserRotation = sourceTab.viewport.rotation - wcs.northUpRotation(flipX: sourceTab.viewport.flipX)
     }
 
     // MARK: - Store: Read (on tab activation → apply to active tab)
@@ -258,29 +276,24 @@ final class FITSTabHostModel {
     /// Apply a world coordinate crosshair to a tab without triggering callbacks.
     ///
     /// Uses `applyLinkedCrosshair` so the crosshair is rendered in linked style
-    /// (dashed yellow) to distinguish it from user-placed crosshairs (solid red).
+    /// (dashed cyan) to distinguish it from user-placed crosshairs (solid green).
     /// If the pixel is outside the image bounds, sets `crosshairOutOfBounds` and
     /// stores the RA/Dec for display in the sidebar, but does NOT place the crosshair.
     private func applyCrosshair(to tab: FITSViewerModel, ra: Double, dec: Double) {
         guard let wcs = tab.wcs,
               let pixel = wcs.worldToPixel(ra: ra, dec: dec),
-              let hdu = tab.selectedHDU else { return }
+              let grid = tab.displayGrid else { return }
 
-        let naxis1 = hdu.header.naxis1
-        let naxis2 = hdu.header.naxis2
-
-        guard pixel.x >= 0, pixel.x < Double(naxis1),
-              pixel.y >= 0, pixel.y < Double(naxis2) else {
-            Self.logger.info("Linked crosshair out of bounds: pixel=(\(pixel.x), \(pixel.y)) naxis=\(naxis1)×\(naxis2)")
+        let crosshairPoint = grid.display(ofPixel: pixel.x, pixel.y)
+        guard grid.contains(display: crosshairPoint) else {
+            Self.logger.info("Linked crosshair out of bounds: pixel=(\(pixel.x), \(pixel.y)) naxis=\(grid.width)×\(grid.height)")
+            tab.clearCrosshair()
             tab.crosshairOutOfBounds = true
             tab.outOfBoundsRA = Sexagesimal.readoutHMS(degrees: ra)
             tab.outOfBoundsDec = Sexagesimal.readoutDMS(degrees: dec)
             return
         }
 
-        tab.crosshairOutOfBounds = false
-        let displayY = FITSViewerModel.displayToFITSY(pixel.y, naxis2: naxis2)
-        let crosshairPoint = CGPoint(x: pixel.x, y: displayY)
         tab.applyLinkedCrosshair(pixel: crosshairPoint, ra: ra, dec: dec)
         // Center viewport on crosshair so it's visible after tab switch
         tab.centerOnPixel(crosshairPoint, canvasSize: tab.lastCanvasSize)
@@ -289,28 +302,18 @@ final class FITSTabHostModel {
     /// Apply a pixel-position crosshair to a tab (fallback when WCS is unavailable).
     /// Checks bounds and applies as a linked crosshair.
     private func applyPixelCrosshair(to tab: FITSViewerModel, pixel: CGPoint) {
-        guard let hdu = tab.selectedHDU else { return }
-        let naxis1 = hdu.header.naxis1
-        let naxis2 = hdu.header.naxis2
+        guard let grid = tab.displayGrid else { return }
 
-        guard pixel.x >= 0, pixel.x < Double(naxis1),
-              pixel.y >= 0, pixel.y < Double(naxis2) else {
-            Self.logger.info("Linked pixel crosshair out of bounds: (\(pixel.x), \(pixel.y)) vs \(naxis1)×\(naxis2)")
+        guard grid.contains(display: pixel) else {
+            Self.logger.info("Linked pixel crosshair out of bounds: (\(pixel.x), \(pixel.y)) vs \(grid.width)×\(grid.height)")
+            tab.clearCrosshair()
             tab.crosshairOutOfBounds = true
             tab.outOfBoundsRA = String(format: "px %.0f", pixel.x)
             tab.outOfBoundsDec = String(format: "py %.0f", pixel.y)
             return
         }
 
-        tab.crosshairOutOfBounds = false
-        tab.crosshairPixel = pixel
-        tab.crosshairRA = String(format: "px %.0f", pixel.x)
-        tab.crosshairDec = String(format: "py %.0f", pixel.y)
-        tab.isLinkedCrosshair = true
-
-        if let text = tab.pixelValueText(atDisplay: pixel) {
-            tab.crosshairValue = text
-        }
+        tab.applyLinkedCrosshair(pixel: pixel)
         // Center on crosshair so it's visible after tab switch
         tab.centerOnPixel(pixel, canvasSize: tab.lastCanvasSize)
     }
@@ -319,7 +322,7 @@ final class FITSTabHostModel {
     /// Clamps computed zoom to [0.05, 20] and sets a pending toast on the tab
     /// if the raw value was outside that range (indicating very different pixel scales).
     private func applyZoom(to tab: FITSViewerModel, angularZoom: Double) {
-        guard let wcs = tab.wcs else { return }
+        guard let wcs = tab.wcs, wcs.isValid, wcs.pixelScaleArcsec > 0, angularZoom > 0 else { return }
         let rawZoom = wcs.pixelScaleArcsec / angularZoom
         let clampedZoom = max(FITSViewerConstants.zoomMin, min(FITSViewerConstants.zoomMax, rawZoom))
         if clampedZoom != rawZoom {
@@ -328,8 +331,7 @@ final class FITSTabHostModel {
         }
         tab.viewport.zoom = clampedZoom
         if let userRotation = linkedState.sharedUserRotation {
-            let targetNorth = -wcs.northAngle * .pi / 180.0
-            tab.viewport.rotation = targetNorth + userRotation
+            tab.viewport.rotation = wcs.northUpRotation(flipX: tab.viewport.flipX) + userRotation
         }
         // Center on crosshair after zoom change so it stays visible
         if let crosshair = tab.crosshairPixel {
@@ -345,7 +347,9 @@ final class FITSTabHostModel {
     /// Both images must have valid WCS for alignment; if WCS is missing on either, blink
     /// still runs but without alignment (overlay centered, no parity correction).
     func startBlink(tabA: Int, tabB: Int) {
-        guard tabA < tabs.count, tabB < tabs.count, tabA != tabB else { return }
+        // A table has no picture to overlay, or to overlay one on.
+        guard tabs.indices.contains(tabA), tabs.indices.contains(tabB), tabA != tabB,
+              tabs[tabA].table == nil, tabs[tabB].table == nil else { return }
         stopBlink()
 
         blinkTabA = tabA
@@ -359,17 +363,17 @@ final class FITSTabHostModel {
 
         // Capture image B's current rendered output as the overlay
         blinkOverlayImage = tabBModel.renderedImage
-        Self.logger.info("startBlink: tabA=\(tabA) tabB=\(tabB) overlayImage=\(tabBModel.renderedImage != nil) transform=\(self.blinkTransform != nil)")
+        blinkSource = tabBModel.wcs.flatMap { wcs in
+            tabBModel.selectedHDU.map { (wcs, $0.header.naxis1, $0.header.naxis2) }
+        }
 
         // Frame both images on the shared (overlap) field before aligning, so
         // a wide-vs-narrow pair is compared at the same scale. Must run before
-        // computeBlinkTransform, which reads tab A's (now reframed) zoom.
+        // the transform is first read, which reads tab A's (now reframed) zoom.
         reframeForBlink(tabAModel: tabAModel, tabBModel: tabBModel)
 
-        // Compute WCS alignment transform if both images have valid WCS
-        blinkTransform = computeBlinkTransform(tabAModel: tabAModel, tabBModel: tabBModel)
-
         blink = .running
+        Self.logger.info("startBlink: tabA=\(tabA) tabB=\(tabB) overlayImage=\(tabBModel.renderedImage != nil) aligned=\(self.blinkTransform != nil)")
         blinkOpacity = 0
         blinkFadeDirection = 1
 
@@ -389,48 +393,39 @@ final class FITSTabHostModel {
     /// tab A's WCS center (CRVAL1/CRVAL2). Returns nil when either tab lacks WCS.
     private func computeBlinkTransform(
         tabAModel: FITSViewerModel,
-        tabBModel: FITSViewerModel
+        source: (wcs: FITSWCSTransform, width: Int, height: Int)
     ) -> BlinkTransform? {
-        guard let wcsA = tabAModel.wcs, let wcsB = tabBModel.wcs,
-              let hduA = tabAModel.selectedHDU, let hduB = tabBModel.selectedHDU else {
+        guard let wcsA = tabAModel.wcs, let gridA = tabAModel.displayGrid, let imageSizeA = tabAModel.imageSize else {
             return nil
         }
 
         // Reference sky position: use crosshair if placed, else WCS center
-        let referenceRA: Double
-        let referenceDec: Double
-        if let crosshair = tabAModel.crosshairPixel {
-            let fitsY = FITSViewerModel.displayToFITSY(crosshair.y, naxis2: hduA.header.naxis2)
-            let (ra, dec) = wcsA.pixelToWorld(x: crosshair.x, y: fitsY)
-            referenceRA = ra
-            referenceDec = dec
+        let reference: (ra: Double, dec: Double)
+        let referencePoint: CGPoint
+        if let crosshair = tabAModel.crosshairPixel, let sky = tabAModel.sky(atDisplay: crosshair) {
+            reference = sky
+            referencePoint = crosshair
         } else {
-            referenceRA = wcsA.crval1
-            referenceDec = wcsA.crval2
+            reference = (wcsA.crval1, wcsA.crval2)
+            guard let pixel = wcsA.worldToPixel(ra: reference.ra, dec: reference.dec) else { return nil }
+            referencePoint = gridA.display(ofPixel: pixel.x, pixel.y)
         }
 
-        // Display dimensions of image A (rendered at 1:1 before zoom/pan)
-        let displayWidthA = Double(hduA.header.naxis1)
-        let displayHeightA = Double(hduA.header.naxis2)
-
-        // Canvas size from last known canvas dimensions of tab A
-        let canvasWidth = tabAModel.lastCanvasSize.width
-        let canvasHeight = tabAModel.lastCanvasSize.height
+        // Where A's view has that position now, from the canvas centre.
+        let canvas = tabAModel.lastCanvasSize
+        let onScreen = tabAModel.imageToScreen(referencePoint, imgSize: imageSizeA, canvasSize: canvas)
 
         return BlinkAligner.computeAlignedTransform(
             wcsA: wcsA,
-            wcsB: wcsB,
+            wcsB: source.wcs,
             rotationA: tabAModel.viewport.rotation,
+            flipXA: tabAModel.viewport.flipX,
             zoomA: tabAModel.viewport.zoom,
-            referenceRA: referenceRA,
-            referenceDec: referenceDec,
-            imageWidthA: hduA.header.naxis1,
-            imageWidthB: hduB.header.naxis1,
-            imageHeightB: hduB.header.naxis2,
-            displayWidthA: displayWidthA,
-            displayHeightA: displayHeightA,
-            canvasWidth: Double(canvasWidth),
-            canvasHeight: Double(canvasHeight)
+            referenceRA: reference.ra,
+            referenceDec: reference.dec,
+            imageWidthB: source.width,
+            imageHeightB: source.height,
+            anchor: CGPoint(x: onScreen.x - canvas.width / 2, y: onScreen.y - canvas.height / 2)
         )
     }
 
@@ -472,15 +467,16 @@ final class FITSTabHostModel {
         if let crosshair = tabAModel.crosshairPixel {
             tabAModel.centerOnPixel(crosshair, canvasSize: tabAModel.lastCanvasSize)
         } else if let refPixel = wcsA.worldToPixel(ra: wcsA.crval1, dec: wcsA.crval2) {
-            let displayY = FITSViewerModel.displayToFITSY(refPixel.y, naxis2: hduA.header.naxis2)
-            tabAModel.centerOnPixel(CGPoint(x: refPixel.x, y: displayY), canvasSize: tabAModel.lastCanvasSize)
+            let point = FITSViewerModel.displayPoint(ofFITS: refPixel, naxis2: hduA.header.naxis2)
+            tabAModel.centerOnPixel(point, canvasSize: tabAModel.lastCanvasSize)
         }
     }
 
     /// Advance the blink fade by one 50ms tick.
     ///
     /// Matches Windows `OnBlinkTick`: increments/decrements opacity by a fixed
-    /// fraction per tick so the full cycle takes `blinkInterval` seconds.
+    /// fraction per tick, so each fade, A to B or back, takes `blinkInterval`
+    /// seconds.
     ///
     /// The `isBlinking` guard is the authoritative stop barrier: `stopBlink()`
     /// cancels the task *and* clears `isBlinking`, and because both this method
@@ -491,11 +487,8 @@ final class FITSTabHostModel {
     func tickBlink() {
         guard isBlinking, !isBlinkPaused else { return }
 
-        // Step size: fraction of [0,1] range advanced per 50ms tick.
-        // Full period = blinkInterval seconds → 2 transitions (A→B and B→A).
-        // Each transition spans the full range, so each takes blinkInterval/2 seconds.
-        // Ticks per transition = (blinkInterval / 2) / 0.05 = blinkInterval * 10
-        // Step per tick = 1 / (blinkInterval * 10) = 0.1 / blinkInterval
+        // One 50 ms tick of a fade that takes `blinkInterval` seconds, as Windows
+        // steps it (50 / IntervalMs).
         let step = 0.05 / max(blinkInterval, 0.1)
         blinkOpacity += Double(blinkFadeDirection) * step
 
@@ -526,7 +519,7 @@ final class FITSTabHostModel {
         blinkOpacity = 0
         blinkFadeDirection = 1
         blinkOverlayImage = nil
-        blinkTransform = nil
+        blinkSource = nil
     }
 
     func toggleBlinkPause() {

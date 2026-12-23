@@ -60,15 +60,11 @@ struct SpecPlotFrame {
                                     low: display.showUncertainty ? segment.low?.rendering(over: overlap, columns: columns) : nil,
                                     high: display.showUncertainty ? segment.high?.rendering(over: overlap, columns: columns) : nil))
         }
-        // Where the spectrum has signal in view, by each order's S/N from its σ: its noisy orders do not set it (plan 59 3.3, U10).
-        let inView = data.spectrum.segments.map { segment in
-            segment.spectral.indices.filter { xRange.contains(segment.spectral[$0]) }
+        // A range of the person's own, when it is one: with no height, every y would be divided by nothing.
+        let chosen = display.yRange.flatMap {
+            $0.lowerBound.isFinite && $0.upperBound.isFinite && $0.upperBound > $0.lowerBound ? $0 : nil
         }
-        let flux = zip(data.spectrum.segments, inView).map { segment, indices in indices.map { segment.flux[$0] } }
-        let sigma = zip(data.spectrum.segments, inView).map { segment, indices in
-            segment.uncertainty.map { values in indices.map { values[$0] } } ?? []
-        }
-        let yRange = display.yRange ?? PlotRange.signal(segments: flux, uncertainties: sigma)
+        let yRange = chosen ?? Self.signalRange(data, over: xRange)
             ?? PlotRange.robust(lows: lows, highs: highs) ?? 0...1
         self.size = size
         self.plot = plot
@@ -80,8 +76,19 @@ struct SpecPlotFrame {
         let spectrum = data.spectrum
         spectralUnit = spectrum.spectralUnit
         fluxUnit = spectrum.fluxUnit
-        xTitle = xAxis.title(Self.spectralName(spectrum.spectralUnit), unit: spectrum.spectralUnit.label)
+        xTitle = xAxis.title(SpecAxisNames.name(spectrum.spectralUnit), unit: spectrum.spectralUnit.label)
         yTitle = yAxis.title(Self.fluxName(spectrum), unit: spectrum.fluxUnit.kind == .relative ? nil : spectrum.fluxUnit.label)
+    }
+
+    /// Where the spectrum has signal over `xRange`, by each order's S/N from
+    /// its σ: its noisy orders do not set it (plan 59 3.3, U10).
+    private static func signalRange(_ data: SpecPlotData, over xRange: ClosedRange<Double>) -> ClosedRange<Double>? {
+        // Each segment's stretch in view, found by its envelope: the two have the same axis, in order.
+        let inView = zip(data.spectrum.segments, data.segments).map { segment, drawn in
+            (segment, drawn.flux.lowerIndex(xRange.lowerBound)..<drawn.flux.lowerIndex(xRange.upperBound.nextUp))
+        }
+        return PlotRange.signal(segments: inView.map { Array($0.flux[$1]) },
+                                uncertainties: inView.map { segment, range in segment.uncertainty.map { Array($0[range]) } ?? [] })
     }
 
     private static func collect(_ rendering: SeriesEnvelope.Rendering, into lows: inout [Double], _ highs: inout [Double]) {
@@ -110,8 +117,6 @@ struct SpecPlotFrame {
         default: String(localized: "Temperature")
         }
     }
-
-    static func spectralName(_ unit: SpectralUnit) -> String { SpecAxisNames.name(unit) }
 
     // MARK: - Data and pixels
 

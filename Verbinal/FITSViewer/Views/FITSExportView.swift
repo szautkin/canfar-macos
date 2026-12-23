@@ -60,7 +60,8 @@ struct FITSExportView: View {
         }
         .padding(20)
         .frame(width: 560)
-        .onAppear { region = initialRegion; rebuildPreview() }
+        // A change of region draws the preview itself: once, not twice.
+        .onAppear { if region == initialRegion { rebuildPreview() } else { region = initialRegion } }
         .onChange(of: style) { style.store(keys: .fits); rebuildPreview() }
         .onChange(of: region) { rebuildPreview() }
     }

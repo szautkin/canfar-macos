@@ -86,14 +86,7 @@ struct FITSImageView: View {
                                 model.copyCoordsToClipboard()
                                 toast?.show(String(localized: "Coordinates copied"))
                             }
-                            Button("Search at Position") {
-                                if let wcs = model.wcs, let pixel = model.crosshairPixel,
-                                   let hdu = model.selectedHDU {
-                                    let fitsY = FITSViewerModel.displayToFITSY(pixel.y, naxis2: hdu.header.naxis2)
-                                    let (ra, dec) = wcs.pixelToWorld(x: pixel.x, y: fitsY)
-                                    model.onSearchAtPosition?(ra, dec)
-                                }
-                            }
+                            Button("Search at Position") { model.searchAtCrosshair() }
                         }
                     }
                 }
@@ -118,21 +111,16 @@ struct FITSImageView: View {
                             }
 
                             // Image pixel under anchor (old zoom still in effect)
-                            let anchorImg = model.screenToImage(anchorScreen, imgSize: imgSize, canvasSize: geometry.size)
+                            let anchorImg = model.crosshairPixel
+                                ?? model.screenToImage(anchorScreen, imgSize: imgSize, canvasSize: geometry.size)
 
                             // Apply new zoom
                             model.viewport.zoom = newZoom
 
-                            // Compute pan so anchorImg maps back to anchorScreen.
-                            // Must replicate imageToScreen's flip + rotate logic.
-                            let rot = model.viewport.rotation
-                            var dx = (anchorImg.x - imgSize.width / 2) * newZoom
-                            let dy = (anchorImg.y - imgSize.height / 2) * newZoom
-                            if model.viewport.flipX { dx = -dx }
-                            let cosR = cos(rot)
-                            let sinR = sin(rot)
-                            model.viewport.panX = anchorScreen.x - geometry.size.width / 2 - (dx * cosR - dy * sinR)
-                            model.viewport.panY = anchorScreen.y - geometry.size.height / 2 - (dx * sinR + dy * cosR)
+                            // The pan that centres anchorImg, moved on to the anchor.
+                            let pan = model.makeTransform(imgSize: imgSize, canvasSize: geometry.size).panToCenter(anchorImg)
+                            model.viewport.panX = pan.panX + anchorScreen.x - geometry.size.width / 2
+                            model.viewport.panY = pan.panY + anchorScreen.y - geometry.size.height / 2
 
                             model.onZoomChanged?()
                         },
@@ -168,6 +156,7 @@ struct FITSImageView: View {
                             let newZoom = model.viewport.zoom * (1.0 + magnification)
                             model.setZoom(newZoom)
                         },
+                        onHoverEnd: { model.clearCursorInfo() },
                         pointer: markPointer(canvasSize: geometry.size),
                         area: areaSelection(canvasSize: geometry.size)
                     )
@@ -232,6 +221,8 @@ struct FITSImageView: View {
     private func blinkOverlay(imgSize: CGSize, canvasSize: CGSize) -> some View {
         if let host = tabHost,
            host.isBlinking,
+           // On image A alone: on another tab there is nothing of B's to compare.
+           host.tabs.indices.contains(host.blinkTabA), host.tabs[host.blinkTabA] === model,
            let overlayImage = host.blinkOverlayImage
         {
             if let transform = host.blinkTransform {
@@ -239,7 +230,7 @@ struct FITSImageView: View {
                 Image(decorative: overlayImage, scale: 1)
                     .resizable()
                     .interpolation(.none)
-                    .frame(width: imgSize.width, height: imgSize.height)
+                    .frame(width: transform.imageSize.width, height: transform.imageSize.height)
                     .scaleEffect(
                         x: transform.scaleX < 0 ? -1 : 1,
                         y: 1,
@@ -262,6 +253,8 @@ struct FITSImageView: View {
                 Image(decorative: overlayImage, scale: 1)
                     .resizable()
                     .interpolation(.none)
+                    // B keeps its own shape inside A's box.
+                    .aspectRatio(contentMode: .fit)
                     .frame(
                         width: imgSize.width * model.viewport.zoom,
                         height: imgSize.height * model.viewport.zoom
@@ -338,8 +331,7 @@ private struct AreaBandOverlay: View {
 // MARK: - Crosshair Canvas Overlay (screen space, always H/V)
 
 /// Full-canvas crosshair lines at a screen position. Always horizontal/vertical.
-/// Position is determined by the invisible marker inside the image transform chain
-/// via PreferenceKey — guaranteed to match the actual pixel position.
+/// The position is the crosshair pixel's place on screen (`imageToScreen`).
 private struct CrosshairCanvasOverlay: View {
     let position: CGPoint
     let isLinked: Bool

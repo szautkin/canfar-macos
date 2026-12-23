@@ -94,8 +94,7 @@ final class BlinkAlignerTests: XCTestCase {
             localX: 512, localY: 512,
             scaleX: 1.0, scaleY: 1.0,
             rotation: 0,
-            imgW: 1024, imgH: 1024,
-            canvasW: 1024, canvasH: 1024
+            imgW: 1024, imgH: 1024
         )
         XCTAssertEqual(tx, 0, accuracy: 1e-6)
         XCTAssertEqual(ty, 0, accuracy: 1e-6)
@@ -111,9 +110,7 @@ final class BlinkAlignerTests: XCTestCase {
             wcsA: wcs, wcsB: wcs,
             rotationA: 0, zoomA: 1.0,
             referenceRA: 180, referenceDec: 45,
-            imageWidthA: 1024, imageWidthB: 1024, imageHeightB: 1024,
-            displayWidthA: 1024, displayHeightA: 1024,
-            canvasWidth: 1200, canvasHeight: 900
+            imageWidthB: 1024, imageHeightB: 1024
         )
 
         XCTAssertNotNil(result)
@@ -136,9 +133,7 @@ final class BlinkAlignerTests: XCTestCase {
             wcsA: wcsA, wcsB: wcsB,
             rotationA: 0, zoomA: zoomA,
             referenceRA: 180, referenceDec: 45,
-            imageWidthA: 1024, imageWidthB: 1024, imageHeightB: 1024,
-            displayWidthA: 1024, displayHeightA: 1024,
-            canvasWidth: 1200, canvasHeight: 900
+            imageWidthB: 1024, imageHeightB: 1024
         )
 
         XCTAssertNotNil(result)
@@ -159,9 +154,7 @@ final class BlinkAlignerTests: XCTestCase {
             wcsA: wcsA, wcsB: wcsB,
             rotationA: 0, zoomA: 1.0,
             referenceRA: 180, referenceDec: 45,
-            imageWidthA: 1024, imageWidthB: 1024, imageHeightB: 1024,
-            displayWidthA: 1024, displayHeightA: 1024,
-            canvasWidth: 1200, canvasHeight: 900
+            imageWidthB: 1024, imageHeightB: 1024
         )
 
         XCTAssertNotNil(result)
@@ -169,24 +162,47 @@ final class BlinkAlignerTests: XCTestCase {
         XCTAssertTrue(result!.scaleX > 0, "scaleX should be positive when parity matches")
     }
 
-    func testAlignedTransform_RotationMatchesNorthAngleDifference() {
-        // rotB = rotA + (northAngleA - northAngleB) * π/180
+    /// Every point of the sky that A shows falls at the same place in the
+    /// overlay of B, whatever way each is turned, mirrored or scaled.
+    func testAlignedTransform_PutsTheSameSkyUnderTheSamePointOfTheCanvas() throws {
         let wcsA = makeWCS(crval1: 180, crval2: 45, cdelt: 0.001, rotaDeg: 20)
-        let wcsB = makeWCS(crval1: 180, crval2: 45, cdelt: 0.001, rotaDeg: 50)
-        let rotationA = 0.0 // image A is at 0 rotation on screen
+        let others = [makeWCS(crval1: 180.01, crval2: 45.005, cdelt: 0.002, rotaDeg: 50, crpix1: 300, crpix2: 400),
+                      mirrored(makeWCS(crval1: 180, crval2: 45, cdelt: 0.0005, rotaDeg: -35))]
+        let size = CGSize(width: 1024, height: 768), canvas = CGSize(width: 1200, height: 900)
+        for wcsB in others {
+            for flipped in [false, true] {
+                let view = ViewportTransform(zoom: 1.5, rotation: 0.4, flipX: flipped, panX: 40, panY: -25,
+                                             imageSize: size, canvasSize: canvas)
+                let gridA = FITSDisplayGrid(width: 1024, height: 768), gridB = FITSDisplayGrid(width: 600, height: 900)
+                func onScreenA(_ ra: Double, _ dec: Double) throws -> CGPoint {
+                    let pixel = try XCTUnwrap(wcsA.worldToPixel(ra: ra, dec: dec))
+                    return view.imageToScreen(gridA.display(ofPixel: pixel.x, pixel.y))
+                }
+                let reference = try onScreenA(180.002, 45.001)
+                let overlay = try XCTUnwrap(BlinkAligner.computeAlignedTransform(
+                    wcsA: wcsA, wcsB: wcsB, rotationA: view.rotation, flipXA: flipped, zoomA: view.zoom,
+                    referenceRA: 180.002, referenceDec: 45.001, imageWidthB: 600, imageHeightB: 900,
+                    anchor: CGPoint(x: reference.x - canvas.width / 2, y: reference.y - canvas.height / 2)))
+                for (ra, dec) in [(180.002, 45.001), (180.002, 45.06), (180.08, 45.001)] {
+                    let pixel = try XCTUnwrap(wcsB.worldToPixel(ra: ra, dec: dec))
+                    let display = gridB.display(ofPixel: pixel.x, pixel.y)
+                    let dx = (display.x - 300) * overlay.scaleX, dy = (display.y - 450) * overlay.scaleY
+                    let c = cos(overlay.rotation), sn = sin(overlay.rotation)
+                    let inB = CGPoint(x: canvas.width / 2 + overlay.translateX + dx * c - dy * sn,
+                                      y: canvas.height / 2 + overlay.translateY + dx * sn + dy * c)
+                    let inA = try onScreenA(ra, dec)
+                    XCTAssertEqual(inB.x, inA.x, accuracy: tolerance, "x of \(ra), \(dec), flipped \(flipped)")
+                    XCTAssertEqual(inB.y, inA.y, accuracy: tolerance, "y of \(ra), \(dec), flipped \(flipped)")
+                }
+            }
+        }
+    }
 
-        let result = BlinkAligner.computeAlignedTransform(
-            wcsA: wcsA, wcsB: wcsB,
-            rotationA: rotationA, zoomA: 1.0,
-            referenceRA: 180, referenceDec: 45,
-            imageWidthA: 1024, imageWidthB: 1024, imageHeightB: 1024,
-            displayWidthA: 1024, displayHeightA: 1024,
-            canvasWidth: 1200, canvasHeight: 900
-        )
-
-        XCTAssertNotNil(result)
-        let expectedRotation = rotationA + (wcsA.northAngle - wcsB.northAngle) * .pi / 180.0
-        XCTAssertEqual(result!.rotation, expectedRotation, accuracy: 1e-6)
+    /// `wcs` with RA running the other way across the pixels.
+    private func mirrored(_ wcs: FITSWCSTransform) -> FITSWCSTransform {
+        let cd = simd_double2x2(columns: (-wcs.cd.columns.0, wcs.cd.columns.1))
+        return FITSWCSTransform(crpix1: wcs.crpix1, crpix2: wcs.crpix2, crval1: wcs.crval1, crval2: wcs.crval2,
+                                cd: cd, cdInv: simd_inverse(cd), ctype1: wcs.ctype1, ctype2: wcs.ctype2)
     }
 
     func testAlignedTransform_NilWhenReferenceNotInImageB() {
@@ -201,9 +217,7 @@ final class BlinkAlignerTests: XCTestCase {
             wcsA: wcsA, wcsB: wcsB,
             rotationA: 0, zoomA: 1.0,
             referenceRA: 180, referenceDec: 45,
-            imageWidthA: 1024, imageWidthB: 1024, imageHeightB: 1024,
-            displayWidthA: 1024, displayHeightA: 1024,
-            canvasWidth: 1200, canvasHeight: 900
+            imageWidthB: 1024, imageHeightB: 1024
         )
 
         // Should return a transform (possibly with large translate) rather than nil

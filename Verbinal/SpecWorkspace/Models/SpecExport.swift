@@ -53,9 +53,11 @@ enum SpecExport {
             guard let band = model.display.band else { throw SpecExportProblem(message: String(localized: "No band is selected")) }
             return band
         case .mark(let id):
-            guard let mark = marks.first(where: { $0.id == id }), let unit = model.shownSpectralUnit,
-                  let around = around(mark, in: unit) else {
+            guard let mark = marks.first(where: { $0.id == id }), let unit = model.shownSpectralUnit else {
                 throw SpecExportProblem(message: String(localized: "No mark “\(id)” on this spectrum"))
+            }
+            guard let around = around(mark, in: unit) else {
+                throw SpecExportProblem(message: String(localized: "The stretch around mark “\(id)” cannot be shown in \(unit.label)"))
             }
             return around
         case .range(let range):
@@ -79,23 +81,20 @@ enum SpecExport {
     static func around(_ mark: Mark, in unit: SpectralUnit) -> ClosedRange<Double>? {
         let x = mark.anchor.x
         let half = mark.kind == .band ? (mark.extent?.halfWidth ?? 0) * 3 : x * lineWindow
-        guard let a = unit.value(fromMetres: x - half), let b = unit.value(fromMetres: x + half), a != b else { return nil }
+        // A wide band's window would reach zero, which is no wavelength.
+        guard let a = unit.value(fromMetres: max(x - half, x * 0.1)), let b = unit.value(fromMetres: x + half), a != b else { return nil }
         return min(a, b)...max(a, b)
     }
 
-    /// `range` (in `from`) in `to`; nil stays nil.
-    static func convert(_ range: ClosedRange<Double>?, from: SpectralUnit, to: SpectralUnit) -> ClosedRange<Double>? {
-        guard let range, let a = SpectralUnit.convert(range.lowerBound, from: from, to: to),
-              let b = SpectralUnit.convert(range.upperBound, from: from, to: to) else { return nil }
-        return min(a, b)...max(a, b)
-    }
+    /// An end of a stretch, as a file's name and the sheet write it.
+    static let stretchNumber = FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...6)).grouping(.never)
 
     /// A file's name: the object, then the stretch when it is one.
     static func baseName(_ source: SpecSource, range: ClosedRange<Double>?, unit: SpectralUnit) -> String {
         let stem = source.spectrum?.observation.object ?? source.url.deletingPathExtension().lastPathComponent
         let safe = stem.map { $0.isLetter || $0.isNumber || $0 == "-" ? $0 : "_" }
         guard let range else { return String(safe) }
-        let f = FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...6)).grouping(.never)
+        let f = stretchNumber
         // The unit's letters only: "km / s" held a slash a path takes for a folder (plan 65).
         let unitPart = unit.machine.filter { $0.isLetter || $0.isNumber }
         return "\(String(safe))_\(range.lowerBound.formatted(f))-\(range.upperBound.formatted(f))\(unitPart)"
@@ -110,7 +109,7 @@ enum SpecExport {
         if let telescope = o.telescope { meta.append(("telescope", telescope)) }
         if let instrument = o.instrument { meta.append(("instrument", instrument)) }
         if let date = o.dateObs { meta.append(("date_obs", date)) }
-        if let r = o.resolvingPower { meta.append(("resolving_power", "\(Int(r))")) }
+        if let r = SpecWords.resolvingPower(o.resolvingPower) { meta.append(("resolving_power", "\(r)")) }
         meta.append(("source_file", source.url.lastPathComponent))
         meta.append(("source", source.identity))
         meta += ObservationSource.of(source.url, program: o.program)?.meta ?? []
@@ -136,6 +135,14 @@ enum SpecExport {
     @MainActor
     static func table(_ region: SpecExportRegion, model: SpecViewerModel, marks: [Mark], format: SpectrumTable.Format,
                       asFile: Bool) throws(SpecExportProblem) -> (text: String, name: String, points: Int) {
+        let work = try tableWork(region, model: model, marks: marks, format: format, asFile: asFile)
+        return (work.text(nil), work.name, work.points)
+    }
+
+    /// `table` with its text still to be made, which may be made off the main actor.
+    @MainActor
+    static func tableWork(_ region: SpecExportRegion, model: SpecViewerModel, marks: [Mark], format: SpectrumTable.Format,
+                          asFile: Bool) throws(SpecExportProblem) -> (text: @Sendable (_ maxRows: Int?) -> String, name: String, points: Int) {
         guard let source = model.selected, let own = source.spectrum, let shownUnit = model.shownSpectralUnit else {
             throw SpecExportProblem(message: String(localized: "No spectrum is selected"))
         }
@@ -147,10 +154,20 @@ enum SpecExport {
             }
             spectrum = converted
         }
-        let written = asFile ? convert(shownRange, from: shownUnit, to: own.spectralUnit) : shownRange
+        var written = shownRange
+        if asFile, let shownRange {
+            // Not converted, it must not read as no stretch: that is all of it.
+            guard let own = SpectralUnit.convert(shownRange, from: shownUnit, to: own.spectralUnit) else {
+                throw SpecExportProblem(message: String(localized: "This stretch cannot be written in the file's units: write it in the units shown"))
+            }
+            written = own
+        }
         let points = SpectrumTable.count(spectrum, over: written)
         guard points > 0 else { throw SpecExportProblem(message: String(localized: "No point of the spectrum is in that stretch")) }
-        let text = SpectrumTable.text(spectrum, over: written, format: format, meta: meta(source, spectrum: spectrum, range: written))
+        let header = meta(source, spectrum: spectrum, range: written)
+        let text: @Sendable (Int?) -> String = { [spectrum, written] rows in
+            SpectrumTable.text(spectrum, over: written, format: format, meta: header, maxRows: rows)
+        }
         return (text, baseName(source, range: written, unit: spectrum.spectralUnit), points)
     }
 }

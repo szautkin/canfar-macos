@@ -11,6 +11,13 @@ struct FITSCoordinateBar: View {
     @State private var zoomText: String = ""
     @FocusState private var zoomFieldFocused: Bool
 
+    /// As the crosshair is drawn: a linked one is told apart.
+    private var crosshairColor: Color { model.isLinkedCrosshair ? .cyan : .red }
+
+    private func showZoom() {
+        zoomText = String(format: "%.0f%%", model.viewport.zoom * 100)
+    }
+
     var body: some View {
         HStack(spacing: 16) {
             if model.wcs != nil {
@@ -45,13 +52,15 @@ struct FITSCoordinateBar: View {
                 HStack(spacing: 4) {
                     Image(systemName: "scope")
                         .font(.caption2)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(crosshairColor)
                     Text("\(model.crosshairRA) \(model.crosshairDec)")
                         .font(.system(.caption2, design: .monospaced))
-                        .foregroundStyle(.red.opacity(0.8))
-                    Text("= \(model.crosshairValue)")
-                        .font(.system(.caption2, design: .monospaced))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(crosshairColor.opacity(0.8))
+                    if !model.crosshairValue.isEmpty {
+                        Text("= \(model.crosshairValue)")
+                            .font(.system(.caption2, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
 
@@ -62,18 +71,20 @@ struct FITSCoordinateBar: View {
                 .frame(width: 50)
                 .textFieldStyle(.roundedBorder)
                 .focused($zoomFieldFocused)
-                .onAppear { zoomText = String(format: "%.0f%%", model.viewport.zoom * 100) }
-                .onChange(of: model.viewport.zoom) { _, newZoom in
-                    if !zoomFieldFocused {
-                        zoomText = String(format: "%.0f%%", newZoom * 100)
-                    }
+                .onAppear { showZoom() }
+                // Left without Enter: what was typed is not the zoom.
+                .onChange(of: zoomFieldFocused) { _, focused in
+                    if !focused { showZoom() }
+                }
+                .onChange(of: model.viewport.zoom) { _, _ in
+                    if !zoomFieldFocused { showZoom() }
                 }
                 .onSubmit {
                     let cleaned = zoomText.replacingOccurrences(of: "%", with: "").trimmingCharacters(in: .whitespaces)
-                    if let pct = Double(cleaned), pct > 0 {
+                    if let pct = Double(cleaned), pct > 0, pct.isFinite {
                         model.setZoom(pct / 100.0)
                     }
-                    zoomText = String(format: "%.0f%%", model.viewport.zoom * 100)
+                    showZoom()
                     zoomFieldFocused = false
                 }
                 .help("Type zoom percentage and press Enter")

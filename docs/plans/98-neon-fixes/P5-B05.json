@@ -1,0 +1,290 @@
+{
+ "batch": "P5-B05",
+ "findings": [
+  {
+   "id": "NR-P5-005",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/Marks/MCP/AppState+MarkTools.swift",
+   "title": "markTargets wraps portable vos:/caom: identities in URL(fileURLWithPath:), breaking allHdus operations",
+   "status": "fixed",
+   "note": "All-extension listing uses the open file's URL, not the identity read as a path."
+  },
+  {
+   "id": "NR-P5-009",
+   "severity": "S2",
+   "category": "ARCH",
+   "file": "Verbinal/FITSViewer/Views/FITSViewerRootView.swift",
+   "title": "View layer wires tab.onSearchAtPosition via tabs.count, risking unwired tabs on replacement",
+   "status": "fixed",
+   "note": "Wiring follows the tab ids, not their number."
+  },
+  {
+   "id": "NR-P5-048",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/Views/FITSRenderControlsView.swift",
+   "title": "Unchecked Int(x.rounded()) / Int(y.rounded()) traps on extreme WCS projections in Go To",
+   "status": "fixed",
+   "note": "The huge pixel is refused in goToCoordinate, so the toast converts only bounded numbers.",
+   "tests": [
+    "FITSMarksReviewTests.testAPositionWithNoUsablePixelDoesNotStopTheApp"
+   ]
+  },
+  {
+   "id": "NR-P5-049",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/Views/FITSTabView.swift",
+   "title": "Blink NSEvent monitor hijacks text-field keys globally and is not reinstalled on reappear",
+   "status": "fixed",
+   "note": "Modified keys and typing pass; monitor installed on appear while blinking."
+  },
+  {
+   "id": "NR-P5-050",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Marks/MCP/AppState+MarkTools.swift",
+   "title": "Unsafe Int(anchor.z.rounded()) trap and unvalidated negative channels on offline cubes",
+   "status": "fixed",
+   "note": "Data anchors need a channel in 0...1e9; no trapping Int conversions.",
+   "tests": [
+    "FITSMarksReviewTests.testAChannelTooLargeOrNegativeIsRefused"
+   ]
+  },
+  {
+   "id": "NR-P5-051",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Marks/MCP/AppState+MarkTools.swift",
+   "title": "update_annotation lacks viewer/kind/extent cross-validation and leaves stale extent on .text",
+   "status": "fixed",
+   "note": "Kinds checked per viewer; extent on a spectrum only for a band; a mark turned into text loses its shape."
+  },
+  {
+   "id": "NR-P5-052",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Marks/Services/MarkEditor.swift",
+   "title": "MarkEditor compares mark IDs without target, causing cross-tab/HDU state collisions",
+   "status": "fixed",
+   "note": "Editor compares target and id.",
+   "tests": [
+    "FITSMarksReviewTests.testDeletingOneFilesMarkLeavesAnothersBeingNamed"
+   ]
+  },
+  {
+   "id": "NR-P5-053",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Marks/Services/MarkExport.swift",
+   "title": "MarkExport.ds9 misclassifies spectral marks as image pixels and skips .line handling",
+   "status": "fixed",
+   "note": "Spectral marks are comment lines, never image regions.",
+   "tests": [
+    "FITSMarksReviewTests.testASpectrumsMarkStaysOutOfTheImageRegions"
+   ]
+  },
+  {
+   "id": "NR-P5-054",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Marks/Services/MarkExport.swift",
+   "title": "Unescaped internal newlines in mark.text corrupt DS9 region export",
+   "status": "fixed",
+   "note": "Newlines collapsed in DS9 labels.",
+   "tests": [
+    "FITSMarksReviewTests.testASpectrumsMarkStaysOutOfTheImageRegions"
+   ]
+  },
+  {
+   "id": "NR-P5-109",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/FITSViewer/Views/FITSRenderControlsView.swift",
+   "title": "Duplicate cut .onChange modifiers and missing tab .id trigger redundant full-image re-renders",
+   "status": "fixed",
+   "note": "Cuts are set through one binding that renders once per change."
+  },
+  {
+   "id": "NR-P5-110",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/FITSViewer/Views/FITSTableContentView.swift",
+   "title": "FITSSpectrumPlot.body recomputes O(N log N) median sorting and binning on every SwiftUI pass",
+   "status": "by-design",
+   "note": "The plot view has no state of its own, so its body runs only when the spectrum or title changes; no cache added."
+  },
+  {
+   "id": "NR-P5-151",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/Views/FITSRenderControlsView.swift",
+   "title": "Hardcoded 0.1 stepper floor and %.1f Window format break cuts on small-flux FITS images",
+   "status": "fixed",
+   "note": "No 0.1 floor on the cut step; window shown with three figures."
+  },
+  {
+   "id": "NR-P5-152",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/Views/FITSRenderControlsView.swift",
+   "title": "Competing bare Escape keyboardShortcut between Crosshair Clear, Blink Stop, and MarkEditor",
+   "status": "fixed",
+   "note": "Clear takes Esc only when no blink runs and no mark tool or selection would use it."
+  },
+  {
+   "id": "NR-P5-153",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/Views/FITSTabView.swift",
+   "title": "Tab bar and Blink menu ForEach use unstable array offsets instead of tab.id",
+   "status": "fixed",
+   "note": "Tabs keyed by their ids."
+  },
+  {
+   "id": "NR-P5-154",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/Views/FITSTableContentView.swift",
+   "title": "SpectrumAxis.exponent can underflow pow(10, exponent) to 0.0, causing division by zero",
+   "status": "fixed",
+   "note": "Exponent floored at -307."
+  },
+  {
+   "id": "NR-P5-155",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/Views/FITSTableContentView.swift",
+   "title": "Stale export status message persists across HDU and tab switches in FITSTableContentView",
+   "status": "fixed",
+   "note": "The table view is keyed by tab and HDU."
+  },
+  {
+   "id": "NR-P5-156",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/Views/FITSViewerRootView.swift",
+   "title": "pendingToast set before FITSViewerRootView appears is never displayed or cleared",
+   "status": "fixed",
+   "note": "initial: true shows a toast left before the view appeared."
+  },
+  {
+   "id": "NR-P5-157",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Marks/MCP/AppState+MarkTools.swift",
+   "title": "export_annotations silently falls back to ds9 on invalid or uppercase format argument",
+   "status": "fixed",
+   "note": "Unknown export format refused.",
+   "tests": [
+    "FITSMarksReviewTests.testAnUnknownExportFormatIsRefused"
+   ]
+  },
+  {
+   "id": "NR-P5-158",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Marks/MCP/MarkTools.swift",
+   "title": "MarkView omits labelOffsetX and labelOffsetY, making callout label positions write-only",
+   "status": "fixed",
+   "note": "MarkView carries the label offset."
+  },
+  {
+   "id": "NR-P5-159",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Marks/Models/Mark.swift",
+   "title": "Mark.problem trims only .whitespaces, allowing invisible newline-only text/callout marks",
+   "status": "partial",
+   "note": "Newline-only text and negative channels refused. An extent on a text mark is not refused (stored marks would stop accepting edits); changing a kind to text drops it."
+  },
+  {
+   "id": "NR-P5-160",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Marks/Models/Mark.swift",
+   "title": "Mark.Style.normalisedColour strips arbitrary # chars and accepts non-ASCII hex digits",
+   "status": "fixed",
+   "note": "One leading # and ASCII hex only.",
+   "tests": [
+    "FITSMarksReviewTests.testAColourIsSixASCIIDigits"
+   ]
+  },
+  {
+   "id": "NR-P5-161",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Marks/Services/MarkEditor.swift",
+   "title": "Failed add leaves phantom selection and drag release overwrites full Mark snapshot",
+   "status": "fixed",
+   "note": "A refused add leaves nothing selected; a drag writes only anchor and extent; deleting cancels a live drag."
+  },
+  {
+   "id": "NR-P5-162",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Marks/Services/MarkExport.swift",
+   "title": "DS9 export %.7g formatting loses sub-arcsecond astrometric precision and labels ICRS as fk5",
+   "status": "partial",
+   "note": "Ten figures now (the DS9 test expected the rounded value and was made exact). Frame stays fk5: milliarcsecond difference, not worth changing the output.",
+   "tests": [
+    "MarkTests.testDS9WritesSkyInArcsecondsAndPixelsOneBased"
+   ]
+  },
+  {
+   "id": "NR-P5-163",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Marks/Services/MarkGeometry.swift",
+   "title": "MarkGeometry.resized divides by unvalidated extent width/ratio, risking NaN/Inf extents",
+   "status": "fixed",
+   "note": "An invalid extent keeps ratio 1."
+  },
+  {
+   "id": "NR-P5-192",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/FITSViewer/Views/FITSRenderControlsView.swift",
+   "title": "Auto button runs multi-sort FITSParser.autoCut synchronously on @MainActor",
+   "status": "fixed",
+   "note": "Auto cuts computed off the main actor, dropped if the pixels changed."
+  },
+  {
+   "id": "NR-P5-193",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/Marks/MCP/MarkTools.swift",
+   "title": "MarkView.init uses nonisolated(unsafe) SharedFormatters.iso8601 (ISO8601DateFormatter)",
+   "status": "already-ok",
+   "note": "SharedFormatters.iso8601 is lock-wrapped (OneAtATime)."
+  },
+  {
+   "id": "NR-P5-236",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/Marks/Services/MarkGeometry.swift",
+   "title": "Label placement ignores shape rotation and kept(_:inside:) leaves callout leader.from stale",
+   "status": "fixed",
+   "note": "Labels sit beside the turned shape's upright box; the leader from the mark's edge to a moved label is intended."
+  },
+  {
+   "id": "NR-P5-254",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/FITSViewer/Views/FITSTabView.swift",
+   "title": "Duplicate .accessibilityLabel modifier on New Tab button",
+   "status": "fixed",
+   "note": "Duplicate label removed."
+  },
+  {
+   "id": "NR-P5-255",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/Marks/MCP/AppState+MarkTools.swift",
+   "title": "Mark MCP tool descriptions omit supported spec viewer and portable cube identities",
+   "status": "fixed",
+   "note": "Three descriptions name spec; the cube target names vos:/caom:."
+  }
+ ]
+}

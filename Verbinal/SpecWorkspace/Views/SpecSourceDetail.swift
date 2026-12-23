@@ -72,7 +72,7 @@ struct SpecSourceDetail<Extra: View>: View {
             row("Points", spectrum.segments.count == 1 ? spectrum.pointCount.formatted()
                 : String(localized: "\(spectrum.pointCount) in \(spectrum.segments.count) segments"))
             if let range = spectrum.spectralRange {
-                row("Range", "\(range.lowerBound.formatted(.number.precision(.significantDigits(6))))–\(range.upperBound.formatted(.number.precision(.significantDigits(6)))) \(spectrum.spectralUnit.label)")
+                row("Range", "\(range.lowerBound.formatted(SpecWords.place))–\(range.upperBound.formatted(SpecWords.place)) \(spectrum.spectralUnit.label)")
             }
             row("Flux", spectrum.fluxUnitText.flatMap { $0 == spectrum.fluxUnit.label ? nil : "\(spectrum.fluxUnit.label) (\($0))" }
                 ?? spectrum.fluxUnit.label)
@@ -80,9 +80,9 @@ struct SpecSourceDetail<Extra: View>: View {
             if let line = o.line { row("Line", line) }
             if let rest = Self.rest(o) { row("Rest", rest) }
             row("Uncertainty", spectrum.hasUncertainty ? String(localized: "From the file") : String(localized: "None in the file"))
-            if let instrument = o.instrument { row("Instrument", [o.telescope, instrument].compactMap { $0 }.joined(separator: " · ")) }
+            if let instrument = SpecWords.instrument(o.telescope, o.instrument) { row("Instrument", instrument) }
             if let date = o.dateObs { row("Observed", date) }
-            if let r = o.resolvingPower { row("Resolving power", "R = \(Int(r).formatted())") }
+            if let r = SpecWords.resolvingPower(o.resolvingPower) { row("Resolving power", "R = \(r.formatted())") }
         }
         .font(.callout)
         .textSelection(.enabled)
@@ -90,7 +90,7 @@ struct SpecSourceDetail<Extra: View>: View {
 
     /// The rest the file names: "230.538 GHz", "656.461 nm".
     static func rest(_ o: Spectrum1D.Observation) -> String? {
-        let f = FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...9)).grouping(.never)
+        let f = SpecWords.rest
         if let hz = o.restFrequency { return "\((hz / 1e9).formatted(f)) GHz" }
         return o.restWavelength.map { "\(($0 * 1e9).formatted(f)) nm" }
     }

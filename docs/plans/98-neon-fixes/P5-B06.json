@@ -1,0 +1,388 @@
+{
+ "batch": "P5-B06",
+ "findings": [
+  {
+   "id": "NR-P5-006",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/Marks/Services/MarkStore.swift",
+   "title": "MarkStore ignores `.unsupported` schema version and clobbers newer `marks.json` on next save",
+   "status": "already-ok",
+   "note": "DiskPersistence.readStored sets keepsFile for .unsupported/.unreadable and write() refuses (DiskPersistence.swift), so MarkStore cannot overwrite a newer file.",
+   "tests": [
+    "MarkTests.testAFileFromANewerBuildIsNotWrittenOver"
+   ]
+  },
+  {
+   "id": "NR-P5-055",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Marks/Services/MarkStore.swift",
+   "title": "`moveBefore` mutates `marksByKey` inside guard condition before nil-check and before validation",
+   "status": "fixed",
+   "note": "moveBefore removes the old key only when the new one is empty, and runs after validation.",
+   "tests": [
+    "MarkTests.testMarksUnderTheOldPathAreNotDroppedWhenBothHaveSome",
+    "MarkTests.testARefusedChangeLeavesMarksWhereTheyWere"
+   ]
+  },
+  {
+   "id": "NR-P5-056",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Marks/Services/MarkStore.swift",
+   "title": "`clear(_:)` undercounts and can skip `save()` when both `target.key` and `keyBefore` exist",
+   "status": "fixed",
+   "note": "clear counts and saves both entries.",
+   "tests": [
+    "MarkTests.testMarksUnderTheOldPathAreNotDroppedWhenBothHaveSome"
+   ]
+  },
+  {
+   "id": "NR-P5-057",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Marks/Services/MarkSummary.swift",
+   "title": "`clipboardText` mislabels `.sky` coordinates as pixels (`px`) when `sky` is nil or unformattable",
+   "status": "fixed",
+   "note": "A sky mark without a sky argument copies its own RA/Dec.",
+   "tests": [
+    "MarkTests.testPlacesNoIntOrAxisCanHoldAreSaidAsNone"
+   ]
+  },
+  {
+   "id": "NR-P5-058",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Marks/Services/MarkSummary.swift",
+   "title": "Unchecked `Int(Double.rounded())` conversions in `MarkSummary.place` can trap/crash",
+   "status": "fixed",
+   "note": "Int(exactly:) with a dash for what no Int holds.",
+   "tests": [
+    "MarkTests.testPlacesNoIntOrAxisCanHoldAreSaidAsNone"
+   ]
+  },
+  {
+   "id": "NR-P5-059",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Marks/Views/MarksPanel.swift",
+   "title": "Stuck hidden `filter` hides marks when count drops to `<= 3` or target changes",
+   "status": "fixed",
+   "note": "Filter field stays while a filter is on; cleared when the target changes."
+  },
+  {
+   "id": "NR-P5-060",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/Marks/Views/MarksPanel.swift",
+   "title": "Debounced `pendingColour` task can overwrite the wrong mark/target or silently drop picks",
+   "status": "fixed",
+   "note": "The pending colour carries target and mark id (MarkEditor.applyColour), flushed on disappear.",
+   "tests": [
+    "MarkTests.testAColourGoesToTheMarkItWasPickedFor"
+   ]
+  },
+  {
+   "id": "NR-P5-061",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/SpecViewer/MCP/AppState+SpecMarkTools.swift",
+   "title": "`annotateSpectrum` mutates `model.selectedID` before validating arguments or storing mark",
+   "status": "fixed",
+   "note": "Source resolved and validated without selecting; selected only after the mark is kept.",
+   "tests": [
+    "SpecViewerToolsTests.testARefusedMarkDoesNotChangeTheSpectrumSelected"
+   ]
+  },
+  {
+   "id": "NR-P5-062",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/SpecViewer/MCP/AppState+SpecMarkTools.swift",
+   "title": "`annotateSpectrum` can return failure after already persisting and logging the mark",
+   "status": "fixed",
+   "note": "placed() computed before add."
+  },
+  {
+   "id": "NR-P5-063",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/SpecViewer/MCP/AppState+SpecTools.swift",
+   "title": "`hasSpecViewChange` omits `lineLists`, `redshift`, and `lineMedium`, silently ignoring them when no spectrum is selected",
+   "status": "fixed",
+   "note": "Line lists, redshift and medium are checked and applied with no source; an image/table selected is said as such.",
+   "tests": [
+    "SpecViewerToolsTests.testLineListsAreCheckedWithNothingOpenAndEmptyFactsRefused"
+   ]
+  },
+  {
+   "id": "NR-P5-064",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/SpecViewer/MCP/AppState+SpecTools.swift",
+   "title": "`applyView` validates `spectralUnit`/`fluxUnit` against old choice when `choice` changes in same call",
+   "status": "fixed",
+   "note": "Units and velocity axes checked against the chosen spectrum."
+  },
+  {
+   "id": "NR-P5-065",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/SpecViewer/MCP/AppState+SpecTools.swift",
+   "title": "`applyView` erases `ToolFailureReason` into `.invalidArgument` and `open_spectrum` navigates before succeeding",
+   "status": "fixed",
+   "note": "applyView returns ToolFailureReason; open_spectrum navigates only after opening."
+  },
+  {
+   "id": "NR-P5-066",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/SpecViewer/MCP/ExportSpectrumTool.swift",
+   "title": "`makeExportApplier` passes filtered `list.shown` marks, breaking `region: \"mark\"` when a filter is active",
+   "status": "fixed",
+   "note": "Region resolved and named from all marks; the filtered ones drawn.",
+   "tests": [
+    "SpecViewerToolsTests.testAnExportAroundAMarkTheFilterHidesIsMade"
+   ]
+  },
+  {
+   "id": "NR-P5-067",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/SpecViewer/MCP/SpecViewSnapshot.swift",
+   "title": "`velocityName` omits rest/line reference, emitting ambiguous duplicates in `display.velocityAxes`",
+   "status": "fixed",
+   "note": "An axis sharing convention and frame with an earlier one is listed by its unit id, which set_spec_view takes."
+  },
+  {
+   "id": "NR-P5-111",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/SpecViewer/MCP/AppState+SpecTools.swift",
+   "title": "`readRefusal` + `openItem` reads and parses every spectrum/FITS file twice and hardcodes tool name",
+   "status": "partial",
+   "note": "open_spectrum reads the file once; 'already open' uses item(at:); wording no longer says 'again'. add_to_project still reads twice (readRefusal, then addToProject): passing the read through means changing ProjectMemberTools and the session."
+  },
+  {
+   "id": "NR-P5-120",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/Marks/Services/MarkStore.swift",
+   "title": "Tight coupling to `FileOrigins.shared` singleton in `MarkStore.Target` and `targets(of:)`",
+   "status": "already-ok",
+   "note": "One shared resolver gives every caller the same identity for a file; under a test host FileOrigins.shared has no persistence (FileOrigins.swift:19). Added an explicit Target(file:hdu:before:) for tests."
+  },
+  {
+   "id": "NR-P5-121",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/SpecViewer/MCP/AppState+SpecTools.swift",
+   "title": "150-line `applyView` God function with brittle rollback and ambiguous `velocityWords` matching",
+   "status": "fixed",
+   "note": "View change moved to AppState+SpecViewChange.swift and split; choose() put back only when a choice was given; velocity ambiguity fixed by 067."
+  },
+  {
+   "id": "NR-P5-164",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Marks/Services/MarkStore.swift",
+   "title": "Sync mutators leave dangling `selected`, `add` allows duplicate IDs, and `keep` skips validation",
+   "status": "partial",
+   "note": "keep/removeSet drop a dangling selection; add refuses a taken id (editor and undo give a new one). keep() does not filter synced marks: dropping them here would then be synced back and lose them.",
+   "tests": [
+    "MarkTests.testAPickDoesNotOutliveASyncedRemoval",
+    "MarkTests.testARefusedChangeLeavesMarksWhereTheyWere"
+   ]
+  },
+  {
+   "id": "NR-P5-165",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Marks/Views/MarkCanvasSupport.swift",
+   "title": "`MarkNamingLayer` omits `.id(naming.mark.id)`, breaking re-focus when switching named marks",
+   "status": "fixed",
+   "note": "Naming field has .id per target and mark."
+  },
+  {
+   "id": "NR-P5-166",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Marks/Views/MarkExportPanel.swift",
+   "title": "`MarkExportPanel` derives filename via `fileURLWithPath` on portable `vos:`/`caom:` identities",
+   "status": "fixed",
+   "note": "File name taken from the identity without 'vos:'.",
+   "tests": [
+    "MarkTests.testAnExportIsNamedByTheFileNotItsIdentity"
+   ]
+  },
+  {
+   "id": "NR-P5-167",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/Marks/Views/MarkLabelField.swift",
+   "title": "`MarkLabelField` has no Cancel affordance on iOS and only focuses in `.onAppear`",
+   "status": "fixed",
+   "note": "Focus fixed by the per-mark id. MarkLabelField is reached only from canvases excluded from iOS (project.yml), so no iOS cancel button."
+  },
+  {
+   "id": "NR-P5-168",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/SpecViewer/MCP/AppState+SpecMarkTools.swift",
+   "title": "`annotateSpectrum` hardcodes style defaults instead of deriving from `Mark.Style.agentDefault`",
+   "status": "fixed",
+   "note": "Starts from Mark.Style.agentDefault."
+  },
+  {
+   "id": "NR-P5-169",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/SpecViewer/MCP/AppState+SpecMarkTools.swift",
+   "title": "`listSpectrumAnnotations` applies selected source's velocity axis to `elsewhere` sources",
+   "status": "fixed",
+   "note": "With a velocity unit, other sources' marks use their own unit (each mark says it); excluded by mark target, not URL."
+  },
+  {
+   "id": "NR-P5-170",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/SpecViewer/MCP/AppState+SpecTools.swift",
+   "title": "Cube mark lookup uses `hasPrefix`, silently matching empty string or wrong mark IDs",
+   "status": "fixed",
+   "note": "Exact mark id only."
+  },
+  {
+   "id": "NR-P5-171",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/SpecViewer/MCP/SpecFactsTools.swift",
+   "title": "`sayFacts` returns misleading `.notOpen` when called for an open image",
+   "status": "fixed",
+   "note": "An image given facts is refused as such."
+  },
+  {
+   "id": "NR-P5-172",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/SpecViewer/MCP/SpecFactsTools.swift",
+   "title": "`set_spectrum_facts` accepts empty arguments and logs malformed empty activity summaries",
+   "status": "fixed",
+   "note": "Empty facts refused.",
+   "tests": [
+    "SpecViewerToolsTests.testLineListsAreCheckedWithNothingOpenAndEmptyFactsRefused"
+   ]
+  },
+  {
+   "id": "NR-P5-173",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/SpecViewer/MCP/SpecImageTool.swift",
+   "title": "`picture(of:maxSide:overlay:)` maps all `SpecExportProblem` errors to `.notOpen`",
+   "status": "fixed",
+   "note": "Plot-not-ready is backendError, and get_spec_image waits for plotDrawn."
+  },
+  {
+   "id": "NR-P5-174",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/SpecViewer/MCP/SpecViewSnapshot.swift",
+   "title": "`VelocityAxis.init?` lacks `v.rest > 0` guard and emits unrounded raw Double interpolation",
+   "status": "fixed",
+   "note": "Guards rest and formats with 10 significant digits."
+  },
+  {
+   "id": "NR-P5-194",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/SpecViewer/MCP/AppState+SpecTools.swift",
+   "title": "`makeGetSpectrum` executes `spectrum.binned(...)` synchronously on `@MainActor`",
+   "status": "fixed",
+   "note": "Binning runs off the main actor."
+  },
+  {
+   "id": "NR-P5-195",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/SpecViewer/MCP/ExportSpectrumTool.swift",
+   "title": "`exportSpectrumHeadless` performs table serialization and disk I/O synchronously on `@MainActor`",
+   "status": "partial",
+   "note": "A data export's text is now made off the main actor. The atomic write and ChangeLog stay on main (toDownloads is MainActor); figures need the renderer on main; the second range() call is trivial."
+  },
+  {
+   "id": "NR-P5-196",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/SpecViewer/MCP/SpecImageTool.swift",
+   "title": "`picture(of:maxSide:overlay:)` runs `AgentImageEncoding.fitting` resampling on `@MainActor`",
+   "status": "fixed",
+   "note": "get_spec_image scales off the main actor (Remote Analysis's twin still goes through picture(of:))."
+  },
+  {
+   "id": "NR-P5-204",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Marks/Services/MarkSummary.swift",
+   "title": "`spectralPlace` hardcodes speed of light, misses non-positive/NaN guard, and mixes locale formatting",
+   "status": "fixed",
+   "note": "Guard for non-positive/non-finite wavelength, shared constant, POSIX locale on the clipboard only (rows stay localised).",
+   "tests": [
+    "MarkTests.testPlacesNoIntOrAxisCanHoldAreSaidAsNone"
+   ]
+  },
+  {
+   "id": "NR-P5-205",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/Marks/Views/MarksPanel.swift",
+   "title": "Duplicated `restyle` logic and hardcoded \"image\" copy in shared `MarksPanel`",
+   "status": "fixed",
+   "note": "Duplicate restyle removed (applyColour). The word 'image' left: a cube's marks are drawn on a slice image."
+  },
+  {
+   "id": "NR-P5-206",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/SpecViewer/MCP/AppState+SpecMarkTools.swift",
+   "title": "Duplicated spectral unit parsing, mark filter parsing, and activity logging across Spec MCP tools",
+   "status": "fixed",
+   "note": "spectralUnit(named:), markFilter(...) and logSpec shared."
+  },
+  {
+   "id": "NR-P5-219",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/SpecViewer/MCP/SpecViewSnapshot.swift",
+   "title": "Unbounded `photometry[].points` embedded in every `SpecViewSnapshot` response",
+   "status": "fixed",
+   "note": "Photometry points capped at 500 per table, with pointCount when cut."
+  },
+  {
+   "id": "NR-P5-232",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "Verbinal/Marks/Views/MarkExportPanel.swift",
+   "title": "`MarkExportPanel.save` conflates success and error in `String?` and couples to singletons",
+   "status": "already-ok",
+   "note": "Both callers only show the words; nothing branches on success or failure."
+  },
+  {
+   "id": "NR-P5-246",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "Verbinal/SpecViewer/MCP/FindSpectrumFilesTool.swift",
+   "title": "Per-file `@MainActor` hop in loop and duplicate publisherID check in `FindSpectrumFilesTool`",
+   "status": "partial",
+   "note": "Duplicate id no longer asked twice. Up to 8 main-actor hops left beside network reads; batching would change the tool's injected closure."
+  },
+  {
+   "id": "NR-P5-256",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/SpecViewer/MCP/ExportSpectrumTool.swift",
+   "title": "Redundant `request.format = format` assignment in `ExportSpectrumTool.plan`",
+   "status": "fixed",
+   "note": "Dead assignment removed."
+  }
+ ]
+}

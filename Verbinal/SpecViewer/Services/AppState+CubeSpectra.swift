@@ -34,7 +34,7 @@ extension AppState {
 
     /// The probe's spectrum — or, with `mark`, its circle's or box's mean
     /// spectrum — sent to Spec Viewer and shown there; why not, when it
-    /// cannot be. With a project open, the person is asked first.
+    /// cannot be.
     func sendCubeSpectrumToSpecViewer(mark: Mark? = nil) async -> String? {
         let cube = cubeViewer
         let axis: SpectralWCS
@@ -45,6 +45,8 @@ extension AppState {
         guard let url = cube.fileURL, let model = cube.cube else { return String(localized: "Open a cube first") }
         var observation = Spectrum1D.Observation()
         observation.object = cube.fileName
+        // Read before any wait: another cube may be open by then.
+        let bunit = cube.bunit
         let values: [Float], id: String, name: String, what: String
         if let mark {
             if let why = cubeRegionProblem(mark) { return why }
@@ -78,7 +80,7 @@ extension AppState {
             name = String(localized: "Spaxel (\(point.x), \(point.y))")
             what = String(localized: "spaxel (\(point.x), \(point.y)) of \(url.lastPathComponent)")
         }
-        guard let spectrum = Spectrum1D.fromCube(values, axis: axis, bunit: cube.bunit, what: what, observation: observation) else {
+        guard let spectrum = Spectrum1D.fromCube(values, axis: axis, bunit: bunit, what: what, observation: observation) else {
             return String(localized: "The cube's third axis (\(axis.ctype)) is no spectral axis")
         }
         let viewer = specViewer

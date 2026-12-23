@@ -32,15 +32,21 @@ final class SpecViewerModel {
     }
     var selectedID: SpecSource.ID? {
         didSet {
-            if selectedID != oldValue {
-                display.xRange = nil; display.yRange = nil; display.band = nil
-                display.velocityLine = nil
-                // A velocity is of one spectrum's rest: not shown on another it is not of (plan 64).
-                if let unit = display.spectralUnit, unit.dimension == .velocity, !velocityChoices.contains(unit) { display.spectralUnit = nil }
-                refreshPlot()
-            }
-            changed()
+            guard selectedID != oldValue else { return }
+            showAfresh()
         }
+    }
+    /// Another spectrum is shown: what was in view of the last one is let go.
+    /// Told once, not once a field.
+    private func showAfresh() {
+        var next = display
+        next.xRange = nil; next.yRange = nil; next.band = nil
+        next.velocityLine = nil
+        // A velocity is of one spectrum's rest: not shown on another it is not of (plan 64).
+        if let unit = next.spectralUnit, unit.dimension == .velocity,
+           !(selectedSpectrum.map { SpectralUnit.velocityChoices(for: $0) } ?? []).contains(unit) { next.spectralUnit = nil }
+        display = next
+        refreshPlot()
     }
     /// The file being read now: one at a time, as the viewers do.
     let document = Machine<DocumentMachine>(.empty)
@@ -132,9 +138,9 @@ final class SpecViewerModel {
     /// an image or photometry (plan 55 2.10) — with what the person says of
     /// it (`said`, plan 59 M4); a file open already is selected. Nil when it
     /// holds none of them: the document says why, and, when a word from the
-    /// person would open it, `openRemedy` holds that word.
+    /// person would open it, `openRemedy` holds that word. `id`, when given,
+    /// is the one it had before: Put It Back (QA 79, 79-P-6).
     @discardableResult
-    /// `id`, when given, is the one it had before: Put It Back (QA 79, 79-P-6).
     func openItem(_ url: URL, said: SourceFacts = SourceFacts(), by: MadeBy = .person, id: UUID = UUID()) async -> SpecItem? {
         openRemedy = nil
         if let open = item(at: url) {
@@ -143,8 +149,15 @@ final class SpecViewerModel {
         }
         document.send(.begin)
         document.send(.stage(String(localized: "Reading \(url.lastPathComponent)")))
+        let read = await Self.readItem(url, said: said)
+        // Asked for twice while being read: the first to finish added it.
+        if let open = item(at: url) {
+            selectedID = open.id
+            document.send(.opened)
+            return open
+        }
         let item: SpecItem
-        switch await Self.readItem(url, said: said) {
+        switch read {
         case .failure(let refused):
             openRemedy = refused.remedy.map { (url, said.merging($0)) }
             document.send(.failed(refused.problem))
@@ -202,6 +215,8 @@ final class SpecViewerModel {
             case .failure(let refusal): return .failure(refusal)
             }
             let isFITS = data.prefix(9) == Data("SIMPLE  =".utf8)
+            // Parsed once for all that is asked of it.
+            let file = SpectrumFile.fits(data: data, url: url)
             if !isFITS, PhotometryTable.looksLikePhotometry(String(decoding: data.prefix(65_536), as: UTF8.self)) {
                 do throws(PhotometryTable.Problem) {
                     return .success(.photometry(try PhotometryTable.read(text: String(decoding: data, as: UTF8.self), said: said)))
@@ -211,41 +226,23 @@ final class SpecViewerModel {
                         remedy: error.remedy, english: "\(url.lastPathComponent) looks like photometry, but: \(error.english)"))
                 }
             }
-            let choices = SpectrumFile.read(data: data, url: url)
+            let choices = file.map { SpectrumFile.read($0, data: data) } ?? SpectrumFile.read(data: data, url: url)
             if !choices.isEmpty { return .success(.spectra(choices)) }
             // A spectrum in a shape no reader takes yet is said, not opened as an image that says nothing of it (plan 61 T4).
-            if let shape = SpectrumFile.shapeNotRead(data: data, url: url) {
+            if let shape = file.flatMap(SpectrumFile.shapeHeld) {
                 return .failure(ReadRefusal(problem: Problem(.refused, String(localized: "\(url.lastPathComponent): \(shape.said)"), retry: false),
                                             english: "\(url.lastPathComponent): \(shape.english)"))
             }
-            if isFITS, let file = try? FITSParser.parse(from: data, url: url), let facts = FITSImageFacts(file) {
+            if isFITS, let facts = file.flatMap(FITSImageFacts.init) {
                 return .success(.image(facts))
             }
-            if let why = SpectrumFile.whyNot(data: data, url: url) {
+            if let why = file.flatMap(SpectrumFile.whyNot) {
                 return .failure(ReadRefusal(problem: Problem(.refused, String(localized: "\(url.lastPathComponent) holds no spectrum Spec Viewer can read: \(why.said)"), retry: false),
                                             english: "\(url.lastPathComponent) holds no spectrum Spec Viewer can read: \(why.english)"))
             }
             return .failure(ReadRefusal(
                 problem: Problem(.other, String(localized: "\(url.lastPathComponent) holds no spectrum, image or photometry Spec Viewer can read")),
                 english: "\(url.lastPathComponent) holds no spectrum, image or photometry Spec Viewer can read"))
-        }.value
-    }
-
-    /// The spectra in the file, read where the main actor is not.
-    nonisolated static func read(_ url: URL) async -> Result<[SpectrumChoice], Problem> {
-        await Task.detached(priority: .userInitiated) {
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            let data: Data
-            switch bytes(of: url) {
-            case .success(let read): data = read
-            case .failure(let refusal): return .failure(refusal.problem)
-            }
-            let choices = SpectrumFile.read(data: data, url: url)
-            guard !choices.isEmpty else {
-                return .failure(Problem(.other, String(localized: "\(url.lastPathComponent) holds no spectrum Spec Viewer can read")))
-            }
-            return .success(choices)
         }.value
     }
 
@@ -267,9 +264,13 @@ final class SpecViewerModel {
     /// source of its own, or selects it when it is open already.
     @discardableResult
     func add(_ spectrum: Spectrum1D, id choiceID: String, name: String, from url: URL) -> SpecSource {
-        if let open = sources.first(where: { $0.url == url && $0.choices.contains { $0.id == choiceID } }) {
-            selectedID = open.id
-            return open
+        if let index = sources.firstIndex(where: { $0.url == url && $0.choices.contains { $0.id == choiceID } }),
+           let choice = sources[index].choices.firstIndex(where: { $0.id == choiceID }) {
+            // Sent again, it may be of another region: the new values are shown.
+            sources[index].choices[choice] = SpectrumChoice(id: choiceID, name: name, spectrum: spectrum)
+            let id = sources[index].id
+            if selectedID == id { replot() } else { selectedID = id }
+            return sources[index]
         }
         let source = SpecSource(url: url, identity: identity(url),
                                 choices: [SpectrumChoice(id: choiceID, name: name, spectrum: spectrum)])
@@ -367,12 +368,16 @@ final class SpecViewerModel {
 
     /// Closes a source of any kind.
     func close(_ sourceID: SpecSource.ID) {
+        let shownBefore = selected?.id
         sources.removeAll { $0.id == sourceID }
         images.removeAll { $0.id == sourceID }
         photometry.removeAll { $0.id == sourceID }
-        if selectedID == sourceID { selectedID = sources.last?.id ?? images.last?.id ?? photometry.last?.id }
+        if selectedID == sourceID {
+            selectedID = sources.last?.id ?? images.last?.id ?? photometry.last?.id
+        } else if selected?.id != shownBefore {
+            showAfresh()
+        }
         if isEmpty { document.send(.close) }
-        refreshPlot()
     }
 
     // MARK: - The plot

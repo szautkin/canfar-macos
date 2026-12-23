@@ -19,8 +19,7 @@ extension FITSViewerModel {
         guard let grid = displayGrid, let transform = displayTransform(canvasSize: canvasSize) else { return nil }
         // Each corner, as the view may be turned or flipped.
         let corners = [start, CGPoint(x: end.x, y: start.y), CGPoint(x: start.x, y: end.y), end].map(transform.screenToImage)
-        let xs = corners.map(\.x), ys = corners.map(\.y)
-        let box = CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
+        let box = CGRect.bounding(corners)
             .intersection(CGRect(x: 0, y: 0, width: grid.width, height: grid.height))
         guard !box.isNull, box.width > 0, box.height > 0 else { return nil }
         let left = box.minX.rounded(.down), right = box.maxX.rounded(.up)
@@ -36,6 +35,13 @@ extension FITSViewerModel {
         areaBand = nil
         guard let region = areaRegion(from: start, to: end, canvasSize: canvasSize) else {
             return String(localized: "That area is off the image")
+        }
+        // Too small a box would open Export Figure only to be refused there.
+        if let grid = displayGrid, case .box(_, _, let width, let height) = region {
+            let least = min(Double(FITSFigureFraming.minimumSide), Double(grid.width), Double(grid.height))
+            if width < least || height < least {
+                return String(localized: "That area is too small: drag over at least \(Int(least)) × \(Int(least)) pixels")
+            }
         }
         if canvas?.tool == .selectArea { canvas?.tool = .pan }
         figureRegion = region

@@ -19,7 +19,14 @@ struct MarksPanel: View {
     @State private var confirmingClear = false
     /// A colour being dragged in the picker; applied once it settles, so a
     /// drag across the wheel is one write, not sixty.
-    @State private var pendingColour: Color?
+    @State private var pendingColour: PendingColour?
+
+    /// A picked colour and what it was picked for.
+    private struct PendingColour: Equatable {
+        var colour: Color
+        let target: MarkStore.Target?
+        let id: String?
+    }
 
     var body: some View {
         let marks = target.map(editor.marks(on:)) ?? []
@@ -55,7 +62,8 @@ struct MarksPanel: View {
 
             styleRow
 
-            if marks.count > 3 {
+            // Also while a filter is on: it must stay where it can be cleared.
+            if marks.count > 3 || !filter.isEmpty {
                 TextField("Filter marks…", text: $filter)
                     .textFieldStyle(.roundedBorder)
                     .controlSize(.small)
@@ -100,16 +108,19 @@ struct MarksPanel: View {
             Button("Remove All", role: .destructive) { if let target { editor.clear(target) } }
         }
         .task(id: pendingColour) {
-            guard let colour = pendingColour else { return }
+            guard pendingColour != nil else { return }
             try? await Task.sleep(for: .milliseconds(250))
             guard !Task.isCancelled else { return }
-            if let hex = colour.hexString {
-                var style = editor.style(on: target)
-                style.colour = hex
-                editor.applyStyle(style, on: target)
-            }
-            pendingColour = nil
+            applyPendingColour()
         }
+        .onChange(of: target) { _, _ in filter = "" }
+        .onDisappear { applyPendingColour() }
+    }
+
+    private func applyPendingColour() {
+        guard let pending = pendingColour else { return }
+        pendingColour = nil
+        if let hex = pending.colour.hexString { editor.applyColour(hex, to: pending.id, on: pending.target) }
     }
 
     // MARK: - Pieces
@@ -132,9 +143,17 @@ struct MarksPanel: View {
     @ViewBuilder
     private var colourAndBold: some View {
         let style = editor.style(on: target)
+        let id = target.flatMap(editor.selectedID(on:))
         ColorPicker("Colour", selection: Binding(
-            get: { pendingColour ?? Color(hex: style.colour) },
-            set: { pendingColour = $0 }), supportsOpacity: false)
+            get: {
+                if let pending = pendingColour, pending.target == target, pending.id == id { return pending.colour }
+                return Color(hex: style.colour)
+            },
+            set: { colour in
+                // A pick still waiting for another mark goes to it now.
+                if pendingColour?.target != target || pendingColour?.id != id { applyPendingColour() }
+                pendingColour = PendingColour(colour: colour, target: target, id: id)
+            }), supportsOpacity: false)
             .labelsHidden()
             .help("Mark colour")
         Toggle(isOn: Binding(get: { style.bold }, set: { v in restyle { $0.bold = v } })) {

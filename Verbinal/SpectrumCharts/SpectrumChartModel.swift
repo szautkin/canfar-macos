@@ -49,10 +49,8 @@ extension SpectrumChartModel {
     /// The whole spectral axis in the shown unit — from the spectrum, not
     /// the prepared plot, which lags a unit change while it is made again.
     var shownFullRange: ClosedRange<Double>? {
-        guard let spectrum = selectedSpectrum, let range = spectrum.spectralRange, let unit = shownSpectralUnit,
-              let a = SpectralUnit.convert(range.lowerBound, from: spectrum.spectralUnit, to: unit),
-              let b = SpectralUnit.convert(range.upperBound, from: spectrum.spectralUnit, to: unit) else { return nil }
-        return min(a, b)...max(a, b)
+        guard let spectrum = selectedSpectrum, let range = spectrum.spectralRange, let unit = shownSpectralUnit else { return nil }
+        return SpectralUnit.convert(range, from: spectrum.spectralUnit, to: unit)
     }
 
     /// Flux units the selected spectrum can be shown in: its own, and the
@@ -76,8 +74,8 @@ extension SpectrumChartModel {
     func useVelocity(from mark: Mark) -> Bool {
         guard mark.kind == .line, mark.anchor.space == .spectral, mark.anchor.x > 0, let spectrum = selectedSpectrum else { return false }
         let name = mark.text.isEmpty ? String(localized: "the marked line") : mark.text
-        display.velocityLine = SpecDisplay.VelocityLine(name: name, metres: mark.anchor.x)
         guard let unit = SpectralUnit.velocityChoices(for: spectrum, line: (name: name, metres: mark.anchor.x)).first else { return false }
+        display.velocityLine = SpecDisplay.VelocityLine(name: name, metres: mark.anchor.x)
         setSpectralUnit(unit)
         return true
     }
@@ -93,15 +91,10 @@ extension SpectrumChartModel {
     /// Shows the spectral axis in `unit` (nil: the spectrum's own), keeping
     /// what is in view: the range and the band move with the unit.
     func setSpectralUnit(_ unit: SpectralUnit?) {
-        guard let from = shownSpectralUnit else { return }
+        guard unit != display.spectralUnit, let from = shownSpectralUnit else { return }
         let to = unit ?? selectedSpectrum?.spectralUnit ?? from
-        func convert(_ range: ClosedRange<Double>?) -> ClosedRange<Double>? {
-            guard let range, let a = SpectralUnit.convert(range.lowerBound, from: from, to: to),
-                  let b = SpectralUnit.convert(range.upperBound, from: from, to: to) else { return nil }
-            return min(a, b)...max(a, b)
-        }
-        display.xRange = convert(display.xRange)
-        display.band = convert(display.band)
+        display.xRange = display.xRange.flatMap { SpectralUnit.convert($0, from: from, to: to) }
+        display.band = display.band.flatMap { SpectralUnit.convert($0, from: from, to: to) }
         display.spectralUnit = unit
         refreshPlot()
     }
@@ -116,6 +109,7 @@ extension SpectrumChartModel {
 
     /// Shows the flux in `unit` (nil: the spectrum's own); the flux range starts afresh.
     func setFluxUnit(_ unit: FluxUnit?) {
+        guard unit != display.fluxUnit else { return }
         display.fluxUnit = unit
         display.yRange = nil
         refreshPlot()
@@ -145,7 +139,7 @@ extension SpectrumChartModel {
 
     /// Zooms the spectral axis by `factor` (below 1 is in) around `x`.
     func zoom(by factor: Double, around x: Double) {
-        guard let full = shownFullRange else { return }
+        guard x.isFinite, let full = shownFullRange else { return }
         let range = display.xRange ?? full
         let span = (range.upperBound - range.lowerBound) * factor
         let minimum = (full.upperBound - full.lowerBound) * 1e-6
@@ -164,6 +158,8 @@ extension SpectrumChartModel {
         guard span.isFinite, span > 0 else { return }
         let share = (y - shown.lowerBound) / (shown.upperBound - shown.lowerBound)
         let low = y - share * span
+        // Zoomed far in, the span is lost in the numbers' last digit: a range with no height draws nothing.
+        guard low.isFinite, (low + span).isFinite, low + span > low else { return }
         display.yRange = low...(low + span)
     }
 
@@ -171,6 +167,7 @@ extension SpectrumChartModel {
     func pan(by fraction: Double) {
         guard let full = shownFullRange, let range = display.xRange else { return }
         let shift = (range.upperBound - range.lowerBound) * fraction
+        guard shift.isFinite else { return }
         display.xRange = Self.clamped((range.lowerBound + shift)...(range.upperBound + shift), within: full)
     }
 
@@ -193,5 +190,14 @@ extension SpectrumChartModel {
         let span = min(range.upperBound - range.lowerBound, full.upperBound - full.lowerBound)
         let low = min(max(range.lowerBound, full.lowerBound), full.upperBound - span)
         return low...(low + span)
+    }
+}
+
+extension SpectralUnit {
+    /// The stretch `range` (in `from`) is in `to`, low end first; nil when an end is no place there.
+    static func convert(_ range: ClosedRange<Double>, from: SpectralUnit, to: SpectralUnit) -> ClosedRange<Double>? {
+        guard let a = convert(range.lowerBound, from: from, to: to),
+              let b = convert(range.upperBound, from: from, to: to) else { return nil }
+        return min(a, b)...max(a, b)
     }
 }

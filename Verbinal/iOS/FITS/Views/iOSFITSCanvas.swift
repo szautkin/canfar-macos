@@ -76,28 +76,28 @@ struct iOSFITSCanvas: View {
                     onPress: { phase in press(phase, canvas: canvas) },
                     onHover: { location in hover(location, canvas: canvas) })
             }
-            .onAppear { model.lastCanvasSize = canvas }
-            .onChange(of: canvas) { _, newSize in
-                let wasFitted = model.isFitted(canvasSize: model.lastCanvasSize)
-                model.lastCanvasSize = newSize
-                if wasFitted { model.fitToWindow(canvasSize: newSize) }
-            }
+            .onAppear { adopt(canvas) }
+            .onChange(of: canvas) { _, newSize in adopt(newSize) }
+            // Another tab's image may have been fitted to another size, or to none.
+            .onChange(of: model.id) { _, _ in adopt(canvas) }
             .onChange(of: model.renderedImage != nil) { _, drawn in
                 if drawn, model.viewport == FITSViewport() { model.fitToWindow(canvasSize: canvas) }
             }
         }
     }
 
+    /// Takes the canvas's size; an image fitted to the one before stays fitted.
+    private func adopt(_ canvas: CGSize) {
+        guard canvas != model.lastCanvasSize else { return }
+        let wasFitted = model.isFitted(canvasSize: model.lastCanvasSize)
+        model.lastCanvasSize = canvas
+        if wasFitted { model.fitToWindow(canvasSize: canvas) }
+    }
+
     // MARK: - Drawing
 
     private func picture(_ image: CGImage, size: CGSize, canvas: CGSize) -> some View {
-        Image(decorative: image, scale: 1)
-            .resizable()
-            .interpolation(model.viewport.zoom >= 2 ? .none : .medium)
-            .frame(width: size.width * model.viewport.zoom, height: size.height * model.viewport.zoom)
-            .scaleEffect(x: model.viewport.flipX ? -1 : 1, y: 1)
-            .rotationEffect(.radians(model.viewport.rotation))
-            .position(x: canvas.width / 2 + model.viewport.panX, y: canvas.height / 2 + model.viewport.panY)
+        iOSFITSImageLayer(image: image, size: size, viewport: model.viewport, canvas: canvas)
             .accessibilityLabel(Text(model.displayName))
     }
 
@@ -109,6 +109,7 @@ struct iOSFITSCanvas: View {
             if let transform = host.blinkTransform {
                 Image(decorative: overlay, scale: 1)
                     .resizable()
+                    .interpolation(model.viewport.zoom >= 2 ? .none : .medium)
                     .frame(width: size.width, height: size.height)
                     .scaleEffect(x: transform.scaleX < 0 ? -1 : 1, y: 1, anchor: .center)
                     .rotationEffect(.radians(transform.rotation))
@@ -119,6 +120,7 @@ struct iOSFITSCanvas: View {
             } else {
                 Image(decorative: overlay, scale: 1)
                     .resizable()
+                    .interpolation(model.viewport.zoom >= 2 ? .none : .medium)
                     .frame(width: size.width * model.viewport.zoom, height: size.height * model.viewport.zoom)
                     .scaleEffect(x: model.viewport.flipX ? -1 : 1, y: 1)
                     .rotationEffect(.radians(model.viewport.rotation))
@@ -162,7 +164,7 @@ struct iOSFITSCanvas: View {
             manipulation = nil
             model.onZoomChanged?()
             guard turned, let wcs = model.wcs else { return }
-            let north = -wcs.northAngle * .pi / 180
+            let north = wcs.northUpRotation(flipX: model.viewport.flipX)
             if abs(remainder(model.viewport.rotation - north, 2 * .pi)) < 5 * .pi / 180 { model.applyNorthUp() }
         }
     }
@@ -211,6 +213,25 @@ struct iOSFITSCanvas: View {
         guard point.x >= 0, point.y >= 0, point.x < size.width, point.y < size.height else { probe = nil; return }
         model.updateCursorInfo(at: point)
         probe = location
+    }
+}
+
+/// The image where the view's viewport puts it: on screen, and in the
+/// picture shared of it.
+struct iOSFITSImageLayer: View {
+    let image: CGImage
+    let size: CGSize
+    let viewport: FITSViewport
+    let canvas: CGSize
+
+    var body: some View {
+        Image(decorative: image, scale: 1)
+            .resizable()
+            .interpolation(viewport.zoom >= 2 ? .none : .medium)
+            .frame(width: size.width * viewport.zoom, height: size.height * viewport.zoom)
+            .scaleEffect(x: viewport.flipX ? -1 : 1, y: 1)
+            .rotationEffect(.radians(viewport.rotation))
+            .position(x: canvas.width / 2 + viewport.panX, y: canvas.height / 2 + viewport.panY)
     }
 }
 
@@ -264,7 +285,8 @@ struct iOSLoupe: View {
     private var readout: String {
         let value = model.pixelValueText(atDisplay: point) ?? "—"
         guard let wcs = model.wcs, let height = model.imageSize?.height else { return value }
-        let (ra, dec) = wcs.pixelToWorld(x: point.x, y: FITSViewerModel.displayToFITSY(point.y, naxis2: Int(height)))
+        let at = FITSViewerModel.fitsPixel(atDisplay: point, naxis2: Int(height))
+        let (ra, dec) = wcs.pixelToWorld(x: at.x, y: at.y)
         return "\(value) · \(Sexagesimal.readoutHMS(degrees: ra)) \(Sexagesimal.readoutDMS(degrees: dec))"
     }
 }
@@ -294,11 +316,12 @@ struct iOSCompassRose: View {
         guard let wcs = model.wcs else { return nil }
         let height = Int(size.height)
         let centre = CGPoint(x: size.width / 2, y: size.height / 2)
-        let (ra, dec) = wcs.pixelToWorld(x: centre.x, y: FITSViewerModel.displayToFITSY(centre.y, naxis2: height))
+        let at = FITSViewerModel.fitsPixel(atDisplay: centre, naxis2: height)
+        let (ra, dec) = wcs.pixelToWorld(x: at.x, y: at.y)
         let step = max(wcs.pixelScaleArcsec, 0.01) * 20 / 3600
         func screenVector(ra: Double, dec: Double) -> CGVector? {
             guard let pixel = wcs.worldToPixel(ra: ra, dec: dec) else { return nil }
-            let display = CGPoint(x: pixel.x, y: FITSViewerModel.displayToFITSY(pixel.y, naxis2: height))
+            let display = FITSViewerModel.displayPoint(ofFITS: pixel, naxis2: height)
             let from = model.imageToScreen(centre, imgSize: size, canvasSize: canvas)
             let to = model.imageToScreen(display, imgSize: size, canvasSize: canvas)
             let dx = to.x - from.x, dy = to.y - from.y, length = (dx * dx + dy * dy).squareRoot()

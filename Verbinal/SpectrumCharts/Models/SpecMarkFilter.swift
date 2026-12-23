@@ -22,7 +22,10 @@ struct SpecMarkFilter: Equatable, Sendable {
     var isActive: Bool { !words.isEmpty || kind != .all || author != .anyone }
 
     /// `mark` is one looked for, its place read in `unit`.
-    func matches(_ mark: Mark, in unit: SpectralUnit) -> Bool {
+    func matches(_ mark: Mark, in unit: SpectralUnit) -> Bool { matches(mark, words: words, in: unit) }
+
+    /// `words` are `self.words`, folded once for a list of marks.
+    fileprivate func matches(_ mark: Mark, words: [String], in unit: SpectralUnit) -> Bool {
         switch kind {
         case .all: break
         case .lines: guard mark.kind == .line else { return false }
@@ -34,7 +37,8 @@ struct SpecMarkFilter: Equatable, Sendable {
         case .mine: guard mark.author != .agent else { return false }
         case .assistant: guard mark.author == .agent else { return false }
         }
-        return MarkSummary.holds(mark, words, place: SpectralMarks.place(of: mark, in: unit))
+        // No words: no place to write out for each mark.
+        return words.isEmpty || MarkSummary.holds(mark, words, place: SpectralMarks.place(of: mark, in: unit))
     }
 }
 
@@ -57,8 +61,13 @@ struct SpecMarkList: Equatable {
     init(marks: [Mark], filter: SpecMarkFilter, unit: SpectralUnit) {
         all = SpectralMarks.sorted(marks.filter { $0.anchor.space == .spectral }, in: unit)
         guard filter.isActive else { shown = all; dimmed = []; return }
-        shown = all.filter { filter.matches($0, in: unit) }
-        let kept = Set(shown.map(\.id))
-        dimmed = Set(all.map(\.id)).subtracting(kept)
+        let words = filter.words
+        var kept: [Mark] = []
+        var left: Set<String> = []
+        for mark in all {
+            if filter.matches(mark, words: words, in: unit) { kept.append(mark) } else { left.insert(mark.id) }
+        }
+        shown = kept
+        dimmed = left
     }
 }

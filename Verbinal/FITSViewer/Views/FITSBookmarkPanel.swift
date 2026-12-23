@@ -18,6 +18,12 @@ struct FITSBookmarkPanel: View {
         return store.bookmarks(for: url)
     }
 
+    private func goTo(_ bookmark: CoordinateBookmark) {
+        if let refusal = model.goToCoordinate(ra: bookmark.ra, dec: bookmark.dec).refusal {
+            toast?.show(refusal, isError: true)
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
@@ -26,12 +32,7 @@ struct FITSBookmarkPanel: View {
                 Spacer()
                 // Save current crosshair
                 Button {
-                    guard !model.crosshairRA.isEmpty,
-                          let wcs = model.wcs,
-                          let pixel = model.crosshairPixel,
-                          let hdu = model.selectedHDU else { return }
-                    let fitsY = FITSViewerModel.displayToFITSY(pixel.y, naxis2: hdu.header.naxis2)
-                    let (ra, dec) = wcs.pixelToWorld(x: pixel.x, y: fitsY)
+                    guard let ra = model.crosshairRADeg, let dec = model.crosshairDecDeg else { return }
                     let resolvedLabel = labelText.trimmingCharacters(in: .whitespaces).isEmpty
                         ? "\(model.crosshairRA) \(model.crosshairDec)"
                         : labelText.trimmingCharacters(in: .whitespaces)
@@ -48,12 +49,13 @@ struct FITSBookmarkPanel: View {
                 }
                 .accessibilityLabel(Text("Save a bookmark at the crosshair"))
                 .buttonStyle(.borderless)
-                .disabled(model.crosshairRA.isEmpty)
+                // A sky bookmark: an image without WCS has none to keep.
+                .disabled(model.crosshairRADeg == nil)
                 .help("Save current crosshair position")
             }
             .padding(.horizontal, 8)
 
-            if model.crosshairPixel != nil {
+            if model.crosshairRADeg != nil {
                 TextField("Label (optional)", text: $labelText)
                     .textFieldStyle(.roundedBorder)
                     .font(.caption2)
@@ -82,13 +84,10 @@ struct FITSBookmarkPanel: View {
                     }
                     .contentShape(Rectangle())
                     .onTapGesture {
-                        // Go to this coordinate
-                        model.goToCoordinate(ra: bookmark.ra, dec: bookmark.dec)
+                        goTo(bookmark)
                     }
                     .contextMenu {
-                        Button("Go To") {
-                            model.goToCoordinate(ra: bookmark.ra, dec: bookmark.dec)
-                        }
+                        Button("Go To") { goTo(bookmark) }
                         Button("Delete", role: .destructive) {
                             store.delete(bookmark)
                         }

@@ -26,10 +26,11 @@ struct SpecSourceFactsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            let asRead = source.asRead.map { SourceFacts.shown($0, said: SourceFacts()) } ?? []
             ForEach(source.shownFacts, id: \.name) { fact in
                 VStack(alignment: .leading, spacing: 3) {
                     Text(Self.title(fact.name)).font(.caption).foregroundStyle(.secondary)
-                    picker(fact)
+                    picker(fact, file: asRead.first { $0.name == fact.name })
                     if fact.origin != .read {
                         // An assistant's word is its own, with the robot (the person, 2026-11-12).
                         HStack(spacing: 4) {
@@ -48,13 +49,15 @@ struct SpecSourceFactsSection: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func picker(_ fact: SourceFacts.Shown) -> some View {
-        let file = source.asRead.map { SourceFacts.shown($0, said: SourceFacts()) }?.first { $0.name == fact.name }
+    private func picker(_ fact: SourceFacts.Shown, file: SourceFacts.Shown?) -> some View {
         let chosen: Choice = fact.origin == .said || fact.origin == .overridden ? .said(fact.value) : .file
+        var values = Self.values(fact.name, of: source)
+        // A tool may say a unit the menu does not list: without its own item the picker is blank.
+        if case .said(let said) = chosen, !values.contains(said) { values.append(said) }
         return Picker(Self.title(fact.name), selection: Binding(get: { chosen }, set: { say(Self.facts(source.facts, fact.name, $0)) })) {
             Text(file.map(Self.fileChoice) ?? "").tag(Choice.file)
             Divider()
-            ForEach(Self.values(fact.name, of: source), id: \.self) { value in
+            ForEach(values, id: \.self) { value in
                 Text(Self.value(fact.name, value)).tag(Choice.said(value))
             }
         }

@@ -145,6 +145,9 @@ struct SpecPlotPane<Empty: View>: View {
                 SpecPhotometryPlot(photometry: photometry)
             } else if let image = model.selectedImage {
                 SpecImagePane(image: image)
+            } else if model.selected == nil {
+                // Only images or tables are open and none is picked: no plot is on its way.
+                ContentUnavailableView("No source", systemImage: "chart.xyaxis.line")
             } else {
                 spectrumPane
             }
@@ -152,7 +155,7 @@ struct SpecPlotPane<Empty: View>: View {
         .uiPresented("Export Spectrum", .sheet, isPresented: $exporting)
         .sheet(isPresented: $exporting) {
             let actions = marks
-            SpecExportView(model: model, marks: actions.list.shown, selectedMark: actions.selected)
+            SpecExportView(model: model, marks: actions.list.shown, selectedMark: actions.selected, overlay: overlay)
         }
     }
 
@@ -217,7 +220,7 @@ struct SpecSourcePane<Actions: View>: View {
                 if let file = model.sourceFile(source.id) { actions(file) }
                 SpecSourceDetail(source: source, focus: marks.selected, choose: { model.choose($0, of: source.id) },
                                  say: { model.setFacts($0, of: source.id) }) {
-                    SpecMarksSection(filter: Bindable(model).display.markFilter, list: marks.list,
+                    SpecMarksSection(filter: $model.display.markFilter, list: marks.list,
                                      unit: model.shownSpectralUnit ?? source.spectrum?.spectralUnit ?? .angstroms,
                                      selected: marks.selected, elsewhere: marks.elsewhere(),
                                      select: { marks.select($0) }, selectElsewhere: { marks.select($0, in: $1) },
@@ -259,7 +262,11 @@ struct SpecProblemBanner: View {
                 Text(problem.message).font(.callout).lineLimit(3)
                 Spacer()
                 if let remedy = model.openRemedy {
-                    Button("These Magnitudes Are AB") { Task { await model.openItem(remedy.url, said: remedy.facts) } }
+                    Button("These Magnitudes Are AB") {
+                        // Taken back at once: a second click would open the file twice.
+                        model.openRemedy = nil
+                        Task { await model.openItem(remedy.url, said: remedy.facts) }
+                    }
                         .buttonStyle(.bordered)
                         .help("Opens it, its magnitudes taken as AB on your word: shown as said by you")
                         .pointable("\(idPrefix).open.magnitudesAB")

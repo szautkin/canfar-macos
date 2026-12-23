@@ -13,6 +13,8 @@ struct FITSRenderControlsView: View {
     var marks: MarkStore?
     /// The viewer's canvas — its tool is Select Area's (plan 38).
     var canvas: MarkEditor?
+    /// Esc is the blink's Stop button's while one runs.
+    var isBlinking = false
     @State private var goToRA: String = ""
     @State private var goToDec: String = ""
     @Environment(\.fitsToast) private var toast
@@ -56,12 +58,7 @@ struct FITSRenderControlsView: View {
                             .scaleEffect(0.6)
                     }
                     Spacer()
-                    Button("Auto") {
-                        let cuts = FITSParser.autoCut(pixels: model.pixels)
-                        model.renderParams.minCut = cuts.min
-                        model.renderParams.maxCut = cuts.max
-                        model.renderImage()
-                    }
+                    Button("Auto") { Task { await model.applyAutoCut() } }
                     .font(.caption2)
                     .buttonStyle(.bordered)
                     .controlSize(.mini)
@@ -74,49 +71,37 @@ struct FITSRenderControlsView: View {
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                             .frame(width: 28, alignment: .trailing)
-                        Slider(
-                            value: Bindable(model).renderParams.minCut,
-                            in: cutRange
-                        )
-                        .onChange(of: model.renderParams.minCut) { _, _ in model.renderImageDebounced() }
-                        TextField("", value: Bindable(model).renderParams.minCut, format: .number)
+                        Slider(value: cut(\.minCut), in: cutRange)
+                        TextField("", value: cut(\.minCut), format: .number)
                             .textFieldStyle(.roundedBorder)
                             .font(.system(.caption2, design: .monospaced))
                             .frame(width: 80)
-                            .onSubmit { model.renderImage() }
-                        Stepper("", value: Bindable(model).renderParams.minCut, in: cutRange, step: cutStep)
+                        Stepper("", value: cut(\.minCut), in: cutRange, step: cutStep)
                             .labelsHidden()
                             .controlSize(.mini)
                             // Named for a person and an assistant: it had no name (handout 75).
                             .accessibilityLabel(Text("Min cut step"))
-                            .onChange(of: model.renderParams.minCut) { _, _ in model.renderImageDebounced() }
                     }
                     HStack(spacing: 4) {
                         Text("Max")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                             .frame(width: 28, alignment: .trailing)
-                        Slider(
-                            value: Bindable(model).renderParams.maxCut,
-                            in: cutRange
-                        )
-                        .onChange(of: model.renderParams.maxCut) { _, _ in model.renderImageDebounced() }
-                        TextField("", value: Bindable(model).renderParams.maxCut, format: .number)
+                        Slider(value: cut(\.maxCut), in: cutRange)
+                        TextField("", value: cut(\.maxCut), format: .number)
                             .textFieldStyle(.roundedBorder)
                             .font(.system(.caption2, design: .monospaced))
                             .frame(width: 80)
-                            .onSubmit { model.renderImage() }
-                        Stepper("", value: Bindable(model).renderParams.maxCut, in: cutRange, step: cutStep)
+                        Stepper("", value: cut(\.maxCut), in: cutRange, step: cutStep)
                             .labelsHidden()
                             .controlSize(.mini)
                             .accessibilityLabel(Text("Max cut step"))
-                            .onChange(of: model.renderParams.maxCut) { _, _ in model.renderImageDebounced() }
                     }
                 }
                 // Cut window width — helps the astronomer gauge contrast
                 HStack {
                     Spacer()
-                    Text("Window: \(cutWindow, specifier: "%.1f")")
+                    Text("Window: \(String(format: "%.3g", cutWindow))")
                         .font(.system(.caption2, design: .monospaced))
                         .foregroundStyle(.tertiary)
                         .monospacedDigit()
@@ -182,7 +167,7 @@ struct FITSRenderControlsView: View {
                         }
                         #endif
                         Button("Clear") { model.clearCrosshair() }
-                            .keyboardShortcut(.escape, modifiers: [])
+                            .keyboardShortcut(clearTakesEscape ? KeyboardShortcut(.escape, modifiers: []) : nil)
                     }
                     .font(.caption2)
                     .buttonStyle(.bordered)
@@ -248,13 +233,8 @@ struct FITSRenderControlsView: View {
                                 toast?.show(String(localized: "Enter RA and Dec in degrees or sexagesimal"), isError: true)
                                 return
                             }
-                            switch model.goToCoordinate(ra: ra, dec: dec) {
-                            case .centred:
-                                break
-                            case .offImage(let x, let y):
-                                toast?.show(String(localized: "Outside the image, at pixel \(Int(x.rounded())), \(Int(y.rounded()))"), isError: true)
-                            case .unplaceable:
-                                toast?.show(String(localized: "That position has no pixel on this image"), isError: true)
+                            if let refusal = model.goToCoordinate(ra: ra, dec: dec).refusal {
+                                toast?.show(refusal, isError: true)
                             }
                         }
                         .buttonStyle(.bordered)
@@ -346,6 +326,24 @@ struct FITSRenderControlsView: View {
     }
     #endif
 
+    /// A cut as its slider, field and stepper set it: a change is drawn once,
+    /// after the drag's wait. Another writer of the cuts draws for itself.
+    private func cut(_ path: WritableKeyPath<FITSRenderParams, Float>) -> Binding<Float> {
+        Binding(get: { model.renderParams[keyPath: path] }, set: { value in
+            guard value != model.renderParams[keyPath: path] else { return }
+            model.renderParams[keyPath: path] = value
+            model.renderImageDebounced()
+        })
+    }
+
+    /// Esc stops a blink, or puts down a mark tool or a picked-out mark,
+    /// before it clears the crosshair.
+    private var clearTakesEscape: Bool {
+        guard !isBlinking else { return false }
+        guard let canvas else { return true }
+        return canvas.tool == .pan && model.markTarget.flatMap { canvas.selectedID(on: $0) } == nil
+    }
+
     private var cutRange: ClosedRange<Float> {
         model.pixelRangeDegenerate ? 0...1 : model.pixelMin...model.pixelMax
     }
@@ -357,11 +355,11 @@ struct FITSRenderControlsView: View {
 
     /// Stepper increment: 1% of the *current cut window*, not the full pixel range.
     /// As the astronomer narrows the cuts to find faint features, the step auto-refines.
-    /// Floor at 0.1 to allow fine control on narrow-band calibration data (window < 10 ADU).
+    /// No floor but zero's: calibrated data can span far less than 0.1.
     private var cutStep: Float.Stride {
         let window = cutWindow
         guard window > 0 else { return 1 }
-        return Float.Stride(max(window / 100, 0.1))
+        return Float.Stride(max(window / 100, .leastNormalMagnitude))
     }
 
     private func zoomLabel(_ level: Double) -> String {

@@ -27,7 +27,10 @@ enum FITSFigureRegion: Codable, Hashable, Sendable {
         switch self {
         case .image: return "the whole image"
         case .view: return "the view on screen"
-        case .box(let x, let y, let w, let h): return "pixels \(Int(x))…\(Int(x + w)) × \(Int(y))…\(Int(y + h))"
+        case .box(let x, let y, let w, let h):
+            // Not through `Int`: a number too large for one would stop the app.
+            func n(_ value: Double) -> String { String(format: "%.0f", value.rounded(.towardZero)) }
+            return "pixels \(n(x))…\(n(x + w)) × \(n(y))…\(n(y + h))"
         case .sky(let ra, let dec, let r):
             return "a \(FITSFigureFraming.angle(arcsec: r * 3600)) circle at \(Sexagesimal.searchPair(ra: ra, dec: dec) ?? "\(ra), \(dec)")"
         case .mark(let id): return "mark \(id)"
@@ -165,13 +168,13 @@ extension FITSViewerModel {
         case .image:
             return whole
         case .view:
-            guard let transform = displayTransform(canvasSize: lastCanvasSize), lastCanvasSize.width > 0 else {
+            guard let transform = displayTransform(canvasSize: lastCanvasSize),
+                  lastCanvasSize.width > 0, lastCanvasSize.height > 0 else {
                 throw FITSFigureProblem(kind: .nothingOpen, message: "The FITS viewer has not been laid out yet — open it first")
             }
             let (w, h) = (lastCanvasSize.width, lastCanvasSize.height)
             let corners = [CGPoint.zero, CGPoint(x: w, y: 0), CGPoint(x: 0, y: h), CGPoint(x: w, y: h)].map(transform.screenToImage)
-            let xs = corners.map(\.x), ys = corners.map(\.y)
-            wanted = CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
+            wanted = CGRect.bounding(corners)
         case .box(let x, let y, let width, let height):
             guard width > 0, height > 0, [x, y, width, height].allSatisfy(\.isFinite) else {
                 throw FITSFigureProblem(kind: .badRegion, message: "a box needs a width and height greater than zero")
@@ -182,7 +185,7 @@ extension FITSViewerModel {
             guard let wcs, wcs.pixelScaleArcsec > 0 else {
                 throw FITSFigureProblem(kind: .badRegion, message: "this image has no WCS, so a sky region has no place on it — use a box or the view")
             }
-            guard radius > 0, let centre = placement.displayPoint(Mark.Anchor(space: .sky, x: ra, y: dec)) else {
+            guard radius > 0, radius.isFinite, ra.isFinite, dec.isFinite, let centre = placement.displayPoint(Mark.Anchor(space: .sky, x: ra, y: dec)) else {
                 throw FITSFigureProblem(kind: .badRegion, message: "that sky position and radius have no place on this image")
             }
             let r = radius * 3600 / wcs.pixelScaleArcsec
@@ -235,12 +238,21 @@ extension FITSViewerModel {
             throw FITSFigureProblem(kind: .nothingOpen, message: "No rendered FITS image is open in the viewer")
         }
         let rect = try figureRect(region, marks: marks)
-        // The rendered image is the grid at `k` rendered pixels per image pixel.
-        let k = CGFloat(rendered.width) / CGFloat(grid.width)
-        let cut = CGRect(x: rect.minX * k, y: rect.minY * k, width: rect.width * k, height: rect.height * k).integral
-        guard let content = k == 1 && rect.size == CGSize(width: grid.width, height: grid.height) ? rendered : rendered.cropping(to: cut) else {
+        // The rendered image is the grid at `kx` by `ky` rendered pixels per
+        // image pixel: the two differ by how each side rounded.
+        let kx = CGFloat(rendered.width) / CGFloat(grid.width)
+        let ky = CGFloat(rendered.height) / CGFloat(grid.height)
+        let cut = CGRect(x: rect.minX * kx, y: rect.minY * ky, width: rect.width * kx, height: rect.height * ky).integral
+        guard let content = kx == 1 && ky == 1 && rect.size == CGSize(width: grid.width, height: grid.height) ? rendered : rendered.cropping(to: cut) else {
             throw FITSFigureProblem(kind: .badRegion, message: "that region could not be cut from the image")
         }
         return FITSFigure(content: content, rect: rect, legend: figureLegend(for: rect), marks: marks, placement: markPlacement)
+    }
+}
+
+extension CGRect {
+    /// The smallest rectangle that holds `points`.
+    static func bounding(_ points: [CGPoint]) -> CGRect {
+        points.reduce(CGRect.null) { $0.union(CGRect(origin: $1, size: .zero)) }
     }
 }

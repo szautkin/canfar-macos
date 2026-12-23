@@ -1,0 +1,161 @@
+{
+ "batch": "P5-B09",
+ "findings": [
+  {
+   "id": "NR-P5-087",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/SpectrumCharts/Views/SpecPlotToolbar.swift",
+   "title": "spectralMenu ticks two items simultaneously when the file's own unit is explicitly selected",
+   "status": "already-ok",
+   "note": "SpecMenuChoices.swift (commit 4b3427d2): the file's item is ticked on `display.spectralUnit == nil`, the list's only when a unit was chosen, so one tick."
+  },
+  {
+   "id": "NR-P5-088",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/SpectrumCharts/Views/SpectrumOverview.swift",
+   "title": "SpectrumOverview lacks clipping and clamps right-edge window past width, bleeding spikes and creating negative dim rects",
+   "status": "fixed",
+   "note": "An ImageRenderer check showed a Canvas does draw past its frame: the strip is clipped, and the window is kept inside it, at least 2 pt wide."
+  },
+  {
+   "id": "NR-P5-089",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/SpectrumCharts/Views/SpectrumPlotView.swift",
+   "title": "Esc key in Select Band mode is swallowed by area.disarm and never clears band or returns to Move",
+   "status": "fixed",
+   "note": "With Select Band armed the capture view kept Esc for disarm. disarm now does the same band-then-Move steps, unless Esc just let go of a drag."
+  },
+  {
+   "id": "NR-P5-090",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/SpectrumCharts/Views/SpectrumPlotView.swift",
+   "title": "Unclamped band drag allows zero-width or out-of-range bands and unclipped cursor/drag rendering bleeds outside plot",
+   "status": "fixed",
+   "note": "Band ends are held to the plot, an up-and-down drag makes none, and the box, cursor line and dot are clipped to the plot."
+  },
+  {
+   "id": "NR-P5-091",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/SpectrumCharts/Views/SpectrumPlotView.swift",
+   "title": "drawOverlay passes non-finite (NaN/Inf) coordinates into CoreGraphics Path without gap handling",
+   "status": "fixed",
+   "note": "A non-finite value breaks the overlay's trace instead of entering the path. No y-count guard: zip covers it and x and y are made together."
+  },
+  {
+   "id": "NR-P5-092",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/SpectrumCharts/Views/SpectrumPlotView.swift",
+   "title": "drawMarks lacks viewport filtering, bleeding off-screen labels and hiding partially visible band labels",
+   "status": "fixed",
+   "note": "Marks wholly out of view are neither drawn nor given a label row; a band begun left of the view is named at the edge."
+  },
+  {
+   "id": "NR-P5-093",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/SpectrumCharts/Views/SpectrumPlotView.swift",
+   "title": "SpectrumChartDescriptor truncates VoiceOver Audio Graph with prefix(400) instead of even downsampling",
+   "status": "fixed",
+   "note": "All visible points are collected, then sampled evenly to at most 400."
+  },
+  {
+   "id": "NR-P5-114",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/SpectrumCharts/Views/SpectrumOverview.swift",
+   "title": "SpectrumOverview recomputes and sorts entire spectrumPath on every drag, zoom, and selection frame",
+   "status": "fixed",
+   "note": "The spectrum is its own Equatable layer keyed on the preparation (size redraws it anyway); band, marks and window are separate canvases."
+  },
+  {
+   "id": "NR-P5-115",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/SpectrumCharts/Views/SpectrumPlotView.swift",
+   "title": "SpecPlotFrame (full-spectrum PlotRange.signal scan) is rebuilt on every body evaluation before .equatable() diffs",
+   "status": "fixed",
+   "note": "The frame is kept by (preparation, ranges, ±1σ, size); the layer's == compares what it draws and ownFluxUnit. lineOverlay is not memoized: about a hundred lines with Set de-duplication."
+  },
+  {
+   "id": "NR-P5-185",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/SpectrumCharts/Views/SpecPlotToolbar.swift",
+   "title": "linesMenu closure uses stale lineLists snapshot and can append duplicate list IDs",
+   "status": "fixed",
+   "note": "The toggle reads the live lineLists, so a list is never added twice."
+  },
+  {
+   "id": "NR-P5-186",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/SpectrumCharts/Views/SpecPlotToolbar.swift",
+   "title": "SpecPlotHelp advertises horizontal swipe panning that ScrollCaptureNSView ignores without Shift",
+   "status": "already-ok",
+   "note": "ScrollCaptureView.scrollWheel now reads scrollingDeltaX on a bare scroll (earlier batch) and SpectrumPlotView.onPan pans on it: 'Drag or swipe' is true."
+  },
+  {
+   "id": "NR-P5-187",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/SpectrumCharts/Views/SpectrumOverview.swift",
+   "title": "SpectrumOverview @State drag tracking (grip, moved) is not reset on gesture cancellation or spectrum change",
+   "status": "fixed",
+   "note": "A drag is told by where it began, so a cancelled one leaves nothing for the next; another preparation resets it."
+  },
+  {
+   "id": "NR-P5-188",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/SpectrumCharts/Views/SpectrumOverview.swift",
+   "title": "SpectrumOverview leaks macOS NSCursor on disappear and registers no-op hover on iOS",
+   "status": "fixed",
+   "note": "The cursor is put back when the strip goes while hovered; hover is Mac only."
+  },
+  {
+   "id": "NR-P5-189",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/SpectrumCharts/Views/SpectrumPlotView.swift",
+   "title": "Right-click hit testing lets enclosing bands swallow line/callout marks and ignores Y for point marks",
+   "status": "fixed",
+   "note": "A line or dot within 5 pt comes before a band, the narrowest band among overlapping ones, and dots are measured in both directions.",
+   "tests": [
+    "SpecChartReviewTests.testALineInsideABandIsTheOneUnderThePointer"
+   ]
+  },
+  {
+   "id": "NR-P5-190",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/SpectrumCharts/Views/SpectrumPlotView.swift",
+   "title": "iOS touch gestures leak @State deltas on cancellation and store unclamped lastMagnification",
+   "status": "fixed",
+   "note": "A pinch or pan is told by where it began, a cancelled hold clears the readout through @GestureState, and magnification is clamped before it is kept."
+  },
+  {
+   "id": "NR-P5-209",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/SpectrumCharts/Views/SpecPlotToolbar.swift",
+   "title": "Display menus, redshift clamping, and speed-of-light constant duplicated with iOSSpecControls with fragile prefix(2) slicing",
+   "status": "already-ok",
+   "note": "Menus are shared in SpecMenuChoices.swift (commit 4b3427d2): no prefix(2), one redshiftRange and speed of light. What is left is each screen's own field and toggles; the drifts named are gone (087, 185)."
+  },
+  {
+   "id": "NR-P5-260",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/SpectrumCharts/Views/SpecPlotToolbar.swift",
+   "title": "Redundant long: Bool parameter on private toolPicker(long:) helper",
+   "status": "fixed",
+   "note": "toolPicker is a property; the long/short pair is in its ViewThatFits."
+  }
+ ]
+}

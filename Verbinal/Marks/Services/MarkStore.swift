@@ -35,6 +35,12 @@ final class MarkStore {
             before = self.file == path ? nil : path
         }
 
+        init(file: String, hdu: Int?, before: String?) {
+            self.file = file
+            self.hdu = hdu
+            self.before = before
+        }
+
         fileprivate init(key: String) {
             if let hash = key.lastIndex(of: "#"), let hdu = Int(key[key.index(after: hash)...]) {
                 file = String(key[..<hash])
@@ -102,17 +108,19 @@ final class MarkStore {
 
     /// A target's marks kept under its path move to its identity, on its
     /// first change: from then on they follow the file.
+    /// Marks under both (another device's arrived first) stay under both.
     private func moveBefore(_ target: Target) {
-        guard let old = target.keyBefore, let kept = marksByKey.removeValue(forKey: old), marksByKey[target.key] == nil else { return }
+        guard let old = target.keyBefore, marksByKey[target.key] == nil, let kept = marksByKey.removeValue(forKey: old) else { return }
         marksByKey[target.key] = kept
     }
 
     func add(_ mark: Mark, to target: Target) throws(Failure) {
-        moveBefore(target)
         if let why = mark.problem { throw .invalid(why) }
         var list = marks(on: target)
         guard list.count < Self.maxPerTarget else { throw .full }
+        guard !list.contains(where: { $0.id == mark.id }) else { throw .invalid("there is already a mark \"\(mark.id)\" here") }
         list.append(mark)
+        moveBefore(target)
         marksByKey[target.key] = list
         save()
         changes.done("add_mark", "mark \(mark.id) on \(Self.describe(target))")
@@ -121,7 +129,6 @@ final class MarkStore {
     /// Applies `change` to the mark, keeping it only if it stays drawable.
     @discardableResult
     func update(_ id: String, on target: Target, _ change: (inout Mark) -> Void) throws(Failure) -> Mark {
-        moveBefore(target)
         var list = marks(on: target)
         guard let index = list.firstIndex(where: { $0.id == id }) else { throw .notFound(id) }
         var mark = list[index]
@@ -129,6 +136,7 @@ final class MarkStore {
         mark.modifiedAt = Date()
         if let why = mark.problem { throw .invalid(why) }
         list[index] = mark
+        moveBefore(target)
         marksByKey[target.key] = list
         save()
         changes.done("update_mark", "mark \(id) on \(Self.describe(target))")
@@ -136,10 +144,10 @@ final class MarkStore {
     }
 
     func remove(_ id: String, from target: Target) throws(Failure) {
-        moveBefore(target)
         var list = marks(on: target)
         guard let index = list.firstIndex(where: { $0.id == id }) else { throw .notFound(id) }
         list.remove(at: index)
+        moveBefore(target)
         marksByKey[target.key] = list.isEmpty ? nil : list
         if selected?.target == target, selected?.id == id { selected = nil }
         save()
@@ -151,9 +159,8 @@ final class MarkStore {
     func clear(_ targets: [Target]) -> Int {
         var removed = 0
         for target in targets {
-            removed += marks(on: target).count
-            marksByKey[target.key] = nil
-            if let old = target.keyBefore { marksByKey[old] = nil }
+            removed += marksByKey.removeValue(forKey: target.key)?.count ?? 0
+            if let old = target.keyBefore { removed += marksByKey.removeValue(forKey: old)?.count ?? 0 }
             if selected?.target == target { selected = nil }
         }
         if removed > 0 {
@@ -173,12 +180,16 @@ final class MarkStore {
     /// Keeps a file's marks as another device has them.
     func keep(_ set: MarkSet) {
         marksByKey[set.target] = set.marks.isEmpty ? nil : set.marks
+        if let picked = selected, picked.target.key == set.target, !set.marks.contains(where: { $0.id == picked.id }) {
+            selected = nil
+        }
         save()
         changes.done("update_mark", "the marks on \(Self.describe(Target(key: set.target)))")
     }
 
     func removeSet(_ key: String) {
         guard marksByKey.removeValue(forKey: key) != nil else { return }
+        if selected?.target.key == key { selected = nil }
         save()
         changes.done("clear_marks", "the marks on \(Self.describe(Target(key: key)))")
     }

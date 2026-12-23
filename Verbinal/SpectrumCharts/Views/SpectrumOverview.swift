@@ -26,18 +26,34 @@ struct SpectrumOverview<Model: SpectrumChartModel>: View {
     var selectedMark: String?
     @State private var grip: OverviewBrush.Grip?
     @State private var moved = false
+    /// Where the drag under way began: one cancelled sends no end.
+    @State private var start: CGPoint?
+    /// The pointer's shape is this strip's while it is over it.
+    @State private var hovering = false
 
     static var height: CGFloat { 48 }
 
     var body: some View {
         GeometryReader { geometry in
             let brush = OverviewBrush(full: data.fullRange, width: geometry.size.width)
-            Canvas { context, size in draw(context, size, brush) }
+            // In three layers, so a drag or a zoom redraws the marks and the window, not the spectrum.
+            ZStack {
+                Canvas { context, size in drawUnder(context, size, brush) }
+                OverviewWave(data: data).equatable()
+                Canvas { context, size in drawWindow(context, size, brush) }
+            }
+                // A Canvas draws past its frame: a cosmic ray's stroke would run up into the plot.
+                .clipped()
                 .contentShape(Rectangle())
                 .gesture(drag(brush))
                 .simultaneousGesture(TapGesture(count: 2).onEnded { model.fit() })
+                #if os(macOS)
                 .onContinuousHover { phase in hover(phase, brush) }
+                .onDisappear { if hovering { NSCursor.arrow.set() } }
+                #endif
         }
+        // What was held on another axis holds nothing on this one.
+        .onChange(of: data.token) { grip = nil; moved = false; start = nil }
         .frame(height: Self.height)
         .background(.quaternary.opacity(0.35))
         .help(Text("The whole spectrum: drag the window to move it, an edge to resize it, elsewhere to draw a new one"))
@@ -67,6 +83,7 @@ struct SpectrumOverview<Model: SpectrumChartModel>: View {
     private func drag(_ brush: OverviewBrush) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
+                if value.startLocation != start { start = value.startLocation; grip = nil; moved = false }
                 let held = grip ?? brush.grip(at: value.startLocation.x, shown: model.display.xRange)
                 grip = held
                 if abs(value.translation.width) >= OverviewBrush.least { moved = true }
@@ -79,33 +96,40 @@ struct SpectrumOverview<Model: SpectrumChartModel>: View {
                 }
                 grip = nil
                 moved = false
+                start = nil
             }
     }
 
+    #if os(macOS)
     /// The pointer's shape says what a drag does there; a touch has none.
     private func hover(_ phase: HoverPhase, _ brush: OverviewBrush) {
-        #if os(macOS)
-        guard case .active(let point) = phase else { NSCursor.arrow.set(); return }
+        guard case .active(let point) = phase else { hovering = false; NSCursor.arrow.set(); return }
+        hovering = true
         switch brush.grip(at: point.x, shown: model.display.xRange) {
         case .low, .high: NSCursor.resizeLeftRight.set()
         case .window: (grip == nil ? NSCursor.openHand : NSCursor.closedHand).set()
         case .new: NSCursor.crosshair.set()
         }
-        #endif
     }
+    #endif
 
     // MARK: - Drawing
 
-    private func draw(_ context: GraphicsContext, _ size: CGSize, _ brush: OverviewBrush) {
+    /// The band and the marks, under the spectrum.
+    private func drawUnder(_ context: GraphicsContext, _ size: CGSize, _ brush: OverviewBrush) {
         guard brush.span > 0, size.width > 2 else { return }
         if let band = model.display.band {
             let a = brush.px(band.lowerBound), b = brush.px(band.upperBound)
             context.fill(Path(CGRect(x: a, y: 0, width: max(2, b - a), height: size.height)), with: .color(.yellow.opacity(0.35)))
         }
         drawMarks(context, size, brush)
-        context.stroke(spectrumPath(size, brush), with: .color(.secondary), lineWidth: 1)
-        guard let shown = model.display.xRange else { return }
-        let a = brush.px(shown.lowerBound), b = max(brush.px(shown.upperBound), a + 2)
+    }
+
+    /// The window the plot shows, over it all.
+    private func drawWindow(_ context: GraphicsContext, _ size: CGSize, _ brush: OverviewBrush) {
+        guard brush.span > 0, size.width > 2, let shown = model.display.xRange else { return }
+        // At least 2 points wide, and inside the strip at either end.
+        let a = min(max(brush.px(shown.lowerBound), 0), size.width - 2), b = min(max(brush.px(shown.upperBound), a + 2), size.width)
         let dim = Color.primary.opacity(0.12)
         context.fill(Path(CGRect(x: 0, y: 0, width: a, height: size.height)), with: .color(dim))
         context.fill(Path(CGRect(x: b, y: 0, width: size.width - b, height: size.height)), with: .color(dim))
@@ -137,6 +161,22 @@ struct SpectrumOverview<Model: SpectrumChartModel>: View {
             default:
                 context.fill(Path(CGRect(x: a - 0.5, y: 0, width: 1, height: size.height * 0.3)), with: .color(ink))
             }
+        }
+    }
+}
+
+/// The overview's spectrum: drawn again only for another preparation of the
+/// data or another size (`Equatable`), as it sorts every column's ends.
+private struct OverviewWave: View, Equatable {
+    let data: SpecPlotData
+
+    static func == (a: Self, b: Self) -> Bool { a.data.token == b.data.token }
+
+    var body: some View {
+        Canvas { context, size in
+            let brush = OverviewBrush(full: data.fullRange, width: size.width)
+            guard brush.span > 0, size.width > 2 else { return }
+            context.stroke(spectrumPath(size, brush), with: .color(.secondary), lineWidth: 1)
         }
     }
 

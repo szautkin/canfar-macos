@@ -58,8 +58,9 @@ extension AppState {
             try requireMainFile(record)
             return try mainFileURL(of: record)
         }
-        guard let file = record.openableFiles.first(where: { $0.name == name }), let url = record.readableURL(of: file) else {
-            throw ToolFailureReason.unknownTarget(noSuchFile(name, in: record))
+        guard let file = record.keptFile(named: name) else { throw ToolFailureReason.unknownTarget(noSuchFile(name, in: record)) }
+        guard let url = record.readableURL(of: file) else {
+            throw ToolFailureReason.observationNotFound(id: record.id.uuidString, localPath: file.localPath)
         }
         return url
     }

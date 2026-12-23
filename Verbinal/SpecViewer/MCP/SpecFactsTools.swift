@@ -104,6 +104,9 @@ extension AppState {
                 } else {
                     return .failure(.notOpen("No spectrum or photometry is open in \(steered.name)"))
                 }
+                if args.facts.isEmpty {
+                    return .failure(.invalidArgument("Give at least one of medium, spectralUnit, frame or magnitudes"))
+                }
                 if let problem = self.sayFacts(args.facts, of: id, in: model) { return .failure(problem) }
                 let title = model.sources.first { $0.id == id }?.title ?? model.photometry.first { $0.id == id }?.title ?? ""
                 self.logSpec(definition.name, "Said of \(title): \(Self.said(args.facts))")
@@ -116,10 +119,15 @@ extension AppState {
     /// one is not a value of its fact, or not a fact of its kind.
     func sayFacts(_ facts: SetSpectrumFactsTool.Facts, of id: UUID, in workspace: SpecViewerModel? = nil) -> ToolFailureReason? {
         let model = workspace ?? specViewer
+        if model.images.contains(where: { $0.id == id }) { return .invalidArgument("An image does not take spectrum or photometry facts") }
         guard let now = model.facts(of: id) else { return .notOpen("That source is not open there") }
         let isPhotometry = model.photometry.contains { $0.id == id }
         if isPhotometry, facts.medium != nil || facts.spectralUnit != nil || facts.frame != nil {
             return .invalidArgument("A photometry table takes only `magnitudes`")
+        }
+        // The table's numbers were read as AB on that word: it cannot be taken back from under them.
+        if facts.magnitudes?.lowercased() == "file", model.photometry.contains(where: { $0.id == id && $0.table.magnitudes == .said }) {
+            return .invalidArgument("The table was read as AB on what was said: close it to take that back")
         }
         if !isPhotometry, facts.magnitudes != nil { return .invalidArgument("`magnitudes` is a photometry table's, not a spectrum's") }
         do {

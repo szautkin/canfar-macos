@@ -12,25 +12,26 @@ struct FITSHeaderPanel: View {
     var model: FITSViewerModel
     @State private var filterText = ""
 
-    private var filteredCards: [FITSCard] {
+    /// The cards the filter keeps, each with its place in the header.
+    private var filteredCards: [(offset: Int, element: FITSCard)] {
         guard let hdu = model.selectedHDU else { return [] }
-        let cards = hdu.header.orderedCards
+        let cards = Array(hdu.header.orderedCards.enumerated())
         guard !filterText.isEmpty else { return cards }
-        let query = filterText.lowercased()
-        return cards.filter {
-            $0.keyword.lowercased().contains(query) ||
-            $0.value.lowercased().contains(query) ||
-            $0.comment.lowercased().contains(query)
+        return cards.filter { _, card in
+            card.keyword.localizedCaseInsensitiveContains(filterText) ||
+            card.value.localizedCaseInsensitiveContains(filterText) ||
+            card.comment.localizedCaseInsensitiveContains(filterText)
         }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        let cards = filteredCards
+        return VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text("Header")
                     .font(.subheadline.weight(.semibold))
                 Spacer()
-                Text("\(filteredCards.count) cards")
+                Text("\(cards.count) cards")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
             }
@@ -41,7 +42,7 @@ struct FITSHeaderPanel: View {
                 .font(.caption2)
                 .padding(.horizontal, 8)
 
-            if filteredCards.isEmpty {
+            if cards.isEmpty {
                 if filterText.isEmpty {
                     Text("No header cards")
                         .font(.caption)
@@ -52,7 +53,7 @@ struct FITSHeaderPanel: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             } else {
-                List(Array(filteredCards.enumerated()), id: \.offset) { _, card in
+                List(cards, id: \.offset) { _, card in
                     VStack(alignment: .leading, spacing: 1) {
                         HStack {
                             Text(card.keyword)

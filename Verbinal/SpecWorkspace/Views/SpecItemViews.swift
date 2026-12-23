@@ -50,7 +50,7 @@ struct SpecPhotometryPlot: View {
                        y yDomain: ClosedRange<Double>, below: Set<Int>) -> some View {
         Chart {
             ForEach(Array(drawn.enumerated()), id: \.offset) { index, point in
-                if let sigma = point.sigma, point.flux - sigma > 0 {
+                if let sigma = point.sigma, point.flux - sigma > 0, (point.flux + sigma).isFinite {
                     RuleMark(x: .value("x", point.spectral),
                              yStart: .value("low", point.flux - sigma), yEnd: .value("high", point.flux + sigma))
                         .foregroundStyle(.secondary)
@@ -67,7 +67,7 @@ struct SpecPhotometryPlot: View {
         .chartYScale(domain: yDomain, type: .log)
         .chartXAxis { AxisMarks(values: Self.logTicks(xDomain)) }
         .chartYAxis { AxisMarks(position: .leading, values: Self.logTicks(yDomain)) }
-        .chartXAxisLabel(position: .bottom, alignment: .center) { Text(Self.axisTitle(table.spectralUnit)) }
+        .chartXAxisLabel(position: .bottom, alignment: .center) { Text(SpecAxisNames.title(table.spectralUnit)) }
         .chartYAxisLabel(position: .leading) { Text(String(localized: "Flux density (\(table.fluxUnit.label))")) }
         .accessibilityLabel(Text(String(localized: "The SED: \(drawn.count) bands")))
     }
@@ -75,20 +75,23 @@ struct SpecPhotometryPlot: View {
     /// A log axis's domain: the positive values' least to greatest, widened
     /// by a tenth of a decade — or 8 % of the span when wider — each way, so
     /// a point and its band's name are never on the edge. With none
-    /// positive, a decade: never zero.
+    /// positive, a decade: never zero. Held to finite positive numbers at
+    /// the ends of what a `Double` holds, where the widening runs off.
     static func logDomain(_ values: [Double]) -> ClosedRange<Double> {
         let positive = values.filter { $0 > 0 && $0.isFinite }
         guard let least = positive.min(), let greatest = positive.max() else { return 1...10 }
         let low = log10(least), high = log10(greatest)
         let pad = max(0.1, (high - low) * 0.08)
-        return pow(10, low - pad)...pow(10, high + pad)
+        let most = Double.greatestFiniteMagnitude
+        let bottom = min(max(pow(10, low - pad), Double.leastNormalMagnitude), most / 10)
+        return bottom...min(max(pow(10, high + pad), bottom * 10), most)
     }
 
     /// Where a log axis is read: 1, 2 and 5 of each decade in the domain —
     /// only the decades' 1 when it spans more than four, and every digit
     /// when the domain holds fewer than three of those.
     static func logTicks(_ domain: ClosedRange<Double>) -> [Double] {
-        guard domain.lowerBound > 0, domain.upperBound > domain.lowerBound else { return [] }
+        guard domain.lowerBound > 0, domain.upperBound > domain.lowerBound, domain.upperBound.isFinite else { return [] }
         let first = Int(floor(log10(domain.lowerBound))), last = Int(ceil(log10(domain.upperBound)))
         func ticks(_ digits: [Double]) -> [Double] {
             (first...last).flatMap { decade in digits.map { $0 * pow(10, Double(decade)) } }.filter(domain.contains)
@@ -112,7 +115,8 @@ struct SpecPhotometryPlot: View {
 
     /// Where `value` lies along a log axis of `length` points.
     private static func along(_ value: Double, _ domain: ClosedRange<Double>, _ length: CGFloat) -> CGFloat {
-        CGFloat(log10(value / domain.lowerBound) / log10(domain.upperBound / domain.lowerBound)) * length
+        // Differences of logs: the quotients overflow on a domain hundreds of decades wide.
+        CGFloat((log10(value) - log10(domain.lowerBound)) / (log10(domain.upperBound) - log10(domain.lowerBound))) * length
     }
 
     /// The frame of a point's name, above or below it, in the plot's points
@@ -143,11 +147,14 @@ struct SpecPhotometryPlot: View {
         var placed: [CGRect] = []
         var below: Set<Int> = []
         func covered(_ frame: CGRect, by index: Int) -> CGFloat {
-            let others = placed + symbols.filter { $0.0 != index }.map(\.1)
-            return others.reduce(0) { sum, other in
+            var sum: CGFloat = 0
+            func add(_ other: CGRect) {
                 let common = frame.intersection(other)
-                return sum + (common.isNull ? 0 : common.width * common.height)
+                if !common.isNull { sum += common.width * common.height }
             }
+            for other in placed { add(other) }
+            for symbol in symbols where symbol.0 != index { add(symbol.1) }
+            return sum
         }
         let order = points.indices.sorted { points[$0].spectral < points[$1].spectral }
         for index in order {
@@ -163,10 +170,9 @@ struct SpecPhotometryPlot: View {
         }
         return below
     }
-
-    static func axisTitle(_ unit: SpectralUnit) -> String { SpecAxisNames.title(unit) }
 }
 
+#if os(macOS)
 /// An image, until photometry mode's image pane draws it (5.1): what it is,
 /// and FITS Viewer to look at it — never a dead end.
 struct SpecImagePane: View {
@@ -186,6 +192,7 @@ struct SpecImagePane: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
+#endif
 
 /// The side pane's facts of an image or photometry, as a spectrum's.
 struct SpecItemFacts: View {
@@ -201,7 +208,8 @@ struct SpecItemFacts: View {
                     Text(file).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 }
                 Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 6) {
-                    ForEach(rows, id: \.0) { row in
+                    // By place: a table's several assumptions share one label.
+                    ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                         GridRow {
                             Text(row.0).foregroundStyle(.secondary).gridColumnAlignment(.trailing)
                             Text(row.1).textSelection(.enabled)
@@ -224,7 +232,7 @@ struct SpecItemFacts: View {
         if let filter = facts.filter { rows.append((String(localized: "Filter"), filter)) }
         if let observed = facts.observed { rows.append((String(localized: "Observed"), observed)) }
         if let exposure = facts.exposureSeconds { rows.append((String(localized: "Exposure"), "\(NumberText.said(exposure)) s")) }
-        if let instrument = [facts.telescope, facts.instrument].compactMap({ $0 }).joined(separator: " · ").nilIfEmpty {
+        if let instrument = SpecWords.instrument(facts.telescope, facts.instrument) {
             rows.append((String(localized: "Instrument"), instrument))
         }
         if let ra = facts.centreRA, let dec = facts.centreDec {
@@ -253,8 +261,4 @@ struct SpecItemFacts: View {
         for assumption in table.assumptions { rows.append((String(localized: "Assumed"), assumption)) }
         return SpecItemFacts(rows: rows, title: photometry.title, file: photometry.url.lastPathComponent)
     }
-}
-
-private extension String {
-    var nilIfEmpty: String? { isEmpty ? nil : self }
 }

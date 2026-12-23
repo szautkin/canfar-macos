@@ -82,11 +82,11 @@ struct SpecViewSnapshot: Encodable, Sendable, DocumentStateReporting {
         let offsetKms: Double
 
         init?(_ unit: SpectralUnit?) {
-            guard let v = unit?.velocity else { return nil }
+            guard let v = unit?.velocity, v.rest.isFinite, v.rest > 0 else { return nil }
             let c = PhysicalConstants.codata2018.speedOfLight
             convention = v.convention.rawValue
             frame = v.frame
-            rest = v.convention == .radio ? "\(c / v.rest / 1e9) GHz" : "\(v.rest * 1e9) nm"
+            rest = v.convention == .radio ? String(format: "%.10g GHz", c / v.rest / 1e9) : String(format: "%.10g nm", v.rest * 1e9)
             offsetKms = v.offset / 1000
         }
     }
@@ -95,6 +95,13 @@ struct SpecViewSnapshot: Encodable, Sendable, DocumentStateReporting {
     static func velocityName(_ unit: SpectralUnit) -> String {
         guard let v = unit.velocity else { return unit.label }
         return "km/s \(v.convention.rawValue) \(v.frame)"
+    }
+
+    /// Each axis's name: the words are the first one's (the file's rest); another
+    /// of the same convention and frame — a marked line's — is named by its id.
+    static func velocityNames(_ units: [SpectralUnit]) -> [String] {
+        var taken: Set<String> = []
+        return units.map { taken.insert(velocityName($0)).inserted ? velocityName($0) : $0.id }
     }
 
     struct MarkFilter: Encodable, Sendable { let text: String; let kind: String; let author: String; let active: Bool }
@@ -140,7 +147,11 @@ struct SpecViewSnapshot: Encodable, Sendable, DocumentStateReporting {
         /// Who said each fact: `person` or `assistant`.
         let factsBy: [String: String]
         let points: [Point]
+        /// How many the table holds, when `points` lists only the first of them.
+        var pointCount: Int?
     }
+    /// A table's points listed in an answer, which every view tool carries.
+    static let listedPoints = 500
     var display: Display
     let marks: Marks?
 
@@ -152,11 +163,13 @@ struct SpecViewSnapshot: Encodable, Sendable, DocumentStateReporting {
             Image(id: $0.id.uuidString, file: $0.url.path, identity: $0.identity, title: $0.title, facts: $0.facts)
         }
         photometry = model.photometry.map { table in
-            Photometry(id: table.id.uuidString, file: table.url.path, identity: table.identity,
+            let points = table.table.points
+            return Photometry(id: table.id.uuidString, file: table.url.path, identity: table.identity,
                        spectralUnit: table.table.spectralUnit.label, fluxUnit: table.table.fluxUnit.label,
                        detail: table.table.detail, assumptions: table.table.assumptions, facts: table.facts,
                        factsBy: Dictionary(uniqueKeysWithValues: table.factsBy.map { ($0.key.rawValue, $0.value.rawValue) }),
-                       points: table.table.points.map { Photometry.Point(band: $0.band, spectral: $0.spectral, flux: $0.flux, sigma: $0.sigma) })
+                       points: points.prefix(Self.listedPoints).map { Photometry.Point(band: $0.band, spectral: $0.spectral, flux: $0.flux, sigma: $0.sigma) },
+                       pointCount: points.count > Self.listedPoints ? points.count : nil)
         }
         if let image = model.selectedImage {
             (selected, selectedKind) = (image.id.uuidString, "image")
@@ -178,7 +191,7 @@ struct SpecViewSnapshot: Encodable, Sendable, DocumentStateReporting {
         display.velocityAxis = VelocityAxis(model.shownSpectralUnit)
         display.smoothing = d.smoothing.id
         display.smoothed = d.smoothing.said
-        display.velocityAxes = model.velocityChoices.map(Self.velocityName)
+        display.velocityAxes = Self.velocityNames(model.velocityChoices)
         marks = actions.map { a in
             let list = a.list
             return Marks(total: list.all.count, shown: list.shown.count, selected: a.selected)

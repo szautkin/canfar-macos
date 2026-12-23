@@ -10,17 +10,6 @@ import AppKit
 import SwiftUI
 import VerbinalKit
 
-/// Where the pointer is over the plot, and a band being dragged out. Its
-/// own object, so a hover redraws the cursor and nothing else.
-@Observable
-@MainActor
-final class SpecPlotPointer {
-    /// In the plot view's points.
-    var location: CGPoint?
-    /// A band being dragged out, in the data area's columns.
-    var dragging: ClosedRange<CGFloat>?
-}
-
 /// The spectrum plot (plan 55 tier 1.2): the data drawn from its envelopes
 /// on a Canvas, a cursor that reads what is under it, and the gestures of
 /// the FITS viewer's canvas — ⌘-scroll or pinch zooms, a swipe or a drag
@@ -49,15 +38,20 @@ struct SpectrumPlotView<Model: SpectrumChartModel>: View {
     /// A single tap on the plot, by touch: iOS hides its bars with it, as FITS does (plan 90).
     var onTap: (() -> Void)?
     @State private var pointer = SpecPlotPointer()
+    @State private var frames = SpecPlotFrameCache()
     #if os(iOS)
     /// A pinch's and a drag's last step: each change is applied as the step from it.
     @State private var lastMagnification: CGFloat = 1
     @State private var lastTranslation: CGFloat = 0
+    /// Where the pinch and the drag under way began: one cancelled sends no end.
+    @State private var pinchStart: CGPoint?
+    @State private var panStart: CGPoint?
+    @GestureState private var holding = false
     #endif
 
     var body: some View {
         GeometryReader { geometry in
-            if let frame = SpecPlotFrame(data: data, display: model.display, size: geometry.size) {
+            if let frame = frames.frame(data: data, display: model.display, size: geometry.size) {
                 let lines = model.lineOverlay(in: data.spectrum.spectralUnit)
                 ZStack(alignment: .topLeading) {
                     SpectrumPlotLayer(frame: frame, token: data.token, display: model.display, marks: marks,
@@ -93,26 +87,25 @@ struct SpectrumPlotView<Model: SpectrumChartModel>: View {
             }
             menu.addItem(ClosureMenuItem(title: String(localized: "Mark a Line Here")) { markLine(x, "") })
         }
-        if let removeMark, let near = mark(near: point.x + frame.plot.minX, frame) {
+        if let removeMark, let near = SpectrumPlotLayer.mark(at: CGPoint(x: point.x + frame.plot.minX, y: point.y + frame.plot.minY),
+                                                            among: marks, frame: frame, ownFluxUnit: data.ownFluxUnit) {
             menu.addItem(ClosureMenuItem(title: String(localized: "Remove “\(MarkSummary.title(near))”")) { removeMark(near.id) })
         }
         return menu.items.isEmpty ? nil : menu
     }
 
-    /// The mark under a column of the view: a band it falls in, or a line within 5 points.
-    private func mark(near x: CGFloat, _ frame: SpecPlotFrame) -> Mark? {
-        let unit = data.spectrum.spectralUnit
-        return marks.min { a, b in distance(a) < distance(b) }.flatMap { distance($0) <= 5 ? $0 : nil }
-        func distance(_ mark: Mark) -> CGFloat {
-            guard let span = SpectralMarks.span(of: mark, in: unit) else { return .infinity }
-            let a = frame.px(span.lowerBound), b = frame.px(span.upperBound)
-            return x >= a && x <= b ? 0 : min(abs(x - a), abs(x - b))
-        }
-    }
-
     private func capture(_ frame: SpecPlotFrame, lines: SpecLineOverlay) -> some View {
         let width = Double(frame.plot.width)
         func value(_ point: CGPoint) -> Double { frame.x(atColumn: point.x) }
+        // A drag runs on outside the plot: a band ends at its edge.
+        func held(_ x: CGFloat) -> CGFloat { min(max(x, 0), frame.plot.width) }
+        /// Esc: the band first, then back to Move; false when there is neither.
+        func escape() -> Bool {
+            if model.display.band != nil { model.display.band = nil; return true }
+            guard model.plotTool != .move else { return false }
+            model.plotTool = .move
+            return true
+        }
         func hovered() -> Double {
             pointer.location.map { frame.x(atColumn: $0.x - frame.plot.minX) }
                 ?? (frame.xRange.lowerBound + frame.xRange.upperBound) / 2
@@ -140,21 +133,25 @@ struct SpectrumPlotView<Model: SpectrumChartModel>: View {
                                return true
                            }, drag: { _ in }, release: {},
                            doubleClick: { _ in model.fit(); return true }, menu: { menu(at: $0, frame, lines: lines) },
-                           key: { key in
-                               guard key == .escape else { return false }
-                               if model.display.band != nil { model.display.band = nil; return true }
-                               guard model.plotTool != .move else { return false }
-                               model.plotTool = .move
-                               return true
-                           }, drawing: model.plotTool == .line),
+                           key: { $0 == .escape && escape() }, drawing: model.plotTool == .line),
             area: .init(armed: model.plotTool == .band,
-                        changed: { rect in pointer.dragging = rect.map { $0.minX...$0.maxX } },
+                        changed: { rect in
+                            pointer.droppedDrag = rect == nil && pointer.dragging != nil
+                            pointer.dragging = rect.map { held($0.minX)...held($0.maxX) }
+                        },
                         ended: { start, end in
                             pointer.dragging = nil
-                            let a = value(start), b = value(end)
+                            let from = held(start.x), to = held(end.x)
+                            // Up and down only is no band.
+                            guard abs(to - from) >= 1 else { return }
+                            let a = frame.x(atColumn: from), b = frame.x(atColumn: to)
                             model.display.band = min(a, b)...max(a, b)
                         },
-                        disarm: { pointer.dragging = nil }))
+                        // While Select Band is armed the capture view keeps Esc for this: it goes on as anywhere.
+                        disarm: {
+                            pointer.dragging = nil
+                            if pointer.droppedDrag { pointer.droppedDrag = false } else { _ = escape() }
+                        }))
     }
 
     #else
@@ -171,25 +168,31 @@ struct SpectrumPlotView<Model: SpectrumChartModel>: View {
         }
         let pan = DragGesture(minimumDistance: 8)
             .onChanged { change in
+                if change.startLocation != panStart { panStart = change.startLocation; lastTranslation = 0 }
                 let step = change.translation.width - lastTranslation
                 lastTranslation = change.translation.width
                 model.pan(by: -Double(step) / width)
             }
-            .onEnded { _ in lastTranslation = 0 }
+            .onEnded { _ in lastTranslation = 0; panStart = nil }
         let pinch = MagnifyGesture()
             .onChanged { change in
-                let step = lastMagnification / max(change.magnification, 0.01)
-                lastMagnification = change.magnification
+                if change.startLocation != pinchStart { pinchStart = change.startLocation; lastMagnification = 1 }
+                let magnification = max(change.magnification, 0.01)
+                let step = lastMagnification / magnification
+                lastMagnification = magnification
                 model.zoom(by: Double(step), around: value(change.startLocation))
             }
-            .onEnded { _ in lastMagnification = 1 }
+            .onEnded { _ in lastMagnification = 1; pinchStart = nil }
         let hold = LongPressGesture(minimumDuration: 0.3)
             .sequenced(before: DragGesture(minimumDistance: 0))
+            .updating($holding) { _, state, _ in state = true }
             .onChanged { change in
                 if case .second(true, let drag?) = change { read(drag.location) }
             }
             .onEnded { _ in pointer.location = nil }
         return Color.clear
+            // A hold the system takes over sends no end either.
+            .onChange(of: holding) { if !holding { pointer.location = nil } }
             .contentShape(Rectangle())
             .gesture(pan)
             .simultaneousGesture(pinch)
@@ -248,7 +251,9 @@ struct SpectrumPlotLayer: View, Equatable {
     }
 
     static func == (a: Self, b: Self) -> Bool {
-        a.token == b.token && a.display == b.display && a.frame.size == b.frame.size
+        a.token == b.token && a.frame.size == b.frame.size && a.frame.xRange == b.frame.xRange && a.frame.yRange == b.frame.yRange
+            && a.display.showUncertainty == b.display.showUncertainty && a.display.band == b.display.band
+            && a.ownFluxUnit == b.ownFluxUnit
             && a.marks == b.marks && a.dimmed == b.dimmed && a.selectedMark == b.selectedMark && a.look == b.look && a.lines == b.lines
             && a.overlay == b.overlay
     }
@@ -318,9 +323,12 @@ struct SpectrumPlotLayer: View, Equatable {
     private func drawOverlay(_ overlay: SpecPlotOverlay, in context: GraphicsContext) {
         guard overlay.x.count > 1 else { return }
         var path = Path()
-        for (index, (x, y)) in zip(overlay.x, overlay.y).enumerated() {
+        var down = false
+        for (x, y) in zip(overlay.x, overlay.y) {
+            // A value a result has none of is a gap, not the end of the trace.
+            guard x.isFinite, y.isFinite else { down = false; continue }
             let point = CGPoint(x: frame.px(x), y: frame.py(y))
-            if index == 0 { path.move(to: point) } else { path.addLine(to: point) }
+            if down { path.addLine(to: point) } else { path.move(to: point); down = true }
         }
         context.stroke(path, with: .color(Self.overlayInk), lineWidth: 1.6)
     }
@@ -353,13 +361,16 @@ struct SpectrumPlotLayer: View, Equatable {
             let ink = Self.ink(mark).opacity(faint ? 0.25 : 1)
             let selected = mark.id == selectedMark
             let a = frame.px(span.lowerBound), b = frame.px(span.upperBound)
+            // Out of the view, by more than a dot's half: no word of it in the plot, and no row taken.
+            guard b >= frame.plot.minX - 2.5, a <= frame.plot.maxX + 2.5 else { continue }
             let label = Text(mark.text).font(look.mark.weight(selected ? .bold : .regular)).foregroundColor(ink)
             switch mark.kind {
             case .band:
                 let rect = CGRect(x: a, y: frame.plot.minY, width: max(1, b - a), height: frame.plot.height)
                 context.fill(Path(rect), with: .color(ink.opacity(selected ? 0.26 : 0.14)))
                 context.stroke(Path(rect), with: .color(ink.opacity(0.7)), lineWidth: selected ? 1.5 : 0.75)
-                if !faint, !mark.text.isEmpty { headed.append((mark, a + 3, context.resolve(label))) }
+                // A band begun left of the view is named at the view's edge.
+                if !faint, !mark.text.isEmpty { headed.append((mark, max(a, frame.plot.minX) + 3, context.resolve(label))) }
             case .line:
                 var path = Path()
                 path.move(to: CGPoint(x: a, y: frame.plot.minY))
@@ -367,9 +378,7 @@ struct SpectrumPlotLayer: View, Equatable {
                 context.stroke(path, with: .color(ink), style: StrokeStyle(lineWidth: selected ? 2 : 1, dash: [4, 3]))
                 if !faint, !mark.text.isEmpty { headed.append((mark, a + 3, context.resolve(label))) }
             default:
-                let metres = mark.anchor.x
-                let flux = FluxUnit.convert(mark.anchor.y, from: ownFluxUnit, to: frame.fluxUnit, atWavelength: metres) ?? mark.anchor.y
-                let point = CGPoint(x: a, y: frame.py(flux))
+                let point = CGPoint(x: a, y: Self.row(ofPoint: mark, frame: frame, ownFluxUnit: ownFluxUnit))
                 context.fill(Path(ellipseIn: CGRect(x: point.x - 2.5, y: point.y - 2.5, width: 5, height: 5)), with: .color(ink))
                 if !faint, !mark.text.isEmpty { pointed.append((point, ink, context.resolve(label))) }
             }
@@ -384,6 +393,33 @@ struct SpectrumPlotLayer: View, Equatable {
         }
     }
 
+    /// The height a text or callout mark's dot is at.
+    private static func row(ofPoint mark: Mark, frame: SpecPlotFrame, ownFluxUnit: FluxUnit) -> CGFloat {
+        let flux = FluxUnit.convert(mark.anchor.y, from: ownFluxUnit, to: frame.fluxUnit, atWavelength: mark.anchor.x) ?? mark.anchor.y
+        return frame.py(flux)
+    }
+
+    /// The mark at `point` (the view's own): a line or a dot within 5 points
+    /// before any band around it, else the narrowest band there.
+    static func mark(at point: CGPoint, among marks: [Mark], frame: SpecPlotFrame, ownFluxUnit: FluxUnit) -> Mark? {
+        var near: (mark: Mark, distance: CGFloat)?
+        var around: (mark: Mark, width: CGFloat)?
+        for mark in marks {
+            guard let span = SpectralMarks.span(of: mark, in: frame.spectralUnit) else { continue }
+            let a = frame.px(span.lowerBound), b = frame.px(span.upperBound)
+            let distance: CGFloat
+            switch mark.kind {
+            case .band:
+                if point.x >= a - 5, point.x <= b + 5, b - a < around?.width ?? .infinity { around = (mark, b - a) }
+                continue
+            case .line: distance = abs(point.x - a)
+            default: distance = hypot(point.x - a, point.y - row(ofPoint: mark, frame: frame, ownFluxUnit: ownFluxUnit))
+            }
+            if distance <= 5, distance < near?.distance ?? .infinity { near = (mark, distance) }
+        }
+        return near?.mark ?? around?.mark
+    }
+
     /// Text and callout marks' words, beside their dot. On screen, where they were put —
     /// zooming parts them; in a figure, which cannot be zoomed, moved apart where they
     /// would be written over one another, a leader back to the dot (75-FIX-12).
@@ -391,7 +427,8 @@ struct SpectrumPlotLayer: View, Equatable {
                                  in context: GraphicsContext, size: CGSize) {
         let put = pointed.map { label -> CGRect in
             let measured = label.text.measure(in: size)
-            return CGRect(x: label.point.x + 5, y: label.point.y - 3 - measured.height, width: measured.width, height: measured.height)
+            return CGRect(x: label.point.x + MarkLabelLayout.beside, y: label.point.y - MarkLabelLayout.above - measured.height,
+                          width: measured.width, height: measured.height)
         }
         let dots = pointed.map { CGRect(x: $0.point.x - 2.5, y: $0.point.y - 2.5, width: 5, height: 5) }
         let boxes = look.everyLabel ? MarkLabelLayout.apart(put, within: frame.plot, avoiding: dots) : put
@@ -517,59 +554,5 @@ struct SpectrumPlotLayer: View, Equatable {
         default: break
         }
         return path
-    }
-}
-
-/// The pointer's line and what the spectrum is there; a band being dragged.
-private struct SpectrumCursorLayer: View {
-    let frame: SpecPlotFrame
-    let data: SpecPlotData
-    let pointer: SpecPlotPointer
-    /// The listed lines: the readout says how far the pointer is from the nearest.
-    var lines = SpecLineOverlay.none
-
-    var body: some View {
-        Canvas { context, _ in
-            if let dragging = pointer.dragging {
-                context.fill(Path(CGRect(x: frame.plot.minX + dragging.lowerBound, y: frame.plot.minY,
-                                         width: dragging.upperBound - dragging.lowerBound, height: frame.plot.height)),
-                             with: .color(.yellow.opacity(0.25)))
-            }
-            guard let location = pointer.location, frame.plot.contains(location),
-                  let point = data.nearest(to: frame.x(atColumn: location.x - frame.plot.minX)) else { return }
-            var line = Path()
-            let x = frame.px(point.x)
-            line.move(to: CGPoint(x: x, y: frame.plot.minY))
-            line.addLine(to: CGPoint(x: x, y: frame.plot.maxY))
-            context.stroke(line, with: .color(.primary.opacity(0.45)), style: StrokeStyle(lineWidth: 0.75, dash: [3, 3]))
-            let dot = CGRect(x: x - 3, y: frame.py(point.flux) - 3, width: 6, height: 6)
-            context.fill(Path(ellipseIn: dot), with: .color(.primary.opacity(0.8)))
-            let text = Text(readout(point)).font(.caption.monospacedDigit())
-            let resolved = context.resolve(text)
-            let size = resolved.measure(in: CGSize(width: 600, height: 40))
-            let box = CGRect(x: frame.plot.minX + 6, y: frame.plot.minY + 6, width: size.width + 12, height: size.height + 6)
-            context.fill(Path(roundedRect: box, cornerRadius: 5), with: .color(Color.windowBackground.opacity(0.88)))
-            context.draw(resolved, at: CGPoint(x: box.minX + 6, y: box.midY), anchor: .leading)
-        }
-    }
-
-    private func readout(_ point: (x: Double, flux: Double, sigma: Double?)) -> String {
-        let unit = data.spectrum.spectralUnit.label
-        let flux = frame.yAxis.exponent == 0
-            ? point.flux.formatted(.number.precision(.significantDigits(4)))
-            : (point.flux / pow(10, Double(frame.yAxis.exponent))).formatted(.number.precision(.significantDigits(4)))
-        var parts = ["\(point.x.formatted(.number.precision(.significantDigits(8)))) \(unit)", flux]
-        if let sigma = point.sigma, sigma > 0 {
-            let scaled = sigma / pow(10, Double(frame.yAxis.exponent))
-            parts.append("σ \(scaled.formatted(.number.precision(.significantDigits(2))))")
-            parts.append("S/N \((point.flux / sigma).formatted(.number.precision(.fractionLength(1))))")
-        }
-        // How far from the nearest listed line in view, as a velocity (plan 55).
-        let reach = (frame.xRange.upperBound - frame.xRange.lowerBound) * 0.05
-        if let line = lines.nearest(to: point.x, within: reach), let metres = data.spectrum.spectralUnit.metres(point.x) {
-            let kms = SpecLineOverlay.velocity(of: metres, from: line) / 1000
-            parts.append("\(line.name) \(kms >= 0 ? "+" : "")\(kms.formatted(.number.precision(.fractionLength(0)))) km/s")
-        }
-        return parts.joined(separator: "  ·  ")
     }
 }

@@ -105,15 +105,20 @@ extension AppState {
     private func annotateSpectrum(_ args: SpecMarkTools.AnnotateArgs, on screen: WorkspaceScreen, tool: String)
         -> Result<SpecMarkTools.Change, ToolFailureReason> {
         let model = screen.workspace
+        // The source marked is selected only once its mark is kept: a refusal changes nothing.
+        let source: SpecSource
         if let key = args.source {
-            do { model.selectedID = try model.spectrum(named: key).id } catch { return .failure(error) }
-        }
-        guard let target = model.markTarget, let shown = model.shownSpectralUnit else {
+            do { source = try model.spectrum(named: key) } catch { return .failure(error) }
+        } else if let selected = model.selected {
+            source = selected
+        } else {
             return .failure(.notOpen(screen.nothingOpen))
         }
+        guard let shown = Self.shownUnit(of: source, in: model) else { return .failure(.notOpen(screen.nothingOpen)) }
+        let target = MarkStore.Target(file: source.url, hdu: nil)
         let unit: SpectralUnit
         if let text = args.unit {
-            guard let named = SpectralUnit.all.first(where: { $0.label == text }) ?? SpectralUnit.parse(text) else {
+            guard let named = Self.spectralUnit(named: text) else {
                 return .failure(.invalidArgument("“\(text)” is no spectral unit"))
             }
             unit = named
@@ -139,15 +144,28 @@ extension AppState {
         guard var mark = made else { return .failure(.invalidArgument("\(args.x) \(unit.label) is no place on a spectrum")) }
         if let colour = args.colour {
             guard let hex = Mark.Style.normalisedColour(colour) else { return .failure(.invalidArgument("colour is #rrggbb")) }
-            mark.style = Mark.Style(colour: hex, fontSize: 11, bold: false, stroke: 1)
+            var style = Mark.Style.agentDefault
+            style.colour = hex
+            mark.style = style
         }
+        // Before it is kept: a mark told of as failed must not be on the file.
+        guard let placed = SpecMarkTools.placed(mark, unit: shown) else { return .failure(.backendError("the mark has no place")) }
         do { try marks.add(mark, to: target) } catch {
             return .failure(.invalidArgument(error.message))
         }
-        agentsService.activityStore.append(.live(kind: tool, summary: "Marked \(text.isEmpty ? kind.rawValue : text)",
-                                                 origin: .external(clientID: tool)))
-        guard let placed = SpecMarkTools.placed(mark, unit: shown) else { return .failure(.backendError("the mark has no place")) }
+        if args.source != nil { model.selectedID = source.id }
+        logSpec(tool, "Marked \(text.isEmpty ? kind.rawValue : text)")
         return .success(.init(applied: true, file: target.file, mark: placed))
+    }
+
+    /// The unit `source` is shown in, or would be once selected: a velocity
+    /// is of one spectrum's rest, and stays only on a spectrum it is of.
+    private static func shownUnit(of source: SpecSource, in model: SpecViewerModel) -> SpectralUnit? {
+        if source.id == model.selected?.id { return model.shownSpectralUnit }
+        guard let spectrum = source.spectrum else { return nil }
+        if let unit = model.display.spectralUnit,
+           unit.dimension != .velocity || SpectralUnit.velocityChoices(for: spectrum).contains(unit) { return unit }
+        return spectrum.spectralUnit
     }
 
     /// The marks of a source of `screen`'s workspace (plan 69: twins, one implementation).
@@ -164,26 +182,25 @@ extension AppState {
         guard let source else { throw ToolFailureReason.notOpen(screen.nothingOpen) }
         var unit = (source.id == model.selected?.id ? model.shownSpectralUnit : source.spectrum?.spectralUnit) ?? .angstroms
         if let text = args.unit {
-            guard let named = SpectralUnit.all.first(where: { $0.label == text }) ?? SpectralUnit.parse(text) else {
+            guard let named = Self.spectralUnit(named: text) else {
                 throw ToolFailureReason.invalidArgument("“\(text)” is no spectral unit")
             }
             unit = named
         }
-        var filter = SpecMarkFilter()
-        filter.text = args.query ?? ""
-        guard let kind = SpecMarkFilter.Kind(rawValue: args.kind ?? "all") else { throw ToolFailureReason.invalidArgument("kind is all, lines, bands or labels") }
-        guard let author = SpecMarkFilter.Author(rawValue: args.author ?? "anyone") else { throw ToolFailureReason.invalidArgument("author is anyone, mine or assistant") }
-        filter.kind = kind
-        filter.author = author
-        func found(_ source: SpecSource) -> SpecMarkTools.Found {
+        let filter = try Self.markFilter(text: args.query, kind: args.kind, author: args.author).get()
+        func found(_ source: SpecSource, in unit: SpectralUnit) -> SpecMarkTools.Found {
             let target = MarkStore.Target(file: source.url, hdu: nil)
             let list = SpecMarkList(marks: marks.marks(on: target), filter: filter, unit: unit)
             return .init(source: source.id.uuidString, title: source.title, file: target.file, total: list.all.count,
                          marks: list.shown.compactMap { SpecMarkTools.placed($0, unit: unit) })
         }
-        let here = found(source)
+        let here = found(source, in: unit)
+        // A velocity is of the source listed: another's marks are placed in its own unit, which each says.
         let elsewhere = args.allSources == true
-            ? model.sources.filter { $0.url != source.url }.map(found).filter { !$0.marks.isEmpty } : nil
+            ? model.sources.filter { MarkStore.Target(file: $0.url, hdu: nil).key != MarkStore.Target(file: source.url, hdu: nil).key }
+                .map { found($0, in: unit.dimension == .velocity ? $0.spectrum?.spectralUnit ?? .angstroms : unit) }
+                .filter { !$0.marks.isEmpty }
+            : nil
         return .init(file: here.file, unit: unit.label, total: here.total, marks: here.marks, elsewhere: elsewhere)
     }
 }

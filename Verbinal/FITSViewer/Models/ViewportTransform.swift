@@ -32,19 +32,22 @@ struct ViewportTransform: Sendable, Equatable {
     /// Image pixel → screen point.
     /// Pipeline: center → scale → flip → rotate → translate.
     func imageToScreen(_ imgPoint: CGPoint) -> CGPoint {
+        let offset = turnedOffset(of: imgPoint)
+        return CGPoint(
+            x: canvasSize.width / 2 + panX + offset.x,
+            y: canvasSize.height / 2 + panY + offset.y
+        )
+    }
+
+    /// Where `imgPoint` falls from the image's centre as shown, pan apart.
+    private func turnedOffset(of imgPoint: CGPoint) -> (x: Double, y: Double) {
         var dx = (imgPoint.x - imageSize.width / 2) * zoom
         let dy = (imgPoint.y - imageSize.height / 2) * zoom
         if flipX { dx = -dx }
 
         let cosR = cos(rotation)
         let sinR = sin(rotation)
-        let rx = dx * cosR - dy * sinR
-        let ry = dx * sinR + dy * cosR
-
-        return CGPoint(
-            x: canvasSize.width / 2 + panX + rx,
-            y: canvasSize.height / 2 + panY + ry
-        )
+        return (dx * cosR - dy * sinR, dx * sinR + dy * cosR)
     }
 
     /// Screen point → image pixel. Inverse of `imageToScreen(_:)`.
@@ -67,15 +70,8 @@ struct ViewportTransform: Sendable, Equatable {
     /// Compute the `(panX, panY)` that places `imgPoint` at the canvas
     /// centre. Caller is responsible for applying the pan back to viewport.
     func panToCenter(_ imgPoint: CGPoint) -> (panX: Double, panY: Double) {
-        var dx = (imgPoint.x - imageSize.width / 2) * zoom
-        let dy = (imgPoint.y - imageSize.height / 2) * zoom
-        if flipX { dx = -dx }
-
-        let cosR = cos(rotation)
-        let sinR = sin(rotation)
-        let rx = dx * cosR - dy * sinR
-        let ry = dx * sinR + dy * cosR
-        return (-rx, -ry)
+        let offset = turnedOffset(of: imgPoint)
+        return (-offset.x, -offset.y)
     }
 
     /// Zoom level that fits `imageSize` into `canvasSize`. Returns nil if
@@ -83,7 +79,7 @@ struct ViewportTransform: Sendable, Equatable {
     /// The zoom at which the image, turned by `rotation` radians, just fits
     /// the canvas: its turned bounding box, not its own sides.
     static func fitZoom(imageSize: CGSize, canvasSize: CGSize, rotation: Double = 0) -> Double? {
-        guard imageSize.width > 0, imageSize.height > 0 else { return nil }
+        guard imageSize.width > 0, imageSize.height > 0, canvasSize.width > 0, canvasSize.height > 0 else { return nil }
         let c = abs(cos(rotation)), s = abs(sin(rotation))
         let width = imageSize.width * c + imageSize.height * s
         let height = imageSize.width * s + imageSize.height * c

@@ -20,9 +20,12 @@ struct FITSImageInfoPanel: View {
         VStack(alignment: .leading, spacing: 5) {
             Text("Image Info").font(.subheadline.weight(.semibold))
             row("Dimensions", dimensions)
-            row("Pixel range", String(format: "%.5g … %.5g", model.pixelMin, model.pixelMax))
+            // A table, or an image with no spread, has no range to quote.
+            row("Pixel range", model.pixelRangeDegenerate || model.table != nil
+                ? "—" : String(format: "%.5g … %.5g", model.pixelMin, model.pixelMax))
             if let wcs = model.wcs {
-                row("WCS", String(localized: wcs.isValid ? "Available" : "Approximate"))
+                row("WCS", !wcs.isValid ? String(localized: "Invalid")
+                    : String(localized: wcs.isApproximate ? "Approximate" : "Available"))
                 row("Scale", String(format: "%.3g″/px", wcs.pixelScaleArcsec))
                 row("Center", String(format: "%.5f°, %+.5f°", wcs.crval1, wcs.crval2))
                 row("Orientation", String(format: "%.1f°", wcs.northAngle))

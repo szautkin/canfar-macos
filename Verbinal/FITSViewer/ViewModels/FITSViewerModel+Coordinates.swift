@@ -13,7 +13,8 @@ import AppKit
 #endif
 import VerbinalKit
 
-/// Between the screen, the image's pixels and the sky (delegated to ViewportTransform).
+/// Between the screen and the image's pixels (delegated to ViewportTransform),
+/// fitting the view, and opening a file from a panel.
 extension FITSViewerModel {
     // MARK: - Coordinate Transforms (delegated to ViewportTransform)
     //
@@ -58,8 +59,7 @@ extension FITSViewerModel {
 
     /// Center viewport on an image pixel, accounting for flip and rotation.
     func centerOnPixel(_ imgPoint: CGPoint, canvasSize: CGSize) {
-        guard let hdu = selectedHDU else { return }
-        let imgSize = CGSize(width: hdu.header.naxis1, height: hdu.header.naxis2)
+        guard let imgSize = imageSize else { return }
         let pan = makeTransform(imgSize: imgSize, canvasSize: canvasSize).panToCenter(imgPoint)
         viewport.panX = pan.panX
         viewport.panY = pan.panY
@@ -78,8 +78,7 @@ extension FITSViewerModel {
     /// The zoom that shows the whole image at the view's rotation, with the
     /// margin the viewer leaves.
     func fittedZoom(canvasSize: CGSize) -> Double? {
-        guard let hdu = selectedHDU else { return nil }
-        let imgSize = CGSize(width: hdu.header.naxis1, height: hdu.header.naxis2)
+        guard let imgSize = imageSize else { return nil }
         return ViewportTransform.fitZoom(imageSize: imgSize, canvasSize: canvasSize, rotation: viewport.rotation)
             .map { $0 * FITSViewerConstants.fitMargin }
     }

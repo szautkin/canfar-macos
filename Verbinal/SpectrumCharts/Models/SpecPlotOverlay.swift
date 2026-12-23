@@ -25,8 +25,10 @@ struct SpecPlotOverlay: Equatable, Sendable {
     /// Whether any of it is in `range` of the axis (all of it when nil):
     /// its key says nothing of what is out of sight (plan 61 T2).
     func isInView(_ range: ClosedRange<Double>?) -> Bool {
-        guard let range else { return true }
+        guard let range else { return !x.isEmpty || band != nil }
         if let band, band.overlaps(range) { return true }
+        // The line between two points crosses a view that holds neither.
         return x.contains { range.contains($0) }
+            || zip(x, x.dropFirst()).contains { min($0, $1) <= range.upperBound && max($0, $1) >= range.lowerBound }
     }
 }

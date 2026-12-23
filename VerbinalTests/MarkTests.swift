@@ -76,6 +76,80 @@ final class MarkTests: XCTestCase {
         XCTAssertEqual(store().marks(on: target).map(\.id), ["m1"], "read back from disk")
     }
 
+    func testAFileFromANewerBuildIsNotWrittenOver() throws {
+        let url = try XCTUnwrap(persistence().fileURL)
+        let newer = Data(#"{"schemaVersion":99,"value":{"anything":1}}"#.utf8)
+        try newer.write(to: url)
+        try store().add(circle(), to: MarkStore.Target(file: URL(fileURLWithPath: "/tmp/newer.fits"), hdu: 0))
+        XCTAssertEqual(try Data(contentsOf: url), newer)
+    }
+
+    func testMarksUnderTheOldPathAreNotDroppedWhenBothHaveSome() throws {
+        let file = URL(fileURLWithPath: "/tmp/both-\(UUID().uuidString).fits")
+        let key = FileIdentity.key(file)
+        let target = MarkStore.Target(file: "vos:both.fits", hdu: nil, before: key)
+        let marks = store()
+        marks.keep(MarkSet(target: key, marks: [circle("m1")]))
+        marks.keep(MarkSet(target: "vos:both.fits", marks: [circle("m2")]))
+        XCTAssertThrowsError(try marks.update("nothing", on: target) { _ in })
+        try marks.add(circle("m3"), to: target)
+        XCTAssertEqual(marks.marksByKey[key]?.map(\.id), ["m1"], "still there")
+        XCTAssertEqual(marks.clear([target]), 3, "both are counted")
+        XCTAssertTrue(store().marksByKey.isEmpty, "and saved")
+    }
+
+    func testARefusedChangeLeavesMarksWhereTheyWere() throws {
+        let marks = store()
+        marks.keep(MarkSet(target: "/tmp/old.fits", marks: [circle("m1")]))
+        let target = MarkStore.Target(file: "vos:old.fits", hdu: nil, before: "/tmp/old.fits")
+        XCTAssertThrowsError(try marks.add(circle("m1"), to: target), "an id is one mark's")
+        XCTAssertThrowsError(try marks.remove("m9", from: target))
+        XCTAssertEqual(Array(marks.marksByKey.keys), ["/tmp/old.fits"])
+    }
+
+    func testAPickDoesNotOutliveASyncedRemoval() throws {
+        let marks = store()
+        let target = MarkStore.Target(file: "vos:s.fits", hdu: nil, before: nil)
+        try marks.add(circle("m1"), to: target)
+        marks.selected = (target, "m1")
+        marks.keep(MarkSet(target: target.key, marks: [circle("m2")]))
+        XCTAssertNil(marks.selected)
+        marks.selected = (target, "m2")
+        marks.removeSet(target.key)
+        XCTAssertNil(marks.selected)
+    }
+
+    func testAColourGoesToTheMarkItWasPickedFor() throws {
+        let marks = store()
+        let target = MarkStore.Target(file: "vos:c.fits", hdu: nil, before: nil)
+        try marks.add(circle("m1"), to: target)
+        try marks.add(circle("m2"), to: target)
+        let suite = "marks-colour-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let editor = MarkEditor(store: marks, defaults: defaults)
+        editor.select("m2", on: target)
+        editor.applyColour("#ff0000", to: "m1", on: target)
+        XCTAssertEqual(marks.marks(on: target).map(\.effectiveStyle.colour), ["#ff0000", Mark.Style.userDefault.colour])
+        XCTAssertEqual(editor.nextStyle.colour, Mark.Style.userDefault.colour)
+    }
+
+    func testPlacesNoIntOrAxisCanHoldAreSaidAsNone() {
+        XCTAssertEqual(MarkSummary.place(.init(space: .imagePixel, x: 1e300, y: 0)), "—")
+        XCTAssertEqual(MarkSummary.place(.init(space: .data, x: 0, y: .nan, z: 0)), "—")
+        XCTAssertEqual(MarkSummary.spectralPlace(0), "—")
+        var sky = circle()
+        sky.anchor = .init(space: .sky, x: 10.684708, y: 41.269167)
+        XCTAssertEqual(MarkSummary.clipboardText(sky, sky: nil), "00:42:44.33 +41:16:09.0")
+    }
+
+    #if os(macOS)
+    func testAnExportIsNamedByTheFileNotItsIdentity() {
+        XCTAssertEqual(MarkExportPanel.fileName(of: "vos:m31.fits"), "m31.fits")
+        XCTAssertEqual(MarkExportPanel.fileName(of: "caom:HST/123/m31.fits"), "m31.fits")
+    }
+    #endif
+
     func testUpdateRemoveAndClear() throws {
         let marks = store()
         let target = MarkStore.Target(file: URL(fileURLWithPath: "/tmp/b.fits"), hdu: 0)
@@ -98,7 +172,7 @@ final class MarkTests: XCTestCase {
         let box = Mark(id: "p", kind: .rect, anchor: .init(space: .imagePixel, x: 99, y: 49),
                        extent: .init(halfWidth: 5, halfHeight: 2), author: .user, createdAt: Date())
         let region = MarkExport.ds9([sky, box])
-        XCTAssertTrue(region.contains("fk5\ncircle(10.68471,41.26917,3.6\") # color=#8cffcc width=1 text={M31 (core)}"), region)
+        XCTAssertTrue(region.contains("fk5\ncircle(10.684708,41.269167,3.6\") # color=#8cffcc width=1 text={M31 (core)}"), region)
         XCTAssertTrue(region.contains("image\nbox(100,50,10,4,0)"), region)
     }
 

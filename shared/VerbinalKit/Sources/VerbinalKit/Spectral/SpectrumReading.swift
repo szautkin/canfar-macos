@@ -98,14 +98,21 @@ public enum SpectrumFile {
     /// columns). Empty when it holds none.
     public static func read(data: Data, url: URL? = nil) -> [SpectrumChoice] {
         if isFITS(data) {
-            guard let file = try? FITSParser.parse(from: data, url: url) else { return [] }
+            guard let file = fits(data: data, url: url) else { return [] }
             return read(file, data: data)
         }
         guard let text = String(data: textHead(data, maxBytes: TextSpectrumReader.maxBytes), encoding: .utf8) else { return [] }
         return TextSpectrumReader().readAll(text: text)
     }
 
-    private static func read(_ file: FITSFile, data: Data) -> [SpectrumChoice] {
+    /// The file parsed, for a caller that asks it several things; nil for
+    /// text, and for a FITS file that does not parse.
+    public static func fits(data: Data, url: URL? = nil) -> FITSFile? {
+        isFITS(data) ? try? FITSParser.parse(from: data, url: url) : nil
+    }
+
+    /// `read(data:url:)` of a file already parsed from `data`.
+    public static func read(_ file: FITSFile, data: Data) -> [SpectrumChoice] {
         file.hdus.flatMap { hdu in
             readers.lazy.compactMap { $0.read(hdu, in: file, data: data) }.first ?? []
         }
@@ -122,8 +129,11 @@ public enum SpectrumFile {
     /// Why a file of a reader's shape holds no spectrum it reads — an axis
     /// algorithm it does not know — or nil.
     public static func whyNot(data: Data, url: URL? = nil) -> SpectrumRefusal? {
-        guard isFITS(data), let file = try? FITSParser.parse(from: data, url: url) else { return nil }
-        return file.hdus.lazy.compactMap { hdu in readers.lazy.compactMap { $0.refusal(hdu) }.first }.first
+        fits(data: data, url: url).flatMap(whyNot)
+    }
+
+    public static func whyNot(_ file: FITSFile) -> SpectrumRefusal? {
+        file.hdus.lazy.compactMap { hdu in readers.lazy.compactMap { $0.refusal(hdu) }.first }.first
     }
 
     /// A spectrum held in a shape its reader could not read, said, so the
@@ -132,9 +142,14 @@ public enum SpectrumFile {
     /// T4): wavelengths that are none, an axis that cannot be made. Nil for
     /// a file a reader reads, and for any other.
     public static func shapeNotRead(data: Data, url: URL? = nil) -> SpectrumRefusal? {
-        guard isFITS(data), let file = try? FITSParser.parse(from: data, url: url),
-              let refusal = separateImages(in: file) ?? onePointingCube(in: file) else { return nil }
+        guard let file = fits(data: data, url: url), let refusal = shapeHeld(file) else { return nil }
         return read(file, data: data).isEmpty ? refusal : nil
+    }
+
+    /// The shape a file holds a spectrum in, read or not: `shapeNotRead`
+    /// for a caller that has found it reads none.
+    public static func shapeHeld(_ file: FITSFile) -> SpectrumRefusal? {
+        separateImages(in: file) ?? onePointingCube(in: file)
     }
 
     /// The first image named `Flux…` with an image `Wave…` of the same name

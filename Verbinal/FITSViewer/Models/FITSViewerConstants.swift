@@ -4,8 +4,6 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
-import VerbinalKit
-
 /// Namespace for FITS viewer magic numbers.
 /// Hard parser limits (max file size, max pixels, max tile bytes) live in
 /// `VerbinalKit.FITSLimits` so both the host app and any FITS-aware

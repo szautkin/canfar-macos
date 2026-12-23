@@ -1,0 +1,308 @@
+{
+ "batch": "P5-B08",
+ "findings": [
+  {
+   "id": "NR-P5-073",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/SpecWorkspace/Views/SpecFigure+Make.swift",
+   "title": "Unsafe Int(r) conversion of Double resolvingPower can crash on non-finite or huge values",
+   "status": "fixed",
+   "note": "A header's R that is huge, infinite or NaN trapped in Int(_:). SpecWords.resolvingPower (Int(exactly:)) is used by the figure, the Source pane and the ECSV meta.",
+   "tests": [
+    "SpecChartReviewTests.testAResolvingPowerThatIsNoNumberIsLeftOut"
+   ]
+  },
+  {
+   "id": "NR-P5-074",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/SpecWorkspace/Views/SpecItemViews.swift",
+   "title": "Non-finite flux/spectral and negative/infinite sigma bypass log-axis guards in SpecPhotometryPlot",
+   "status": "already-ok",
+   "note": "The only producer of points (PhotometryTable.swift:169-176) keeps finite flux, finite spectral > 0 and a sigma that is finite and > 0 or nil; a non-finite flux - sigma or negative sigma cannot arrive. A (flux+sigma).isFinite check was added with 076."
+  },
+  {
+   "id": "NR-P5-075",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/SpecWorkspace/Views/SpecItemViews.swift",
+   "title": "Duplicate ForEach IDs in SpecItemFacts when photometry has multiple assumptions",
+   "status": "fixed",
+   "note": "Fact rows are identified by position, so two 'Assumed' rows are both shown."
+  },
+  {
+   "id": "NR-P5-076",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/SpecWorkspace/Views/SpecItemViews.swift",
+   "title": "Log-domain overflow/underflow and division-by-zero traps in SpecPhotometryPlot helpers",
+   "status": "fixed",
+   "note": "logDomain is held to finite positive ends and keeps a width, logTicks refuses an infinite bound, along() subtracts logs. nameFrame/namedBelow only receive logDomain's ranges.",
+   "tests": [
+    "SpecChartReviewTests.testALogDomainAtTheEndsOfADoubleStaysARange"
+   ]
+  },
+  {
+   "id": "NR-P5-077",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/SpecWorkspace/Views/SpecMarksSection.swift",
+   "title": "Duplicate ForEach IDs in cross-source marks list when multiple sources share per-file mark IDs",
+   "status": "fixed",
+   "note": "Rows of other sources are identified by source and mark id."
+  },
+  {
+   "id": "NR-P5-078",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/SpecWorkspace/Views/SpecSourceDetail.swift",
+   "title": "SpecSourceDetail drops telescope metadata whenever instrument is nil",
+   "status": "fixed",
+   "note": "SpecWords.instrument shows telescope or instrument, whichever there is, in the three places.",
+   "tests": [
+    "SpecChartReviewTests.testATelescopeAloneIsAnInstrument"
+   ]
+  },
+  {
+   "id": "NR-P5-079",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/SpecWorkspace/Views/SpecSourceFacts.swift",
+   "title": "Unknown frame values are silently mislabelled as 'As observed' in SpecSourceFactsSection",
+   "status": "already-ok",
+   "note": "SpecSourceFacts.value already reads `Frame(rawValue:)?.said ?? value` (uncommitted change of an earlier batch)."
+  },
+  {
+   "id": "NR-P5-080",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/SpecWorkspace/Views/SpecWorkspacePanes.swift",
+   "title": "SpecPlotPane drops displayed analysis overlay when opening SpecExportView",
+   "status": "fixed",
+   "note": "SpecPlotPane passes the overlay to SpecExportView, which gives it to SpecFigure.make."
+  },
+  {
+   "id": "NR-P5-081",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/SpecWorkspace/Views/SpecWorkspacePanes.swift",
+   "title": "Infinite 'Preparing the plot…' spinner when non-spectrum item is deselected in sidebar",
+   "status": "fixed",
+   "note": "With nothing selected that is a spectrum (images or tables only), the plot pane says 'No source' instead of 'Preparing the plot…' for ever."
+  },
+  {
+   "id": "NR-P5-082",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/SpectrumCharts/Models/SpecPlotOverlay.swift",
+   "title": "SpecPlotOverlay.isInView returns false when zoomed between vertices of a visible overlay line",
+   "status": "fixed",
+   "note": "isInView also finds a segment crossing the view, and nothing drawn has no key with a nil range.",
+   "tests": [
+    "SpecChartReviewTests.testAnOverlayCrossingTheViewKeepsItsKey"
+   ]
+  },
+  {
+   "id": "NR-P5-083",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/SpectrumCharts/SpectrumChartModel.swift",
+   "title": "Unguarded ClosedRange construction in zoom, zoomFlux, and pan can trap on NaN or overflow",
+   "status": "fixed",
+   "note": "zoom refuses a non-finite x, pan a non-finite shift, zoomFlux a result that is not a finite range with height (reachable by zooming far in). A NaN or non-positive factor was already refused by the span guards.",
+   "tests": [
+    "SpecChartReviewTests.testAZoomThatIsNoNumberChangesNothing"
+   ]
+  },
+  {
+   "id": "NR-P5-084",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/SpectrumCharts/SpectrumChartModel.swift",
+   "title": "useVelocity(from:) mutates display.velocityLine before verifying a velocity unit exists",
+   "status": "fixed",
+   "note": "velocityLine is set only once a velocity unit exists.",
+   "tests": [
+    "SpecChartReviewTests.testAVelocityThatCannotBeChosenLeavesNoLine"
+   ]
+  },
+  {
+   "id": "NR-P5-085",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/SpectrumCharts/Views/OverviewBrush.swift",
+   "title": "OverviewBrush divides by zero on zero-span ranges and allows edge drags outside full bounds",
+   "status": "already-ok",
+   "note": "model.show() clamps every brush range to the whole (SpectrumChartModel.show/clamped); .low/.high are only gripped on a window over 15 pt wide, wider than `least`; draw() guards span > 0 and a GeometryReader width is never negative; span 0 makes value() return the low end."
+  },
+  {
+   "id": "NR-P5-086",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/SpectrumCharts/Views/SpecPlotFrame.swift",
+   "title": "SpecPlotFrame does not guard degenerate display.yRange, allowing division by zero in py(_:)",
+   "status": "fixed",
+   "note": "A chosen flux range that is not finite with height falls back to the automatic one.",
+   "tests": [
+    "SpecChartReviewTests.testAFluxRangeWithNoHeightIsNotDrawn"
+   ]
+  },
+  {
+   "id": "NR-P5-113",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/SpectrumCharts/Views/SpecPlotFrame.swift",
+   "title": "Unconditional O(N) full-spectrum scan and allocations on every plot frame, even when yRange is fixed",
+   "status": "fixed",
+   "note": "With a chosen flux range nothing is scanned; otherwise each segment's stretch in view is found by binary search (same points)."
+  },
+  {
+   "id": "NR-P5-123",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/SpectrumCharts/Views/OverviewBrush.swift",
+   "title": "Unrelated MarkLabelLayout bundled in OverviewBrush.swift with magic geometry coupling and per-box array allocation",
+   "status": "fixed",
+   "note": "MarkLabelLayout has its own file; the 5 and 3 point offsets are named constants used by it and SpectrumPlotLayer; the rows to try are made once."
+  },
+  {
+   "id": "NR-P5-181",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/SpecWorkspace/Views/SpecMarksSection.swift",
+   "title": "SpecMarkRow leaves unsubmitted label edits out of sync with model when focus leaves TextField",
+   "status": "fixed",
+   "note": "Leaving the label field without Return now puts the kept label back (Return-only keeping is the section's documented behaviour). The blank first frame is not real: onAppear sets it before it is shown."
+  },
+  {
+   "id": "NR-P5-182",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/SpecWorkspace/Views/SpecSourceFacts.swift",
+   "title": "SpecSourceFactsSection silently swallows changing errors and can produce untagged Picker selections",
+   "status": "partial",
+   "note": "A said value the menu does not list (a made unit from set_spectrum_facts) is now its own item, and the as-read facts are computed once. The try? stays: every menu value is one `changing` accepts, so it cannot throw from here."
+  },
+  {
+   "id": "NR-P5-183",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/SpectrumCharts/Models/SpecAxisNames.swift",
+   "title": "SpecAxisNames.reference divides by unguarded velocity rest wavelength",
+   "status": "fixed",
+   "note": "reference() answers nil for a rest that is not finite and positive. The kit's Velocity is unchanged (every reader of it already guards; SpectralUnit.swift is oracle-held)."
+  },
+  {
+   "id": "NR-P5-184",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/SpectrumCharts/Views/SpecFigure.swift",
+   "title": "Unbounded upper text scale in SpecFigure can silently yield a blank plot",
+   "status": "already-ok",
+   "note": "FigureStyle.scale only comes from the 0.75...1.5 slider or FigureStyle's stored value, which is clamped to it (FigureStyle.swift:86-91): the plot is at least 286 pt high."
+  },
+  {
+   "id": "NR-P5-197",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/SpecWorkspace/Views/SpecWorkspacePanes.swift",
+   "title": "Untracked unstructured Task in SpecProblemBanner remedy button allows concurrent duplicate opens",
+   "status": "fixed",
+   "note": "openRemedy is cleared in the button's action, before the Task, so the button is gone at the first click."
+  },
+  {
+   "id": "NR-P5-207",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/SpecWorkspace/Views/SpecSourceDetail.swift",
+   "title": "Duplicated spectral number formatting caused grouping/precision drift in SpecSourceDetail",
+   "status": "fixed",
+   "note": "SpecWords.place (1...7, ungrouped) and .rest (1...9) are shared by the Source pane, figure, axis reference and marks; the pane's range now reads as the figure's. File names and the export sheet's short stretch keep 6 digits."
+  },
+  {
+   "id": "NR-P5-208",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/SpectrumCharts/SpectrumChartModel.swift",
+   "title": "Duplicated range conversion and double refreshPlot() when resetting spectral and flux units",
+   "status": "fixed",
+   "note": "One SpectralUnit.convert(ClosedRange) for the chart and the export; setSpectralUnit/setFluxUnit do nothing for the unit already chosen, so 'Show as the File' prepares once unless both differ. No resetUnits() added.",
+   "tests": [
+    "SpecChartReviewTests.testTheSameUnitAgainPreparesNothingAndKeepsTheFluxRange"
+   ]
+  },
+  {
+   "id": "NR-P5-221",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/SpecWorkspace/Views/SpecItemViews.swift",
+   "title": "O(N²) temporary array allocations per layout pass in SpecPhotometryPlot.namedBelow",
+   "status": "fixed",
+   "note": "covered(_:by:) sums in place, no temporary arrays."
+  },
+  {
+   "id": "NR-P5-222",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/SpectrumCharts/Models/SpecDisplay.swift",
+   "title": "Double zip pass without capacity reservation when building uncertainty bands in SpecPlotData.make",
+   "status": "already-ok",
+   "note": "Sequence.map over zip of two arrays reserves underestimatedCount, so there is no growth; two passes over the data are the same work as one with two appends."
+  },
+  {
+   "id": "NR-P5-223",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/SpectrumCharts/Models/SpecLineOverlay.swift",
+   "title": "O(N²) deduplication in SpecLineOverlay.make and O(N) scan in nearest(to:within:) on sorted array",
+   "status": "partial",
+   "note": "Duplicate lines are found by a Set. nearest(to:) stays linear: the lists hold about a hundred lines in all."
+  },
+  {
+   "id": "NR-P5-224",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/SpectrumCharts/Models/SpecMarkFilter.swift",
+   "title": "SpecMarkFilter recomputes search words and formats mark coordinates per mark even when text filter is empty",
+   "status": "fixed",
+   "note": "Words are folded once per list, no place is written when there are none, shown and dimmed are made in one pass."
+  },
+  {
+   "id": "NR-P5-233",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "Verbinal/SpectrumCharts/Models/SpecDisplay.swift",
+   "title": "Mutable var properties on token-keyed immutable SpecPlotData snapshot",
+   "status": "fixed",
+   "note": "smoothing and drawn are let."
+  },
+  {
+   "id": "NR-P5-238",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/SpecWorkspace/Views/SpecMarksSection.swift",
+   "title": "Mark step buttons stay enabled when filter matches zero marks",
+   "status": "fixed",
+   "note": "Previous/Next are disabled when the filter shows no mark."
+  },
+  {
+   "id": "NR-P5-258",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/SpecWorkspace/Views/SpecItemViews.swift",
+   "title": "Redundant 1-line passthrough wrappers and minor SwiftUI/collection boilerplate",
+   "status": "partial",
+   "note": "axisTitle and spectralName pass-throughs removed; $model used. The .map { $0 } stays: it makes the Array that `?? []` needs."
+  },
+  {
+   "id": "NR-P5-259",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/SpectrumCharts/Views/SpecFigure.swift",
+   "title": "Unused conditional AppKit import in SpecFigure.swift",
+   "status": "fixed",
+   "note": "Unused AppKit import removed."
+  }
+ ]
+}

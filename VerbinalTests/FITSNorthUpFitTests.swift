@@ -53,6 +53,74 @@ final class FITSNorthUpFitTests: XCTestCase {
         XCTAssertTrue(model.isFitted(canvasSize: canvas))
     }
 
+    /// North is up and east is left, whichever way the image is turned and
+    /// whether or not its axes are mirrored: read from where the WCS puts a
+    /// point a little north, and one a little east, on screen.
+    func testNorthIsUpAndEastIsLeft() throws {
+        for degrees in [0.0, 30, 61.47, 179, -120] {
+            for mirrored in [false, true] {
+                let model = turned(degrees, mirrored: mirrored)
+                model.applyNorthUp()
+                let (north, east) = try directions(of: model)
+                let what = "north at \(degrees)°, mirrored \(mirrored)"
+                XCTAssertEqual(north.dx, 0, accuracy: 0.01, what)
+                XCTAssertLessThan(north.dy, -0.99, what)
+                XCTAssertEqual(east.dy, 0, accuracy: 0.01, what)
+                XCTAssertLessThan(east.dx, -0.99, what)
+            }
+        }
+    }
+
+    /// A linked tab shows the same north as the one it follows.
+    func testALinkedTabTurnsToTheSameNorth() throws {
+        for mirrored in [false, true] {
+            let host = FITSTabHostModel()
+            let first = turned(20, mirrored: false, in: host.addTab())
+            let second = turned(75, mirrored: mirrored, in: host.addTab())
+            host.linkedState.linkZoom = true
+            host.activeTabIndex = 0
+            first.applyNorthUp()
+            first.viewport.rotation += 0.3
+            host.writeToStore(zoomFrom: first)
+            host.activeTabIndex = 1
+            let (a, b) = (try directions(of: first).north, try directions(of: second).north)
+            XCTAssertEqual(a.dx, b.dx, accuracy: 0.01, "mirrored \(mirrored)")
+            XCTAssertEqual(a.dy, b.dy, accuracy: 0.01, "mirrored \(mirrored)")
+        }
+    }
+
+    /// An image whose north is `degrees` clockwise from up, east to its left
+    /// or, `mirrored`, to its right.
+    @discardableResult
+    private func turned(_ degrees: Double, mirrored: Bool, in model: FITSViewerModel? = nil) -> FITSViewerModel {
+        let model = model ?? FITSViewerModel()
+        let theta = degrees * Double.pi / 180, scale = 0.00001, hand = mirrored ? 1.0 : -1.0
+        FITSTestFixtures.loadRamp(into: model, width: 2000, height: 1000, wcsCards: [
+            ("CTYPE1", "'RA---TAN'"), ("CTYPE2", "'DEC--TAN'"),
+            ("CRVAL1", "53.16"), ("CRVAL2", "-27.78"), ("CRPIX1", "1000"), ("CRPIX2", "500"),
+            ("CD1_1", "\(hand * scale * cos(theta))"), ("CD1_2", "\(-hand * scale * sin(theta))"),
+            ("CD2_1", "\(scale * sin(theta))"), ("CD2_2", "\(scale * cos(theta))"),
+        ])
+        model.lastCanvasSize = canvas
+        return model
+    }
+
+    /// Which way north and east go on the canvas, as unit steps.
+    private func directions(of model: FITSViewerModel) throws -> (north: CGVector, east: CGVector) {
+        let wcs = try XCTUnwrap(model.wcs), size = CGSize(width: 2000, height: 1000)
+        let here = wcs.pixelToWorld(x: 1000, y: 500)
+        func onScreen(_ ra: Double, _ dec: Double) throws -> CGPoint {
+            let pixel = try XCTUnwrap(wcs.worldToPixel(ra: ra, dec: dec))
+            return model.imageToScreen(FITSViewerModel.displayPoint(ofFITS: pixel, naxis2: 1000), imgSize: size, canvasSize: canvas)
+        }
+        let from = try onScreen(here.ra, here.dec)
+        func step(to point: CGPoint) -> CGVector {
+            let dx = point.x - from.x, dy = point.y - from.y, length = hypot(dx, dy)
+            return CGVector(dx: dx / length, dy: dy / length)
+        }
+        return (step(to: try onScreen(here.ra, here.dec + 0.001)), step(to: try onScreen(here.ra + 0.001, here.dec)))
+    }
+
     func testAZoomedInViewKeepsItsZoom() throws {
         let model = model()
         model.fitToWindow(canvasSize: canvas)

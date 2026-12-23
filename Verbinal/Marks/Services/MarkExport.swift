@@ -22,7 +22,8 @@ enum MarkExport {
         var lines = ["# Region file format: DS9 version 4.1",
                      "global color=green width=1 font=\"helvetica 10 normal roman\""]
         let sky = marks.filter { $0.anchor.space == .sky }
-        let pixel = marks.filter { $0.anchor.space != .sky }
+        let pixel = marks.filter { $0.anchor.space == .imagePixel || $0.anchor.space == .data }
+        let spectral = marks.filter { $0.anchor.space == .spectral }
         if !sky.isEmpty {
             lines.append("fk5")
             lines += sky.map { region($0, x: $0.anchor.x, y: $0.anchor.y, size: 3600, unit: "\"") }
@@ -31,6 +32,8 @@ enum MarkExport {
             lines.append("image")
             lines += pixel.map { region($0, x: $0.anchor.x + 1, y: $0.anchor.y + 1, size: 1, unit: "") }
         }
+        // A spectrum's marks have no place in a region file of an image.
+        lines += spectral.map { "# \($0.kind.rawValue) \(MarkSummary.spectralPlace($0.anchor.x)) \(properties($0))" }
         return lines.joined(separator: "\n") + "\n"
     }
 
@@ -55,13 +58,21 @@ enum MarkExport {
         return try encoder.encode(Envelope(file: file, exportedAt: exportedAt, extensions: extensions))
     }
 
-    private static func region(_ mark: Mark, x: Double, y: Double, size scale: Double, unit: String) -> String {
-        func n(_ v: Double) -> String { String(format: "%.7g", v) }
+    private static func properties(_ mark: Mark) -> String {
         let style = mark.effectiveStyle
         var props = "color=\(style.colour) width=\(Int(style.stroke.rounded()))"
-        let label = mark.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // One region is one line.
+        let label = mark.text.components(separatedBy: .newlines).joined(separator: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: "{", with: "(").replacingOccurrences(of: "}", with: ")")
         if !label.isEmpty { props += " text={\(label)}" }
+        return props
+    }
+
+    private static func region(_ mark: Mark, x: Double, y: Double, size scale: Double, unit: String) -> String {
+        // Ten figures: seven kept an RA past 100° only to 0.4″.
+        func n(_ v: Double) -> String { String(format: "%.10g", v) }
+        let props = properties(mark)
 
         guard let extent = mark.extent else {
             return mark.kind == .text
@@ -69,16 +80,11 @@ enum MarkExport {
                 : "point(\(n(x)),\(n(y))) # point=circle \(props)"
         }
         let a = extent.halfWidth * scale, b = extent.halfHeight * scale
-        switch mark.kind {
-        case .rect:
+        if mark.kind == .rect {
             return "box(\(n(x)),\(n(y)),\(n(2 * a))\(unit),\(n(2 * b))\(unit),0) # \(props)"
-        case .band, .line:
-            // A spectrum's marks have no place in a region file of an image.
-            return "# \(mark.kind.rawValue) \(MarkSummary.spectralPlace(mark.anchor.x)) \(props)"
-        case .circle, .callout, .text:
-            return a == b
-                ? "circle(\(n(x)),\(n(y)),\(n(a))\(unit)) # \(props)"
-                : "ellipse(\(n(x)),\(n(y)),\(n(a))\(unit),\(n(b))\(unit),0) # \(props)"
         }
+        return a == b
+            ? "circle(\(n(x)),\(n(y)),\(n(a))\(unit)) # \(props)"
+            : "ellipse(\(n(x)),\(n(y)),\(n(a))\(unit),\(n(b))\(unit),0) # \(props)"
     }
 }

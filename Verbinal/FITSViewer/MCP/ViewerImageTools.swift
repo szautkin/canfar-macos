@@ -38,12 +38,14 @@ struct ViewerPicture: Sendable {
     /// Picture pixel → file pixel, for `image` at its own size.
     var toFITSPixel: Affine?
 
-    /// The map for a copy of `image` resized to `width` — the encoder may
-    /// shrink the picture to fit the reply, and the map must follow it.
-    func toFITSPixel(forWidth width: Int) -> Affine? {
-        guard let m = toFITSPixel, width > 0 else { return nil }
-        let k = Double(image.width) / Double(width)
-        return (m.a * k, m.b * k, m.c, m.d * k, m.e * k, m.f)
+    /// The map for a copy of `image` resized to `width` × `height` — the
+    /// encoder may shrink the picture to fit the reply, and the map must
+    /// follow it. Each axis is rounded on its own.
+    func toFITSPixel(forWidth width: Int, height: Int? = nil) -> Affine? {
+        guard let m = toFITSPixel, width > 0, height ?? 1 > 0 else { return nil }
+        let kx = Double(image.width) / Double(width)
+        let ky = height.map { Double(image.height) / Double($0) } ?? kx
+        return (m.a * kx, m.b * ky, m.c, m.d * kx, m.e * ky, m.f)
     }
 }
 
@@ -66,7 +68,7 @@ struct ViewerImageTool: AITool {
     func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
         let args: ViewerImageArgs
         do {
-            args = try JSONDecoder().decode(ViewerImageArgs.self, from: arguments.isEmpty ? Data("{}".utf8) : arguments)
+            args = try decodedArguments(ViewerImageArgs.self, from: arguments)
         } catch {
             return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
@@ -78,7 +80,7 @@ struct ViewerImageTool: AITool {
             var caption = picture.caption
             caption["picture"] = .object(["width": .int(encoded.width), "height": .int(encoded.height),
                                           "format": .string(encoded.mimeType)])
-            if let m = picture.toFITSPixel(forWidth: encoded.width) {
+            if let m = picture.toFITSPixel(forWidth: encoded.width, height: encoded.height) {
                 caption["toFITSPixel"] = .object([
                     "a": .double(m.a), "b": .double(m.b), "c": .double(m.c),
                     "d": .double(m.d), "e": .double(m.e), "f": .double(m.f),

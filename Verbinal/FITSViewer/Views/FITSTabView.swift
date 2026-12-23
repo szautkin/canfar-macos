@@ -35,7 +35,7 @@ struct FITSTabView: View {
             if tabHost.tabCount > 0 {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 0) {
-                        ForEach(Array(tabHost.tabs.enumerated()), id: \.offset) { index, tab in
+                        ForEach(Array(tabHost.tabs.enumerated()), id: \.element.id) { index, tab in
                             tabButton(index: index, tab: tab)
                         }
 
@@ -52,7 +52,6 @@ struct FITSTabView: View {
                         .buttonStyle(.plain)
                         .keyboardShortcut("t", modifiers: [.command])
                         .help(Text("New tab (⌘T)"))
-                        .accessibilityLabel(Text("New tab"))
                     }
                     .padding(.horizontal, 4)
                 }
@@ -148,7 +147,7 @@ struct FITSTabView: View {
                             .help("Blink current tab against another tab (Space=pause, ←=A, →=B, Esc=stop)")
                         } else {
                             Menu {
-                                ForEach(Array(tabHost.tabs.enumerated()), id: \.offset) { index, tab in
+                                ForEach(Array(tabHost.tabs.enumerated()), id: \.element.id) { index, tab in
                                     if index != tabHost.activeTabIndex {
                                         Button(tab.fileURL?.lastPathComponent ?? "Tab \(index + 1)") {
                                             tabHost.startBlink(tabA: tabHost.activeTabIndex, tabB: index)
@@ -208,7 +207,10 @@ struct FITSTabView: View {
                             VStack(alignment: .leading, spacing: 0) {
                                 hduList(activeModel)
                                 if activeModel.table == nil {
-                                    FITSRenderControlsView(model: activeModel, marks: appState.marks, canvas: appState.fitsMarkEditor)
+                                    FITSRenderControlsView(model: activeModel, marks: appState.marks, canvas: appState.fitsMarkEditor,
+                                                           isBlinking: tabHost.isBlinking)
+                                        // Its own per tab: a switch is not a change of this one's values.
+                                        .id(activeModel.id)
                                 }
                                 if showHeader {
                                     Divider()
@@ -243,7 +245,8 @@ struct FITSTabView: View {
             }
         }
         #if os(macOS)
-        .onChange(of: tabHost.isBlinking) { _, blinking in
+        // `initial`: a blink still runs when the viewer is come back to.
+        .onChange(of: tabHost.isBlinking, initial: true) { _, blinking in
             if blinking {
                 installBlinkKeyMonitor()
             } else {
@@ -274,6 +277,9 @@ struct FITSTabView: View {
                 removeBlinkKeyMonitor()
                 return event
             }
+            // Keys being typed, and shortcuts, are not the blink's.
+            guard event.modifierFlags.intersection([.command, .option, .control]).isEmpty,
+                  !(event.window?.firstResponder is NSTextView) else { return event }
             switch event.keyCode {
             case 49: // Space
                 tabHost.toggleBlinkPause()
@@ -451,6 +457,8 @@ struct FITSTabView: View {
                                          openInSpecViewer: activeModel.fileURL.map { url in
                                              { appState.openInSpecViewer(url, choiceID: "hdu\(activeModel.selectedHDUIndex)") }
                                          })
+                        // Its own per table: a saved file's line is not the next one's.
+                        .id("\(activeModel.id) \(activeModel.selectedHDUIndex)")
                 } else if activeModel.renderedImage != nil {
                     FITSImageView(model: activeModel, tabHost: tabHost, marks: appState.fitsMarkEditor)
                     Divider()

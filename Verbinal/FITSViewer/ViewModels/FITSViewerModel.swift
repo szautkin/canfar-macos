@@ -124,7 +124,7 @@ final class FITSViewerModel: Identifiable {
     var lastCanvasSize: CGSize = CGSize(width: 800, height: 600)
 
     var selectedHDU: FITSHDUnit? {
-        guard let file, selectedHDUIndex < file.hdus.count else { return nil }
+        guard let file, file.hdus.indices.contains(selectedHDUIndex) else { return nil }
         return file.hdus[selectedHDUIndex]
     }
 
@@ -145,10 +145,15 @@ final class FITSViewerModel: Identifiable {
 
     // MARK: - File Operations
 
+    /// Counts opens and HDU switches: a load a later one overtook is dropped.
+    @ObservationIgnored private var loadCount = 0
+
     func open(url: URL) async {
         Self.logger.info("Opening FITS file: \(url.lastPathComponent, privacy: .public)")
         document.send(.begin)
         fileURL = url
+        loadCount += 1
+        let load = loadCount
 
         // For files saved via NSSavePanel and resolved from a security-scoped
         // bookmark (Research downloads), the sandbox requires
@@ -166,10 +171,13 @@ final class FITSViewerModel: Identifiable {
                 let data = try Gzip.mapped(url)
                 return (data, try FITSParser.parse(from: data, url: url))
             }.value
+            guard load == loadCount else { return }
             guard let firstImageHDU = fitsFile.firstImageHDU else {
                 // No image: a table's spectrum, or its columns (plan 17 U4).
                 let first = await Task.detached { FITSTableContent.first(of: fitsFile, in: data) }.value
                 guard let (hdu, content) = first else { throw FITSError.noImageHDU }
+                guard load == loadCount else { return }
+                forgetLastFile()
                 file = fitsFile
                 selectedHDUIndex = hdu.id
                 showTable(content)
@@ -177,19 +185,13 @@ final class FITSViewerModel: Identifiable {
                 document.send(.opened)
                 return
             }
-            // A JCMT pointing is 1 × 1 × N: one spectrum, with no picture to
-            // draw. "The image could not be drawn" said none of that (QA 76 F11);
-            // the Cube Viewer says it so (handout 75).
-            let h = firstImageHDU.header
-            if h.naxis1 == 1, h.naxis2 == 1, h.int("NAXIS3") > 1 {
-                // The shape as text: a number would be grouped, "1×1×7,742" (QA 76 F session 3).
-                let shape = "1×1×\(h.int("NAXIS3"))"
-                throw Problem(.other, String(localized: "\(url.lastPathComponent) holds one spectrum (\(shape)), not an image: open it in Spec Viewer"))
-            }
+            if let problem = Self.spectrumOnly(firstImageHDU.header, of: url) { throw problem }
             document.send(.stage(Self.readingStage(of: firstImageHDU)))
             let image = try await Task.detached { try LoadedImage(data: data, hdu: firstImageHDU) }.value
+            guard load == loadCount else { return }
             document.send(.stage(String(localized: "Drawing")))
 
+            forgetLastFile()
             file = fitsFile
             selectedHDUIndex = firstImageHDU.id
             table = nil
@@ -202,21 +204,30 @@ final class FITSViewerModel: Identifiable {
             // a tab "open" with nothing in it (the person's report, 2026-11-05).
             let attempt = render.begin()
             let drawn = await Task { await self.renderImageAsync(attempt) }.value
+            guard load == loadCount else { return }
             guard drawn else { throw Problem(.other, String(localized: "The image could not be drawn")) }
             fitToWindow(canvasSize: lastCanvasSize)
             recentFiles.add(url)
             document.send(.opened)
         } catch {
+            guard load == loadCount else { return }
             Self.logger.error("Failed to open FITS: \(error.localizedDescription, privacy: .public)")
             document.send(.failed(Problem(error)))
         }
     }
 
     func selectHDU(_ index: Int) async {
-        guard let file, index < file.hdus.count, file.hdus[index].isImage || file.hdus[index].isTable else { return }
-        selectedHDUIndex = index
+        // While a file is opening, `file` is still the one it replaces.
+        guard !document.state.isOpening, let file, file.hdus.indices.contains(index),
+              file.hdus[index].isImage || file.hdus[index].isTable else { return }
+        loadCount += 1
+        let load = loadCount
 
-        guard let url = fileURL else { return }
+        // The index moves only with what is shown, so the two never differ.
+        guard let url = fileURL else {
+            selectedHDUIndex = index
+            return
+        }
         let hdu = file.hdus[index]
 
         // Same scope discipline as `open(url:)` — the file may live in a
@@ -224,33 +235,57 @@ final class FITSViewerModel: Identifiable {
         let didStartScope = url.startAccessingSecurityScopedResource()
         defer { if didStartScope { url.stopAccessingSecurityScopedResource() } }
 
-        if hdu.isTable {
-            do {
+        do {
+            if hdu.isTable {
                 let content = try await Task.detached {
                     FITSTableContent.read(hdu, in: try Gzip.mapped(url))
                 }.value
-                if let content { showTable(content) }
-            } catch {
-                document.send(.failed(Problem(error)))
+                guard load == loadCount, let content else { return }
+                selectedHDUIndex = index
+                clearCrosshair()
+                clearCursorInfo()
+                showTable(content)
+                return
             }
-            return
-        }
-        table = nil
-
-        do {
+            if let problem = Self.spectrumOnly(hdu.header, of: url) { throw problem }
             let image = try await Task.detached {
                 try LoadedImage(data: Gzip.mapped(url), hdu: hdu)
             }.value
+            guard load == loadCount else { return }
+            selectedHDUIndex = index
+            table = nil
             apply(image)
             renderImage()
+            reconcileCrosshair(naxis1: hdu.header.naxis1, naxis2: hdu.header.naxis2)
         } catch {
+            guard load == loadCount else { return }
             document.send(.failed(Problem(error)))
         }
+    }
 
-        // Issue 7 / Ticket 010: reconcile the crosshair with the new HDU.
-        if let newHDU = selectedHDU {
-            reconcileCrosshair(naxis1: newHDU.header.naxis1, naxis2: newHDU.header.naxis2)
-        }
+    /// A JCMT pointing is 1 × 1 × N: one spectrum, with no picture to draw.
+    /// "The image could not be drawn" said none of that (QA 76 F11); the Cube
+    /// Viewer says it so (handout 75).
+    private static func spectrumOnly(_ h: FITSHeader, of url: URL) -> Problem? {
+        guard h.naxis1 == 1, h.naxis2 == 1, h.int("NAXIS3") > 1 else { return nil }
+        // The shape as text: a number would be grouped, "1×1×7,742" (QA 76 F session 3).
+        let shape = "1×1×\(h.int("NAXIS3"))"
+        return Problem(.other, String(localized: "\(url.lastPathComponent) holds one spectrum (\(shape)), not an image: open it in Spec Viewer"))
+    }
+
+    /// What belongs to the file shown before, not to the one taking its place.
+    private func forgetLastFile() {
+        clearCrosshair()
+        clearCursorInfo()
+        viewport.flipX = false
+        areaBand = nil
+        figureRegion = nil
+        cancelRenders()
+    }
+
+    private func cancelRenders() {
+        renderTask?.cancel()
+        renderDebounceTask?.cancel()
     }
 
     /// An image's pixels as read, with what the view needs from them —
@@ -282,6 +317,7 @@ final class FITSViewerModel: Identifiable {
 
     /// Shows a table instead of a picture.
     private func showTable(_ content: FITSTableContent) {
+        cancelRenders()
         table = content
         pixels = []
         renderedImage = nil
@@ -298,6 +334,19 @@ final class FITSViewerModel: Identifiable {
     }
 
     // MARK: - Rendering
+
+    /// Auto cuts for the pixels shown, worked out off the main actor: it
+    /// sorts a large sample of them.
+    func applyAutoCut() async {
+        let (pixels, version) = (pixels, pixelsVersion)
+        guard !pixels.isEmpty else { return }
+        let cuts = await Task.detached(priority: .userInitiated) { FITSParser.autoCut(pixels: pixels) }.value
+        // Another HDU or file by now: these cuts are not its.
+        guard version == pixelsVersion else { return }
+        renderParams.minCut = cuts.min
+        renderParams.maxCut = cuts.max
+        renderImage()
+    }
 
     /// Current render task — cancelled when a new render is requested.
     private var renderTask: Task<Void, Never>?
@@ -377,15 +426,17 @@ final class FITSViewerModel: Identifiable {
         }
         let known = picture
         let version = pixelsVersion
-        let px = pixels
+        let px = known == nil ? pixels : []
         let (w, h) = (hdu.header.naxis1, hdu.header.naxis2)
         let params = renderParams
-        let (image, drawn) = await Task.detached {
+        let work = Task.detached {
             let drawn = known ?? FITSPicture(pixels: px, width: w, height: h)
             guard !Task.isCancelled else { return (nil as CGImage?, drawn) }
             let result = FITSRenderEngine.render(pixels: drawn.pixels, width: drawn.width, height: drawn.height, params: params)
-            return (Task.isCancelled ? nil : result, drawn)  // Check INSIDE detached task
-        }.value
+            return (Task.isCancelled ? nil : result, drawn)
+        }
+        // A detached task hears no cancel of this one unless it is told.
+        let (image, drawn) = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
         if picture == nil, version == pixelsVersion { picture = drawn }
         guard !Task.isCancelled, let image else {
             // Superseded or nothing drawn: what was there stays.
@@ -414,8 +465,8 @@ final class FITSViewerModel: Identifiable {
         // A view showing the whole image goes on showing it, turned; one
         // zoomed in on a part keeps its zoom (QA M6: the corners were cut).
         let wasFitted = isFitted(canvasSize: lastCanvasSize)
-        viewport.rotation = -wcs.northAngle * .pi / 180.0
         viewport.flipX = wcs.hasParityFlip
+        viewport.rotation = wcs.northUpRotation(flipX: viewport.flipX)
         if wasFitted { fitZoomKeepingRotation(canvasSize: lastCanvasSize) }
         Self.logger.info("North Up: angle=\(wcs.northAngle)° rotation=\(self.viewport.rotation) flipX=\(self.viewport.flipX) pixelScale=\(wcs.pixelScaleArcsec)\"/px")
     }
@@ -432,17 +483,32 @@ final class FITSViewerModel: Identifiable {
         case offImage(x: Double, y: Double)
         /// No pixel for it here: no WCS, or the far side of the projection.
         case unplaceable
+
+        /// Why the view did not move, as the person is told; nil when it did.
+        var refusal: String? {
+            switch self {
+            case .centred: nil
+            case .offImage(let x, let y): String(localized: "Outside the image, at pixel \(Int(x.rounded())), \(Int(y.rounded()))")
+            case .unplaceable: String(localized: "That position has no pixel on this image")
+            }
+        }
     }
+
+    /// A pixel this far off is not a place on the sky worth naming (and would
+    /// not fit an `Int`): a projection near 90° from its centre, or a
+    /// distortion polynomial run far outside its image.
+    private static let farthestPixel = 1e12
 
     /// Which side of a `width`×`height` image a 0-based FITS pixel lies,
     /// e.g. "320 px left of and 15 px above the image". Row 0 is drawn at
     /// the bottom, so `y < 0` is below.
     static func whereItFalls(x: Double, y: Double, width: Int, height: Int) -> String {
         var sides: [String] = []
-        if x < 0 { sides.append("\(Int((-x).rounded())) px left of") }
-        if x >= Double(width) { sides.append("\(Int((x - Double(width - 1)).rounded())) px right of") }
-        if y < 0 { sides.append("\(Int((-y).rounded())) px below") }
-        if y >= Double(height) { sides.append("\(Int((y - Double(height - 1)).rounded())) px above") }
+        // The image's pixels reach half a pixel beyond their centres.
+        if x < -0.5 { sides.append("\(Int((-x).rounded())) px left of") }
+        if x >= Double(width) - 0.5 { sides.append("\(Int((x - Double(width - 1)).rounded())) px right of") }
+        if y < -0.5 { sides.append("\(Int((-y).rounded())) px below") }
+        if y >= Double(height) - 0.5 { sides.append("\(Int((y - Double(height - 1)).rounded())) px above") }
         return sides.isEmpty ? "on the image" : sides.joined(separator: " and ") + " the image"
     }
 
@@ -450,19 +516,16 @@ final class FITSViewerModel: Identifiable {
     /// image the view stays put and the crosshair is not placed.
     @discardableResult
     func goToCoordinate(ra: Double, dec: Double) -> GoToOutcome {
-        guard let wcs, let hdu = selectedHDU,
-              let pixel = wcs.worldToPixel(ra: ra, dec: dec) else { return .unplaceable }
+        guard let wcs, let grid = displayGrid,
+              let pixel = wcs.worldToPixel(ra: ra, dec: dec),
+              abs(pixel.x) < Self.farthestPixel, abs(pixel.y) < Self.farthestPixel else { return .unplaceable }
 
-        let naxis1 = hdu.header.naxis1
-        let naxis2 = hdu.header.naxis2
-        guard pixel.x >= 0, pixel.x < Double(naxis1),
-              pixel.y >= 0, pixel.y < Double(naxis2) else {
-            Self.logger.info("goToCoordinate: (\(ra), \(dec)) → pixel (\(pixel.x), \(pixel.y)) outside \(naxis1)×\(naxis2)")
+        let imgPoint = grid.display(ofPixel: pixel.x, pixel.y)
+        guard grid.contains(display: imgPoint) else {
+            Self.logger.info("goToCoordinate: (\(ra), \(dec)) → pixel (\(pixel.x), \(pixel.y)) outside \(grid.width)×\(grid.height)")
             return .offImage(x: pixel.x, y: pixel.y)
         }
 
-        let displayY = Self.displayToFITSY(pixel.y, naxis2: naxis2)
-        let imgPoint = CGPoint(x: pixel.x, y: displayY)
         placeCrosshair(at: imgPoint)
         centerOnPixel(imgPoint, canvasSize: lastCanvasSize)
         return .centred

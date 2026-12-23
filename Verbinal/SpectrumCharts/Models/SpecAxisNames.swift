@@ -46,9 +46,9 @@ enum SpecAxisNames {
 
     /// A velocity axis's reference, for a figure's legend: "radio, LSRK, from 230.538 GHz".
     static func reference(_ unit: SpectralUnit) -> String? {
-        guard let v = unit.velocity else { return nil }
+        guard let v = unit.velocity, v.rest.isFinite, v.rest > 0 else { return nil }
         let c = PhysicalConstants.codata2018.speedOfLight
-        let f = FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...9)).grouping(.never)
+        let f = SpecWords.rest
         let place = v.convention == .radio
             ? "\((c / v.rest / 1e9).formatted(f)) GHz"
             : "\((v.rest * 1e9).formatted(f)) nm"

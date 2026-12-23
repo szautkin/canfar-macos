@@ -26,7 +26,7 @@ struct FITSViewSnapshot {
     static func make(rendered: CGImage, viewport: ViewportTransform, naxis2: Int,
                      crosshair: CGPoint?, maxSide: Int) -> FITSViewSnapshot? {
         let canvas = viewport.canvasSize
-        guard canvas.width >= 1, canvas.height >= 1 else { return nil }
+        guard canvas.width >= 1, canvas.height >= 1, maxSide >= 1 else { return nil }
         let scale = min(1, Double(maxSide) / Double(max(canvas.width, canvas.height)))
         let width = max(1, Int((canvas.width * scale).rounded()))
         let height = max(1, Int((canvas.height * scale).rounded()))
@@ -65,7 +65,7 @@ struct FITSViewSnapshot {
         // Picture (u, v) → canvas (u/s, v/s) → display pixel → FITS row flip.
         func fits(_ u: Double, _ v: Double) -> (x: Double, y: Double) {
             let display = viewport.screenToImage(CGPoint(x: u / scale, y: v / scale))
-            return (display.x - 0.5, Double(naxis2) - display.y - 0.5)
+            return FITSDisplayGrid(width: 0, height: naxis2).pixel(ofDisplay: display)
         }
         let origin = fits(0, 0), right = fits(1, 0), down = fits(0, 1)
         return FITSViewSnapshot(image: image, toFITS: (
@@ -86,7 +86,7 @@ extension FITSViewSnapshot {
     /// `projection` places marks on the viewer's canvas of `canvas` points.
     @MainActor
     func drawingMarks(_ marks: [Mark], projection: MarkProjection, canvas: CGSize) -> FITSViewSnapshot {
-        guard !marks.isEmpty, canvas.width > 0 else { return self }
+        guard !marks.isEmpty, canvas.width > 0, canvas.height > 0 else { return self }
         let scale = CGFloat(image.width) / canvas.width
         let content = ZStack(alignment: .topLeading) {
             Image(decorative: image, scale: scale)

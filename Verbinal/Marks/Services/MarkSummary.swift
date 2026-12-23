@@ -34,13 +34,17 @@ enum MarkSummary {
     /// Where it is, in the space it is pinned in, named — "512, 384" is
     /// three different places as a pixel, a degree or a voxel.
     static func place(_ anchor: Mark.Anchor) -> String {
+        // A synced or old mark may hold a number no `Int` can: it has no words.
+        let whole = { (v: Double) in Int(exactly: v.rounded()) }
         switch anchor.space {
         case .imagePixel:
-            return String(localized: "pixel \(Int(anchor.x.rounded())), \(Int(anchor.y.rounded()))")
+            guard let x = whole(anchor.x), let y = whole(anchor.y) else { return "—" }
+            return String(localized: "pixel \(x), \(y)")
         case .sky:
             return Sexagesimal.searchPair(ra: anchor.x, dec: anchor.y) ?? "—"
         case .data:
-            return String(localized: "voxel \(Int(anchor.x.rounded())), \(Int(anchor.y.rounded())), channel \(Int(anchor.z.rounded()))")
+            guard let x = whole(anchor.x), let y = whole(anchor.y), let z = whole(anchor.z) else { return "—" }
+            return String(localized: "voxel \(x), \(y), channel \(z)")
         case .spectral:
             return spectralPlace(anchor.x)
         }
@@ -48,11 +52,12 @@ enum MarkSummary {
 
     /// A wavelength in metres as an astronomer writes it: Å in the UV and
     /// optical, µm in the infrared, GHz in the radio.
-    static func spectralPlace(_ metres: Double) -> String {
-        let f = FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...8)).grouping(.never)
+    static func spectralPlace(_ metres: Double, locale: Locale = .current) -> String {
+        guard metres.isFinite, metres > 0 else { return "—" }
+        let f = FloatingPointFormatStyle<Double>(locale: locale).precision(.significantDigits(1...8)).grouping(.never)
         if metres < 1e-6 { return "λ \((metres * 1e10).formatted(f)) Å" }
         if metres < 1e-3 { return "λ \((metres * 1e6).formatted(f)) µm" }
-        return "ν \((299_792_458 / metres / 1e9).formatted(f)) GHz"
+        return "ν \((PhysicalConstants.codata2018.speedOfLight / metres / 1e9).formatted(f)) GHz"
     }
 
     /// The row's second line. Only an agent's marks say whose they are: a
@@ -106,9 +111,13 @@ enum MarkSummary {
         if let sky, let pair = Sexagesimal.searchPair(ra: sky.ra, dec: sky.dec) { return pair }
         let n = { (v: Double) in String(format: "%.2f", v) }
         switch mark.anchor.space {
-        case .sky, .imagePixel: return "x=\(n(mark.anchor.x)), y=\(n(mark.anchor.y)) px"
+        case .sky:
+            // The anchor is itself the place on the sky, in degrees.
+            return Sexagesimal.searchPair(ra: mark.anchor.x, dec: mark.anchor.y)
+                ?? "ra=\(mark.anchor.x), dec=\(mark.anchor.y) deg"
+        case .imagePixel: return "x=\(n(mark.anchor.x)), y=\(n(mark.anchor.y)) px"
         case .data: return "x=\(n(mark.anchor.x)), y=\(n(mark.anchor.y)), channel=\(n(mark.anchor.z))"
-        case .spectral: return spectralPlace(mark.anchor.x)
+        case .spectral: return spectralPlace(mark.anchor.x, locale: Locale(identifier: "en_US_POSIX"))
         }
     }
 }

@@ -64,7 +64,7 @@ struct SpecPlotToolbar<Model: SpectrumChartModel>: View {
     /// What a drag does, and the band it selected.
     @ViewBuilder
     private var work: some View {
-        toolPicker(long: true)
+        toolPicker
         if let band = model.display.band, let unit = model.shownSpectralUnit {
             // Seen narrow on screen (2026-11-04): the band's numbers wrapped
             // over five lines. They give way to the word when room is short.
@@ -156,7 +156,8 @@ struct SpecPlotToolbar<Model: SpectrumChartModel>: View {
         return Menu {
             ForEach(SpectralLineLists.all) { list in
                 MenuChoice(list.localizedTitle, on: shown.contains(list.id)) {
-                    if shown.contains(list.id) { model.display.lineLists.removeAll { $0 == list.id } }
+                    // As they are now: a tool may have changed them since the menu was made.
+                    if model.display.lineLists.contains(list.id) { model.display.lineLists.removeAll { $0 == list.id } }
                     else { model.display.lineLists.append(list.id) }
                 }
                 .help(Text(list.summary))
@@ -215,9 +216,9 @@ struct SpecPlotToolbar<Model: SpectrumChartModel>: View {
     }
 
     /// What a drag on the plot does.
-    private func toolPicker(long: Bool) -> some View {
+    private var toolPicker: some View {
         ViewThatFits(in: .horizontal) {
-            picker(long: long)
+            picker(long: true)
             picker(long: false)
         }
         .help(Text("What a drag on the plot does: move along the spectrum, select a band, or mark a line with a click (Esc goes back to Move)"))

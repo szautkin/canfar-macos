@@ -23,14 +23,16 @@ struct SpectrumChartDescriptor: AXChartDescriptorRepresentable {
             case .points(let values):
                 points += values.filter { $0.y.isFinite }.map { AXDataPoint(x: $0.x, y: $0.y) }
             case .columns(let columns):
-                let step = max(1, columns.count / 200)
-                for i in stride(from: 0, to: columns.count, by: step) {
+                for i in columns.indices {
                     guard let column = columns[i] else { continue }
                     points.append(AXDataPoint(x: frame.x(atColumn: drawing.startColumn + CGFloat(i)), y: (column.low + column.high) / 2))
                 }
             }
         }
-        let series = AXDataSeriesDescriptor(name: title, isContinuous: true, dataPoints: Array(points.prefix(400)))
+        // At most 400, taken evenly: the sound of the plot runs to the end of what is in view.
+        let step = max(1, (points.count + 399) / 400)
+        let sampled = stride(from: 0, to: points.count, by: step).map { points[$0] }
+        let series = AXDataSeriesDescriptor(name: title, isContinuous: true, dataPoints: sampled)
         return AXChartDescriptor(title: title, summary: nil, xAxis: x, yAxis: y, additionalAxes: [], series: [series])
     }
 }

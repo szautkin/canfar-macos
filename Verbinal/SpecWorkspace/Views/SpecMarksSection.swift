@@ -70,10 +70,12 @@ struct SpecMarksSection: View {
                 Button { step(false) } label: { Image(systemName: "chevron.left").hitArea() }
                     .help(Text("The mark before, along the spectrum"))
                     .accessibilityLabel(Text("Previous Mark"))
+                    .disabled(list.shown.isEmpty)
                     .pointable("\(idPrefix).marks.previous")
                 Button { step(true) } label: { Image(systemName: "chevron.right").hitArea() }
                     .help(Text("The next mark along the spectrum"))
                     .accessibilityLabel(Text("Next Mark"))
+                    .disabled(list.shown.isEmpty)
                     .pointable("\(idPrefix).marks.next")
             }
         }
@@ -125,7 +127,10 @@ struct SpecMarksSection: View {
     private var elsewhereList: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("In other sources").font(.caption.bold()).foregroundStyle(.secondary).padding(.top, 4)
-            ForEach(elsewhere, id: \.mark.id) { found in
+            // By source and mark: each source numbers its own marks from "m1".
+            let rows = elsewhere.map { (id: "\($0.source.id)/\($0.mark.id)", found: $0) }
+            ForEach(rows, id: \.id) { row in
+                let found = row.found
                 Button { selectElsewhere(found.mark.id, found.source.id) } label: {
                     HStack(spacing: 6) {
                         Circle().fill(SpectrumPlotLayer.ink(found.mark)).frame(width: 8, height: 8).accessibilityHidden(true)
@@ -159,6 +164,7 @@ private struct SpecMarkRow: View {
     /// A line mark's: show the axis as velocities from it (plan 65).
     let velocity: (() -> Void)?
     @State private var text = ""
+    @FocusState private var editing: Bool
 
     var body: some View {
         HStack(spacing: 6) {
@@ -169,7 +175,10 @@ private struct SpecMarkRow: View {
                 TextField("Label", text: $text)
                     .textFieldStyle(.roundedBorder)
                     .font(.callout.weight(selected ? .semibold : .regular))
+                    .focused($editing)
                     .onSubmit { rename(text) }
+                    // Left without Return: the field says the label kept, not one never saved.
+                    .onChange(of: editing) { if !editing { text = mark.text } }
                     .accessibilityLabel(Text("Mark label"))
                 Text(detail).font(.caption2).foregroundStyle(.secondary)
             }

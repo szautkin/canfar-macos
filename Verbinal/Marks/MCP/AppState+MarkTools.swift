@@ -100,7 +100,9 @@ extension AppState {
         let file = resolved.target.file
         let everyHDU = args.allHdus == true || (args.hdu == nil && !resolved.isOnScreen && args.target != nil)
         guard resolved.viewer == .fits, everyHDU else { return (file, [resolved.target]) }
-        return (file, marks.targets(of: URL(fileURLWithPath: file)).filter { $0.hdu != nil })
+        // `file` is an identity, not a path, for a file from storage or Research.
+        guard let url = try namedFile(args.target, in: .fits) ?? resolved.fits?.fileURL else { return (file, [resolved.target]) }
+        return (file, marks.targets(of: url).filter { $0.hdu != nil })
     }
 
     /// A position the open file has no place for is refused, not stored
@@ -110,8 +112,9 @@ extension AppState {
         if anchor.space == .sky, let tab = resolved.fits, tab.wcs == nil {
             throw ToolFailureReason.invalidArgument("this image has no WCS, so a sky position has no place on it — give x and y")
         }
-        if anchor.space == .data, let cube = resolved.cube, !(0..<cube.nz).contains(Int(anchor.z.rounded())) {
-            throw ToolFailureReason.invalidArgument("channel \(Int(anchor.z.rounded())) is not in this cube — it has channels 0–\(cube.nz - 1)")
+        // As `Double`: a channel too large for an `Int` must be refused, not trap.
+        if anchor.space == .data, let cube = resolved.cube, !(0..<Double(cube.nz)).contains(anchor.z.rounded()) {
+            throw ToolFailureReason.invalidArgument("channel \(String(format: "%.0f", anchor.z.rounded())) is not in this cube — it has channels 0–\(cube.nz - 1)")
         }
     }
 
@@ -248,7 +251,7 @@ extension AppState {
     func makeUpdateAnnotationTool() -> MarkTool<MarkTools.Update, MarkChange> {
         MarkTool(definition: AIToolDefinition.withStaticSchema(
             name: "update_annotation",
-            description: "Change a mark by id (from list_fits_annotations or list_cube_annotations): move it (x, y — or raDeg, decDeg on a FITS image; channel on a cube), resize it, relabel it, move a callout's label, restyle it. Only what you give changes.",
+            description: "Change a mark by id (from list_fits_annotations or list_cube_annotations): move it (x, y — or raDeg, decDeg on a FITS image; channel on a cube), resize it, relabel it, move a callout's label, restyle it. Only what you give changes. A spectrum's mark (viewer spec, from list_spectrum_annotations) is not moved here: its words, kind and look change.",
             schema: """
             {
               "type": "object",
@@ -280,6 +283,17 @@ extension AppState {
                     moved.z = channel
                     try self.refuseUnplaceable(moved, on: resolved)
                 }
+                if let kind {
+                    let allowed: [Mark.Kind] = viewer == .spec ? [.band, .line, .callout, .text] : [.circle, .rect, .callout, .text]
+                    guard allowed.contains(kind) else {
+                        throw ToolFailureReason.invalidArgument(viewer == .spec
+                            ? "a spectrum's mark is a band, line, callout or text"
+                            : "a band or a line is a spectrum's mark — use annotate_spectrum")
+                    }
+                }
+                if extent != nil, viewer == .spec, (kind ?? current?.kind) != .band {
+                    throw ToolFailureReason.invalidArgument("only a band on a spectrum has a width to change")
+                }
                 let style = try args.fields.style(from: current?.effectiveStyle ?? .agentDefault)
                 let mark: Mark
                 do {
@@ -287,6 +301,8 @@ extension AppState {
                         if let kind { m.kind = kind }
                         if let anchor { m.anchor = anchor }
                         if let channel { m.anchor.z = channel }
+                        // A label alone has no shape: the old one must not be drawn.
+                        if kind == .text { m.extent = nil }
                         if let extent { m.extent = extent }
                         if let text = args.fields.text { m.text = text }
                         if let dx = args.fields.labelOffsetX { m.labelOffsetX = dx }
@@ -303,7 +319,7 @@ extension AppState {
     func makeSelectAnnotationTool() -> MarkTool<MarkTools.ByID, MarkChange> {
         MarkTool(definition: AIToolDefinition.withStaticSchema(
             name: "select_annotation",
-            description: "Pick out a mark on the image or cube on screen — highlighted, and the view centred on it (a cube goes to the mark's channel) — so the person sees which one you mean. Omit `id` to let go of whatever is picked out.",
+            description: "Pick out a mark on the image, cube or spectrum (viewer spec) on screen — highlighted, and the view centred on it (a cube goes to the mark's channel) — so the person sees which one you mean. Omit `id` to let go of whatever is picked out.",
             schema: """
             {
               "type": "object",
@@ -373,7 +389,7 @@ extension AppState {
     func makeClearAnnotationsTool() -> MarkTool<MarkTargetArgs, MarkChange> {
         MarkTool(definition: AIToolDefinition.withStaticSchema(
             name: "clear_annotations",
-            description: "Remove every mark on a FITS file's extension (the one on screen by default; all of them with `allHdus`), or on a cube with viewer cube.",
+            description: "Remove every mark on a FITS file's extension (the one on screen by default; all of them with `allHdus`), on a cube with viewer cube, or on a spectrum with viewer spec.",
             schema: """
             {
               "type": "object",
@@ -425,7 +441,8 @@ extension AppState {
             }
             """)) { [weak self] args in
             guard let self else { throw ToolFailureReason.backendError("App state unavailable") }
-            let format = MarkExport.Format(rawValue: args.format ?? "ds9") ?? .ds9
+            let format = try MarkExport.Format(rawValue: (args.format ?? "ds9").lowercased())
+                .orThrow(ToolFailureReason.invalidArgument("format must be ds9 or json, not \"\(args.format ?? "")\""))
             let (file, extensions): (String, [MarkExport.Extension]) = try await MainActor.run {
                 let (file, targets) = try self.markTargets(args.target)
                 return (file, targets.map { MarkExport.Extension(hdu: $0.hdu, marks: self.marks.marks(on: $0)) }

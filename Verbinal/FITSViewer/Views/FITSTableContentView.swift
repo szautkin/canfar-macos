@@ -107,7 +107,8 @@ enum SpectrumAxis {
         guard let range else { return 0 }
         let largest = max(abs(range.lowerBound), abs(range.upperBound))
         guard largest.isFinite, largest > 0 else { return 0 }
-        let power = Int(log10(largest).rounded(.down))
+        // Not below what 10 to it can still hold: a subnormal flux would divide by zero.
+        let power = max(Int(log10(largest).rounded(.down)), -307)
         return (-2...4).contains(power) ? 0 : power
     }
 

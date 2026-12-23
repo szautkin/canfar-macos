@@ -1,0 +1,239 @@
+{
+ "batch": "P5-B03",
+ "findings": [
+  {
+   "id": "NR-P5-004",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/Services/FITSFigure.swift",
+   "title": "Unbounded Double-to-Int cast in FITSFigureRegion.summary crashes app on large box coordinates from export_fits_figure",
+   "status": "fixed",
+   "note": "Box and sky values are bounded; the summary no longer converts to Int.",
+   "tests": [
+    "FITSMarksReviewTests.testAFigureBoxNoImageCouldHaveIsRefused"
+   ]
+  },
+  {
+   "id": "NR-P5-008",
+   "severity": "S1",
+   "category": "SEC",
+   "file": "Verbinal/FITSViewer/Services/FITSFigure.swift",
+   "title": "Unsanitized FITS OBJECT/TARGNAME header used in export filename allows path traversal and breaks on slashes",
+   "status": "already-ok",
+   "note": "DownloadsFolder.timestampedURL now removes \"/\" and NUL (earlier batch); the save panel path is the person's choice."
+  },
+  {
+   "id": "NR-P5-025",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/MCP/AppState+RecordFile.swift",
+   "title": "recordFileURL throws self-contradictory unknownTarget error when an existing named file is unreadable on disk",
+   "status": "fixed",
+   "note": "recordFileURL uses keptFile(named:) like withRecordFile; unknownTarget only when absent, observationNotFound when unreadable."
+  },
+  {
+   "id": "NR-P5-026",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/MCP/FITSViewerControlTools.swift",
+   "title": "FITSGotoCoordinateTool does not validate raDeg/decDeg bounds despite schema constraints",
+   "status": "fixed",
+   "note": "Go To refuses RA/Dec outside range; the same check serves save_fits_bookmark.",
+   "tests": [
+    "FITSMarksReviewTests.testGoToRefusesWhatIsNotAPosition"
+   ]
+  },
+  {
+   "id": "NR-P5-027",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/MCP/FITSViewerParityTools.swift",
+   "title": "BlinkFITSTabsTool skips intervalSeconds validation and swallows decode/encode errors with try?",
+   "status": "fixed",
+   "note": "Interval is checked in the wiring already (earlier batch); decode errors now say what is wrong instead of try?."
+  },
+  {
+   "id": "NR-P5-028",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/Models/ViewportTransform.swift",
+   "title": "ViewportTransform.fitZoom returns 0 instead of nil on zero canvasSize, propagating zoom == 0 into screenToImage division by zero",
+   "status": "fixed",
+   "note": "fitZoom returns nil for a zero canvas; every other zoom is clamped.",
+   "tests": [
+    "FITSMarksReviewTests.testAZeroCanvasHasNoFit"
+   ]
+  },
+  {
+   "id": "NR-P5-029",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/Services/BlinkAligner.swift",
+   "title": "BlinkAligner.computeAlignedTransform never returns nil on degenerate WCS or zero dimensions and divides by zero",
+   "status": "fixed",
+   "note": "nil for invalid WCS or an empty image B."
+  },
+  {
+   "id": "NR-P5-030",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/Services/BlinkAligner.swift",
+   "title": "BlinkAligner uses horizontal-only matchedZoom for scaleY, distorting overlay aspect ratio when images A and B differ in shape",
+   "status": "fixed",
+   "note": "One pixel-scale ratio; the overlay is drawn at its own pixel size, so it is not stretched into A.",
+   "tests": [
+    "BlinkAlignerTests.testAlignedTransform_PutsTheSameSkyUnderTheSamePointOfTheCanvas"
+   ]
+  },
+  {
+   "id": "NR-P5-031",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/Services/BlinkAligner.swift",
+   "title": "BlinkAligner ignores image A's flipX state and uses wrong northAngleB sign when parity-flipping image B",
+   "status": "fixed",
+   "note": "A view flip, parity and rotation sign are accounted for. The old rotation test pinned the wrong sign for this parity; it is replaced by a check that the same sky lands on the same canvas point, mirrored and flipped cases included.",
+   "tests": [
+    "BlinkAlignerTests.testAlignedTransform_PutsTheSameSkyUnderTheSamePointOfTheCanvas"
+   ]
+  },
+  {
+   "id": "NR-P5-100",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/FITSViewer/MCP/AppState+RecordFile.swift",
+   "title": "recordFileURL leaks security-scoped access on main files and omits it on named files",
+   "status": "already-ok",
+   "note": "An earlier batch replaced the main-file path with mainFileURL, which leaves no access open; the named branch resolves a bookmark without starting access too, and readers open their own scope."
+  },
+  {
+   "id": "NR-P5-138",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/MCP/FITSViewerControlTools.swift",
+   "title": "SetFITSViewTool fails to enforce [0, 1] cut bounds and zoom > 0 from its schema",
+   "status": "partial",
+   "note": "zoom and lo<hi were already refused. Cuts are pixel values, not 0-1 (FITSRenderEngine), so the range was not enforced; the false 0-1 bounds and wording in set_fits_view/get_fits_view are corrected. An empty call stays a no-op."
+  },
+  {
+   "id": "NR-P5-139",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/MCP/FITSViewerControlTools.swift",
+   "title": "SaveFITSBookmarkApplier logs success when save returns nil, and SaveFITSBookmarkTool allows newline-only labels",
+   "status": "fixed",
+   "note": "Applier throws when nothing was saved, no try? fallback, apply wrapper removed (kit default); labels trim newlines."
+  },
+  {
+   "id": "NR-P5-140",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/MCP/FITSViewerParityTools.swift",
+   "title": "Zero-arg parity tools ignore invalid arguments while optional-arg tools fail on empty or null arguments",
+   "status": "fixed",
+   "note": "Tools with optional arguments use decodedArguments (empty/null = {}), made public in the kit by another batch; zero-argument tools have nothing to decode."
+  },
+  {
+   "id": "NR-P5-141",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/MCP/OpenDownloadedObservationTool.swift",
+   "title": "OpenDownloadedObservationTool description contradicts its own schema on publisher_id and skips minLength check on file",
+   "status": "fixed",
+   "note": "open_fits_file description now matches the schema; a blank file is refused."
+  },
+  {
+   "id": "NR-P5-142",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/MCP/ViewerImageTools.swift",
+   "title": "ViewerPicture.toFITSPixel scales both axes by horizontal width ratio after independent integer height rounding",
+   "status": "fixed",
+   "note": "toFITSPixel scales each axis by its own encoded size."
+  },
+  {
+   "id": "NR-P5-143",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/Services/BlinkAligner.swift",
+   "title": "BlinkAligner omits 0.5-pixel center offset (inconsistent with FITSDisplayGrid) and performs redundant canvas cancellation",
+   "status": "fixed",
+   "note": "B reference pixel goes through FITSDisplayGrid (half-pixel).",
+   "tests": [
+    "BlinkAlignerTests.testAlignedTransform_PutsTheSameSkyUnderTheSamePointOfTheCanvas"
+   ]
+  },
+  {
+   "id": "NR-P5-144",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/Services/BookmarkStore.swift",
+   "title": "BookmarkStore.delete logs and persists phantom deletes, and keep double-mutates @Observable bookmarks",
+   "status": "fixed",
+   "note": "Deleting an absent bookmark does and logs nothing; keep assigns the array once."
+  },
+  {
+   "id": "NR-P5-145",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/Services/FITSAreaSelection.swift",
+   "title": "FITSAreaSelection opens Export Figure on sub-16px boxes that figureRect immediately rejects, and duplicates corner-bounds math",
+   "status": "fixed",
+   "note": "A box below the figure minimum is refused when dragged and Select Area stays armed."
+  },
+  {
+   "id": "NR-P5-146",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/Services/FITSFigure.swift",
+   "title": "FITSFigure omits height/finiteness guards in figureRect and uses single-axis k for renderedImage cropping",
+   "status": "fixed",
+   "note": "Canvas height and finite sky values checked; the crop scales each axis on its own."
+  },
+  {
+   "id": "NR-P5-202",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/FITSViewer/MCP/FITSViewerParityTools.swift",
+   "title": "Duplicated manual invoke implementations collapse .notOpen and .backendError failures into .invalidArgument",
+   "status": "partial",
+   "note": "Same decoding and error words; the tools were not moved onto LiveViewTool (a refactor with no behaviour change)."
+  },
+  {
+   "id": "NR-P5-230",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "Verbinal/FITSViewer/Services/FITSMarkCommands.swift",
+   "title": "FITSMarkCommands advertises canExportFigure = true and leaves export(_:) as a silent no-op on non-macOS",
+   "status": "fixed",
+   "note": "canExportFigure is false off the Mac."
+  },
+  {
+   "id": "NR-P5-241",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "Verbinal/FITSViewer/MCP/FITSReadTools.swift",
+   "title": "Stale security-scope comment on ResolvedFITS and duplicated HDU bounds-check logic in FITSReadTools",
+   "status": "fixed",
+   "note": "Stale ResolvedFITS comment corrected; one hdu(at:) used by header and WCS tools; keyword prefixes trim newlines."
+  },
+  {
+   "id": "NR-P5-242",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "Verbinal/FITSViewer/Models/ViewportTransform.swift",
+   "title": "ViewportTransform.panToCenter duplicates the forward transform math of imageToScreen",
+   "status": "fixed",
+   "note": "One turnedOffset helper serves imageToScreen and panToCenter."
+  },
+  {
+   "id": "NR-P5-252",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/FITSViewer/Models/FITSViewerConstants.swift",
+   "title": "Unused VerbinalKit import in FITSViewerConstants.swift",
+   "status": "fixed",
+   "note": "Unused import removed."
+  }
+ ]
+}

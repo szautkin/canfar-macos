@@ -166,7 +166,7 @@ struct StartBlinkTool: AITool {
     func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
         let args: Args
         do {
-            args = try JSONDecoder().decode(Args.self, from: arguments)
+            args = try decodedArguments(Args.self, from: arguments)
         } catch {
             return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
@@ -230,7 +230,7 @@ struct SetBlinkTool: AITool {
     func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
         let args: Args
         do {
-            args = try JSONDecoder().decode(Args.self, from: arguments)
+            args = try decodedArguments(Args.self, from: arguments)
         } catch {
             return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
@@ -313,7 +313,8 @@ struct BlinkFITSTabsTool: AITool {
         schema: #"{"type":"object","properties":{"partnerTab":{"type":"integer","minimum":0},"intervalSeconds":{"type":"number","minimum":0.5,"maximum":5},"action":{"type":"string","enum":["start","pause","resume","stop"]}},"additionalProperties":false}"#)
     let apply: @Sendable (Args) async -> Outcome
     func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
-        guard let args = try? JSONDecoder().decode(Args.self, from: arguments) else { return .failed(.invalidArgument("Invalid arguments")) }
+        let args: Args
+        do { args = try decodedArguments(Args.self, from: arguments) } catch { return .failed(.invalidArgument(ArgumentProblem.said(error))) }
         switch await apply(args) {
         case .applied(let output):
             return (try? .data(JSONEncoder().encode(output))) ?? .failed(.backendError("encoding failed"))
@@ -333,7 +334,8 @@ struct SwitchFITSTabTool: AITool {
         schema: #"{"type":"object","required":["index"],"properties":{"index":{"type":"integer","minimum":0}},"additionalProperties":false}"#)
     let apply: @Sendable (Int) async -> String?
     func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
-        guard let args = try? JSONDecoder().decode(Args.self, from: arguments) else { return .failed(.invalidArgument("index must be an integer")) }
+        let args: Args
+        do { args = try decodedArguments(Args.self, from: arguments) } catch { return .failed(.invalidArgument(ArgumentProblem.said(error))) }
         if let error = await apply(args.index) { return .failed(.invalidArgument(error)) }
         return (try? .data(JSONEncoder().encode(Output(applied: true, index: args.index)))) ?? .failed(.backendError("encoding failed"))
     }
@@ -395,7 +397,7 @@ struct SetTabSyncTool: AITool {
     func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
         let args: Args
         do {
-            args = try JSONDecoder().decode(Args.self, from: arguments)
+            args = try decodedArguments(Args.self, from: arguments)
         } catch {
             return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
@@ -547,13 +549,15 @@ struct ExportFITSFigureTool: JSONWriteTool {
         case "image":
             region = .image
         case "box":
-            guard let x = args.x, let y = args.y, let width = args.width, let height = args.height, width > 0, height > 0 else {
+            // Bounded: no image is this large, and `Int` of a larger one traps.
+            guard let x = args.x, let y = args.y, let width = args.width, let height = args.height, width > 0, height > 0,
+                  [x, y, width, height].allSatisfy({ abs($0) <= 1e9 }) else {
                 throw ToolFailureReason.invalidArgument("region box needs x, y, width and height, with width and height above zero")
             }
             region = .box(x: x, y: y, width: width, height: height)
         case "sky":
             guard let ra = args.raDeg, let dec = args.decDeg, let radius = args.radiusDeg,
-                  radius > 0, (-90...90).contains(dec) else {
+                  radius > 0, radius <= 180, abs(ra) <= 360, (-90...90).contains(dec) else {
                 throw ToolFailureReason.invalidArgument("region sky needs raDeg, decDeg (−90…90) and a radiusDeg above zero")
             }
             region = .sky(raDeg: ra, decDeg: dec, radiusDeg: radius)

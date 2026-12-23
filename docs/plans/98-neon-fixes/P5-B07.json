@@ -1,0 +1,245 @@
+{
+ "batch": "P5-B07",
+ "findings": [
+  {
+   "id": "NR-P5-007",
+   "severity": "S1",
+   "category": "CONC",
+   "file": "Verbinal/SpecWorkspace/ViewModels/SpecViewerModel+PlotDrawn.swift",
+   "title": "plotDrawn swallows CancellationError and busy-spins @MainActor for up to 3 seconds",
+   "status": "fixed",
+   "note": "The wait ends on cancellation."
+  },
+  {
+   "id": "NR-P5-068",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/SpecViewer/Services/AppState+CubeSpectra.swift",
+   "title": "Re-sending a moved, resized, or renamed cube region mark silently discards the recomputed spectrum",
+   "status": "fixed",
+   "note": "add() replaces the choice's spectrum and replots.",
+   "tests": [
+    "SpecViewerToolsTests.testASpectrumSentAgainIsShownAsSentAndAUsedMarkListKeepsTheBand"
+   ]
+  },
+  {
+   "id": "NR-P5-069",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/SpecWorkspace/Models/SpecExport.swift",
+   "title": "SpecExport.table silently exports the whole spectrum when asFile range conversion fails",
+   "status": "fixed",
+   "note": "A failed conversion throws instead of writing the whole spectrum."
+  },
+  {
+   "id": "NR-P5-070",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/SpecWorkspace/Models/SpecExport.swift",
+   "title": "SpecExport.around fails on wide band marks (x - half <= 0) and misreports mark as missing",
+   "status": "fixed",
+   "note": "Lower edge clamped to a tenth of the place; a missing mark and an unshowable window are said apart.",
+   "tests": [
+    "SpecViewerToolsTests.testAWideBandsWindowStopsAboveZero"
+   ]
+  },
+  {
+   "id": "NR-P5-071",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/SpecWorkspace/ViewModels/SpecMarkActions.swift",
+   "title": "Swallowed MarkStore errors desynchronize UndoManager stack in rename, remove, and undo closures",
+   "status": "fixed",
+   "note": "Undo registered only after a change that succeeded."
+  },
+  {
+   "id": "NR-P5-072",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/SpecWorkspace/ViewModels/SpecViewerModel.swift",
+   "title": "Extracted cube spaxels collide on MarkStore.Target and block file-level openItem(url)",
+   "status": "needs-lead",
+   "note": "Real: a cube's spaxel/region sources share the cube file's mark target (and match item(at:)). Proposal: decide whether spectral marks of a derived source are per source; if so add an optional qualifier to MarkStore.Target used only by sources made by SpecViewerModel.add (mark it on SpecSource), with a fallback read of the file's existing spectral marks so none is lost, and skip those sources in item(at:). Changes stored keys, so owner's call."
+  },
+  {
+   "id": "NR-P5-103",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/SpecViewer/Services/AppState+CubeSpectra.swift",
+   "title": "sendCubeSpectrumToSpecViewer reads live cube.bunit after await suspension point",
+   "status": "fixed",
+   "note": "bunit captured before the await."
+  },
+  {
+   "id": "NR-P5-104",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/SpecWorkspace/ViewModels/SpecMarkActions.swift",
+   "title": "Strong retain cycle leaks UndoManager via registerUndo closures",
+   "status": "fixed",
+   "note": "[weak undo] in both handlers."
+  },
+  {
+   "id": "NR-P5-105",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/SpecWorkspace/ViewModels/SpecViewerModel.swift",
+   "title": "TOCTOU duplicate-source race and DocumentMachine corruption on concurrent openItem calls",
+   "status": "fixed",
+   "note": "The item is looked for again after the read.",
+   "tests": [
+    "SpecViewerToolsTests.testOneFileAskedForTwiceAtOnceIsOpenOnce"
+   ]
+  },
+  {
+   "id": "NR-P5-106",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/SpecWorkspace/ViewModels/SpecViewerModel.swift",
+   "title": "refreshPlot leaks uncancelled detached tasks and close(_:) double-triggers SpecPlotData.make",
+   "status": "partial",
+   "note": "close() no longer restarts the plot when the selected source is unchanged, and resets the view when the fallback selection changes. A superseded SpecPlotData.make still runs to its end (it checks no cancellation, in the kit); its result is dropped by generation."
+  },
+  {
+   "id": "NR-P5-112",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/SpecWorkspace/Views/SpecExportView.swift",
+   "title": "SpecExportView synchronously formats and splits entire spectrum tables on @MainActor for a 24-line preview",
+   "status": "fixed",
+   "note": "Preview writes only the first rows (SpectrumTable.text maxRows); Save makes the text off the main actor."
+  },
+  {
+   "id": "NR-P5-122",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/SpecWorkspace/Views/SpecExportView.swift",
+   "title": "Non-UI SpecExport persistence services live inside macOS-only SwiftUI SpecExportView.swift",
+   "status": "fixed",
+   "note": "toDownloads/write moved to SpecExport+Files.swift. The change-log action stays: it is the same export whoever asks; the cause says who."
+  },
+  {
+   "id": "NR-P5-175",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/SpecViewer/Views/SpecViewerRootView.swift",
+   "title": "Drag-and-drop onto SpecViewerRootView silently discards all files after the first",
+   "status": "fixed",
+   "note": "Every dropped URL is opened."
+  },
+  {
+   "id": "NR-P5-176",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/SpecWorkspace/Models/PhotometryProblemSaid.swift",
+   "title": "Stale SpectrumRefusal messages falsely claim separate images and one-pointing cubes are unsupported",
+   "status": "already-ok",
+   "note": "The messages say the shape was recognised but could not be read (PhotometryProblemSaid.swift); no 'does not read that shape yet' there."
+  },
+  {
+   "id": "NR-P5-177",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/SpecWorkspace/Models/SpecExport.swift",
+   "title": "Unchecked Int(r) conversion on resolvingPower can trap, and .range lacks finiteness check",
+   "status": "already-ok",
+   "note": "resolving_power goes through SpecWords.resolvingPower (Int(exactly:)); .range comes only from exportRegion(), which checks isFinite."
+  },
+  {
+   "id": "NR-P5-178",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/SpecWorkspace/ViewModels/SpecMarkActions.swift",
+   "title": "elsewhere() duplicates mark results when multiple spaxels from the same cube are open",
+   "status": "fixed",
+   "note": "elsewhere() lists each mark target once and skips the selected file's."
+  },
+  {
+   "id": "NR-P5-179",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/SpecWorkspace/ViewModels/SpecMarkActions.swift",
+   "title": "markBand() clears display.band before confirming mark insertion succeeded",
+   "status": "fixed",
+   "note": "Band cleared only after the mark is kept.",
+   "tests": [
+    "SpecViewerToolsTests.testASpectrumSentAgainIsShownAsSentAndAUsedMarkListKeepsTheBand"
+   ]
+  },
+  {
+   "id": "NR-P5-180",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/SpecWorkspace/ViewModels/SpecViewerModel.swift",
+   "title": "setFacts on SpecPhotometry desynchronizes facts.magnitudes from PhotometryTable.magnitudes",
+   "status": "fixed",
+   "note": "set facts refuses taking back magnitudes a table was read by (the only path: the pane's menus are for spectra).",
+   "tests": [
+    "SpecViewerToolsTests.testMagnitudesTheTableWasReadByCannotBeTakenBack"
+   ]
+  },
+  {
+   "id": "NR-P5-220",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/SpecWorkspace/ViewModels/SpecViewerModel.swift",
+   "title": "readItem parses the same FITS file up to 4 times sequentially",
+   "status": "fixed",
+   "note": "readItem parses a FITS file once (additive SpectrumFile.fits/read(file)/whyNot(file)/shapeHeld in the kit)."
+  },
+  {
+   "id": "NR-P5-225",
+   "severity": "S3",
+   "category": "REDUND",
+   "file": "Verbinal/SpecWorkspace/ViewModels/SpecViewerModel.swift",
+   "title": "Dead method SpecViewerModel.read(_:) duplicates readItem file-loading logic",
+   "status": "fixed",
+   "note": "Unused read(url) deleted."
+  },
+  {
+   "id": "NR-P5-237",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/SpecWorkspace/Views/SpecExportView.swift",
+   "title": "SpecExportView.saveFigure fails silently when selection disappears and region picker can go stale",
+   "status": "fixed",
+   "note": "saveFigure says why; a region that is gone falls back to the whole spectrum."
+  },
+  {
+   "id": "NR-P5-243",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "Verbinal/SpecViewer/MCP/SpecViewerTools.swift",
+   "title": "Hardcoded smoothing enum list and comma-sensitive raw JSON interpolation in setSchema(more:)",
+   "status": "partial",
+   "note": "smooth enum built from SpectrumSmoothing.offered (same bytes). `more` keeps its trailing-comma convention, which its doc comment states: the only caller is one constant."
+  },
+  {
+   "id": "NR-P5-244",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "Verbinal/SpecWorkspace/Models/SpecExport.swift",
+   "title": "Duplicated FloatingPointFormatStyle for spectral ranges in SpecExport and SpecExportView",
+   "status": "fixed",
+   "note": "SpecExport.stretchNumber shared."
+  },
+  {
+   "id": "NR-P5-247",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "Verbinal/SpecWorkspace/ViewModels/SpecViewerModel.swift",
+   "title": "selectedID.didSet fires changed() up to 6 times per selection change and even on no-op writes",
+   "status": "fixed",
+   "note": "selectedID returns early when unchanged and assigns display once."
+  },
+  {
+   "id": "NR-P5-257",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/SpecViewer/Services/AppState+CubeSpectra.swift",
+   "title": "Stale doc comment claims sendCubeSpectrumToSpecViewer prompts when a project is open",
+   "status": "fixed",
+   "note": "Stale sentence removed."
+  }
+ ]
+}

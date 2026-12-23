@@ -144,12 +144,23 @@ enum MarkGeometry {
             alignment = CGPoint(x: 0.5, y: 0.5)
         case .circle, .rect:
             leader = nil
-            at = CGPoint(x: frame.centre.x + frame.half.width + labelGap, y: frame.centre.y - frame.half.height)
+            let half = shownHalf(mark.kind, frame)
+            at = CGPoint(x: frame.centre.x + half.width + labelGap, y: frame.centre.y - half.height)
             alignment = CGPoint(x: 0, y: 1)
         }
         let box = CGRect(x: at.x - alignment.x * size.width, y: at.y - alignment.y * size.height,
                          width: size.width, height: size.height)
         return Label(leader: leader, at: at, alignment: alignment, box: box)
+    }
+
+    /// The half-sizes on screen of the upright box around a turned shape.
+    private static func shownHalf(_ kind: Mark.Kind, _ frame: Frame) -> CGSize {
+        let c = abs(cos(frame.rotation)), s = abs(sin(frame.rotation))
+        let w = frame.half.width, h = frame.half.height
+        // A box reaches out by its corners, an ellipse does not.
+        return kind == .rect
+            ? CGSize(width: w * c + h * s, height: w * s + h * c)
+            : CGSize(width: hypot(w * c, h * s), height: hypot(w * s, h * c))
     }
 
     /// A width for words without laying them out — a little generous, so
@@ -244,7 +255,7 @@ enum MarkGeometry {
         guard dx.isFinite, dy.isFinite else { return nil }
         if mark.kind == .rect { return Mark.Extent(halfWidth: dx / scale, halfHeight: dy / scale) }
         let current = mark.extent ?? .square(1)
-        let ratio = current.halfHeight / current.halfWidth
+        let ratio = current.isValid ? current.halfHeight / current.halfWidth : 1
         let halfWidth = max(dx, dy / ratio) / scale
         return Mark.Extent(halfWidth: halfWidth, halfHeight: halfWidth * ratio)
     }

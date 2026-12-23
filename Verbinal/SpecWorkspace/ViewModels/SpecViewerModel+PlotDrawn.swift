@@ -23,6 +23,6 @@ extension SpecViewerModel {
     /// Waits, at most `limit`, for the plot chosen to be drawn.
     func plotDrawn(within limit: Duration = .seconds(3)) async {
         let end = ContinuousClock.now + limit
-        while !plotIsCurrent, ContinuousClock.now < end { try? await Task.sleep(for: .milliseconds(20)) }
+        while !plotIsCurrent, !Task.isCancelled, ContinuousClock.now < end { try? await Task.sleep(for: .milliseconds(20)) }
     }
 }

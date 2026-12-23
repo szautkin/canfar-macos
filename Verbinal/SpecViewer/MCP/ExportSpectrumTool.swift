@@ -70,11 +70,10 @@ struct ExportSpectrumTool: JSONWriteTool {
         let scale = args.scale ?? 2
         guard (1...4).contains(scale) else { throw ToolFailureReason.invalidArgument("scale must be between 1 and 4") }
         guard ["display", "file"].contains(args.units ?? "display") else { throw ToolFailureReason.invalidArgument("units is display or file") }
-        var request = SpecExportRequest(what: what, region: args.region ?? "view", mark: args.mark, range: args.range, format: format,
+        let request = SpecExportRequest(what: what, region: args.region ?? "view", mark: args.mark, range: args.range, format: format,
                                         scale: scale, asFile: args.units == "file", marks: args.marks, dark: args.dark,
                                         annotate: args.annotate)
         do { _ = try request.exportRegion() } catch { throw ToolFailureReason.invalidArgument(error.message) }
-        request.format = format
         let of = switch request.region {
         case "whole": "the whole spectrum"
         case "view": "the spectrum as its plot shows it"
@@ -91,9 +90,11 @@ struct ExportSpectrumTool: JSONWriteTool {
 
 /// The Export sheet's output with no sheet and no save panel, in the
 /// style last chosen in Spec Viewer's sheet unless the request says otherwise; the file
-/// written, in Downloads.
+/// written, in Downloads. `marks` are those drawn; a region "mark" is looked
+/// for in `all`, which the viewer's filter does not narrow.
 @MainActor
-func exportSpectrumHeadless(model: SpecViewerModel, request: SpecExportRequest, marks: [Mark]) throws(SpecExportProblem) -> URL {
+func exportSpectrumHeadless(model: SpecViewerModel, request: SpecExportRequest, marks: [Mark],
+                            all: [Mark]? = nil) throws(SpecExportProblem) -> URL {
     guard let source = model.selected, let unit = model.shownSpectralUnit else {
         throw SpecExportProblem(message: "No spectrum is open in \(model.names.screen)")
     }
@@ -102,8 +103,8 @@ func exportSpectrumHeadless(model: SpecViewerModel, request: SpecExportRequest, 
     case .figure:
         let format = FigureFile.Format(rawValue: request.format ?? "png") ?? .png
         let style = FigureStyle.stored(keys: .spec).overridden(marks: request.marks, annotate: request.annotate, dark: request.dark)
-        let range = try SpecExport.range(region, model: model, marks: marks)
-        let plate = try SpecFigure.make(model: model, region: region, marks: marks, style: style)
+        let range = try SpecExport.range(region, model: model, marks: all ?? marks)
+        let plate = try SpecFigure.make(model: model, region: region, marks: marks, of: all, style: style)
         do {
             return try FigureExport.toDownloads(plate, stem: SpecExport.baseName(source, range: range, unit: unit),
                                                 format: format, scale: request.scale)
@@ -111,12 +112,35 @@ func exportSpectrumHeadless(model: SpecViewerModel, request: SpecExportRequest, 
             throw SpecExportProblem(message: "Could not write the figure: \(error.localizedDescription)")
         }
     case .data:
-        let format = SpectrumTable.Format(rawValue: request.format ?? "ecsv") ?? .ecsv
-        let made = try SpecExport.table(region, model: model, marks: marks, format: format, asFile: request.asFile)
-        do { return try SpecExport.toDownloads(made.text, stem: made.name, format: format) } catch {
-            throw SpecExportProblem(message: "Could not write the spectrum: \(error.localizedDescription)")
-        }
+        let work = try dataExport(model: model, request: request, marks: all ?? marks)
+        return try writeExport(work.text(nil), stem: work.name, format: work.format)
     }
+}
+
+/// The data export's table, its text still to be made.
+@MainActor
+private func dataExport(model: SpecViewerModel, request: SpecExportRequest, marks: [Mark]) throws(SpecExportProblem)
+    -> (name: String, format: SpectrumTable.Format, text: @Sendable (Int?) -> String) {
+    let format = SpectrumTable.Format(rawValue: request.format ?? "ecsv") ?? .ecsv
+    let made = try SpecExport.tableWork(try request.exportRegion(), model: model, marks: marks, format: format, asFile: request.asFile)
+    return (made.name, format, made.text)
+}
+
+@MainActor
+private func writeExport(_ text: String, stem: String, format: SpectrumTable.Format) throws(SpecExportProblem) -> URL {
+    do { return try SpecExport.toDownloads(text, stem: stem, format: format) } catch {
+        throw SpecExportProblem(message: "Could not write the spectrum: \(error.localizedDescription)")
+    }
+}
+
+/// `exportSpectrumHeadless`, a table's text made off the main actor: a long
+/// spectrum's would hold the screen.
+@MainActor
+private func exportSpectrum(model: SpecViewerModel, request: SpecExportRequest, marks: [Mark], all: [Mark]) async throws -> URL {
+    guard request.what == .data else { return try exportSpectrumHeadless(model: model, request: request, marks: marks, all: all) }
+    let work = try dataExport(model: model, request: request, marks: all)
+    let text = await Task.detached(priority: .userInitiated) { work.text(nil) }.value
+    return try writeExport(text, stem: work.name, format: work.format)
 }
 
 extension AppState {
@@ -132,14 +156,14 @@ extension AppState {
             kind: kind,
             run: { [weak self] request in
                 guard let self else { throw ProposalApplyError.backendError("app state gone") }
-                return try await MainActor.run {
+                let (model, list) = await MainActor.run {
                     let shown = screen(self)
-                    do throws(SpecExportProblem) {
-                        return try exportSpectrumHeadless(model: shown.workspace, request: request,
-                                                          marks: self.marks(of: shown).list.shown).path
-                    } catch {
-                        throw ProposalApplyError.backendError(error.message)
-                    }
+                    return (shown.workspace, self.marks(of: shown).list)
+                }
+                do {
+                    return try await exportSpectrum(model: model, request: request, marks: list.shown, all: list.all).path
+                } catch let problem as SpecExportProblem {
+                    throw ProposalApplyError.backendError(problem.message)
                 }
             },
             activity: activity)

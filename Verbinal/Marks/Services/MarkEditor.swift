@@ -172,7 +172,7 @@ final class MarkEditor {
         guard grab != .none else { return false }
         let wasMove: Bool
         if case .move = grab { wasMove = true } else { wasMove = false }
-        let letGo = wasMove && pressOnSelected && !pressMoved
+        let deselects = wasMove && pressOnSelected && !pressMoved
         let finished = live
         grab = .none
         live = nil
@@ -184,14 +184,18 @@ final class MarkEditor {
             // them to be kept; a shape is kept already, and may have none.
             if mark.kind == .callout {
                 naming = Naming(target: target, mark: mark, stored: false)
-            } else if keep({ try store.add(mark, to: target) }) {
-                naming = Naming(target: target, mark: mark, stored: true)
+            } else if let added = addNew(mark, to: target) {
+                naming = Naming(target: target, mark: added, stored: true)
+            } else {
+                letGo(of: mark.id, on: target)
             }
             namingText = ""
         } else if pressMoved {
-            keep { try store.update(mark.id, on: target) { $0 = mark } }
+            // Only what a drag changes: the mark may have been relabelled or
+            // restyled, by an assistant, since the press.
+            keep { try store.update(mark.id, on: target) { $0.anchor = mark.anchor; $0.extent = mark.extent } }
         }
-        if letGo { store.selected = nil }
+        if deselects { store.selected = nil }
         return true
     }
 
@@ -214,10 +218,8 @@ final class MarkEditor {
         current.mark.text = namingText.trimmingCharacters(in: .whitespacesAndNewlines)
         if current.stored {
             keep { try store.update(current.mark.id, on: current.target) { $0.text = current.mark.text } }
-        } else if current.mark.problem == nil {
-            keep { try store.add(current.mark, to: current.target) }
-        } else if store.selected?.id == current.mark.id {
-            store.selected = nil
+        } else if current.mark.problem != nil || addNew(current.mark, to: current.target) == nil {
+            letGo(of: current.mark.id, on: current.target)
         }
     }
 
@@ -225,7 +227,7 @@ final class MarkEditor {
     func cancelNaming() {
         guard let current = naming else { return }
         naming = nil
-        if !current.stored, store.selected?.id == current.mark.id { store.selected = nil }
+        if !current.stored { letGo(of: current.mark.id, on: current.target) }
     }
 
     /// The bin in the naming field.
@@ -233,7 +235,7 @@ final class MarkEditor {
         guard let current = naming else { return }
         naming = nil
         if current.stored { delete(current.mark.id, on: current.target) }
-        else if store.selected?.id == current.mark.id { store.selected = nil }
+        else { letGo(of: current.mark.id, on: current.target) }
     }
 
     /// Anything else happening keeps what was typed.
@@ -250,7 +252,9 @@ final class MarkEditor {
     }
 
     func delete(_ id: String, on target: MarkStore.Target) {
-        if naming?.mark.id == id { naming = nil }
+        // Ids are per file and extension: "m1" is on many of them.
+        if isNaming(id, on: target) { naming = nil }
+        if live?.0 == target, live?.1.id == id { (live, grab) = (nil, .none) }
         keep { try store.remove(id, from: target) }
     }
 
@@ -273,7 +277,8 @@ final class MarkEditor {
     }
 
     func clear(_ target: MarkStore.Target) {
-        naming = nil
+        if naming?.target == target { naming = nil }
+        if live?.0 == target { (live, grab) = (nil, .none) }
         store.clear([target])
     }
 
@@ -286,16 +291,64 @@ final class MarkEditor {
     /// every drawing application does.
     func applyStyle(_ style: Mark.Style, on target: MarkStore.Target?) {
         let style = style.sane()
-        if let target, let id = selectedID(on: target), naming?.mark.id != id {
+        if let target, let id = selectedID(on: target), !isNaming(id, on: target) {
             keep { try store.update(id, on: target) { $0.style = style } }
-        } else if var current = naming {
+        } else if var current = naming, target == nil || current.target == target {
             current.mark.style = style
             naming = current
             if current.stored { keep { try store.update(current.mark.id, on: current.target) { $0.style = style } } }
         } else {
-            nextStyle = style
-            if let data = try? JSONEncoder().encode(style) { defaults.set(data, forKey: Self.styleKey) }
+            setNextStyle(style)
         }
+    }
+
+    /// A colour picked for mark `id` (nil: for the next one), which goes there
+    /// even if another mark has been picked out since.
+    func applyColour(_ hex: String, to id: String?, on target: MarkStore.Target?) {
+        if id == target.flatMap(selectedID(on:)) {
+            var style = style(on: target)
+            style.colour = hex
+            applyStyle(style, on: target)
+        } else if let id, let target {
+            guard store.marks(on: target).contains(where: { $0.id == id }) else { return }
+            keep {
+                try store.update(id, on: target) { mark in
+                    var style = mark.effectiveStyle
+                    style.colour = hex
+                    mark.style = style.sane()
+                }
+            }
+        } else {
+            var style = nextStyle
+            style.colour = hex
+            setNextStyle(style.sane())
+        }
+    }
+
+    private func setNextStyle(_ style: Mark.Style) {
+        nextStyle = style
+        if let data = try? JSONEncoder().encode(style) { defaults.set(data, forKey: Self.styleKey) }
+    }
+
+    private func isNaming(_ id: String, on target: MarkStore.Target) -> Bool {
+        naming?.target == target && naming?.mark.id == id
+    }
+
+    /// Stores a mark made here. Its id may have gone to a mark made while
+    /// this one was being drawn or named: it then takes another.
+    private func addNew(_ mark: Mark, to target: MarkStore.Target) -> Mark? {
+        var mark = mark
+        let drawnAs = mark.id
+        if store.marks(on: target).contains(where: { $0.id == drawnAs }) {
+            mark.id = store.newID(on: target)
+            if selectedID(on: target) == drawnAs { store.selected = (target, mark.id) }
+        }
+        return keep({ try store.add(mark, to: target) }) ? mark : nil
+    }
+
+    /// The mark is not kept: nothing stays picked out in its name.
+    private func letGo(of id: String, on target: MarkStore.Target) {
+        if selectedID(on: target) == id { store.selected = nil }
     }
 
     /// Runs a store change; a refusal becomes `problem` rather than vanishing.

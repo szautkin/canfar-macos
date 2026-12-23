@@ -30,6 +30,8 @@ struct MarkNamingLayer: View {
         if let naming = editor.naming, naming.target == target, let projection,
            let frame = MarkGeometry.frame(of: naming.mark, in: projection) {
             MarkLabelField(editor: editor)
+                // One field per mark: another mark's takes the focus anew.
+                .id("\(naming.target.key) \(naming.mark.id)")
                 .position(MarkLabelField.centre(for: naming.mark, frame: frame, canvas: canvas))
         }
     }

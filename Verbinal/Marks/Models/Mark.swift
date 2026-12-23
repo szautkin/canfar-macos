@@ -61,6 +61,8 @@ struct Mark: Codable, Identifiable, Equatable, Sendable {
         /// a place: refused rather than drawn somewhere.
         var isValid: Bool {
             guard x.isFinite, y.isFinite, z.isFinite else { return false }
+            // A channel is counted from 0, and is a number an `Int` can hold.
+            if space == .data, !(0...1e9).contains(z) { return false }
             if space == .spectral { return x > 0 }
             return space != .sky || ((0..<360).contains(x) && (-90...90).contains(y))
         }
@@ -95,8 +97,10 @@ struct Mark: Codable, Identifiable, Equatable, Sendable {
 
         /// `#rrggbb` or `rrggbb`, else nil — a typo must not become black.
         static func normalisedColour(_ text: String) -> String? {
-            let hex = text.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "#"))
-            guard hex.count == 6, hex.allSatisfy(\.isHexDigit) else { return nil }
+            var hex = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if hex.hasPrefix("#") { hex.removeFirst() }
+            // ASCII: full-width digits count as hex digits and draw nothing.
+            guard hex.count == 6, hex.allSatisfy({ $0.isASCII && $0.isHexDigit }) else { return nil }
             return "#" + hex.lowercased()
         }
 
@@ -142,7 +146,7 @@ struct Mark: Codable, Identifiable, Equatable, Sendable {
         }
         if let x = labelOffsetX, !x.isFinite { return "the label offset is not a finite distance" }
         if let y = labelOffsetY, !y.isFinite { return "the label offset is not a finite distance" }
-        if kind == .callout || kind == .text, text.trimmingCharacters(in: .whitespaces).isEmpty {
+        if kind == .callout || kind == .text, text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return "a \(kind.rawValue) mark needs text"
         }
         return nil

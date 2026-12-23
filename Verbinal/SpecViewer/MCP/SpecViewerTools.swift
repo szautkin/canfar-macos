@@ -138,7 +138,7 @@ enum SpecViewerTools {
                 "band": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
                 "clearBand": { "type": "boolean" },
                 "showUncertainty": { "type": "boolean" },
-                "smooth": { "type": "string", "enum": ["none", "hanning", "boxcar3", "boxcar5", "boxcar9", "gaussian2", "gaussian3", "gaussian5", "gaussian10"] },
+                "smooth": { "type": "string", "enum": [\#(SpectrumSmoothing.offered.map { "\"\($0.id)\"" }.joined(separator: ", "))] },
                 "zoom": { "type": "string", "enum": ["in", "out"] },
                 "tool": { "type": "string", "enum": ["move", "band", "line"] },
                 \#(more)

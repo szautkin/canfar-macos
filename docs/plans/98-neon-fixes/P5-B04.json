@@ -1,0 +1,270 @@
+{
+ "batch": "P5-B04",
+ "findings": [
+  {
+   "id": "NR-P5-032",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/Services/FITSViewSnapshot.swift",
+   "title": "`FITSViewSnapshot.make` lacks `maxSide >= 1` guard (div-by-zero in `toFITS`), uses `!` on color space, and duplicates `FITSDisplayGrid`",
+   "status": "fixed",
+   "note": "maxSide and canvas height guarded. The constant sRGB force unwrap is left."
+  },
+  {
+   "id": "NR-P5-033",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/ViewModels/FITSTabHostModel.swift",
+   "title": "`closeTab(at:)` corrupts `blinkTabA`/`blinkTabB`, shifts active tab focus, and skips `applySharedStateToActiveTab()`",
+   "status": "fixed",
+   "note": "Closing a tab keeps the shown tab and the blinking pair (includes the known jump of the active tab).",
+   "tests": [
+    "FITSMarksReviewTests.testClosingATabBeforeTheShownOneKeepsItShown",
+    "FITSMarksReviewTests.testClosingAnotherTabKeepsTheBlinkingPair"
+   ]
+  },
+  {
+   "id": "NR-P5-034",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/ViewModels/FITSTabHostModel.swift",
+   "title": "`writePixelToStore` leaves stale `sharedCrosshair` that overrides pixel sync on WCS tabs",
+   "status": "fixed",
+   "note": "A pixel-only click clears the older sky position.",
+   "tests": [
+    "FITSMarksReviewTests.testAClickWithNoSkyForgetsTheSkyClickedBefore"
+   ]
+  },
+  {
+   "id": "NR-P5-035",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/ViewModels/FITSTabHostModel.swift",
+   "title": "Linked zoom division lacks positive/finite guards on `pixelScaleArcsec`, `zoom`, and `angularZoom`",
+   "status": "fixed",
+   "note": "No zoom shared or applied from a degenerate WCS; zoom itself is clamped."
+  },
+  {
+   "id": "NR-P5-036",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/ViewModels/FITSTabHostModel.swift",
+   "title": "`startBlink` missing lower bounds check, starts blink on nil overlay, and logs `blinkTransform` before computing it",
+   "status": "fixed",
+   "note": "Indices checked, table tabs refused, log moved after alignment. An image not yet drawn is still allowed (existing tests blink empty tabs).",
+   "tests": [
+    "FITSMarksReviewTests.testANegativeTabDoesNotBlink"
+   ]
+  },
+  {
+   "id": "NR-P5-037",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/ViewModels/FITSTabHostModel.swift",
+   "title": "`tickBlink()` step constant is `0.05` instead of `0.1`, running blink at half the configured speed",
+   "status": "by-design",
+   "note": "Windows parity (CanfarDesktop OnBlinkTick: 50/max(IntervalMs,100)) and a test pin the step; only the wrong comment is fixed."
+  },
+  {
+   "id": "NR-P5-038",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/ViewModels/FITSViewerModel+Coordinates.swift",
+   "title": "Zero `canvasSize` lets `fitToWindow` set `viewport.zoom = 0`, causing `NaN`/`Inf` in `screenToImage`",
+   "status": "fixed",
+   "note": "Covered by the zero-canvas guard in fitZoom.",
+   "tests": [
+    "FITSMarksReviewTests.testAZeroCanvasHasNoFit"
+   ]
+  },
+  {
+   "id": "NR-P5-039",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/ViewModels/FITSViewerModel+Crosshair.swift",
+   "title": "`reconcileCrosshair` leaves previous HDU's pixel value and WCS coordinates after switching HDUs",
+   "status": "fixed",
+   "note": "The new extension's value and sky are read; clearCrosshair resets the linked flag."
+  },
+  {
+   "id": "NR-P5-040",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/ViewModels/FITSViewerModel+Geometry.swift",
+   "title": "Systematic 0.5-pixel WCS offset and top-row boundary failure from `displayToFITSY` bypassing `FITSDisplayGrid`",
+   "status": "fixed",
+   "note": "All display/FITS conversions go through FITSDisplayGrid (Mac and iOS), so a pixel's middle reads its own position.",
+   "tests": [
+    "FITSMarksReviewTests.testTheMiddleOfAPixelReadsItsOwnSky"
+   ]
+  },
+  {
+   "id": "NR-P5-041",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/ViewModels/FITSViewerModel+Geometry.swift",
+   "title": "`applyLinkedCrosshair` and linked-crosshair error paths leave stale `crosshairValue`, `crosshairRADeg`/`DecDeg`, and on-canvas crosshairs",
+   "status": "fixed",
+   "note": "Linked crosshairs set or clear degrees and value."
+  },
+  {
+   "id": "NR-P5-042",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/ViewModels/FITSViewerModel.swift",
+   "title": "`selectHDU(_:)` missing negative-index guard, leaves stale state on failure/table switch, and skips 1×1×N guard",
+   "status": "fixed",
+   "note": "Index checked; selectedHDUIndex moves only with what is shown; a table switch clears crosshair and renders."
+  },
+  {
+   "id": "NR-P5-043",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/ViewModels/FITSViewerModel.swift",
+   "title": "`open(url:)` retains stale crosshair, flipX, cursor readout, and pending render tasks when reusing a tab",
+   "status": "fixed",
+   "note": "A new file forgets crosshair, readouts, flip, area band, figure region and pending renders."
+  },
+  {
+   "id": "NR-P5-044",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/ViewModels/FITSViewerModel.swift",
+   "title": "`whereItFalls` traps on `Double`-to-`Int` overflow for extreme/infinite WCS coordinates and misclassifies `NaN`",
+   "status": "fixed",
+   "note": "goToCoordinate answers unplaceable for an absurd pixel before any Int conversion.",
+   "tests": [
+    "FITSMarksReviewTests.testAPositionWithNoUsablePixelDoesNotStopTheApp"
+   ]
+  },
+  {
+   "id": "NR-P5-045",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/Views/FITSBookmarkPanel.swift",
+   "title": "Save Bookmark button appears enabled on non-WCS images and silently drops clicks",
+   "status": "fixed",
+   "note": "Save needs a sky position and reads the model's degrees."
+  },
+  {
+   "id": "NR-P5-046",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/Views/FITSImageInfoPanel.swift",
+   "title": "`FITSImageInfoPanel` checks `wcs.isValid` instead of `wcs.isApproximate` and ignores `pixelRangeDegenerate`",
+   "status": "fixed",
+   "note": "Invalid WCS said so; no pixel range for tables or flat images."
+  },
+  {
+   "id": "NR-P5-047",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/Views/FITSImageView.swift",
+   "title": "Blink overlay renders on wrong tab, freezes on pan/zoom/resize, and distorts image B to image A's aspect ratio",
+   "status": "fixed",
+   "note": "Overlay only on tab A, follows its view (flip included), keeps B's shape when unaligned.",
+   "tests": [
+    "BlinkAlignerTests.testAlignedTransform_PutsTheSameSkyUnderTheSamePointOfTheCanvas"
+   ]
+  },
+  {
+   "id": "NR-P5-101",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/FITSViewer/ViewModels/FITSViewerModel.swift",
+   "title": "Concurrent `open(url:)` / `selectHDU(_:)` race can mismatch `selectedHDUIndex` with `pixels` or `table`",
+   "status": "fixed",
+   "note": "A load count drops overtaken opens and HDU switches; selectHDU waits while a file is opening."
+  },
+  {
+   "id": "NR-P5-102",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/FITSViewer/ViewModels/FITSViewerModel.swift",
+   "title": "Superseded renders cannot be cancelled because `Task.detached` drops parent task cancellation",
+   "status": "fixed",
+   "note": "The detached render is cancelled with its task."
+  },
+  {
+   "id": "NR-P5-147",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/Services/FITSMarkProjection.swift",
+   "title": "`FITSMarkPlacement.anchor(atDisplay:moving:)` silently converts moved `.data`/`.spectral` anchors to `.imagePixel`",
+   "status": "fixed",
+   "note": "A moved data mark keeps its space; a spectral one gives nil."
+  },
+  {
+   "id": "NR-P5-148",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/ViewModels/FITSViewerModel+Geometry.swift",
+   "title": "`updateCursorInfo` lacks finiteness/bounds guard and cursor readout never clears on hover exit",
+   "status": "fixed",
+   "note": "Pointer leaving the image clears the readouts; non-finite points are not reachable (the view checks bounds)."
+  },
+  {
+   "id": "NR-P5-149",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/Views/FITSBookmarkPanel.swift",
+   "title": "Bookmark tap and Go To silently discard `GoToOutcome` when off-image or missing WCS",
+   "status": "fixed",
+   "note": "A bookmark off the image says why."
+  },
+  {
+   "id": "NR-P5-150",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/FITSViewer/Views/FITSCoordinateBar.swift",
+   "title": "Zoom text field desynchronizes on focus loss and crosshair bar prints dangling `\"= \"` when value is empty",
+   "status": "fixed",
+   "note": "Zoom text restored on focus loss, non-finite refused, empty value hidden, linked colour shown."
+  },
+  {
+   "id": "NR-P5-203",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/FITSViewer/Views/FITSImageView.swift",
+   "title": "`FITSImageView` duplicates `ViewportTransform` trig math and `model.searchAtCrosshair()` inside the SwiftUI view",
+   "status": "fixed",
+   "note": "Context menu uses searchAtCrosshair; anchored zoom uses panToCenter."
+  },
+  {
+   "id": "NR-P5-217",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/FITSViewer/Views/FITSExportView.swift",
+   "title": "`FITSExportView` double-renders on open, re-crops full `CGImage` on every style toggle, and allows unmatched `Picker` tags",
+   "status": "partial",
+   "note": "Opening the sheet draws the preview once; a style change still rebuilds the figure."
+  },
+  {
+   "id": "NR-P5-218",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/FITSViewer/Views/FITSHeaderPanel.swift",
+   "title": "`FITSHeaderPanel` recomputes `filteredCards` 3× per `body` pass with 9N string allocations per keystroke",
+   "status": "fixed",
+   "note": "Cards filtered once per body, no per-card lowercasing, stable offsets."
+  },
+  {
+   "id": "NR-P5-231",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "Verbinal/FITSViewer/ViewModels/FITSViewerModel+Coordinates.swift",
+   "title": "Misplaced responsibilities and misleading doc headers across `FITSViewerModel` extensions",
+   "status": "partial",
+   "note": "Crosshair methods moved to +Crosshair, headers corrected, imageSize reused; openWithPicker and scanPixelRange stay where they are."
+  },
+  {
+   "id": "NR-P5-253",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/FITSViewer/Views/FITSImageView.swift",
+   "title": "Outdated crosshair comments reference removed `PreferenceKey` and wrong colors",
+   "status": "fixed",
+   "note": "Both comments corrected."
+  }
+ ]
+}

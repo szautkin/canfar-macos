@@ -56,7 +56,7 @@ struct GetFITSHeaderTool: JSONReadTool {
     /// keywords are given, those whose keyword starts with one (QA M17).
     static func cards(of header: FITSHeader, keywords: [String]?) -> (all: [FITSCard], chosen: [FITSCard]) {
         let all = header.orderedCards.filter { !$0.keyword.isEmpty || !$0.value.allSatisfy(\.isWhitespace) }
-        let prefixes = (keywords ?? []).map { $0.trimmingCharacters(in: .whitespaces).uppercased() }.filter { !$0.isEmpty }
+        let prefixes = (keywords ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() }.filter { !$0.isEmpty }
         guard !prefixes.isEmpty else { return (all, all) }
         return (all, all.filter { card in prefixes.contains { card.keyword.hasPrefix($0) } })
     }
@@ -72,13 +72,8 @@ struct GetFITSHeaderTool: JSONReadTool {
         let hduIndex: Int
         let hdu: FITSHDUnit
         if let requested = args.hduIndex {
-            guard requested >= 0, requested < resolved.file.hdus.count else {
-                throw ToolFailureReason.invalidArgument(
-                    "hduIndex \(requested) out of range [0, \(resolved.file.hdus.count - 1)]"
-                )
-            }
             hduIndex = requested
-            hdu = resolved.file.hdus[requested]
+            hdu = try resolved.hdu(at: requested)
         } else {
             guard let firstImage = resolved.file.firstImageHDU else {
                 throw ToolFailureReason.backendError("file has no image HDU")
@@ -257,12 +252,7 @@ struct GetFITSWCSTool: JSONReadTool {
         let hdu: FITSHDUnit
         let chosenBy: String
         if let requested = args.hduIndex {
-            guard requested >= 0, requested < resolved.file.hdus.count else {
-                throw ToolFailureReason.invalidArgument(
-                    "hduIndex \(requested) out of range [0, \(resolved.file.hdus.count - 1)]"
-                )
-            }
-            (hdu, chosenBy) = (resolved.file.hdus[requested], "requested")
+            (hdu, chosenBy) = (try resolved.hdu(at: requested), "requested")
         } else {
             let onScreen = await onScreenHDU(resolved.file.url)
             guard let chosen = Self.defaultHDU(in: resolved.file, onScreen: onScreen) else {
@@ -309,10 +299,17 @@ struct GetFITSWCSTool: JSONReadTool {
 
 // MARK: - DTO
 
-/// Parsed FITS file plus its observation context. Returned by the
-/// AppState resolver closure with security-scoped access already in
-/// hand (caller has invoked startAccessingSecurityScopedResource).
+/// Parsed FITS file plus its observation context. The headers are read
+/// before the AppState resolver returns it: no file access is left open.
 struct ResolvedFITS: Sendable {
     let observationID: String
     let file: FITSFile
+
+    /// The HDU the call named.
+    func hdu(at index: Int) throws -> FITSHDUnit {
+        guard file.hdus.indices.contains(index) else {
+            throw ToolFailureReason.invalidArgument("hduIndex \(index) out of range [0, \(file.hdus.count - 1)]")
+        }
+        return file.hdus[index]
+    }
 }

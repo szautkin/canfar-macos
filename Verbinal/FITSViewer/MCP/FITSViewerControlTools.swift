@@ -79,7 +79,7 @@ struct GetFITSViewTool: JSONReadTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "get_fits_view",
-        description: "Read the active FITS-viewer tab's full render/view state: file path, HDU, image dimensions in pixels, stretch, colormap, cut levels (normalized 0-1), zoom factor, rotation (radians), crosshair position (0-based FITS array pixel, same convention as probe_fits_pixel, + RA/Dec in degrees when a WCS is present), and the list of open tabs. `openTabPaths` has one entry per tab, index-aligned with `activeTabIndex` and set_fits_view `tabIndex`. `state` is the active tab's document — `empty`, `opening`, `failed` (with `problem`) or `open`; `shows` is \"spectrum\" or \"table\" when it shows a table rather than an image (read it with get_fits_spectrum). `canvasTool` says what a drag on the image does: `pan`, `selectArea` or `draw` (one at a time). Deprecated, to be deleted: `isOpen` — read `state`; `selectingArea` — read `canvasTool`.",
+        description: "Read the active FITS-viewer tab's full render/view state: file path, HDU, image dimensions in pixels, stretch, colormap, cut levels (in pixel values), zoom factor, rotation (radians), crosshair position (0-based FITS array pixel, same convention as probe_fits_pixel, + RA/Dec in degrees when a WCS is present), and the list of open tabs. `openTabPaths` has one entry per tab, index-aligned with `activeTabIndex` and set_fits_view `tabIndex`. `state` is the active tab's document — `empty`, `opening`, `failed` (with `problem`) or `open`; `shows` is \"spectrum\" or \"table\" when it shows a table rather than an image (read it with get_fits_spectrum). `canvasTool` says what a drag on the image does: `pan`, `selectArea` or `draw` (one at a time). Deprecated, to be deleted: `isOpen` — read `state`; `selectingArea` — read `canvasTool`.",
         schema: #"""
         {
           "type": "object",
@@ -123,15 +123,15 @@ struct SetFITSViewTool: AITool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "set_fits_view",
-        description: "Adjust the active FITS-viewer tab's render state. All fields are optional; provide only what should change. Cut levels are normalized 0-1, zoom is a magnification factor (1 = 100%). Pass `tabIndex` to switch the active tab before applying. `selectArea` arms Select Area for the person, as its toolbar button does: their next drag on the image draws a box and opens Export Figure on it (false puts it down). To export a box yourself, use export_fits_figure with `region: box`. Live-applied; no proposal.",
+        description: "Adjust the active FITS-viewer tab's render state. All fields are optional; provide only what should change. Cut levels are pixel values, zoom is a magnification factor (1 = 100%). Pass `tabIndex` to switch the active tab before applying. `selectArea` arms Select Area for the person, as its toolbar button does: their next drag on the image draws a box and opens Export Figure on it (false puts it down). To export a box yourself, use export_fits_figure with `region: box`. Live-applied; no proposal.",
         schema: #"""
         {
           "type": "object",
           "properties": {
             "stretch":     { "type": "string", "enum": ["linear", "log", "sqrt", "squared", "asinh"], "description": "Intensity stretch function." },
             "colormap":    { "type": "string", "enum": ["grayscale", "inverted", "heat", "cool", "viridis", "inferno", "magma", "plasma"], "description": "Colormap name." },
-            "minCut":      { "type": "number", "minimum": 0, "maximum": 1, "description": "Lower cut level, normalized 0-1." },
-            "maxCut":      { "type": "number", "minimum": 0, "maximum": 1, "description": "Upper cut level, normalized 0-1." },
+            "minCut":      { "type": "number", "description": "Lower cut level, as a pixel value." },
+            "maxCut":      { "type": "number", "description": "Upper cut level, as a pixel value." },
             "zoom":        { "type": "number", "exclusiveMinimum": 0, "description": "Magnification factor (1 = 100%)." },
             "fitToWindow": { "type": "boolean", "description": "Fit the image to the window (overrides zoom)." },
             "northUp":     { "type": "boolean", "description": "Rotate the view so north is up (requires a WCS solution)." },
@@ -149,7 +149,7 @@ struct SetFITSViewTool: AITool {
     func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
         let args: Args
         do {
-            args = try JSONDecoder().decode(Args.self, from: arguments)
+            args = try decodedArguments(Args.self, from: arguments)
         } catch {
             return .failed(.invalidArgument(ArgumentProblem.said(error)))
         }
@@ -213,12 +213,23 @@ struct FITSGotoCoordinateTool: AITool {
     /// nil = no image with a WCS is open.
     let goTo: @Sendable (Double, Double) async -> Result?
 
+    /// Why this is no position on the sky. The schema's ranges are not
+    /// enforced for numbers.
+    static func positionProblem(raDeg: Double, decDeg: Double) -> String? {
+        if !(raDeg >= 0 && raDeg < 360) { return "raDeg must be in 0..<360" }
+        if !(decDeg >= -90 && decDeg <= 90) { return "decDeg must be in -90...90" }
+        return nil
+    }
+
     func invoke(arguments: Data, context: AIToolContext) async -> ToolResult {
         let args: Args
         do {
             args = try JSONDecoder().decode(Args.self, from: arguments)
         } catch {
             return .failed(.invalidArgument(ArgumentProblem.said(error)))
+        }
+        if let problem = Self.positionProblem(raDeg: args.raDeg, decDeg: args.decDeg) {
+            return .failed(.invalidArgument(problem))
         }
         guard let result = await goTo(args.raDeg, args.decDeg) else {
             return .failed(.notOpen("No FITS image with a WCS solution is open"))
@@ -363,14 +374,11 @@ struct SaveFITSBookmarkTool: JSONWriteTool {
     )
 
     func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
-        guard !args.label.trimmingCharacters(in: .whitespaces).isEmpty else {
+        guard !args.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw ToolFailureReason.invalidArgument("label is empty")
         }
-        guard args.raDeg >= 0, args.raDeg < 360 else {
-            throw ToolFailureReason.invalidArgument("raDeg must be in 0..<360")
-        }
-        guard args.decDeg >= -90, args.decDeg <= 90 else {
-            throw ToolFailureReason.invalidArgument("decDeg must be in -90...90")
+        if let problem = FITSGotoCoordinateTool.positionProblem(raDeg: args.raDeg, decDeg: args.decDeg) {
+            throw ToolFailureReason.invalidArgument(problem)
         }
         return try ProposalPlan.encoding(
             kind: "save_fits_bookmark",
@@ -475,16 +483,14 @@ struct SaveFITSBookmarkApplier: ProposalApplier, ResultReportingApplier {
     let save: @Sendable (String, Double, Double, AgentAttribution) async -> UUID?
     let activity: AgentActivityStore
 
-    func apply(_ proposal: PendingProposal) async throws {
-        _ = try await applyReturningResult(proposal)
-    }
-
     /// The new bookmark's id, for delete_fits_bookmark and the rest (QA L14).
     func applyReturningResult(_ proposal: PendingProposal) async throws -> Data {
         let payload = try JSONDecoder().decode(SaveFITSBookmarkTool.Payload.self, from: proposal.payload)
-        let id = await save(payload.label, payload.raDeg, payload.decDeg, AgentAttribution.from(proposal: proposal))
+        guard let id = await save(payload.label, payload.raDeg, payload.decDeg, AgentAttribution.from(proposal: proposal)) else {
+            throw ToolFailureReason.backendError("App state unavailable")
+        }
         await MainActor.run { activity.append(.applied(proposal: proposal, kind: kind)) }
-        return (try? JSONEncoder().encode(AutoAppliedAck.Extra(id: id?.uuidString))) ?? Data()
+        return try JSONEncoder().encode(AutoAppliedAck.Extra(id: id.uuidString))
     }
 }
 

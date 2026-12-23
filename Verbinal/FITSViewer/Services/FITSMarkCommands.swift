@@ -26,7 +26,14 @@ struct FITSMarkCommands: MarkCommandHost {
 
     func canLocateOnSky(_ mark: Mark) -> Bool { sky(of: mark) != nil }
 
-    var canExportFigure: Bool { true }
+    var canExportFigure: Bool {
+        // The Export Figure sheet is the Mac's.
+        #if os(macOS)
+        true
+        #else
+        false
+        #endif
+    }
 
     func perform(_ command: MarkCommand, on mark: Mark) {
         switch command {

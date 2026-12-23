@@ -15,7 +15,7 @@ struct SpecSource: Identifiable, Equatable {
     let url: URL
     /// What it is known by — `vos:`, `caom:`, or its path (`FileOrigins`).
     let identity: String
-    let choices: [SpectrumChoice]
+    var choices: [SpectrumChoice]
     /// The id of the choice shown.
     var chosen: String
     /// What the person said of it that its file does not say, or says

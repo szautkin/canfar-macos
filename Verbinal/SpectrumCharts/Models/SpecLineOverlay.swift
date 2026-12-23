@@ -34,11 +34,16 @@ struct SpecLineOverlay: Equatable {
     }
 
     static func make(lists: [String], redshift z: Double, medium: Spectrum1D.Medium, unit: SpectralUnit) -> SpecLineOverlay {
+        struct Seen: Hashable {
+            let name: String
+            let rest: Double
+        }
         var placed: [Placed] = []
+        var seen: Set<Seen> = []
         for list in SpectralLineLists.all where lists.contains(list.id) {
             for line in list.lines {
                 guard let observed = line.observed(redshift: z, medium: medium), let x = unit.value(fromMetres: observed),
-                      !placed.contains(where: { $0.name == line.name && $0.rest == line.vacuum }) else { continue }
+                      seen.insert(Seen(name: line.name, rest: line.vacuum)).inserted else { continue }
                 placed.append(Placed(name: line.name, rest: line.vacuum, observed: observed, x: x))
             }
         }

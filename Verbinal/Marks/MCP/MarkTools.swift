@@ -26,6 +26,9 @@ struct MarkView: Encodable, Sendable {
     let fontSize: Double
     let bold: Bool
     let stroke: Double
+    /// A callout label's offset from the position, when one was set.
+    let labelOffsetX: Double?
+    let labelOffsetY: Double?
     let createdAt: String
 
     init(_ m: Mark) {
@@ -38,7 +41,8 @@ struct MarkView: Encodable, Sendable {
         y = sky ? nil : m.anchor.y
         raDeg = sky ? m.anchor.x : nil
         decDeg = sky ? m.anchor.y : nil
-        channel = m.anchor.space == .data ? Int(m.anchor.z.rounded()) : nil
+        // `exactly`: a mark stored before channels were bounded must not trap.
+        channel = m.anchor.space == .data ? Int(exactly: m.anchor.z.rounded()) : nil
         halfWidth = m.extent?.halfWidth
         halfHeight = m.extent?.halfHeight
         text = m.text
@@ -47,6 +51,8 @@ struct MarkView: Encodable, Sendable {
         fontSize = style.fontSize
         bold = style.bold
         stroke = style.stroke
+        labelOffsetX = m.labelOffsetX
+        labelOffsetY = m.labelOffsetY
         createdAt = SharedFormatters.iso8601.string(from: m.createdAt)
     }
 }
@@ -283,7 +289,7 @@ enum MarkTools {
 
     /// A cube file.
     static let cubeTargetProperty = #"""
-            "target": { "type": "string", "description": "The cube's path. Defaults to the cube on screen." }
+            "target": { "type": "string", "description": "The cube's path, or the identity a view gives a file open (`vos:…`, `caom:…`). Defaults to the cube on screen." }
     """#
 
     static let viewerProperty = #""viewer": { "type": "string", "enum": ["fits", "cube", "spec"], "description": "Which viewer's marks: fits (the default), cube, or spec (a spectrum's, in Spec Viewer or Remote Analysis)." }"#

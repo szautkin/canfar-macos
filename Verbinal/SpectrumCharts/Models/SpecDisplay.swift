@@ -77,9 +77,9 @@ struct SpecPlotData: Sendable {
     /// The spectrum in the display's units, as read: never smoothed.
     let spectrum: Spectrum1D
     /// How what is drawn is smoothed (plan 66 P3).
-    var smoothing: SpectrumSmoothing = .none
+    let smoothing: SpectrumSmoothing
     /// What is drawn: `spectrum`, smoothed — its σ the smoothed one's.
-    var drawn: Spectrum1D
+    let drawn: Spectrum1D
     let segments: [Segment]
     /// The whole spectral axis.
     let fullRange: ClosedRange<Double>

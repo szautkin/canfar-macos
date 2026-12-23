@@ -26,7 +26,10 @@ extension AppState {
     func makeGetSpecImageTool() -> ViewerImageTool {
         ViewerImageTool.spec { [weak self] maxSide in
             guard let self else { throw ToolFailureReason.backendError("App state unavailable") }
-            return try await MainActor.run { try self.picture(of: self.specScreen, maxSide: maxSide) }
+            await self.specViewer.plotDrawn()
+            let drawn = try await MainActor.run { try self.drawing(of: self.specScreen) }
+            // Scaled off the main actor.
+            return ViewerPicture(image: AgentImageEncoding.fitting(drawn.image, maxSide: maxSide), caption: drawn.caption)
         }
     }
 
@@ -34,6 +37,12 @@ extension AppState {
     /// drawing), with what its screen draws over it — on Remote Analysis, the
     /// result on show.
     func picture(of screen: WorkspaceScreen, maxSide: Int, overlay: SpecPlotOverlay? = nil) throws -> ViewerPicture {
+        let drawn = try drawing(of: screen, overlay: overlay)
+        return ViewerPicture(image: AgentImageEncoding.fitting(drawn.image, maxSide: maxSide), caption: drawn.caption)
+    }
+
+    private func drawing(of screen: WorkspaceScreen, overlay: SpecPlotOverlay? = nil) throws
+        -> (image: CGImage, caption: [String: JSONValue]) {
         let model = screen.workspace
         guard let source = model.selected else { throw ToolFailureReason.notOpen(screen.nothingOpen) }
         let marks = self.marks(of: screen).list.shown
@@ -48,7 +57,8 @@ extension AppState {
         do throws(SpecExportProblem) {
             plate = try SpecFigure.make(model: model, region: .view, marks: marks, style: style, overlay: overlay)
         } catch {
-            throw ToolFailureReason.notOpen(error.message)
+            // Something is open: its plot is not there to draw.
+            throw ToolFailureReason.backendError(error.message)
         }
         let renderer = ImageRenderer(content: plate)
         renderer.scale = 2
@@ -67,6 +77,6 @@ extension AppState {
         if let range = display.xRange { caption["range"] = .array([.double(range.lowerBound), .double(range.upperBound)]) }
         if let band = display.band { caption["band"] = .array([.double(band.lowerBound), .double(band.upperBound)]) }
         if let overlay { caption["result"] = .string(overlay.label) }
-        return ViewerPicture(image: AgentImageEncoding.fitting(drawn, maxSide: maxSide), caption: caption)
+        return (drawn, caption)
     }
 }

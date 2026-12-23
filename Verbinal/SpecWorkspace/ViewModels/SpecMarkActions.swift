@@ -50,8 +50,9 @@ struct SpecMarkActions {
         guard let target, let unit = viewer.shownSpectralUnit, let band = viewer.display.band,
               let mark = SpectralMarks.band(band, unit: unit, text: "", author: .user, id: marks.newID(on: target))
         else { return nil }
+        guard let added = add(mark, to: target) else { return nil }
         viewer.display.band = nil
-        return add(mark, to: target)
+        return added
     }
 
     private func add(_ mark: Mark, to target: MarkStore.Target) -> Mark? {
@@ -67,13 +68,13 @@ struct SpecMarkActions {
         guard let target, let old = marks.marks(on: target).first(where: { $0.id == id }) else { return }
         let new = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard new != old.text else { return }
-        _ = try? marks.update(id, on: target) { $0.text = new }
+        do { try marks.update(id, on: target) { $0.text = new } } catch { return }
         Self.registerRename(undo, marks, id, on: target, back: old.text, name: String(localized: "Rename Mark"))
     }
 
     func remove(_ id: String) {
         guard let target, let mark = marks.marks(on: target).first(where: { $0.id == id }) else { return }
-        try? marks.remove(id, from: target)
+        do { try marks.remove(id, from: target) } catch { return }
         Self.register(undo, marks, mark, on: target, present: true, name: String(localized: "Remove Mark"))
     }
 
@@ -82,9 +83,17 @@ struct SpecMarkActions {
     private static func register(_ undo: UndoManager?, _ store: MarkStore, _ mark: Mark, on target: MarkStore.Target,
                                  present: Bool, name: String) {
         guard let undo else { return }
-        undo.registerUndo(withTarget: store) { store in
+        // Weak: the manager keeps the closure.
+        undo.registerUndo(withTarget: store) { [weak undo] store in
             MainActor.assumeIsolated {
-                if present { try? store.add(mark, to: target) } else { try? store.remove(mark.id, from: target) }
+                var mark = mark
+                if present {
+                    // Its id may have gone to a mark made since: it takes another.
+                    if store.marks(on: target).contains(where: { $0.id == mark.id }) { mark.id = store.newID(on: target) }
+                    do { try store.add(mark, to: target) } catch { return }
+                } else {
+                    do { try store.remove(mark.id, from: target) } catch { return }
+                }
                 register(undo, store, mark, on: target, present: !present, name: name)
             }
         }
@@ -94,10 +103,10 @@ struct SpecMarkActions {
     private static func registerRename(_ undo: UndoManager?, _ store: MarkStore, _ id: String, on target: MarkStore.Target,
                                        back text: String, name: String) {
         guard let undo else { return }
-        undo.registerUndo(withTarget: store) { store in
+        undo.registerUndo(withTarget: store) { [weak undo] store in
             MainActor.assumeIsolated {
                 guard let now = store.marks(on: target).first(where: { $0.id == id })?.text else { return }
-                _ = try? store.update(id, on: target) { $0.text = text }
+                do { try store.update(id, on: target) { $0.text = text } } catch { return }
                 registerRename(undo, store, id, on: target, back: now, name: name)
             }
         }
@@ -127,10 +136,12 @@ struct SpecMarkActions {
     func elsewhere() -> [(source: SpecSource, mark: Mark)] {
         let filter = viewer.display.markFilter
         guard !filter.words.isEmpty, let unit = viewer.shownSpectralUnit else { return [] }
-        let others = viewer.sources.filter { $0.url != viewer.selected?.url }
-        return others.flatMap { source in
-            SpecMarkList(marks: marks.marks(on: .init(file: source.url, hdu: nil)), filter: filter, unit: unit).shown
-                .map { (source: source, mark: $0) }
+        // A file's marks once, however many sources are of it (a cube's spaxels).
+        var seen: Set<MarkStore.Target> = target.map { [$0] } ?? []
+        return viewer.sources.flatMap { source -> [(source: SpecSource, mark: Mark)] in
+            let of = MarkStore.Target(file: source.url, hdu: nil)
+            guard seen.insert(of).inserted else { return [] }
+            return SpecMarkList(marks: marks.marks(on: of), filter: filter, unit: unit).shown.map { (source: source, mark: $0) }
         }
     }
 

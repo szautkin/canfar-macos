@@ -16,8 +16,9 @@ public enum SpectrumTable {
 
     /// The points of `spectrum` whose place is in `range` (in its spectral
     /// unit; nil: all), as `format`. `meta` goes into an ECSV header.
+    /// `maxRows`: only the first of them, for a look at what would be written.
     public static func text(_ spectrum: Spectrum1D, over range: ClosedRange<Double>? = nil, format: Format,
-                            meta: [(String, String)] = []) -> String {
+                            meta: [(String, String)] = [], maxRows: Int? = nil) -> String {
         let axis = spectralName(spectrum.spectralUnit.dimension)
         let spectral = spectrum.spectralUnit.machine
         let flux = spectrum.fluxUnit.machine
@@ -53,9 +54,12 @@ public enum SpectrumTable {
             out += ([axis, "flux"] + (sigma ? ["uncertainty"] : []) + (orders ? ["segment"] : [])).joined(separator: " ") + "\n"
         }
         let separator = format == .csv ? "," : " "
-        out.reserveCapacity(out.utf8.count + spectrum.pointCount * (sigma ? 64 : 44))
+        var left = maxRows ?? .max
+        out.reserveCapacity(out.utf8.count + min(spectrum.pointCount, left) * (sigma ? 64 : 44))
         for (index, segment) in spectrum.segments.enumerated() {
             for i in segment.indices(in: range) {
+                guard left > 0 else { return out }
+                left -= 1
                 out += number(segment.spectral[i])
                 out += separator
                 out += number(segment.flux[i])

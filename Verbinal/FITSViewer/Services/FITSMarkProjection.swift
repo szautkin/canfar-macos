@@ -45,8 +45,10 @@ struct FITSMarkPlacement {
             let ra = world.ra.truncatingRemainder(dividingBy: 360)
             let anchor = Mark.Anchor(space: .sky, x: ra < 0 ? ra + 360 : ra, y: world.dec)
             return anchor.isValid ? anchor : nil
-        case .imagePixel, .data, .spectral:
-            return Mark.Anchor(space: .imagePixel, x: x, y: y)
+        case .imagePixel, .data:
+            return Mark.Anchor(space: moving?.space ?? .imagePixel, x: x, y: y)
+        case .spectral:
+            return nil
         }
     }
 

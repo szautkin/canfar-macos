@@ -50,8 +50,7 @@ final class BookmarkStore {
     /// Keeps `bookmark` as another device has it, in its place by when it was saved.
     func keep(_ bookmark: CoordinateBookmark) {
         let isNew = !bookmarks.contains { $0.id == bookmark.id }
-        bookmarks.removeAll { $0.id == bookmark.id }
-        bookmarks = (bookmarks + [bookmark]).sorted { $0.savedAt > $1.savedAt }
+        bookmarks = (bookmarks.filter { $0.id != bookmark.id } + [bookmark]).sorted { $0.savedAt > $1.savedAt }
         persistence.write(bookmarks)
         changes.done(isNew ? "save_fits_bookmark" : "rename_fits_bookmark", "the sky bookmark \"\(bookmark.label)\"")
     }
@@ -67,6 +66,8 @@ final class BookmarkStore {
     }
 
     func delete(_ bookmark: CoordinateBookmark) {
+        // Already gone: nothing was deleted, and nothing is said to be.
+        guard bookmarks.contains(where: { $0.id == bookmark.id }) else { return }
         bookmarks.removeAll { $0.id == bookmark.id }
         persistence.write(bookmarks)
         changes.done("delete_fits_bookmark", "the sky bookmark \"\(bookmark.label)\"")

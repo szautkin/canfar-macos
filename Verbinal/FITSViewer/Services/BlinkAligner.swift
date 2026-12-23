@@ -9,8 +9,8 @@ import VerbinalKit
 
 /// Transform parameters for overlaying image B on top of image A during blink comparison.
 ///
-/// The overlay image is rendered into image A's canvas coordinate space using a
-/// CompositeTransform (scale → rotate → translate, centered on image midpoint).
+/// The overlay image is drawn at its own pixel size on image A's canvas, with a
+/// CompositeTransform (mirror → rotate → scale → translate, centered on its midpoint).
 /// Matching Windows BlinkAligner.BlinkTransform.
 struct BlinkTransform: Sendable {
     /// Rotation in radians (North-up, matching image A's sky orientation).
@@ -19,6 +19,8 @@ struct BlinkTransform: Sendable {
     let scaleX: Double
     /// Vertical scale factor for image B.
     let scaleY: Double
+    /// Image B's own pixel size: the box the scales are of.
+    let imageSize: CGSize
     /// Pan offset X in canvas coordinates, centering the reference sky position.
     let translateX: Double
     /// Pan offset Y in canvas coordinates, centering the reference sky position.
@@ -40,109 +42,78 @@ enum BlinkAligner {
     ///   - wcsA: WCS of image A (the primary/reference image).
     ///   - wcsB: WCS of image B (the overlay image).
     ///   - rotationA: Image A's current viewport rotation in radians.
+    ///   - flipXA: Whether image A's view is mirrored.
     ///   - zoomA: Image A's current viewport zoom (px/px, not angular).
     ///   - referenceRA: Reference sky position RA in degrees (use crosshair or WCS center).
     ///   - referenceDec: Reference sky position Dec in degrees.
-    ///   - imageWidthA: Pixel width of image A (drives its angular field of view).
     ///   - imageWidthB: Pixel width of image B.
     ///   - imageHeightB: Pixel height of image B.
-    ///   - displayWidthA: Rendered display width of image A on canvas (pixels).
-    ///   - displayHeightA: Rendered display height of image A on canvas (pixels).
-    ///   - canvasWidth: Canvas width.
-    ///   - canvasHeight: Canvas height.
+    ///   - anchor: Where A's view has the reference position, from the canvas centre.
     /// - Returns: Transform for the overlay, or nil if WCS is degenerate.
     static func computeAlignedTransform(
         wcsA: FITSWCSTransform,
         wcsB: FITSWCSTransform,
         rotationA: Double,
+        flipXA: Bool = false,
         zoomA: Double,
         referenceRA: Double,
         referenceDec: Double,
-        imageWidthA: Int,
         imageWidthB: Int,
         imageHeightB: Int,
-        displayWidthA: Double,
-        displayHeightA: Double,
-        canvasWidth: Double,
-        canvasHeight: Double
+        anchor: CGPoint = .zero
     ) -> BlinkTransform? {
-        // 1. Scale: match the angular field of view of A at its current zoom.
-        //    B is stretched to fill A's display box, so matching the on-screen
-        //    angular scale means matching *field widths*, not pixel scales.
-        let matchedZoom = computeMatchedZoom(
+        guard wcsA.isValid, wcsB.isValid, imageWidthB > 0, imageHeightB > 0 else { return nil }
+
+        // 1. Scale: a pixel of B covers on screen what its sky covers in A.
+        let zoomB = computeMatchedZoom(
             zoomA: zoomA,
-            angularFieldA: Double(imageWidthA) * wcsA.pixelScaleArcsec,
-            angularFieldB: Double(imageWidthB) * wcsB.pixelScaleArcsec
+            angularFieldA: wcsA.pixelScaleArcsec,
+            angularFieldB: wcsB.pixelScaleArcsec
         )
 
-        // 2. Rotation: apply North-up relative to A's current sky orientation.
-        //    rotB = rotA + (northAngleA - northAngleB) converted to radians.
-        //    This ensures both images present the same sky orientation.
-        let rotationB = rotationA + (wcsA.northAngle - wcsB.northAngle) * .pi / 180.0
+        // 2. Parity: B is mirrored when it would otherwise be of the other hand
+        //    from A as A is shown, its view's own flip included.
+        let aShownFlipped = wcsA.hasParityFlip != flipXA
+        let mirrorB = wcsB.hasParityFlip != aShownFlipped
+        let scaleXB = mirrorB ? -zoomB : zoomB
 
-        // 3. Parity: if B's parity differs from A's (accounting for A's current flip state),
-        //    negate scaleX to mirror the overlay horizontally.
-        let aIsFlipped = wcsA.hasParityFlip
-        let bIsFlipped = wcsB.hasParityFlip
-        let scaleXB = (bIsFlipped != aIsFlipped) ? -matchedZoom : matchedZoom
+        // 3. Rotation: the same north on screen. Which way the difference of the
+        //    north angles turns depends on the hand both are now shown in.
+        let turn = (wcsA.northAngle - wcsB.northAngle) * .pi / 180.0
+        let rotationB = rotationA + (aShownFlipped ? turn : -turn)
 
-        // 4. Translate: find where the reference RA/Dec lands in image B's pixel space,
-        //    then compute the pan needed to center it on the canvas.
-        //
-        //    The overlay image is forced to fill image A's display bounds (Stretch=Fill),
-        //    so we work in A's display coordinate space throughout.
-        guard let pixelB = wcsB.worldToPixel(ra: referenceRA, dec: referenceDec) else {
-            // Reference point not in image B — use zero translate (best-effort).
-            return BlinkTransform(
-                rotation: rotationB,
+        // 4. Translate: put the reference position in B where A has it.
+        var translate = CGPoint.zero
+        if let pixelB = wcsB.worldToPixel(ra: referenceRA, dec: referenceDec) {
+            let display = FITSDisplayGrid(width: imageWidthB, height: imageHeightB).display(ofPixel: pixelB.x, pixelB.y)
+            let (x, y) = computeCenterTranslate(
+                localX: display.x,
+                localY: display.y,
                 scaleX: scaleXB,
-                scaleY: matchedZoom,
-                translateX: 0,
-                translateY: 0
+                scaleY: zoomB,
+                rotation: rotationB,
+                imgW: Double(imageWidthB),
+                imgH: Double(imageHeightB)
             )
+            translate = CGPoint(x: x + anchor.x, y: y + anchor.y)
         }
-
-        // Map B's FITS pixel (0-based) to display coordinates in A's display space.
-        // displayY flips FITS (bottom-origin) to screen (top-origin).
-        let displayX = (pixelB.x / Double(imageWidthB)) * displayWidthA
-        let displayY = (Double(imageHeightB - 1) - pixelB.y) / Double(imageHeightB) * displayHeightA
-
-        // Compute translate to center that display pixel on the canvas.
-        let (txB, tyB) = computeCenterTranslate(
-            localX: displayX,
-            localY: displayY,
-            scaleX: scaleXB,
-            scaleY: matchedZoom,
-            rotation: rotationB,
-            imgW: displayWidthA,
-            imgH: displayHeightA,
-            canvasW: canvasWidth,
-            canvasH: canvasHeight
-        )
+        // Else the reference is not in image B: centred, best-effort.
 
         return BlinkTransform(
             rotation: rotationB,
             scaleX: scaleXB,
-            scaleY: matchedZoom,
-            translateX: txB,
-            translateY: tyB
+            scaleY: zoomB,
+            imageSize: CGSize(width: imageWidthB, height: imageHeightB),
+            translateX: translate.x,
+            translateY: translate.y
         )
     }
 
     // MARK: - Viewport Math (matches Windows ViewportMath)
 
-    /// Compute the zoom for image B that matches the angular field of view of
-    /// image A on screen.
-    ///
-    /// The overlay (image B) is stretched to fill image A's display box, so at
-    /// zoom 1 both full frames span the same width. Matching the on-screen
-    /// angular scale therefore means matching *field widths*, not pixel scales:
-    ///
-    ///   `matchedZoom = zoomA · (angularFieldB / angularFieldA)`
-    ///
-    /// where `angularField = imageWidth · pixelScaleArcsec`. The earlier
-    /// pixel-scale-ratio form (`zoomA · scaleA / scaleB`) dropped the width
-    /// term and shrank a wide-vs-narrow overlay to a tiny square.
+    /// Compute the zoom for image B that matches the angular scale of image A on
+    /// screen: `zoomA · (angularFieldB / angularFieldA)`, the two fields being of
+    /// the same number of pixels (one, here).
     static func computeMatchedZoom(
         zoomA: Double,
         angularFieldA: Double,
@@ -152,38 +123,25 @@ enum BlinkAligner {
         return zoomA * (angularFieldB / angularFieldA)
     }
 
-    /// Compute the translate needed to center a given local coordinate on the canvas.
+    /// The translate that puts a given local point of the overlay at the canvas
+    /// centre, the overlay being centred there at none.
     ///
     /// Transform order (CompositeTransform with center origin):
     ///   center → scale → rotate → translate → uncenter
-    /// We want the local point to map to canvas center (canvasW/2, canvasH/2).
     ///
     /// Matches Windows `ViewportMath.ComputeCenterTranslate()`.
     static func computeCenterTranslate(
         localX: Double, localY: Double,
         scaleX: Double, scaleY: Double,
         rotation: Double,
-        imgW: Double, imgH: Double,
-        canvasW: Double, canvasH: Double
+        imgW: Double, imgH: Double
     ) -> (translateX: Double, translateY: Double) {
-        let cx = imgW / 2
-        let cy = imgH / 2
         let cosR = cos(rotation)
         let sinR = sin(rotation)
 
         // Scale relative to image center, then rotate
-        let dx = (localX - cx) * scaleX
-        let dy = (localY - cy) * scaleY
-        let rx = dx * cosR - dy * sinR
-        let ry = dx * sinR + dy * cosR
-
-        // Image offset (centering image on canvas when translate=0)
-        let imgOffsetX = (canvasW - imgW) / 2
-        let imgOffsetY = (canvasH - imgH) / 2
-
-        // Solve: canvasW/2 = imgOffsetX + rx + cx + translateX
-        let translateX = canvasW / 2 - imgOffsetX - rx - cx
-        let translateY = canvasH / 2 - imgOffsetY - ry - cy
-        return (translateX, translateY)
+        let dx = (localX - imgW / 2) * scaleX
+        let dy = (localY - imgH / 2) * scaleY
+        return (-(dx * cosR - dy * sinR), -(dx * sinR + dy * cosR))
     }
 }

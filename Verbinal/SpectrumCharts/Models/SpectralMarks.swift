@@ -49,7 +49,7 @@ enum SpectralMarks {
     /// Where it is, in `unit`: "656.28 nm", a band "655.9–656.6 nm".
     static func place(of mark: Mark, in unit: SpectralUnit) -> String {
         guard let span = span(of: mark, in: unit) else { return MarkSummary.place(mark.anchor) }
-        let f = FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...7)).grouping(.never)
+        let f = SpecWords.place
         return mark.kind == .band
             ? "\(span.lowerBound.formatted(f))–\(span.upperBound.formatted(f)) \(unit.label)"
             : "\(span.lowerBound.formatted(f)) \(unit.label)"

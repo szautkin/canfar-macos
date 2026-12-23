@@ -20,14 +20,16 @@ struct FITSViewerRootView: View {
         FITSTabView(tabHost: tabHost)
         .environment(\.fitsToast, toastManager)
         .toast(toastManager)
-        .onChange(of: tabHost.activeTab?.pendingToast) { _, message in
+        // `initial`: one may have been left before this view appeared.
+        .onChange(of: tabHost.activeTab?.pendingToast, initial: true) { _, message in
             guard let message else { return }
             toastManager.show(message)
             tabHost.activeTab?.pendingToast = nil
         }
         // Wire "Search at Position" callback for every tab so the FITS viewer
         // crosshair button and context menu can dispatch to the Search module.
-        .onChange(of: tabHost.tabs.count) { _, _ in
+        // By the tabs, not their number: one closed and one opened leaves it the same.
+        .onChange(of: tabHost.tabs.map(\.id)) { _, _ in
             wireSearchCallbacks()
         }
         .onAppear { wireSearchCallbacks() }

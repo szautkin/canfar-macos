@@ -70,6 +70,93 @@ final class SpecViewerToolsTests: XCTestCase {
         XCTAssertNotNil(viewer.display.xRange)
     }
 
+    func testARefusedMarkDoesNotChangeTheSpectrumSelected() async throws {
+        let state = try await opened()
+        let other = folder.appendingPathComponent("other.csv")
+        try Data("wavelength [Angstrom],flux (Jy)\n5000,1\n5001,2\n5002,1\n".utf8).write(to: other)
+        _ = await state.specViewer.open(other)
+        let selected = state.specViewer.selectedID
+        let refused = try await call(state, "annotate_spectrum", #"{"x":5100,"colour":"red","source":"star.csv"}"#)
+        XCTAssertFalse(refused.ok)
+        XCTAssertEqual(state.specViewer.selectedID, selected)
+    }
+
+    func testLineListsAreCheckedWithNothingOpenAndEmptyFactsRefused() async throws {
+        let state = AppState()
+        let refused = try await call(state, "set_spec_view", #"{"redshift":999}"#)
+        XCTAssertFalse(refused.ok)
+        XCTAssertTrue(refused.text.contains("redshift is from"), refused.text)
+        let set = try await call(state, "set_spec_view", #"{"redshift":0.5}"#)
+        XCTAssertTrue(set.ok, set.text)
+        XCTAssertEqual(state.specViewer.display.redshift, 0.5)
+        let withSpectrum = try await opened()
+        let facts = try await call(withSpectrum, "set_spectrum_facts", "{}")
+        XCTAssertFalse(facts.ok)
+        XCTAssertTrue(facts.text.contains("Give at least one"), facts.text)
+    }
+
+    /// The viewer's mark filter narrows what a figure draws, not what can be named.
+    func testAnExportAroundAMarkTheFilterHidesIsMade() async throws {
+        let state = try await opened()
+        let model = state.specViewer
+        let line = try XCTUnwrap(SpectralMarks.line(at: 5500, unit: .angstroms, text: "x", author: .user, id: "m1"))
+        let request = SpecExportRequest(what: .data, region: "mark", mark: "m1", format: "csv")
+        let url = try exportSpectrumHeadless(model: model, request: request, marks: [], all: [line])
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    func testAWideBandsWindowStopsAboveZero() throws {
+        let band = try XCTUnwrap(SpectralMarks.band(4000...8000, unit: .angstroms, text: "", author: .user, id: "m1"))
+        let around = try XCTUnwrap(SpecExport.around(band, in: .angstroms))
+        XCTAssertEqual(around.lowerBound, 600, accuracy: 1e-6)
+        XCTAssertEqual(around.upperBound, 12_000, accuracy: 1e-6)
+    }
+
+    func testASpectrumSentAgainIsShownAsSentAndAUsedMarkListKeepsTheBand() async throws {
+        let model = SpecViewerModel(identity: { $0.path })
+        func spectrum(_ flux: Double) throws -> Spectrum1D {
+            let segment = try XCTUnwrap(Spectrum1D.Segment.make(spectral: [5000, 5001, 5002], flux: [flux, flux, flux], uncertainty: nil))
+            return try XCTUnwrap(Spectrum1D(spectralUnit: .angstroms, fluxUnit: try XCTUnwrap(FluxUnit.parse("Jy")), segments: [segment],
+                                            observation: .init(), provenance: .init(reader: "test", hdu: nil, detail: "")))
+        }
+        let cube = folder.appendingPathComponent("cube.fits")
+        model.add(try spectrum(1), id: "region-m1", name: "one", from: cube)
+        model.add(try spectrum(2), id: "region-m1", name: "two", from: cube)
+        XCTAssertEqual(model.sources.count, 1)
+        XCTAssertEqual(model.selected?.spectrum?.segments.first?.flux.first, 2)
+        XCTAssertEqual(model.selected?.choice?.name, "two")
+
+        let marks = MarkStore(persistence: nil)
+        let target = try XCTUnwrap(model.markTarget)
+        for i in 0..<MarkStore.maxPerTarget {
+            try marks.add(try XCTUnwrap(SpectralMarks.line(at: 5000, unit: .angstroms, text: "", author: .user, id: "f\(i)")), to: target)
+        }
+        model.display.band = 5000...5001
+        XCTAssertNil(SpecMarkActions(marks: marks, viewer: model).markBand())
+        XCTAssertEqual(model.display.band, 5000...5001)
+    }
+
+    func testOneFileAskedForTwiceAtOnceIsOpenOnce() async throws {
+        let url = folder.appendingPathComponent("twice.csv")
+        try Data("wavelength [Angstrom],flux (Jy)\n5000,1\n5001,2\n5002,1\n".utf8).write(to: url)
+        let model = SpecViewerModel(identity: { $0.path })
+        let first = Task { _ = await model.openItem(url) }
+        let second = Task { _ = await model.openItem(url) }
+        await first.value
+        await second.value
+        XCTAssertEqual(model.sources.count, 1)
+    }
+
+    func testMagnitudesTheTableWasReadByCannotBeTakenBack() async throws {
+        let url = folder.appendingPathComponent("sed.csv")
+        try Data("band,wavelength [um],mag\nJ,1.235,10.0\nH,1.662,9.5\n".utf8).write(to: url)
+        let state = AppState()
+        _ = await state.specViewer.openItem(url, said: SourceFacts(magnitudes: .ab))
+        let refused = try await call(state, "set_spectrum_facts", #"{"magnitudes":"file"}"#)
+        XCTAssertFalse(refused.ok)
+        XCTAssertEqual(state.specViewer.photometry.first?.facts.magnitudes, .ab)
+    }
+
     func testEveryToolIsThereAndInItsArea() {
         let names = Set(AppState().makeAgentTools().map(\.definition.name))
         for name in ["open_spectrum", "get_spec_view", "set_spec_view", "get_spectrum", "close_spectrum"] {

@@ -75,7 +75,7 @@ struct FindSpectrumFilesTool: JSONReadTool {
                 : ArtifactStore.keptAtCADC(file.artifact.uri) ? "unread" : "elsewhere"
             files.append(.init(filename: file.name, holds: holds,
                                publisherID: planeID, plane: file.plane, size: file.artifact.contentLength,
-                               kept: await kept(file.name, [publisherID, planeID])))
+                               kept: await kept(file.name, planeID == publisherID ? [publisherID] : [publisherID, planeID])))
         }
         let spectra = files.filter { $0.holds == "spectrum" }.map(\.filename)
         let elsewhere = files.filter { $0.holds == "elsewhere" }.count

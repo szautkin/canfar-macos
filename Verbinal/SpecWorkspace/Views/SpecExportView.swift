@@ -22,6 +22,8 @@ struct SpecExportView: View {
     /// The marks shown on the plot (the filter's), and the one picked out.
     let marks: [Mark]
     let selectedMark: String?
+    /// The result on show over the plot: the figure draws it too.
+    var overlay: SpecPlotOverlay?
     @Environment(\.dismiss) private var dismiss
     /// Spec Viewer's own figure choices, kept as they change.
     @State private var style = FigureStyle.stored(keys: .spec)
@@ -69,6 +71,17 @@ struct SpecExportView: View {
         .onChange(of: whatRaw) { refresh() }
         .onChange(of: formatRaw) { refresh() }
         .onChange(of: asFile) { refresh() }
+        // An assistant may clear the band or the zoom under the open sheet.
+        .onChange(of: regionIsGone) { if regionIsGone { region = .whole } }
+    }
+
+    private var regionIsGone: Bool {
+        switch region {
+        case .view: model.display.xRange == nil
+        case .band: model.display.band == nil
+        case .mark(let id): !marks.contains { $0.id == id }
+        case .whole, .range: false
+        }
     }
 
     // MARK: - What of it
@@ -94,7 +107,7 @@ struct SpecExportView: View {
     }
 
     private func stretch(_ range: ClosedRange<Double>) -> String {
-        let f = FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...6)).grouping(.never)
+        let f = SpecExport.stretchNumber
         return "\(range.lowerBound.formatted(f))–\(range.upperBound.formatted(f)) \(model.shownSpectralUnit?.label ?? "")"
     }
 
@@ -109,11 +122,14 @@ struct SpecExportView: View {
     }
 
     private func figure() throws(SpecExportProblem) -> SpecFigure {
-        try SpecFigure.make(model: model, region: region, marks: marks, style: style)
+        try SpecFigure.make(model: model, region: region, marks: marks, style: style, overlay: overlay)
     }
 
     private func saveFigure(_ kind: FigureFile.Format, scale: CGFloat) {
-        guard let source = model.selected, let unit = model.shownSpectralUnit else { return }
+        guard let source = model.selected, let unit = model.shownSpectralUnit else {
+            message = String(localized: "No spectrum is selected")
+            return
+        }
         do {
             let range = try SpecExport.range(region, model: model, marks: marks)
             let plate = try figure()
@@ -170,8 +186,8 @@ struct SpecExportView: View {
         return [spectral?.label, flux?.label].compactMap { $0 }.joined(separator: ", ")
     }
 
-    private func table() throws(SpecExportProblem) -> (text: String, name: String, points: Int) {
-        try SpecExport.table(region, model: model, marks: marks, format: format, asFile: asFile)
+    private func table() throws(SpecExportProblem) -> (text: @Sendable (Int?) -> String, name: String, points: Int) {
+        try SpecExport.tableWork(region, model: model, marks: marks, format: format, asFile: asFile)
     }
 
     private func saveTable() {
@@ -181,12 +197,18 @@ struct SpecExportView: View {
             panel.allowedContentTypes = [format == .csv ? .commaSeparatedText : UTType(filenameExtension: "ecsv") ?? .plainText]
             panel.nameFieldStringValue = "\(made.name).\(format.rawValue)"
             guard UIPresentations.shared.runModal(panel, "Save Spectrum") == .OK, let url = panel.url else { return }
-            try SpecExport.write(made.text, to: url)
-            message = String(localized: "Saved \(url.lastPathComponent): \(made.points) points")
-        } catch let problem as SpecExportProblem {
-            message = problem.message
+            Task {
+                // Off the main actor: a long spectrum's text takes a while.
+                let text = await Task.detached(priority: .userInitiated) { made.text(nil) }.value
+                do {
+                    try SpecExport.write(text, to: url)
+                    message = String(localized: "Saved \(url.lastPathComponent): \(made.points) points")
+                } catch {
+                    message = String(localized: "Could not save the spectrum: \(error.localizedDescription)")
+                }
+            }
         } catch {
-            message = String(localized: "Could not save the spectrum: \(error.localizedDescription)")
+            message = error.message
         }
     }
 
@@ -201,7 +223,8 @@ struct SpecExportView: View {
                 previewImage = renderer.nsImage
             } else {
                 let made = try table()
-                let lines = made.text.split(separator: "\n", omittingEmptySubsequences: false)
+                // Only the rows shown are written out, a few past them to know of more.
+                let lines = made.text(26).split(separator: "\n", omittingEmptySubsequences: false)
                 tablePreview = lines.prefix(24).joined(separator: "\n") + (lines.count > 25 ? "\n…" : "")
                 message = String(localized: "\(made.points) points")
             }
@@ -209,32 +232,6 @@ struct SpecExportView: View {
             previewImage = nil
             tablePreview = ""
             message = error.message
-        }
-    }
-}
-
-extension SpecExport {
-    /// A table written for a tool: to Downloads, under a name with the date
-    /// and time, as `FigureExport` writes a figure.
-    @MainActor
-    static func toDownloads(_ text: String, stem: String, format: SpectrumTable.Format) throws -> URL {
-        let dest = DownloadsFolder.timestampedURL(stem: stem, ext: format.rawValue)
-        try write(text, to: dest)
-        return dest
-    }
-
-    /// Writes a table — recorded as a change, whoever exports it, and sent
-    /// to the person's storage with their other results when they keep them there.
-    @MainActor
-    static func write(_ text: String, to url: URL, changes: ChangeLog = .shared) throws {
-        let what = "a spectrum to \(url.lastPathComponent)"
-        do {
-            try Data(text.utf8).write(to: url, options: .atomic)
-            changes.done("export_spectrum", what)
-            ResultDestination.shared.kept(url, area: .spectra)
-        } catch {
-            changes.failed("export_spectrum", what, because: error.localizedDescription)
-            throw error
         }
     }
 }

@@ -13,13 +13,37 @@ import AppKit
 #endif
 import VerbinalKit
 
-/// The image's geometry on screen: fitting, rotating and mapping it.
+extension FITSWCSTransform {
+    /// How far the view turns, clockwise in radians, for north to be up when
+    /// it shows the image mirrored (`flipX`) or not. The angle north is off by
+    /// is measured as the sky is seen, east to the left: a view that shows it
+    /// the other way round turns the other way.
+    func northUpRotation(flipX: Bool) -> Double {
+        (flipX == hasParityFlip ? northAngle : -northAngle) * .pi / 180
+    }
+}
+
+/// The image's pixels on the display grid, and what is read from them.
 extension FITSViewerModel {
     // MARK: - Geometry Utilities
 
-    /// Convert display Y (origin top-left) to FITS Y (origin bottom-left).
-    static func displayToFITSY(_ displayY: Double, naxis2: Int) -> Double {
-        Double(naxis2 - 1) - displayY
+    /// The 0-based FITS pixel coordinates (continuous) drawn at a display
+    /// point. Pixel centres are whole numbers, half a pixel in from their
+    /// corners (`FITSDisplayGrid`).
+    static func fitsPixel(atDisplay point: CGPoint, naxis2: Int) -> (x: Double, y: Double) {
+        FITSDisplayGrid(width: 0, height: naxis2).pixel(ofDisplay: point)
+    }
+
+    /// Where a 0-based FITS pixel coordinate is drawn.
+    static func displayPoint(ofFITS pixel: (x: Double, y: Double), naxis2: Int) -> CGPoint {
+        FITSDisplayGrid(width: 0, height: naxis2).display(ofPixel: pixel.x, pixel.y)
+    }
+
+    /// The sky drawn at a display point; nil without a WCS.
+    func sky(atDisplay point: CGPoint) -> (ra: Double, dec: Double)? {
+        guard let wcs, let hdu = selectedHDU else { return nil }
+        let pixel = Self.fitsPixel(atDisplay: point, naxis2: hdu.header.naxis2)
+        return wcs.pixelToWorld(x: pixel.x, y: pixel.y)
     }
 
     /// 0-based FITS array indices of the pixel drawn under a display-space
@@ -48,72 +72,5 @@ extension FITSViewerModel {
         guard let hdu = selectedHDU else { return nil }
         let pixel = Self.arrayPixel(atDisplay: point, naxis2: hdu.header.naxis2)
         return sample(x: pixel.x, y: pixel.y).map(Self.formatPixelValue)
-    }
-
-    /// Apply a linked crosshair from the shared store (marks crosshair as linked).
-    /// FITSTabHostModel should call this instead of setting crosshairPixel directly.
-    func applyLinkedCrosshair(pixel: CGPoint, ra: Double, dec: Double) {
-        crosshairPixel = pixel
-        crosshairRA = Sexagesimal.readoutHMS(degrees: ra)
-        crosshairDec = Sexagesimal.readoutDMS(degrees: dec)
-        isLinkedCrosshair = true
-    }
-
-    /// Place crosshair at image pixel (0-based, display-space Y already flipped).
-    func placeCrosshair(at point: CGPoint) {
-        guard let hdu = selectedHDU else {
-            Self.logger.warning("placeCrosshair: no selected HDU")
-            return
-        }
-        guard point.x >= 0, point.y >= 0,
-              point.x < Double(hdu.header.naxis1),
-              point.y < Double(hdu.header.naxis2) else {
-            Self.logger.warning("placeCrosshair: out of bounds (\(point.x), \(point.y)) for \(hdu.header.naxis1)×\(hdu.header.naxis2)")
-            return
-        }
-        Self.logger.debug("placeCrosshair at (\(point.x), \(point.y))")
-        crosshairPixel = point
-        isLinkedCrosshair = false
-
-        if let text = pixelValueText(atDisplay: point) {
-            crosshairValue = text
-        }
-
-        // Clear out-of-bounds state when user places a new crosshair
-        crosshairOutOfBounds = false
-
-        if let wcs {
-            let fitsY = Self.displayToFITSY(point.y, naxis2: hdu.header.naxis2)
-            let (ra, dec) = wcs.pixelToWorld(x: point.x, y: fitsY)
-            crosshairRA = Sexagesimal.readoutHMS(degrees: ra)
-            crosshairDec = Sexagesimal.readoutDMS(degrees: dec)
-            crosshairRADeg = ra
-            crosshairDecDeg = dec
-            Self.logger.info("Crosshair WCS: RA=\(self.crosshairRA) Dec=\(self.crosshairDec) val=\(self.crosshairValue)")
-            onCrosshairPlaced?(ra, dec)
-        } else {
-            Self.logger.info("placeCrosshair: no WCS — using pixel-only sync")
-            crosshairRA = String(format: "px %.0f", point.x)
-            crosshairDec = String(format: "py %.0f", point.y)
-            crosshairRADeg = nil
-            crosshairDecDeg = nil
-            // Fire pixel-only sync callback for images without WCS
-            onPixelCrosshairPlaced?(point)
-        }
-    }
-
-    /// Update cursor readout (no permanent crosshair).
-    func updateCursorInfo(at point: CGPoint) {
-        guard let hdu = selectedHDU else { return }
-        if let text = pixelValueText(atDisplay: point) {
-            cursorPixelValue = text
-        }
-
-        if let wcs {
-            let fitsY = Self.displayToFITSY(point.y, naxis2: hdu.header.naxis2)
-            let (ra, dec) = wcs.pixelToWorld(x: point.x, y: fitsY)
-            cursorRA = Sexagesimal.readoutHMS(degrees: ra)
-            cursorDec = Sexagesimal.readoutDMS(degrees: dec)
-        }
     }
 }

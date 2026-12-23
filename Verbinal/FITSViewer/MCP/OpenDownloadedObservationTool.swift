@@ -46,7 +46,7 @@ struct OpenDownloadedObservationTool: AITool {
     static func fits(open: @escaping @Sendable (_ id: String, _ file: String?) async throws -> Opened) -> Self {
         Self(definition: definition(
             name: "open_fits_file",
-            description: "Open a downloaded observation's FITS file in the in-app viewer AND navigate the user's window to the FITS Viewer mode (so they actually see what you opened). Answers once the image is on screen; a very large file still loading after ~40 s answers `stillLoading: true` instead — it lands on its own, so do not open it again (that only switches to its tab). Opening a file that is already open switches to its tab. Live-applied; no proposal. Argument is the downloaded-observation UUID returned by `list_downloaded_observations`, not a publisher_id; `file` opens one of its files by name (get_downloaded_observation lists them) — a record that keeps no main file needs it."),
+            description: "Open a downloaded observation's FITS file in the in-app viewer AND navigate the user's window to the FITS Viewer mode (so they actually see what you opened). Answers once the image is on screen; a very large file still loading after ~40 s answers `stillLoading: true` instead — it lands on its own, so do not open it again (that only switches to its tab). Opening a file that is already open switches to its tab. Live-applied; no proposal. The argument names a Research record from `list_downloaded_observations`: its id, publisher id or observation id; `file` opens one of its files by name (get_downloaded_observation lists them) — a record that keeps no main file needs it."),
              open: open)
     }
 
@@ -75,6 +75,9 @@ struct OpenDownloadedObservationTool: AITool {
             args = try JSONDecoder().decode(Args.self, from: arguments)
         } catch {
             return .failed(.invalidArgument(ArgumentProblem.said(error)))
+        }
+        if let file = args.file, file.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return .failed(.invalidArgument("file is blank: name one of the record's files, or leave it out"))
         }
         do {
             let result = try await open(args.downloaded_observation_id, args.file)
