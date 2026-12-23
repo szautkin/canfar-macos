@@ -116,8 +116,9 @@ ORACLES = {
         'tests': ['VerbinalTests/SyncOracleTests/testS%d' % n + name for n, name in [
             (1, 'NothingIsLost'), (2, 'TheMacsAgree'), (3, 'NoFalseConflict'),
             (4, 'AChangeBeatsARemoval'), (5, 'NeverAClock'), (6, 'NeverDeletes'), (7, 'AChoiceIsFinal')]]
-            # A store that refuses what it is given, which the oracle's devices never do.
-            + ['VerbinalTests/StorageSyncRefusedItemTests'],
+            # A store that refuses what it is given, which the oracle's devices never do; the merge of values
+            # they never write (null); and the rows the person chooses from.
+            + ['VerbinalTests/StorageSyncRefusedItemTests', 'VerbinalTests/SyncMergeTests', 'VerbinalTests/SyncConflictsTests'],
     },
     # Plan 95 O3: saving while the project changes.
     'o3': {
