@@ -167,4 +167,20 @@ final class AnalysisPythonTests: XCTestCase {
         XCTAssertEqual(AnalysisPython.literal(.array([.int(1), .double(2.5), .string("a\"b")])), #"[1, 2.5, "a\"b"]"#)
         XCTAssertEqual(AnalysisPython.literal(.object(["b": .int(1), "a": .bool(false)])), #"{"a": False, "b": 1}"#)
     }
+
+    /// A run's record can come from shared storage: nothing in it may leave its comment or literal.
+    func testNothingInARunsRecordRunsAsCode() throws {
+        let call = try AnalysisRunner(catalog: .standard, engines: [], newRunID: { "x\nimport evil # coding: utf_7" })
+            .call(for: AnalysisRequest(analysis: fit.id, inputs: [.init(identity: "vos:a.fits", name: "a.fits")],
+                                       band: .init(lower: 655, upper: 657, unit: "nm\r\nevil()")))
+        let made = AnalysisRun(call: call, cacheKey: nil, startedAt: Date(), finishedAt: Date(), envelope: FixtureEngine.holding(call))
+        for input in [AnalysisPython.Input.notKept, .kept(project: "p\n\"q")] {
+            let script = try XCTUnwrap(AnalysisPython.script(fit, run: made, package: "a\nb", input: input))
+            for line in script.split(whereSeparator: \.isNewline) {
+                XCTAssertFalse(line.hasPrefix("import evil") || line.hasPrefix("evil"), script)
+            }
+            XCTAssertNil(script.split(separator: "\n")[0].range(of: #"coding[=:]"#, options: .regularExpression))
+        }
+        XCTAssertEqual(AnalysisPython.literal(.string("a\"\\\n\r\t\u{1}é/")), #""a\"\\\n\r\t\u0001é/""#)
+    }
 }

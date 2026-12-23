@@ -20,6 +20,8 @@ struct AnalysisRunFolder: Sendable, Equatable {
 
     /// Verbinal's scratch, for runs of a project kept on the Mac.
     static let scratch = ".verbinal/exec/scratch"
+    /// The workdir of one run there.
+    static func scratchWorkdir(of runID: String) -> String { "\(scratch)/\(runID)" }
 
     /// From `workdir`, as the package reads them.
     var run: String { "runs/\(runID)" }
@@ -135,8 +137,6 @@ struct AnalysisRunRequest: Encodable, Equatable {
     }
 
     static func literal(_ text: String) -> String {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.withoutEscapingSlashes]
-        return (try? encoder.encode(text)).flatMap { String(data: $0, encoding: .utf8) } ?? "\"\""
+        AnalysisPython.literal(.string(text))
     }
 }

@@ -50,6 +50,16 @@ private struct RemoteAnalysisSheets: ViewModifier {
             .sheet(item: Bindable(appState.analyses.inspector).exporting) { run in
                 if let descriptor = appState.analyses.runner.catalog[run.analysis] {
                     AnalysisExportView(run: run, descriptor: descriptor) { appState.analyses.inspector.exporting = nil }
+                } else {
+                    // A run kept from an analysis this version no longer has: a sheet that says so and closes.
+                    VStack(spacing: 12) {
+                        Text("This version of Verbinal does not have the analysis that made this result, so it cannot be exported.")
+                            .multilineTextAlignment(.center)
+                        Button("Close") { appState.analyses.inspector.exporting = nil }
+                            .keyboardShortcut(.cancelAction)
+                    }
+                    .padding(24)
+                    .frame(width: 320)
                 }
             }
             .uiPresented("New Project", .sheet, isPresented: $tile.newProjectPresented)

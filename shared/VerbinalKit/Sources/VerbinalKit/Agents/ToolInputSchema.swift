@@ -179,10 +179,7 @@ public enum ToolInputSchema {
     /// whole; nil when it is inside, has no range, or is not a whole-number
     /// argument.
     static func outOfRange(_ value: JSONValue, schema: JSONValue, at path: String) -> String? {
-        // "integer", or ["integer", "null"] for one that may be left out.
-        guard let object = schema.objectValue,
-              object["type"]?.stringValue == "integer" || object["type"]?.arrayValue?.contains(.string("integer")) == true
-        else { return nil }
+        guard let object = schema.objectValue, object["type"]?.stringValue == "integer" else { return nil }
         let given: Int
         switch value {
         case .int(let whole): given = whole

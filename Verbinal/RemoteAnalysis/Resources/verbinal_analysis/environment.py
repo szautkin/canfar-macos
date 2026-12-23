@@ -18,9 +18,11 @@ Only facts: which analyses they allow is the app's to say, from its
 descriptors.
 """
 
+import http.client
 import importlib
 import importlib.metadata
 import json
+import math
 import os
 import platform
 import re
@@ -30,6 +32,7 @@ import ssl
 import sys
 import tempfile
 import urllib.error
+import urllib.parse
 import urllib.request
 
 REQUIREMENTS = os.path.join(os.path.dirname(__file__), "requirements.json")
@@ -117,7 +120,9 @@ def installed(name, directories):
     if not directories:
         return None
     for distribution in importlib.metadata.distributions(path=list(directories)):
-        if _normalized(distribution.metadata["Name"] or "") == _normalized(name):
+        # A broken .dist-info has no metadata to read.
+        metadata = distribution.metadata
+        if metadata is not None and _normalized(metadata["Name"] or "") == _normalized(name):
             return distribution.version
     return None
 
@@ -135,7 +140,9 @@ def package(requirement, places):
     try:
         module = importlib.import_module(module_name)
     except ModuleNotFoundError as error:
-        if error.name == module_name or (error.name or "").split(".")[0] == module_name:
+        # Missing: the module itself, or a package it is in. Its own submodule
+        # or a dependency not found is an install that is broken.
+        if error.name and (error.name == module_name or module_name.startswith(error.name + ".")):
             report["status"] = "missing"
         else:
             report.update(status="broken", error=f"ModuleNotFoundError: {error}")
@@ -170,7 +177,8 @@ def linear_algebra():
     try:
         import numpy
         solved = numpy.linalg.solve(numpy.array([[3.0, 1.0], [1.0, 2.0]]), numpy.array([9.0, 8.0]))
-        return {"ok": bool(numpy.allclose(solved, [2.0, 3.0])), "got": [float(v) for v in solved]}
+        got = [float(v) if math.isfinite(v) else str(float(v)) for v in solved]  # JSON has no NaN
+        return {"ok": bool(numpy.allclose(solved, [2.0, 3.0])), "got": got}
     except Exception as error:
         return {"ok": False, "error": f"{type(error).__name__}: {error}"}
 
@@ -179,9 +187,12 @@ def writable(directory):
     try:
         os.makedirs(directory, exist_ok=True)
         probe = os.path.join(directory, f".verbinal-write-check-{os.getpid()}")
-        with open(probe, "w", encoding="utf-8") as handle:
-            handle.write("ok")
-        os.remove(probe)
+        try:
+            with open(probe, "w", encoding="utf-8") as handle:
+                handle.write("ok")
+        finally:
+            if os.path.exists(probe):  # a full disk leaves it empty
+                os.remove(probe)
         return {"path": directory, "ok": True}
     except OSError as error:
         return {"path": directory, "ok": False, "error": str(error)}
@@ -208,13 +219,16 @@ def cadc(data_url=None, certificate=CERTIFICATE, timeout=15):
     except (OSError, ssl.SSLError) as error:
         report.update(data="failed", error=f"The proxy certificate could not be read: {error}")
         return report
-    request = urllib.request.Request(data_url, method="HEAD")
     try:
+        # urlopen also reads file:, ftp: and data: addresses.
+        if urllib.parse.urlsplit(str(data_url)).scheme.lower() not in ("https", "http"):
+            raise ValueError("The data address is not a web address.")
+        request = urllib.request.Request(data_url, method="HEAD")
         with urllib.request.urlopen(request, timeout=timeout, context=context) as response:
             report.update(data="ok", status=response.status)
     except urllib.error.HTTPError as error:
         report.update(data="failed", status=error.code, error=str(error.reason))
-    except (urllib.error.URLError, OSError) as error:
+    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as error:
         report.update(data="failed", error=str(getattr(error, "reason", error)))
     return report
 
@@ -233,18 +247,16 @@ def resources(cgroup="/sys/fs/cgroup"):
     """The cores and memory the container may use: its cgroup's limits,
     else what the machine has."""
     cores = memory = None
-    text = _read(os.path.join(cgroup, "cpu.max"))
-    if text and text.split()[0] != "max":
-        quota, period = text.split()[:2]
-        cores = round(int(quota) / int(period), 2)
+    words = (_read(os.path.join(cgroup, "cpu.max")) or "").split()
+    if len(words) >= 2:
+        cores = _cores(words[0], words[1])
     if cores is None:
-        quota, period = _read(os.path.join(cgroup, "cpu/cpu.cfs_quota_us")), _read(os.path.join(cgroup, "cpu/cpu.cfs_period_us"))
-        if quota and period and int(quota) > 0:
-            cores = round(int(quota) / int(period), 2)
+        cores = _cores(_read(os.path.join(cgroup, "cpu/cpu.cfs_quota_us")),
+                       _read(os.path.join(cgroup, "cpu/cpu.cfs_period_us")))
     for path in ("memory.max", "memory/memory.limit_in_bytes"):
-        text = _read(os.path.join(cgroup, path))
-        if text and text != "max" and int(text) < (1 << 60):
-            memory = int(text)
+        limit = _whole(_read(os.path.join(cgroup, path)))
+        if limit is not None and limit < (1 << 60):
+            memory = limit
             break
     if cores is None:
         cores = os.cpu_count()
@@ -254,6 +266,22 @@ def resources(cgroup="/sys/fs/cgroup"):
         except (ValueError, OSError, AttributeError):
             memory = None
     return {"cores": cores, "memoryBytes": memory}
+
+
+def _whole(text):
+    """A cgroup file's number; None for ``max`` or anything else."""
+    try:
+        return int(text)
+    except (TypeError, ValueError):
+        return None
+
+
+def _cores(quota, period):
+    """A quota over its period; None without a limit (``max``, -1) or one that reads."""
+    quota, period = _whole(quota), _whole(period)
+    if quota is None or period is None or quota <= 0 or period <= 0:
+        return None
+    return round(quota / period, 2)
 
 
 def _read(path):

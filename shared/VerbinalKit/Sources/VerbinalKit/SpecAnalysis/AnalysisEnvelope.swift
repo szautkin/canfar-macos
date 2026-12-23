@@ -72,11 +72,7 @@ public struct AnalysisEnvelope: Codable, Sendable, Equatable {
 
         /// A number among its args, whether written as an integer or not.
         public func number(_ name: String) -> Double? {
-            switch args?[name] {
-            case .int(let value)?: Double(value)
-            case .double(let value)?: value
-            default: nil
-            }
+            args?[name]?.number
         }
     }
 
@@ -168,6 +164,7 @@ public struct AnalysisEnvelope: Codable, Sendable, Equatable {
         switch status {
         case .ok:
             problems += missingOutputs(of: descriptor)
+            problems += missingUnits(of: descriptor)
         case .invalidInput, .failed, .packageChanged:
             if problem == nil { problems.append("it says \(status.rawValue) without saying why") }
         }
@@ -177,8 +174,17 @@ public struct AnalysisEnvelope: Codable, Sendable, Equatable {
                 problems.append("\(name)'s σ is not a finite number ≥ 0")
             }
         }
-        for (name, series) in series.sorted(by: { $0.key < $1.key }) where series.x.count != series.y.count {
-            problems.append("series \(name) has \(series.x.count) x and \(series.y.count) y")
+        // JSON has no NaN: a run that held one could not be kept.
+        for (name, series) in series.sorted(by: { $0.key < $1.key }) {
+            if series.x.count != series.y.count {
+                problems.append("series \(name) has \(series.x.count) x and \(series.y.count) y")
+            }
+            if !(series.x.allSatisfy(\.isFinite) && series.y.allSatisfy(\.isFinite)) {
+                problems.append("series \(name) holds a number that is not finite")
+            }
+        }
+        if let seconds = timing?.seconds, !(seconds.isFinite && seconds >= 0) {
+            problems.append("its time is not a finite number ≥ 0")
         }
         for (name, path) in products.sorted(by: { $0.key < $1.key }) where !Self.isProductPath(path) {
             problems.append("product \(name) is not inside products/: \(path)")
@@ -196,9 +202,8 @@ public struct AnalysisEnvelope: Codable, Sendable, Equatable {
         descriptor.outputs.filter { !$0.optional }.compactMap { output in
             let key = output.keys.first
             switch output.kind {
-            case .value(let unit):
-                guard let measured = values[key] else { return "it gives no \(output.keys.pattern)" }
-                return unit.hasUnit && (measured.unit ?? "").isEmpty ? "\(key) has no unit" : nil
+            case .value:
+                return values[key] == nil ? "it gives no \(output.keys.pattern)" : nil
             case .text:
                 return texts[key] == nil ? "it gives no \(output.keys.pattern)" : nil
             case .series:
@@ -209,10 +214,23 @@ public struct AnalysisEnvelope: Codable, Sendable, Equatable {
         }
     }
 
-    /// A path a recipe may write: relative, inside `products/`, never up.
-    static func isProductPath(_ path: String) -> Bool {
+    /// Every value given with a unit to say, the optional ones and each component's too.
+    private func missingUnits(of descriptor: AnalysisDescriptor) -> [String] {
+        let united = descriptor.outputs.filter { if case .value(let unit) = $0.kind { unit.hasUnit } else { false } }
+        return values.keys.sorted().filter { key in
+            (values[key]?.unit ?? "").isEmpty && united.contains { output in
+                guard output.perComponent else { return key == output.name }
+                return key.hasPrefix(output.name + "_") && Int(key.dropFirst(output.name.count + 1)) != nil
+            }
+        }.map { "\($0) has no unit" }
+    }
+
+    /// A path a recipe may write: relative, inside `products/`, never up —
+    /// asked before a product is fetched, too.
+    public static func isProductPath(_ path: String) -> Bool {
         let parts = path.split(separator: "/", omittingEmptySubsequences: false)
         return parts.count >= 2 && parts.first == "products" && !parts.contains("..")
-            && !parts.dropFirst().contains("") && !path.hasPrefix("/")
+            && !parts.contains(".") && !parts.dropFirst().contains("") && !path.hasPrefix("/")
+            && !path.unicodeScalars.contains { $0 == "\\" || $0.properties.generalCategory == .control }
     }
 }

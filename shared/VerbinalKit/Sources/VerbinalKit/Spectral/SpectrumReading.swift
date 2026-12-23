@@ -33,6 +33,8 @@ public protocol SpectrumReading: Sendable {
     /// Whether `hdu` has this reader's shape, from its header alone — what
     /// opens a file in the viewer for it without reading its data (plan 56).
     func recognises(_ hdu: FITSHDUnit) -> Bool
+    /// The same, for a shape that takes more than one of the file's HDUs.
+    func recognises(_ hdu: FITSHDUnit, among hdus: [FITSHDUnit]) -> Bool
     func read(_ hdu: FITSHDUnit, in file: FITSFile, data: Data) -> [SpectrumChoice]?
     /// Why an HDU of this reader's shape is not read; nil when it is, or is
     /// not of its shape.
@@ -41,6 +43,7 @@ public protocol SpectrumReading: Sendable {
 
 public extension SpectrumReading {
     func refusal(_ hdu: FITSHDUnit) -> SpectrumRefusal? { nil }
+    func recognises(_ hdu: FITSHDUnit, among hdus: [FITSHDUnit]) -> Bool { recognises(hdu) }
 }
 
 /// Why a file of a reader's shape holds no spectrum it reads, said without
@@ -155,14 +158,10 @@ public enum SpectrumFile {
     /// An image of three or more axes, every one but one of length 1, that
     /// one spectral.
     static func onePointingCube(in file: FITSFile) -> SpectrumRefusal? {
-        for hdu in file.hdus where !hdu.isTable && hdu.header.naxis >= 3 {
-            let h = hdu.header
-            let lengths = (1...h.naxis).map { h.int("NAXIS\($0)") }
-            let long = lengths.indices.filter { lengths[$0] > 1 }
-            guard lengths.allSatisfy({ $0 > 0 }), long.count == 1, let index = long.first else { continue }
-            let ctype = (h.text("CTYPE\(index + 1)") ?? "").uppercased()
-            guard cubeSpectralTypes.contains(String(ctype.prefix(4))) else { continue }
-            return .onePointingCube(ctype: ctype, axis: index + 1, channels: lengths[index])
+        for hdu in file.hdus where !hdu.isTable {
+            guard let axis = OnePointingCubeSpectrumReader.spectralAxis(hdu.header) else { continue }
+            let ctype = (hdu.header.text("CTYPE\(axis)") ?? "").uppercased()
+            return .onePointingCube(ctype: ctype, axis: axis, channels: hdu.header.int("NAXIS\(axis)"))
         }
         return nil
     }
@@ -173,6 +172,29 @@ public enum SpectrumFile {
 }
 
 // MARK: - What every reader reads the same way
+
+extension FITSHDUnit {
+    /// The points an image of these axis lengths holds; nil for none, or
+    /// more than can be counted.
+    static func pixelCount(_ lengths: [Int]) -> Int? {
+        var count = 1
+        for length in lengths {
+            let (product, overflow) = count.multipliedReportingOverflow(by: length)
+            guard length > 0, !overflow else { return nil }
+            count = product
+        }
+        return lengths.isEmpty ? nil : count
+    }
+
+    /// The image's `count` values, scaled, BLANK as NaN; nil when the file
+    /// does not hold what its header says.
+    func imageValues(count: Int, in data: Data) -> [Double]? {
+        guard count > 0, dataOffset >= 0, dataLength >= 0, dataOffset <= data.count - dataLength else { return nil }
+        return try? FITSParser.decodeDoubles(data[dataOffset..<(dataOffset + dataLength)], bitpix: header.bitpix, count: count,
+                                             blank: header.intIfPresent("BLANK").map(Int64.init),
+                                             bscale: header.bscale, bzero: header.bzero)
+    }
+}
 
 extension FITSHeader {
     /// A card's text with its quotes and padding gone; nil when absent or empty.
@@ -200,6 +222,27 @@ extension FITSHeader {
 }
 
 enum SpectrumHeader {
+    /// The headers that describe `hdu`: the primary's first, then its own.
+    static func headers(of hdu: FITSHDUnit, in file: FITSFile) -> [FITSHeader] {
+        let primary = hdu.id == 0 ? [] : (file.hdus.first.map { [$0.header] } ?? [])
+        return primary + [hdu.header]
+    }
+
+    /// FITS Paper III's standards of rest, as Spec Viewer names them. An axis
+    /// that says another, or TOPOCENT, is as observed.
+    static let restFrames = ["BARYCENT": "barycentric", "HELIOCEN": "heliocentric", "LSRK": "LSRK", "LSRD": "LSRD",
+                             "GALACTOC": "galactocentric", "LOCALGRP": "local group", "CMBDIPOL": "CMB dipole"]
+
+    /// The frame `SPECSYS` says the axis is in, with `VELOSYS` (m/s) beside
+    /// it; the HDU's own header before the primary's.
+    static func frame(_ headers: [FITSHeader]) -> Spectrum1D.FrameCorrection? {
+        for header in headers.reversed() {
+            guard let said = header.text("SPECSYS")?.uppercased() else { continue }
+            return restFrames[said].map { .init(frame: $0, velocity: header.text("VELOSYS").flatMap(number)) }
+        }
+        return nil
+    }
+
     /// What a header says of the observation, primary header first, then the HDU's own.
     static func observation(_ headers: [FITSHeader]) -> Spectrum1D.Observation {
         var o = Spectrum1D.Observation()
@@ -235,6 +278,7 @@ enum SpectrumHeader {
         o.restWavelength = number("RESTWAV", "RESTWAVE").flatMap { $0 > 0 ? $0 : nil }
         o.velocityConvention = first("DOPPLER", "VELDEF").flatMap(VelocityConvention.init(doppler:))
         o.sourceFrame = first("SSYSSRC")
+        o.frameCorrection = frame(headers)
         let line = [first("MOLECULE"), first("TRANSITI")].compactMap { $0 }.joined(separator: " ")
         o.line = line.isEmpty ? nil : line
         // Only keywords east-positive by definition or by their header's word:
@@ -262,8 +306,18 @@ enum SpectrumHeader {
         return Double(digits)
     }
 
-    /// Air or vacuum, from the header or a column's name; space telescopes observe in vacuum.
+    /// Air or vacuum, from the header or a column's name; space telescopes
+    /// observe in vacuum; else what the instrument was measured to write.
     static func medium(_ headers: [FITSHeader], columnName: String? = nil, ctype: String? = nil) -> Spectrum1D.Medium {
+        statedMedium(headers, columnName: columnName, ctype: ctype) ?? measuredMedium(headers)?.medium ?? .unknown
+    }
+
+    /// The words to say beside a medium the file does not state.
+    static func mediumTaken(_ headers: [FITSHeader], columnName: String? = nil, ctype: String? = nil) -> String? {
+        statedMedium(headers, columnName: columnName, ctype: ctype) == nil ? measuredMedium(headers)?.reason : nil
+    }
+
+    private static func statedMedium(_ headers: [FITSHeader], columnName: String?, ctype: String?) -> Spectrum1D.Medium? {
         let name = (columnName ?? "").uppercased()
         if name.contains("AIR") || ctype?.uppercased().hasPrefix("AWAV") == true { return .air }
         if name.contains("VAC") || ctype?.uppercased().hasPrefix("WAVE") == true { return .vacuum }
@@ -276,8 +330,7 @@ enum SpectrumHeader {
         let space = ["HST", "JWST", "SPITZER", "IUE", "FUSE", "GALEX", "EUCLID", "ROMAN", "GAIA"]
         if let telescope = headers.lazy.compactMap({ $0.text("TELESCOP")?.uppercased() }).first,
            space.contains(where: { telescope.hasPrefix($0) }) { return .vacuum }
-        if let measured = measuredMedium(headers) { return measured.medium }
-        return .unknown
+        return nil
     }
 
     /// Instruments whose pipeline writes no medium, measured on their own

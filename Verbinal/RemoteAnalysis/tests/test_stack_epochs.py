@@ -12,6 +12,7 @@ import math
 import os
 import shutil
 import tempfile
+import types
 import unittest
 
 import support  # noqa: F401
@@ -311,6 +312,57 @@ class OneMediumOneFrameTests(unittest.TestCase):
         mixed = recipe.stack_epochs([self.x, self.x], [line(self.x), line(self.x)], [self.sigma, self.sigma], scale=False,
                                     observations=[nights[0], dict(nights[1], frame="barycentric")])
         self.assertIn("mixedFrames", [code for code, *_ in mixed["warnings"]])
+
+
+class StackEdgeTests(unittest.TestCase):
+    def setUp(self):
+        try:
+            import numpy  # noqa: F401
+            from scipy import sparse  # noqa: F401
+            import astropy.units as u
+        except ImportError:
+            self.skipTest("numpy, scipy and astropy")
+        self.u = u
+
+    def test_a_channel_without_a_value_or_a_sigma_leaves_its_bin_empty(self):
+        import numpy
+        x = numpy.arange(10.0)
+        y, sigma = numpy.ones(10), numpy.full(10, 0.1)
+        y[3], sigma[6] = numpy.nan, numpy.nan
+        flux, variance = recipe.resample(x, y, sigma, recipe._edges(x))
+        self.assertEqual(list(numpy.flatnonzero(numpy.isnan(flux))), [3, 6])
+        self.assertEqual(list(numpy.flatnonzero(numpy.isnan(variance))), [3, 6])
+        self.assertTrue(numpy.allclose(flux[~numpy.isnan(flux)], 1.0))
+
+    def test_a_median_over_no_epoch_has_no_sigma(self):
+        import numpy
+        x = numpy.arange(6500.0, 6520.0)
+        y = numpy.ones(20)
+        y[5] = numpy.nan
+        found = recipe.stack_epochs([x, x], [y, y], [numpy.full(20, 0.1)] * 2, combine="median", scale=False)
+        self.assertTrue(numpy.isnan(found["sigma"][5]))
+
+    def test_one_spectrum_with_a_unit_beside_one_without_is_refused(self):
+        import numpy
+        u = self.u
+        x = numpy.arange(6500.0, 6520.0)
+
+        def source(flux_unit, x_unit=u.AA):
+            return types.SimpleNamespace(x=x, flux=numpy.ones(20), sigma=None, x_unit=x_unit, flux_unit=flux_unit,
+                                         flux_unit_text=None, flux_said="flux", medium="unknown", name="s",
+                                         observation={})
+
+        for pair in ([source(u.Jy), source(None)], [source(u.Jy), source(u.Jy, None)]):
+            with self.assertRaises(recipe.InvalidInput) as caught:
+                recipe.same_units(pair)
+            self.assertEqual(caught.exception.input, "sources")
+        recipe.in_first_units([source(u.Jy), source(None)], one_flux=False)
+
+    def test_fewer_than_2_sources_is_refused_before_any_is_read(self):
+        with self.assertRaises(recipe.InvalidInput):
+            recipe.run({"inputs": []}, "/nowhere")
+        with self.assertRaises(recipe.InvalidInput):
+            recipe.same_units([])
 
 if __name__ == "__main__":
     unittest.main()

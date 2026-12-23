@@ -48,10 +48,10 @@ from ..frames import air_to_vacuum as _air_to_vacuum, observation_time as _time 
 from ..logspectrum import (C_KMS, FEWEST_BINS, VERTEX, WEAK_PEAK, aligned as _aligned,
                            clear_of_telluric as _clear_of_telluric, correlation as _correlation, pixel_of as _pixel,
                            prepared as _prepared, stretch_spread as _stretch_spread, vertex as _vertex)
-from .spec_stack_epochs import same_units as in_first_units
+from .spec_stack_epochs import in_first_units
 
 ANALYSIS = "spec_radial_velocity"
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 NEEDS = ["numpy", "scipy", "astropy"]
 
 CORRECTIONS = ("auto", "none")
@@ -168,7 +168,8 @@ def same_units(sources):
         if source.x_unit is None:
             raise InvalidInput("sources", f"{source.name} has no spectral unit: a velocity needs one.")
     first = sources[0]
-    xs, ys, sigmas = in_first_units(sources)
+    # Each continuum is divided out, so a flux's unit on one and not another changes nothing.
+    xs, ys, sigmas = in_first_units(sources, one_flux=False)
     out_x, out_y, out_sigma = [], [], []
     for x, y, sigma in zip(xs, ys, sigmas):
         try:

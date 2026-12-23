@@ -21,12 +21,13 @@ struct TableSpectrumReader: SpectrumReading {
     }
 
     func read(_ hdu: FITSHDUnit, in file: FITSFile, data: Data) -> [SpectrumChoice]? {
-        guard recognises(hdu), let table = FITSBinaryTable(header: hdu.header) else { return nil }
-        let end = min(data.count, hdu.dataOffset + table.rows * table.rowBytes)
-        guard hdu.dataOffset < end,
-              let found = FITSSpectrum.read(table, rows: data.subdata(in: hdu.dataOffset..<end)) else { return nil }
+        guard hdu.isTable, let table = FITSBinaryTable(header: hdu.header) else { return nil }
+        let (bytes, overflow) = table.rows.multipliedReportingOverflow(by: table.rowBytes)
+        guard !overflow, hdu.dataOffset >= 0, hdu.dataOffset < data.count,
+              let found = FITSSpectrum.read(table, rows: data[hdu.dataOffset..<(hdu.dataOffset + min(bytes, data.count - hdu.dataOffset))])
+        else { return nil }
         let primary = file.hdus.first.map(\.header)
-        let headers = [primary, hdu.header].compactMap { $0 }
+        let headers = SpectrumHeader.headers(of: hdu, in: file)
         let observation = SpectrumHeader.observation(headers)
         var assumptions: [String] = []
         var unitGuess: String?
@@ -54,6 +55,11 @@ struct TableSpectrumReader: SpectrumReading {
                                ?? "the file names no flux unit: shown as relative")
         }
 
+        let mediumTaken = SpectrumHeader.mediumTaken(headers, columnName: found.wavelengthColumn)
+        if let mediumTaken { assumptions.append(mediumTaken) }
+        var taken: [SourceFacts.Name: String] = [:]
+        taken[.spectralUnit] = unitGuess
+        taken[.medium] = mediumTaken
         let segments = found.segments.compactMap {
             Spectrum1D.Segment.make(spectral: $0.wavelength, flux: $0.flux, uncertainty: $0.error)
         }
@@ -63,7 +69,7 @@ struct TableSpectrumReader: SpectrumReading {
                                         medium: SpectrumHeader.medium(headers, columnName: found.wavelengthColumn),
                                         segments: segments, observation: observation,
                                         provenance: .init(reader: name, hdu: hdu.id, detail: detail, assumptions: assumptions,
-                                                          taken: unitGuess.map { [.spectralUnit: $0] } ?? [:]))
+                                                          taken: taken))
         else { return nil }
         let title = hdu.header.text("EXTNAME") ?? "HDU \(hdu.id)"
         return [SpectrumChoice(id: "hdu\(hdu.id)", name: title, spectrum: spectrum)]

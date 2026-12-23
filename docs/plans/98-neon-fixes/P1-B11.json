@@ -1,0 +1,504 @@
+{
+ "batch": "P1-B11",
+ "findings": [
+  {
+   "id": "NR-P1-022",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/PhotometryTable.swift",
+   "title": "PhotometryTable.ecsv() cannot round-trip through read(text:) when bands are empty or contain commas/quotes",
+   "status": "fixed",
+   "note": "fieldsOf keeps empty quoted fields, ignores quoted separators, reads doubled quotes; a primed band keeps its prime.",
+   "tests": [
+    "SpectralMalformedTests.testBandsOfAnyNameComeBackFromWhatIsSentToARun"
+   ]
+  },
+  {
+   "id": "NR-P1-023",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/Readers/RowsImageSpectrumReader.swift",
+   "title": "Fatal trap in Dictionary(uniqueKeysWithValues:) on duplicate COLn extra row names",
+   "status": "fixed",
+   "note": "Repeated row names get a number instead of trapping.",
+   "tests": [
+    "SpectralMalformedTests.testAnImageOfRowsWithRepeatedNamesAGapAndNoFlux"
+   ]
+  },
+  {
+   "id": "NR-P1-040",
+   "severity": "S2",
+   "category": "ARCH",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/Readers/SeparateImagesSpectrumReader.swift",
+   "title": "SeparateImagesSpectrumReader.recognises misclassifies 2D imaging FITS files with FLUX_* extensions as spectra",
+   "status": "fixed",
+   "note": "recognises(_:among:) - separate images are a spectrum only with a Wave image beside them.",
+   "tests": [
+    "SpectralMalformedTests.testAFluxImageWithNoWavelengthsIsAnImage"
+   ]
+  },
+  {
+   "id": "NR-P1-157",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/BinLayout.swift",
+   "title": "Unchecked Double-to-Int conversion in BinLayout.stretch can trap before clamping",
+   "status": "fixed",
+   "note": "Clamped as a Double before Int.",
+   "tests": [
+    "SpectralMalformedTests.testBinsStayWithinTheirCountAndTheirPoints"
+   ]
+  },
+  {
+   "id": "NR-P1-158",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/Doppler.swift",
+   "title": "Public AirVacuum.refractiveIndex lacks lowerLimit and finiteness guards near UV Sellmeier poles",
+   "status": "fixed",
+   "note": "Returns 1 below 2000 A or non-finite. NumbersOracleTests pass.",
+   "tests": [
+    "SpectralMalformedTests.testARelativisticSpeedKeepsItsValueAtAnyScale"
+   ]
+  },
+  {
+   "id": "NR-P1-159",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/FluxUnit.swift",
+   "title": "FluxUnit.convert mishandles AB magnitude identity, same-unit underflow, and non-finite overflow",
+   "status": "fixed",
+   "note": "Equal units return the value; same kind multiplies by the scale ratio; infinite results are nil.",
+   "tests": [
+    "SpectralMalformedTests.testAnUncertaintyOfAFluxDoesNotDependOnTheValue"
+   ]
+  },
+  {
+   "id": "NR-P1-160",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/FluxUnit.swift",
+   "title": "FluxUnit.convertUncertainty depends on value for linear conversions, failing on NaN or tiny fluxes",
+   "status": "fixed",
+   "note": "Flux-to-flux sigma converts without the value; AB-to-AB returns it.",
+   "tests": [
+    "SpectralMalformedTests.testAnUncertaintyOfAFluxDoesNotDependOnTheValue"
+   ]
+  },
+  {
+   "id": "NR-P1-161",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/FluxUnit.swift",
+   "title": "FluxUnit equality and convertibility treat unrelated .other units and unknown magnitudes as convertible",
+   "status": "fixed",
+   "note": ".other without dimensions equals and converts only to the same label; non-AB mag has no dimensions.",
+   "tests": [
+    "SpectralMalformedTests.testUnitsOfNoDimensionsConvertOnlyToThemselves"
+   ]
+  },
+  {
+   "id": "NR-P1-162",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/PhotometryTable.swift",
+   "title": "PhotometryTable.read ignores Vega declarations in ECSV/bracketed units when said.magnitudes is .ab",
+   "status": "fixed",
+   "note": "Vega in the unit text is refused before the person's AB.",
+   "tests": [
+    "SpectralMalformedTests.testVegaInTheUnitNoValueMagnitudesAndTheRightErrorColumn"
+   ]
+  },
+  {
+   "id": "NR-P1-163",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/PhotometryTable.swift",
+   "title": "PhotometryTable AB magnitude conversion overflows to Infinity on negative sentinels and duplicates FluxUnit math",
+   "status": "fixed",
+   "note": "Rows whose flux is infinite are skipped, an infinite sigma dropped.",
+   "tests": [
+    "SpectralMalformedTests.testVegaInTheUnitNoValueMagnitudesAndTheRightErrorColumn"
+   ]
+  },
+  {
+   "id": "NR-P1-164",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/PhotometryTable.swift",
+   "title": "PhotometryTable.read pairs flux columns with magnitude error columns and vice versa",
+   "status": "fixed",
+   "note": "Error column of the values' kind first, then a neutral name.",
+   "tests": [
+    "SpectralMalformedTests.testVegaInTheUnitNoValueMagnitudesAndTheRightErrorColumn"
+   ]
+  },
+  {
+   "id": "NR-P1-165",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/PhysicalUnit.swift",
+   "title": "PhysicalUnit rejects scale*unit and 10**(-N) syntax and accepts non-finite or zero scales",
+   "status": "fixed",
+   "note": "Product sign after the leading size, 10**(-17), and only finite positive scales.",
+   "tests": [
+    "SpectralMalformedTests.testUnitsAsVOUnitsWritesThemAreRead",
+    "SpectralMalformedTests.testWhatIsNoUnitIsRefusedRatherThanTrapping"
+   ]
+  },
+  {
+   "id": "NR-P1-166",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/PhysicalUnit.swift",
+   "title": "PhysicalUnit parser traps on integer overflow in dimension exponents and unbounded parenthesis recursion",
+   "status": "fixed",
+   "note": "Powers to 100, dimensions to 1000, brackets 32 deep.",
+   "tests": [
+    "SpectralMalformedTests.testWhatIsNoUnitIsRefusedRatherThanTrapping"
+   ]
+  },
+  {
+   "id": "NR-P1-167",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/PhysicalUnit.swift",
+   "title": "PhysicalUnit.Reader.exponent consumes ^ and ** without backtracking, accepting malformed unit syntax",
+   "status": "fixed",
+   "note": "^ or ** without a whole number is no unit.",
+   "tests": [
+    "SpectralMalformedTests.testWhatIsNoUnitIsRefusedRatherThanTrapping"
+   ]
+  },
+  {
+   "id": "NR-P1-168",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/Readers/OnePointingCubeSpectrumReader.swift",
+   "title": "OnePointingCubeSpectrumReader accepts zero/negative non-spectral axes and has unchecked overflow in pixel count/bounds",
+   "status": "fixed",
+   "note": "Every axis length above 0, checked pixel count and data bounds.",
+   "tests": [
+    "SpectralMalformedTests.testBrokenShapesAreRefused"
+   ]
+  },
+  {
+   "id": "NR-P1-169",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/Readers/OnePointingCubeSpectrumReader.swift",
+   "title": "OnePointingCubeSpectrumReader ignores SPECSYS='LSRK' and other FITS Paper III rest frames, risking double velocity correction",
+   "status": "fixed",
+   "note": "All Paper III rest frames read from SPECSYS (own header, then primary), finite VELOSYS; SourceFacts and the Source pane now show a frame such as LSRK instead of 'as observed'.",
+   "tests": [
+    "SpectralMalformedTests.testAOneDimensionalAxisAsIRAFAndFITSWriteIt"
+   ]
+  },
+  {
+   "id": "NR-P1-170",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/Readers/OnePointingCubeSpectrumReader.swift",
+   "title": "OnePointingCubeSpectrumReader truncates [Double] flux values through [Float] before widening back to [Double]",
+   "status": "fixed",
+   "note": "fromCube(values:) takes Doubles; the Float one delegates to it."
+  },
+  {
+   "id": "NR-P1-171",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/Readers/RowsImageSpectrumReader.swift",
+   "title": "RowsImageSpectrumReader.ascendingRuns misses echelle order boundaries across NaN wavelengths",
+   "status": "fixed",
+   "note": "A step back is measured against the last finite value.",
+   "tests": [
+    "SpectralMalformedTests.testAnImageOfRowsWithRepeatedNamesAGapAndNoFlux"
+   ]
+  },
+  {
+   "id": "NR-P1-172",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/Readers/RowsImageSpectrumReader.swift",
+   "title": "RowsImageSpectrumReader emits all-NaN bogus SpectrumChoice when a COLn group has no flux row",
+   "status": "fixed",
+   "note": "A group with no flux row is no choice.",
+   "tests": [
+    "SpectralMalformedTests.testAnImageOfRowsWithRepeatedNamesAGapAndNoFlux"
+   ]
+  },
+  {
+   "id": "NR-P1-173",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/Readers/SeparateImagesSpectrumReader.swift",
+   "title": "SeparateImagesSpectrumReader traps on negative NAXIS2 and lacks integer overflow checks",
+   "status": "fixed",
+   "note": "NAXIS2 <= 0 is no fibre; checked multiply.",
+   "tests": [
+    "SpectralMalformedTests.testBrokenShapesAreRefused"
+   ]
+  },
+  {
+   "id": "NR-P1-174",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/Readers/TableSpectrumReader.swift",
+   "title": "TableSpectrumReader has unchecked integer overflow in byte-range computation and copies table payload via subdata",
+   "status": "fixed",
+   "note": "Checked rows*rowBytes; the table is read from a slice, not a copy.",
+   "tests": [
+    "SpectralMalformedTests.testBrokenShapesAreRefused"
+   ]
+  },
+  {
+   "id": "NR-P1-175",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/Readers/TextSpectrumReader.swift",
+   "title": "TextSpectrumReader ignores the segment column written by SpectrumTable, corrupting multi-order round-trips",
+   "status": "fixed",
+   "note": "A segment column splits the rows into orders.",
+   "tests": [
+    "SpectralMalformedTests.testOrdersWrittenAsSegmentsAreReadBackAsSegments"
+   ]
+  },
+  {
+   "id": "NR-P1-176",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/Readers/TextSpectrumReader.swift",
+   "title": "TextSpectrumReader.ecsvUnit returns empty string for unit: '', short-circuiting product and metadata flux units",
+   "status": "fixed",
+   "note": "Empty unit ignored, block-style datatype units read, unknown flux unit said.",
+   "tests": [
+    "SpectralMalformedTests.testAnEmptyUnitLeavesTheOneInTheMetaAndAnUnknownOneIsSaid"
+   ]
+  },
+  {
+   "id": "NR-P1-177",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/Readers/TextSpectrumReader.swift",
+   "title": "TextSpectrumReader.observation accepts NaN and Infinity from ECSV/CSV metadata",
+   "status": "fixed",
+   "note": "Meta numbers must be finite.",
+   "tests": [
+    "SpectralMalformedTests.testAnEmptyUnitLeavesTheOneInTheMetaAndAnUnknownOneIsSaid"
+   ]
+  },
+  {
+   "id": "NR-P1-178",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/Readers/WCSImageSpectrumReader.swift",
+   "title": "WCSImageSpectrumReader.irafUnit truncates units=cm-1 to cm and misses WAT1 continuation cards",
+   "status": "fixed",
+   "note": "units= takes any non-space text and WAT1_00n are joined.",
+   "tests": [
+    "SpectralMalformedTests.testAOneDimensionalAxisAsIRAFAndFITSWriteIt"
+   ]
+  },
+  {
+   "id": "NR-P1-179",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/Readers/WCSImageSpectrumReader.swift",
+   "title": "WCSImageSpectrumReader misclassifies WAVN axes without CUNIT1 as wavelength via SpectralUnitGuess",
+   "status": "fixed",
+   "note": "WAVN without a unit is per metre.",
+   "tests": [
+    "SpectralMalformedTests.testAOneDimensionalAxisAsIRAFAndFITSWriteIt"
+   ]
+  },
+  {
+   "id": "NR-P1-180",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/Readers/WCSImageSpectrumReader.swift",
+   "title": "WCSImageSpectrumReader has WAVE-LOG division by zero and reversed CD1_1/CDELT1 precedence",
+   "status": "fixed",
+   "note": "CD1_1 over CDELT1; a log axis needs CRVAL1 > 0; zero or non-finite step refused.",
+   "tests": [
+    "SpectralMalformedTests.testAOneDimensionalAxisAsIRAFAndFITSWriteIt"
+   ]
+  },
+  {
+   "id": "NR-P1-321",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/VelocityValues.swift",
+   "title": "VelocityValues.converted does not validate value.isFinite for intervals or sigma finiteness/sign",
+   "status": "fixed",
+   "note": "Non-finite value is nil; a negative or non-finite sigma is dropped.",
+   "tests": [
+    "SpectralMalformedTests.testTheSlopeOfAVelocityAxisAtZeroAndNoNonFiniteValue"
+   ]
+  },
+  {
+   "id": "NR-P1-322",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/VelocityValues.swift",
+   "title": "VelocityValues.derivative finite-difference step cancels to 0 at x == 0 with velocity offset and lacks finiteness check",
+   "status": "fixed",
+   "note": "Same axis: slope 1. From a velocity axis the step is 1 km/s (v_opt = c b/(1-b), slope 1 at 0, tested); non-finite slope is nil.",
+   "tests": [
+    "SpectralMalformedTests.testTheSlopeOfAVelocityAxisAtZeroAndNoNonFiniteValue"
+   ]
+  },
+  {
+   "id": "NR-P1-323",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/BinLayout.swift",
+   "title": "BinLayout.init can allocate more bins to a segment than it has points, starving larger segments",
+   "status": "fixed",
+   "note": "Shares capped at counts, the spare given to the others: [1,10] at 10 is now [1,9].",
+   "tests": [
+    "SpectralMalformedTests.testBinsStayWithinTheirCountAndTheirPoints"
+   ]
+  },
+  {
+   "id": "NR-P1-324",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/Readers/RowsImageSpectrumReader.swift",
+   "title": "RowsImageSpectrumReader uses raw card.value instead of card.text and unchecked rows*width arithmetic",
+   "status": "fixed",
+   "note": "NAXIS2 above 0 and within the card count, one pass over cards, card.text, checked sizes."
+  },
+  {
+   "id": "NR-P1-325",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/Readers/SeparateImagesSpectrumReader.swift",
+   "title": "SeparateImagesSpectrumReader fails to parse BERV written with FITS Fortran D-exponent notation",
+   "status": "fixed",
+   "note": "BERV read with the FITS number reader (D exponents)."
+  },
+  {
+   "id": "NR-P1-326",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/Readers/TableSpectrumReader.swift",
+   "title": "TableSpectrumReader omits measuredMedium provenance and SPECSYS frame metadata, and parses FITSBinaryTable twice",
+   "status": "fixed",
+   "note": "Measured medium said and listed as taken; SPECSYS read for all readers; table header parsed once in read."
+  },
+  {
+   "id": "NR-P1-327",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/Readers/TextSpectrumReader.swift",
+   "title": "TextSpectrumReader ignores declared column unit on velocity axes and assumes km/s",
+   "status": "fixed",
+   "note": "A velocity column's unit is scaled to km/s (scale/1000); a non-speed unit refuses the axis.",
+   "tests": [
+    "SpectralMalformedTests.testAVelocityColumnInMetresPerSecondIsBroughtToTheAxis"
+   ]
+  },
+  {
+   "id": "NR-P1-328",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/Readers/TextSpectrumReader.swift",
+   "title": "TextSpectrumReader.fields drops empty TSV columns and does not respect quoted/bracketed whitespace",
+   "status": "fixed",
+   "note": "Tabs keep empty cells; space splitting keeps quotes and bracketed units whole.",
+   "tests": [
+    "SpectralMalformedTests.testTabsKeepEmptyCellsAndSpacesKeepUnitsWhole"
+   ]
+  },
+  {
+   "id": "NR-P1-329",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/Readers/TextSpectrumReader.swift",
+   "title": "TextSpectrumReader parses ECSV metaEntry outside the meta section and mis-unescapes YAML control escapes",
+   "status": "fixed",
+   "note": "In ECSV only the meta section feeds meta. The escapes part was already right: \\n \\r \\t decode to control characters in metaEntry."
+  },
+  {
+   "id": "NR-P1-330",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/Readers/WCSImageSpectrumReader.swift",
+   "title": "WCSImageSpectrumReader fails to read 1×N images despite doc comment claiming support",
+   "status": "fixed",
+   "note": "The doc now says one row only; 1xN was never read and is not added."
+  },
+  {
+   "id": "NR-P1-331",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/Readers/WCSImageSpectrumReader.swift",
+   "title": "WCSImageSpectrumReader omits unknown-BUNIT assumption, measuredMedium provenance, and SPECSYS frame correction",
+   "status": "fixed",
+   "note": "Unknown BUNIT and measured medium said; SPECSYS read centrally.",
+   "tests": [
+    "SpectralMalformedTests.testAOneDimensionalAxisAsIRAFAndFITSWriteIt"
+   ]
+  },
+  {
+   "id": "NR-P1-332",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/RestFrames.swift",
+   "title": "RestFrames velocityChoices lacks finiteness/positivity guards and uses case-sensitive frame matching",
+   "status": "fixed",
+   "note": "Rest must be finite and positive, position finite with dec in range, frame compared without case. NumbersOracleTests pass."
+  },
+  {
+   "id": "NR-P1-362",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/Readers/OnePointingCubeSpectrumReader.swift",
+   "title": "Duplicated FITS image decoding, header assembly, and shape-detection logic across spectrum readers",
+   "status": "fixed",
+   "note": "FITSHDUnit.pixelCount/imageValues and SpectrumHeader.headers shared by the readers; onePointingCube reuses the reader's shape. SpectrumFile.separateImages kept apart: it must also say compressed images the reader does not take."
+  },
+  {
+   "id": "NR-P1-400",
+   "severity": "S3",
+   "category": "REDUND",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/PhysicalUnit.swift",
+   "title": "PhysicalUnit.isPerSolidAngle checks rad < 0 instead of rad == -2 and duplicates electronVolt constant",
+   "status": "fixed",
+   "note": "isPerSolidAngle is rad == -2 and FluxUnit uses it; the one electronVolt constant."
+  },
+  {
+   "id": "NR-P1-416",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/SpectrumAnalyses.swift",
+   "title": "SpectrumAnalyses.lineMoments allows rms <= 0 past client-side parameter validation",
+   "status": "fixed",
+   "note": "AnalysisParameter.aboveZero; rms uses it, schema says exclusiveMinimum 0.",
+   "tests": [
+    "SpectralMalformedTests.testAChannelRMSAtOrBelowZeroIsRefusedBeforeTheRun"
+   ]
+  },
+  {
+   "id": "NR-P1-417",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/Doppler.swift",
+   "title": "Doppler.velocity(.relativistic) squares raw wavelengths instead of ratio and wavelength lacks finiteness check",
+   "status": "fixed",
+   "note": "(q-1)(q+1)/(q^2+1) with q=l/l0, same law; non-finite wavelength is nil. NumbersOracleTests pass.",
+   "tests": [
+    "SpectralMalformedTests.testARelativisticSpeedKeepsItsValueAtAnyScale"
+   ]
+  },
+  {
+   "id": "NR-P1-429",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/Spectral/PhotometryTable.swift",
+   "title": "PhotometryTable.isColumnName concatenates 6 arrays on every field check",
+   "status": "fixed",
+   "note": "Column names kept in one static Set."
+  }
+ ]
+}

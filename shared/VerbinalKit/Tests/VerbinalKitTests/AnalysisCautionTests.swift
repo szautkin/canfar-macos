@@ -424,4 +424,69 @@ final class AnalysisCautionTests: XCTestCase {
         XCTAssertTrue(range.contains(6550) && range.contains(6570))
         XCTAssertNil(AnalysisBand(lower: 1, upper: 2, unit: "Jy").range(in: .angstroms))
     }
+
+    func testAVelocityBandIsItsSpectrumsOwnKmPerSecond() throws {
+        let velocity = SpectralUnit.velocity(.init(rest: 2.6e-3, convention: .radio, offset: 0, frame: "LSRK"))
+        let band = AnalysisBand(lower: -20, upper: 30, unit: velocity.machine)
+        let range = try XCTUnwrap(band.range(in: velocity))
+        XCTAssertTrue(range.contains(-20) && range.contains(30) && !range.contains(31))
+        XCTAssertNil(band.range(in: .angstroms), "km/s with no rest is no place in Å")
+    }
+
+    func testARmsThatIsNoneDoesNotHideTheMissingErrors() {
+        let bare = source("CO", sigma: nil)
+        for rms in [JSONValue.null, .double(0), .double(-1)] {
+            XCTAssertEqual(AnalysisCautions.cautions(for: SpectrumAnalyses.lineMoments, sources: [bare], band: nil,
+                                                     parameters: ["rms": rms]).map(\.code), ["noErrorColumn"], "\(rms)")
+        }
+    }
+
+    func testAReversedBandIsTakenLowFirstAndDoesNotTrap() {
+        let reversed = AnalysisBand(lower: 6563, upper: 6560, unit: "Angstrom")
+        XCTAssertEqual(AnalysisCautions.cautions(for: SpectrumAnalyses.normalizeContinuum, sources: [source("a")], band: nil,
+                                                 selected: reversed).map(\.code), ["bandLeftSelected"])
+        XCTAssertEqual(AnalysisCautions.refusals(for: SpectrumAnalyses.fitLineProfile, sources: [source("a")],
+                                                 band: .init(lower: 7000, upper: 6900, unit: "Angstrom")).map(\.code),
+                       ["bandMissesSource"])
+    }
+
+    func testACentreWithNoPlaceOnTheDataAxisStopsTheRun() {
+        let radio = spanning("CO", [230.5, 230.6], .gigahertz)
+        let refused = AnalysisCautions.refusals(for: SpectrumAnalyses.fitLineProfile, sources: [radio], band: nil,
+                                                parameters: ["centres": .array([.double(0)])], parametersUnit: "nm")
+        XCTAssertEqual(refused.map(\.code), ["valueNotOnAxis"])
+        XCTAssertEqual(refused.first?.text, "centres holds a value that has no place on CO's axis.")
+        let windows: [String: JSONValue] = ["exclude": .array([.array([.double(0), .double(10)])])]
+        XCTAssertEqual(SpectrumAnalyses.baseline.spectralValues(windows, from: .nanometres, to: .gigahertz), windows,
+                       "never half converted")
+    }
+
+    func testSpectraApartFromSeveralBeforeThemAreSaidSo() {
+        let empty = spanning("none", [100, 101], .angstroms)
+        let a = spanning("a", [6000, 6500], .angstroms), b = spanning("b", [6200, 6700], .angstroms)
+        let far = spanning("far", [9000, 9500], .angstroms)
+        let stack = SpectrumAnalyses.stackEpochs
+        XCTAssertEqual(AnalysisCautions.refusals(for: stack, sources: [a, b, far], band: nil).first?.text,
+                       "These spectra share no stretch of the axis: the earlier ones share 6200–6500 Å, and far covers 9000–9500 Å.")
+        let band = AnalysisBand(lower: 6000, upper: 9500, unit: "Angstrom")
+        XCTAssertEqual(AnalysisCautions.refusals(for: stack, sources: [empty, a, far], band: band).first?.text,
+                       "These spectra share no stretch of the axis: a covers 6000–6500 Å, and far covers 9000–9500 Å.",
+                       "one with no point in the band is not one before")
+    }
+
+    func testARemedyThatCouldNotApplyBreaksTheContract() {
+        let fit = SpectrumAnalyses.fitLineProfile
+        let remedies = [
+            AnalysisRemedy(code: "again", text: "", run: true),
+            AnalysisRemedy(code: "reversed", text: "", band: .band(.init(lower: 2, upper: 1, unit: "nm"))),
+            AnalysisRemedy(code: "noSource", text: "", facts: [.init(source: "", facts: SourceFacts(medium: .air))]),
+            AnalysisRemedy(code: "leaveOut", text: "", leaveOut: ["vos:a"]),
+        ]
+        XCTAssertEqual(remedies.flatMap { $0.problems(for: fit) }, [
+            "remedy again changes nothing",
+            "remedy reversed sets a band that is not [from, to] in a unit",
+            "remedy noSource says facts of no source, or none of one",
+            "remedy leaveOut leaves out a source it cannot",
+        ])
+    }
 }

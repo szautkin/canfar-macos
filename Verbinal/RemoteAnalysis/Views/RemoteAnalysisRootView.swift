@@ -54,8 +54,12 @@ struct RemoteAnalysisRootView: View {
                               confirmingCopy: $confirmingCopy, confirmingRemoval: $confirmingRemoval)
         .dropDestination(for: URL.self) { urls, _ in
             // Into the project open, as Add Source ▸ From This Mac.
-            guard let url = urls.first, session.projects.open != nil else { return false }
-            Task { await model.open(url) }
+            let files = urls.filter(\.isFileURL)
+            guard !files.isEmpty, let entry = session.projects.open?.entry else { return false }
+            Task {
+                // Stops if another project is opened meanwhile: the rest are not its.
+                for url in files where session.projects.open?.entry == entry { await model.open(url) }
+            }
             return true
         }
         .environment(\.controlIDPrefix, Self.idPrefix)
@@ -190,6 +194,8 @@ struct RemoteAnalysisRootView: View {
         Task {
             do {
                 try await session.openProject(entry) { await appState.locate($0) }
+            } catch is ProjectOpenSuperseded {
+                // The person opened another: nothing to say.
             } catch {
                 projectProblem = Problem(error).message
             }

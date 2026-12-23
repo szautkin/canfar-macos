@@ -21,7 +21,9 @@ struct SpecProjectPane: View {
     @State private var renaming = false
     /// The project the title and notes shown are of.
     @State private var shown: SpecProjectStore.Entry?
-    @FocusState private var titleFocused: Bool
+    /// The title's field and its two buttons: moving among them renames nothing.
+    private enum TitleFocus { case field, rename, revert }
+    @FocusState private var titleFocus: TitleFocus?
     @FocusState private var notesFocused: Bool
 
     var body: some View {
@@ -58,7 +60,7 @@ struct SpecProjectPane: View {
                         }
                     }
                     VStack(alignment: .leading, spacing: 4) {
-                        LabeledContent("Sources", value: "\(session.workspace.sources.count + session.workspace.images.count + session.workspace.photometry.count)")
+                        LabeledContent("Sources", value: "\(session.workspace.openFiles.count)")
                         if !session.projectMissing.isEmpty {
                             LabeledContent("Not on this Mac", value: "\(session.projectMissing.count)")
                         }
@@ -99,17 +101,19 @@ struct SpecProjectPane: View {
             Text("Title").font(.caption).foregroundStyle(.secondary)
             TextField("Title", text: $title)
                 .textFieldStyle(.roundedBorder)
-                .focused($titleFocused)
+                .focused($titleFocus, equals: .field)
                 .onSubmit { commitTitle() }
                 // Left for another field: renamed, as the person typed it (seen live, 2026-11-13: it was dropped).
-                .onChange(of: titleFocused) { _, focused in if !focused { commitTitle() } }
+                .onChange(of: titleFocus) { old, new in if old != nil, new == nil { commitTitle() } }
                 .pointable("analysis.project.title")
             if title != open.project.title {
                 HStack(spacing: 8) {
                     Button("Rename") { commitTitle() }
                         .disabled(renaming || SpecProjectStore.problem(with: title) != nil)
+                        .focused($titleFocus, equals: .rename)
                         .pointable("analysis.project.rename")
                     Button("Revert") { title = open.project.title; problem = nil }
+                        .focused($titleFocus, equals: .revert)
                     Spacer()
                 }
                 .controlSize(.small)
@@ -183,9 +187,26 @@ struct SpecProjectListActions {
 
     /// Remove from Project: ⌘Z puts back the same entry, as it was.
     func remove(_ id: UUID) {
-        guard let removed = session.removeFromProject(id), let undo else { return }
-        undo.registerUndo(withTarget: session) { session in
-            Task { @MainActor in await session.restore(removed) }
+        guard let removed = session.removeFromProject(id) else { return }
+        Self.registerRemoved(undo, session, removed)
+    }
+
+    /// ⌘Z puts `removed` back, and ⇧⌘Z takes it out again. The manager keeps
+    /// these steps, so they hold it weakly.
+    private static func registerRemoved(_ undo: UndoManager?, _ session: SpecProjectSession, _ removed: SpecProjectSession.Removed) {
+        guard let undo else { return }
+        undo.registerUndo(withTarget: session) { [weak undo] session in
+            MainActor.assumeIsolated {
+                Task { await session.restore(removed) }
+                // Registered now, while undoing, so it is a redo.
+                undo?.registerUndo(withTarget: session) { [weak undo] session in
+                    MainActor.assumeIsolated {
+                        guard session.projects.open?.project.id == removed.projectID, let id = removed.shownID,
+                              let again = session.removeFromProject(id) else { return }
+                        registerRemoved(undo, session, again)
+                    }
+                }
+            }
         }
         undo.setActionName(String(localized: "Remove from Project"))
     }
@@ -193,16 +214,19 @@ struct SpecProjectListActions {
     /// Takes out a member this Mac could not find: ⌘Z puts it back, ⇧⌘Z
     /// takes it again.
     func removeMissing(_ entry: SpecProject.Source) {
+        guard let project = session.projects.open?.project.id else { return }
         session.removeMissing(entry)
-        Self.registerMissing(undo, session, entry, present: true)
+        Self.registerMissing(undo, session, entry, of: project, present: true)
     }
 
-    private static func registerMissing(_ undo: UndoManager?, _ session: SpecProjectSession, _ entry: SpecProject.Source, present: Bool) {
+    private static func registerMissing(_ undo: UndoManager?, _ session: SpecProjectSession, _ entry: SpecProject.Source,
+                                        of project: String, present: Bool) {
         guard let undo else { return }
-        undo.registerUndo(withTarget: session) { session in
+        undo.registerUndo(withTarget: session) { [weak undo] session in
             MainActor.assumeIsolated {
-                if present { session.restoreMissing(entry) } else { session.removeMissing(entry) }
-                registerMissing(undo, session, entry, present: !present)
+                guard session.projects.open?.project.id == project else { return }
+                if present { session.restoreMissing(entry, of: project) } else { session.removeMissing(entry) }
+                registerMissing(undo, session, entry, of: project, present: !present)
             }
         }
         undo.setActionName(String(localized: "Remove from Project"))

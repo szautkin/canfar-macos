@@ -112,6 +112,20 @@ struct GetComputeStateTool: JSONReadTool {
 
 // MARK: - list_compute_runs
 
+/// The analysis of Verbinal's a run is for, as the run's tools say it.
+struct ComputeRunAnalysis: Encodable, Sendable, Equatable {
+    let id: String
+    let runID: String
+    let workdir: String
+
+    init?(_ run: ComputeRun) {
+        guard let purpose = run.purpose else { return nil }
+        id = purpose.analysis
+        runID = purpose.runID
+        workdir = purpose.workdir
+    }
+}
+
 struct ListComputeRunsTool: JSONReadTool {
     /// How much of each run's code is quoted; the rest is counted.
     static let previewLength = 400
@@ -140,28 +154,21 @@ struct ListComputeRunsTool: JSONReadTool {
         let image: String?
         /// The analysis it ran, when it is one of Verbinal's (plan 55): its id,
         /// and its run's id and folder from the person's home.
-        let analysis: Analysis?
+        let analysis: ComputeRunAnalysis?
         let codePreview: String
         let codeLength: Int
 
-        struct Analysis: Encodable, Sendable, Equatable {
-            let id: String
-            let runID: String
-            let workdir: String
-        }
-
         init(_ run: ComputeRun) {
-            let iso = ISO8601DateFormatter()
             executionId = run.id
             author = run.author.rawValue
             language = run.language
-            submittedAt = iso.string(from: run.submittedAt)
+            submittedAt = run.submittedAt.formatted(.iso8601)
             status = run.state
             exitCode = run.exitCode
             durationMs = run.durationMs
-            finishedAt = run.finishedAt.map(iso.string(from:))
+            finishedAt = run.finishedAt.map { $0.formatted(.iso8601) }
             image = run.image
-            analysis = run.purpose.map { Analysis(id: $0.analysis, runID: $0.runID, workdir: $0.workdir) }
+            analysis = ComputeRunAnalysis(run)
             codePreview = String(run.code.prefix(ListComputeRunsTool.previewLength))
             codeLength = run.code.count
         }
@@ -181,10 +188,10 @@ struct ListComputeRunsTool: JSONReadTool {
         """#
     )
 
-    let runs: @Sendable () async -> [ComputeRun]
+    let runs: @Sendable () async throws -> [ComputeRun]
 
     func handle(_ args: Args, context: AIToolContext) async throws -> Output {
-        let all = await runs()
+        let all = try await runs()
         let limit = min(max(args.limit ?? 10, 1), ComputeRunStore.maxRuns)
         return Output(total: all.count, runs: all.prefix(limit).map(Entry.init))
     }

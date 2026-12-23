@@ -16,20 +16,38 @@ extension SpecProjectStore {
     /// has one, else read there. One that cannot be read is passed over.
     func entries(holding identities: [String]) async -> [Entry] {
         let wanted = Set(identities)
-        var found: [Entry] = []
-        for entry in entries {
-            guard let file = await file(of: entry) else { continue }
-            if file.project.sources.contains(where: { wanted.contains($0.identity) }) { found.append(entry) }
-        }
-        return found
+        let listed = entries
+        let files = await files(of: listed)
+        return listed.filter { files[$0.id]?.project.sources.contains { wanted.contains($0.identity) } == true }
     }
 
-    /// `entry`'s file: this Mac's read here; storage's from this Mac's copy
-    /// when it has one, else read there. Nil when it cannot be read.
+    /// `entry`'s file: the open one as it is now; this Mac's read here;
+    /// storage's from this Mac's copy when it has one, else read there. Nil
+    /// when it cannot be read.
     func file(of entry: Entry) async -> SpecProjectFile? {
+        if let open, open.entry == entry { return SpecProjectFile(project: open.project, rev: open.rev, device: device.device) }
         var data = entry.place == .storage ? device.cached[entry.id]?.data : nil
         if data == nil { data = try? await place(entry.place).read(entry.name) }
         return data.flatMap { try? SpecProjectFile(data: $0) }
+    }
+
+    /// The files of `entries`, by id, a few read at a time: each one in
+    /// storage with no copy here is a round trip.
+    private func files(of entries: [Entry]) async -> [String: SpecProjectFile] {
+        await withTaskGroup(of: (String, SpecProjectFile?).self) { group in
+            var found: [String: SpecProjectFile] = [:]
+            var rest = entries[...]
+            func next() {
+                guard let entry = rest.popFirst() else { return }
+                group.addTask { @MainActor in (entry.id, await self.file(of: entry)) }
+            }
+            for _ in 0..<4 { next() }
+            while let (id, file) = await group.next() {
+                found[id] = file
+                next()
+            }
+            return found
+        }
     }
 
     /// Why `title` cannot be a project's in `kind`, new or renamed: another
@@ -39,8 +57,10 @@ extension SpecProjectStore {
     func titleTaken(_ title: String, in kind: SpecProjectPlace, except: Entry? = nil) async -> String? {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let same = Self.keptName(title).lowercased()
-        for there in entries where there != except {
-            let theirs = await file(of: there)?.project.title ?? there.name
+        let others = entries.filter { $0 != except }
+        let files = await files(of: others)
+        for there in others {
+            let theirs = files[there.id]?.project.title ?? there.name
             guard Self.keptName(theirs).lowercased() == same else { continue }
             // The person's own date: a title is read by them (a folder's time is UTC, the same on every Mac).
             let today = Date().formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
@@ -62,9 +82,7 @@ extension SpecProjectStore {
     /// The titles of the projects listed, read once each: this Mac's here,
     /// storage's from this Mac's copy when it has one.
     func readTitles() async {
-        for entry in entries where titles[entry.id] == nil {
-            if let title = await file(of: entry)?.project.title { titles[entry.id] = title }
-        }
+        for (id, file) in await files(of: entries.filter { titles[$0.id] == nil }) { titles[id] = file.project.title }
     }
 
     /// The project of `name`, in either place, as kept: one name, one
@@ -76,11 +94,9 @@ extension SpecProjectStore {
 
     /// A folder's time, when its name is taken: the same on every Mac (UTC).
     nonisolated static func stamp(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(identifier: "UTC")
-        formatter.dateFormat = "yyyyMMdd-HHmmss"
-        return formatter.string(from: date)
+        date.formatted(Date.VerbatimFormatStyle(
+            format: "\(year: .padded(4))\(month: .twoDigits)\(day: .twoDigits)-\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased))\(minute: .twoDigits)\(second: .twoDigits)",
+            locale: Locale(identifier: "en_US_POSIX"), timeZone: .gmt, calendar: Calendar(identifier: .gregorian)))
     }
 
     /// Why `name` cannot name a project; nil when it can.

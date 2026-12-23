@@ -27,9 +27,9 @@ public enum FITSContent: String, Sendable, Equatable, CaseIterable {
         if !FITSCube.findCubeHDUs(hdus).isEmpty { return .cube }
         let images = hdus.filter { !$0.isTable }
         let tables = hdus.filter(\.isTable)
-        if images.contains(where: recognisedAsSpectrum) { return .spectrum }
+        if images.contains(where: { recognisedAsSpectrum($0, among: hdus) }) { return .spectrum }
         if images.contains(where: { $0.header.naxis >= 2 && $0.header.naxis1 > 1 && $0.header.naxis2 > 1 }) { return .image }
-        if tables.contains(where: recognisedAsSpectrum) { return .spectrum }
+        if tables.contains(where: { recognisedAsSpectrum($0, among: hdus) }) { return .spectrum }
         return tables.isEmpty ? .nothing : .table
     }
 
@@ -52,7 +52,7 @@ public enum FITSContent: String, Sendable, Equatable, CaseIterable {
                           headerOffset: hdu.headerOffset, compression: layout)
     }
 
-    private static func recognisedAsSpectrum(_ hdu: FITSHDUnit) -> Bool {
-        SpectrumFile.readers.contains { $0.recognises(hdu) }
+    private static func recognisedAsSpectrum(_ hdu: FITSHDUnit, among hdus: [FITSHDUnit]) -> Bool {
+        SpectrumFile.readers.contains { $0.recognises(hdu, among: hdus) }
     }
 }

@@ -139,7 +139,9 @@ public enum AnalysisCautions {
         switch check {
         case .noErrorColumn:
             // The person gave each point's σ (plan 66: moments' rms): nothing is missing.
-            if let given = context.descriptor.inputs.errorsParameter, context.parameters[given] != nil { return [] }
+            // Null, or a σ that is none, gives nothing.
+            if let given = context.descriptor.inputs.errorsParameter, let rms = context.parameters[given]?.number,
+               rms.isFinite, rms > 0 { return [] }
             return spectra.compactMap { source in
                 // A band that holds none of its points is a refusal (`refusals`), not a lack of errors.
                 guard let spectrum = source.spectrum, let range = inBand(spectrum, context.band),
@@ -197,8 +199,8 @@ public enum AnalysisCautions {
                 return spectrum.extent(over: range) != nil
             }) else { return [] }
             // The band the line windows leave out is what it is selected for, not a band left aside.
-            if leftOut(context).contains(where: { $0.covers(selected.lower...selected.upper) }) { return [] }
-            let said = "\(MeasuredText.said(selected.lower, sigma: nil))–\(MeasuredText.said(selected.upper, sigma: nil)) \(MeasuredText.unit(selected.unit))"
+            guard let chosen = selected.span, !leftOut(context).contains(where: { $0.covers(chosen) }) else { return [] }
+            let said = Self.said(chosen, MeasuredText.unit(selected.unit))
             let args: [String: JSONValue] = ["band": .string(said)]
             let text = AnalysisWording.saying(AnalysisWording.cautions, code: check.code, analysis: analysis, args: args)?.english ?? said
             return [AnalysisCaution(code: check.code, text: text, args: args, remedies: [
@@ -207,15 +209,18 @@ public enum AnalysisCautions {
         case .mixedCorrections:
             guard !context.corrects, let choice = context.descriptor.inputs.correctsFrames else { return [] }
             let framed = spectra.compactMap(\.spectrum?.observation.frameCorrection?.frame)
-            guard let frame = framed.first, framed.count < spectra.count else { return [] }
+            guard let first = framed.first, framed.count < spectra.count else { return [] }
+            // "It is already <frame>" only when they agree on one that a source's facts can say.
+            let agreed = framed.allSatisfy { $0 == first } ? SourceFacts.Frame(rawValue: first) : nil
             return spectra.filter { $0.spectrum?.observation.frameCorrection == nil }.map { source in
-                caution(check, analysis: analysis, source: source, remedies: [
-                    AnalysisRemedy(code: "correctOthers", text: wording("correctOthers"),
-                                   set: [choice.parameter: .string(choice.corrects)]),
-                    AnalysisRemedy(code: "sayCorrected", text: AnalysisSaying(wording("sayCorrected"), [frame]).english,
-                                   args: ["frame": .string(frame)],
-                                   facts: [.init(source: source.identity, facts: SourceFacts(frame: SourceFacts.Frame(rawValue: frame)))]),
-                ])
+                var remedies = [AnalysisRemedy(code: "correctOthers", text: wording("correctOthers"),
+                                               set: [choice.parameter: .string(choice.corrects)])]
+                if let agreed, agreed != .observed {
+                    remedies.append(AnalysisRemedy(code: "sayCorrected", text: AnalysisSaying(wording("sayCorrected"), [first]).english,
+                                                   args: ["frame": .string(first)],
+                                                   facts: [.init(source: source.identity, facts: SourceFacts(frame: agreed))]))
+                }
+                return caution(check, analysis: analysis, source: source, remedies: remedies)
             }
         }
     }
@@ -236,9 +241,9 @@ public enum AnalysisCautions {
         return sources.compactMap { source -> AnalysisCaution? in
             guard let spectrum = source.spectrum, let range = inBand(spectrum, band) else { return nil }
             guard let extent = spectrum.extent(over: range) else {
-                guard let band, let whole = spectrum.extent(over: nil) else { return nil }
+                guard let band, let asked = band.span, let whole = spectrum.extent(over: nil) else { return nil }
                 return refusal("bandMissesSource", analysis: analysis, source: source, args: [
-                    "band": .string(said(band.lower...band.upper, MeasuredText.unit(band.unit))),
+                    "band": .string(said(asked, MeasuredText.unit(band.unit))),
                     "name": .string(source.name),
                     "extent": .string(said(whole, spectrum.spectralUnit.label)),
                 ])
@@ -246,6 +251,13 @@ public enum AnalysisCautions {
             // Windows to leave out, none over any of its points: fitted through the line, it is no
             // baseline. The recipe refused it, after a session ran it (QA 79, 79-P-1).
             let windowsUnit = band?.unit ?? parametersUnit
+            // A window or a centre with no place on this axis would reach the recipe in the other unit.
+            if let given = windowsUnit.flatMap({ AnalysisBand.unit($0, on: spectrum.spectralUnit) }),
+               let name = descriptor.unplacedSpectralParameter(parameters, from: given, to: spectrum.spectralUnit) {
+                return refusal("valueNotOnAxis", analysis: analysis, source: source, args: [
+                    "parameter": .string(name), "name": .string(source.name),
+                ])
+            }
             let windows = leftOut(descriptor, parameters)
             if !windows.isEmpty, windows.allSatisfy({ holdsNone($0, unit: windowsUnit, spectrum, within: range) }) {
                 let unit = windowsUnit.map { MeasuredText.unit($0) } ?? spectrum.spectralUnit.label
@@ -280,24 +292,35 @@ public enum AnalysisCautions {
                            args: ["name": .string(velocity.0.name), "other": .string(other.0.name)])
         }
         var shared: ClosedRange<Double>?
-        for (index, (source, spectrum)) in spectra.enumerated() {
+        // The first that holds points of the band, and how many do: one skipped is not one before.
+        var first: (name: String, unit: SpectralUnit)?
+        var counted = 0
+        for (source, spectrum) in spectra {
             guard let range = inBand(spectrum, band), let extent = spectrum.extent(over: range),
                   let a = SpectralUnit.convert(extent.lowerBound, from: spectrum.spectralUnit, to: .metres),
                   let b = SpectralUnit.convert(extent.upperBound, from: spectrum.spectralUnit, to: .metres) else { continue }
             let here = min(a, b)...max(a, b)
-            guard let before = shared else { shared = here; continue }
+            guard let before = shared, let first else {
+                shared = here
+                first = (source.name, spectrum.spectralUnit)
+                counted = 1
+                continue
+            }
             guard before.overlaps(here) else {
                 // What the ones before share, in the first one's unit: its own extent, with one before.
-                let unit = spectra[0].1.spectralUnit
-                let ends = [before.lowerBound, before.upperBound].compactMap { SpectralUnit.convert($0, from: .metres, to: unit) }
-                return refusal("noSharedStretch", analysis: analysis, source: source, args: [
-                    "name": .string(index == 1 ? spectra[0].0.name : "the spectra before it"),
-                    "extent": .string(ends.count == 2 ? said(ends.min()!...ends.max()!, unit.label) : ""),
+                let ends = [before.lowerBound, before.upperBound].compactMap { SpectralUnit.convert($0, from: .metres, to: first.unit) }
+                    .sorted()
+                var args: [String: JSONValue] = [
+                    "extent": .string(ends.count == 2 ? said(ends[0]...ends[1], first.unit.label) : ""),
                     "other": .string(source.name),
                     "otherExtent": .string(said(extent, spectrum.spectralUnit.label)),
-                ])
+                ]
+                // Without a name, the wording for several before it is used.
+                if counted == 1 { args["name"] = .string(first.name) }
+                return refusal("noSharedStretch", analysis: analysis, source: source, args: args)
             }
             shared = max(before.lowerBound, here.lowerBound)...min(before.upperBound, here.upperBound)
+            counted += 1
         }
         return nil
     }
@@ -317,7 +340,8 @@ public enum AnalysisCautions {
                 points.append((segment.spectral[i], y, sigma))
             }
         }
-        points.sort { $0.x < $1.x }
+        // One segment is ascending already.
+        if spectrum.segments.count > 1 { points.sort { $0.x < $1.x } }
         let n = points.count, k = max(3, n / 20)
         guard n >= 2 * k else { return nil }
         func median(_ values: [Double]) -> Double {
@@ -358,7 +382,8 @@ public enum AnalysisCautions {
         descriptor.parameters.flatMap { parameter -> [ClosedRange<Double>] in
             guard case .ranges(.spectral, _) = parameter.kind, case .array(let items)? = parameters[parameter.name] else { return [] }
             return items.compactMap { item in
-                guard case .array(let ends) = item, ends.count == 2, let a = ends[0].number, let b = ends[1].number else { return nil }
+                guard case .array(let ends) = item, ends.count == 2, let a = ends[0].number, let b = ends[1].number,
+                      a.isFinite, b.isFinite else { return nil }
                 return min(a, b)...max(a, b)
             }
         }
@@ -375,11 +400,7 @@ public enum AnalysisCautions {
     private static func zmax(of reach: AnalysisDescriptor.Reach, _ descriptor: AnalysisDescriptor,
                              _ parameters: [String: JSONValue]) -> Double? {
         guard let parameter = descriptor.parameter(reach.zmax), let value = try? parameter.checked(parameters[reach.zmax]).get() else { return nil }
-        switch value {
-        case .double(let z): return z
-        case .int(let z): return Double(z)
-        default: return nil
-        }
+        return value.number
     }
 
     /// "6560–6563 Å".
@@ -406,121 +427,8 @@ public enum AnalysisCautions {
     /// "It is in air", "It is in vacuum": the person says which (M4).
     private static func sayMedium(of source: Source) -> [AnalysisRemedy] {
         [(Spectrum1D.Medium.air, "inAir"), (.vacuum, "inVacuum")].map { medium, code in
-            AnalysisRemedy(code: code, text: AnalysisWording.remedies[code]?.template ?? code,
+            AnalysisRemedy(code: code, text: wording(code),
                            facts: [.init(source: source.identity, facts: SourceFacts(medium: medium))])
-        }
-    }
-}
-
-/// Every sentence of a caution or a remedy, by code — `<analysis>.<code>`
-/// where it differs by analysis — as an English template with `%@` for each
-/// named arg in order. The tools read the English; the app looks the
-/// template up in its strings for the person's language, and a test holds
-/// each one to its French.
-public enum AnalysisWording {
-    public struct Wording: Sendable, Equatable {
-        public let template: String
-        /// The args that fill its `%@`, in order.
-        public let args: [String]
-
-        public init(_ template: String, _ args: [String] = []) {
-            self.template = template
-            self.args = args
-        }
-    }
-
-    public static let cautions: [String: Wording] = [
-        "spec_fit_line_profile.noErrorColumn": .init(
-            "%@ has no error column: each σ comes from the scatter around the fit, and χ²ᵣ is 1 by construction.", ["name"]),
-        "spec_normalize_continuum.noErrorColumn": .init(
-            "%@ has no error column: the clipping σ is the scatter of the continuum points.", ["name"]),
-        "spec_stack_epochs.noErrorColumn": .init(
-            "%@ has no error column: the stack is the plain mean, with no σ.", ["name"]),
-        "spec_radial_velocity.noErrorColumn": .init(
-            "%@ has no error column: its σ comes from the shape of its correlation.", ["name"]),
-        "spec_template_redshift.noErrorColumn": .init(
-            "%@ has no error column: every channel counts the same.", ["name"]),
-        "spec_line_moments.noErrorColumn": .init(
-            "%@ has no error column: give the channel rms, or the moments come without σ.", ["name"]),
-        "spec_baseline.noErrorColumn": .init(
-            "%@ has no error column: every channel weighs the same, and the subtracted spectrum's σ is the rms.", ["name"]),
-        "spec_line_moments.normalizedFlux": .init(
-            "%@ is normalized: its continuum is at 1, and Line moments measures a line on a zero baseline.", ["name"]),
-        "spec_line_moments.notOnZero": .init(
-            "%@'s band ends are at about %@, not at zero: Line moments measures a line on a zero baseline. Take the baseline off first (Baseline; then run on its Subtracted spectrum).", ["name", "level"]),
-        "spec_radial_velocity.mediumUnknown": .init(
-            "%@ does not say whether it is in air or vacuum, and the others do: its velocity may be off by 83 km/s.", ["name"]),
-        "spec_template_redshift.mediumUnknown": .init(
-            "%@ does not say whether it is in air or vacuum: its redshift may be off by 0.0003.", ["name"]),
-        "spec_stack_epochs.mediumUnknown": .init(
-            "%@ does not say whether it is in air or vacuum, and the others do: it is stacked as it is.", ["name"]),
-        // Media and frames (plan 59 1.3, 1.4).
-        "mixedMedia": .init("These spectra are in air and in vacuum: they are put in vacuum."),
-        "notInFrame": .init("%@ is not in a frame and cannot be corrected: its time, position or observatory is not known.", ["name"]),
-        "mixedFrames": .init("These epochs are corrected to different frames: heliocentric and barycentric differ by up to 13 m/s."),
-        "mixedCorrections": .init("%@ is as observed, and others are already corrected: their velocities cannot be compared as they are.", ["name"]),
-        "bandLeftSelected": .init("A band is selected, %@, and this runs on the whole spectrum.", ["band"]),
-    ]
-
-    /// What stops a run before it is sent (plan 65).
-    public static let refusals: [String: Wording] = [
-        "bandMissesSource": .init("The band, %@, holds none of %@'s points, which cover %@.", ["band", "name", "extent"]),
-        "windowsMissSource": .init("None of the windows, %@, holds any of %@'s points, which cover %@: fitted through the line, it would be no baseline. Give the windows over its lines.",
-                                   ["windows", "name", "extent"]),
-        "notOneAxis": .init("%@ is on a velocity axis and %@ is not: they cannot be put on one axis.", ["name", "other"]),
-        "noSharedStretch": .init("These spectra share no stretch of the axis: %@ covers %@, and %@ covers %@.",
-                                 ["name", "extent", "other", "otherExtent"]),
-        "spec_template_redshift.outOfReach": .init(
-            "%@ covers %@; up to z %@, the templates reach only %@: none can be compared with it.", ["name", "extent", "zmax", "reach"]),
-    ]
-
-    public static let remedies: [String: Wording] = [
-        "inAir": .init("It is in air"),
-        "inVacuum": .init("It is in vacuum"),
-        // Fit line profile (plan 59 1.2).
-        "moreComponents": .init("Fit %@ components and run again", ["components"]),
-        "voigt": .init("Fit a Voigt profile and run again"),
-        "narrowBand": .init("Narrow the band to the line"),
-        "errorsAlone": .init("Use the errors' σ as it is"),
-        "widenSigma": .init("Widen σ by the misfit and run again"),
-        "scatterSigma": .init("Use σ from the scatter"),
-        // Media and frames (plan 59 1.3, 1.4).
-        "asTheyAre": .init("Use them as they are"),
-        "leaveOut": .init("Leave it out"),
-        "correctOthers": .init("Correct the others"),
-        "sayCorrected": .init("It is already %@", ["frame"]),
-        // Radial velocity (plan 59 1.4).
-        "widenReach": .init("Widen to %@ km/s and run again", ["reach"]),
-        "useWholeSpectrum": .init("Use the whole spectrum"),
-        "useSelectedBand": .init("Use this band"),
-    ]
-
-    /// `code`'s sentence for `analysis`, filled from `args`; nil when this
-    /// build has no wording for it or an arg it needs is missing.
-    public static func saying(_ table: [String: Wording], code: String, analysis: String,
-                              args: [String: JSONValue]) -> AnalysisSaying? {
-        guard let wording = table["\(analysis).\(code)"] ?? table[code] else { return nil }
-        var values: [String] = []
-        for name in wording.args {
-            guard let value = args[name].flatMap(said) else { return nil }
-            values.append(value)
-        }
-        return AnalysisSaying(wording.template, values)
-    }
-
-    /// Every template, once: what the app's strings must hold in French.
-    public static var texts: [String] {
-        Array(Set((cautions.values.map(\.template) + refusals.values.map(\.template) + remedies.values.map(\.template)))).sorted()
-    }
-
-    /// A value as a sentence takes it: a number to six figures at most.
-    static func said(_ value: JSONValue) -> String? {
-        switch value {
-        case .string(let text): text
-        case .int(let number): String(number)
-        case .double(let number): number == number.rounded() && abs(number) < 1e15 ? String(Int(number)) : String(format: "%.6g", number)
-        case .bool(let flag): flag ? "true" : "false"
-        default: nil
         }
     }
 }
@@ -535,11 +443,24 @@ extension ClosedRange where Bound == Double {
 }
 
 extension AnalysisBand {
+    /// Its two ends, low first; nil when one is not a number.
+    var span: ClosedRange<Double>? {
+        guard lower.isFinite, upper.isFinite else { return nil }
+        return Swift.min(lower, upper)...Swift.max(lower, upper)
+    }
+
+    /// The unit `text` names, for a spectrum on `axis`: a velocity axis's own
+    /// "km / s" is that axis, as no text says which rest it is from.
+    static func unit(_ text: String, on axis: SpectralUnit) -> SpectralUnit? {
+        if axis.dimension == .velocity, text.replacingOccurrences(of: " ", with: "") == "km/s" { return axis }
+        return SpectralUnit.parse(text) ?? SpectralUnit.unit(withID: text)
+    }
+
     /// The band in `unit`, lower to higher (a band in Å becomes one in GHz), a
     /// hair wider than converted: 655 nm is 6550.000000000001 Å, and the point
     /// at its edge stays in. Nil when its unit is not a spectral one.
     public func range(in unit: SpectralUnit) -> ClosedRange<Double>? {
-        guard let from = SpectralUnit.parse(self.unit) ?? SpectralUnit.unit(withID: self.unit),
+        guard let from = Self.unit(self.unit, on: unit),
               let a = SpectralUnit.convert(lower, from: from, to: unit),
               let b = SpectralUnit.convert(upper, from: from, to: unit) else { return nil }
         let hair = max(abs(a), abs(b)) * 1e-12

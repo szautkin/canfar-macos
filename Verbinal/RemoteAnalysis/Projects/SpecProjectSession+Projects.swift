@@ -33,6 +33,11 @@ extension SpecProjectSession {
         }
         kept += workspace.images.map { keep($0.id, $0.url, $0.identity, choice: "", kind: .image) }
         kept += workspace.photometry.map { keep($0.id, $0.url, $0.identity, choice: "", kind: .photometry, facts: $0.facts, by: $0.factsBy) }
+        // Added on another device and merged by a save: listed with those not opened here. Left out, the
+        // next save took it for one removed on this Mac.
+        heldSourceIDs.formUnion(kept.map(\.id) + projectMissing.map(\.id))
+        let arrived = base.sources.filter { heldSourceIDs.insert($0.id).inserted }
+        if !arrived.isEmpty { projectMissing += arrived }
         kept += projectMissing
         // Units by what they are, never by their label (plan 59 Q6).
         let view = SpecProject.View(spectralUnit: workspace.display.spectralUnit?.id, fluxUnit: workspace.display.fluxUnit?.machine,
@@ -64,10 +69,17 @@ extension SpecProjectSession {
         }
     }
 
+    /// `open`'s project as the workspace has it; as kept while a project is
+    /// loading, when the workspace does not hold it whole.
+    private func current(_ open: SpecProjectStore.Open) -> SpecProject {
+        loadingProject ? open.project : projectSnapshot(of: open.project)
+    }
+
     /// No save waits any longer; a write on its way has landed.
     func settleWrites() async {
         projectSave?.cancel()
         await projectWrite?.value
+        await projects.settleSaves()
     }
 
     /// The edits still settling, notes typed with them, saved now to the
@@ -86,21 +98,27 @@ extension SpecProjectSession {
     /// what is open when the person says `adding`, else empty — what was
     /// open closed, its files where they are.
     func createProject(named name: String, in place: SpecProjectPlace, adding: Bool) async throws {
-        await saveSettling()
         // Refused before anything closes: a taken title leaves the quick look as it was.
         if let why = SpecProjectStore.problem(with: name) { throw Problem(.refused, why, retry: false) }
         await projects.refresh()
         if let why = await projects.titleTaken(name, in: place) { throw Problem(.refused, why, retry: false) }
+        // Settled last: what was done while storage was asked goes with it.
+        await saveSettling()
         // Nothing done from here is saved to the project still open. Starting empty closes what is
         // open, and the close settled into a save of that project; a project made in storage takes
         // seconds, longer than the save waits, so the save wrote the project still open with
         // nothing in it — 16293-2422 lost its eight sources (QA 81).
-        loadingProject = true
-        defer { loadingProject = false }
+        loads += 1
+        defer { loads -= 1 }
+        // An opening still reading stops; what it had not read yet stays listed with what is added.
+        openGeneration += 1
+        if adding { projectMissing += projectOpening }
+        projectOpening = []
         let kept = (ids: projectSourceIDs, missing: projectMissing)
         if !adding { closeAll() }
         projectSourceIDs = [:]
         projectMissing = []
+        heldSourceIDs = []
         assistantNote = nil
         pendingAdd = nil
         // Its own runs, none yet: the project still open is the one it is made from, and its runs
@@ -109,7 +127,7 @@ extension SpecProjectSession {
         var made = projectSnapshot(of: SpecProject(title: name, created: Date()))
         made.runs = []
         do {
-            try await projects.create(made, in: place)
+            try await projects.create(made, in: place, preflighted: true)
         } catch {
             if adding {
                 // Still open, as it was: its sources keep their ids.
@@ -136,7 +154,7 @@ extension SpecProjectSession {
         if let why = await projects.titleTaken(title, in: open.entry.place, except: open.entry) { throw Problem(.refused, why, retry: false) }
         await settleWrites()
         guard let now = projects.open, now.entry == open.entry else { return }
-        var project = projectSnapshot(of: now.project)
+        var project = current(now)
         project.title = title
         await projects.save(project)
     }
@@ -144,6 +162,9 @@ extension SpecProjectSession {
     /// Notes the person types in the Project tab for `entry`: saved once
     /// they stop typing, not on every key.
     func typeNotes(_ notes: String, of entry: SpecProjectStore.Entry?) {
+        // The notes shown being filled from the project is not typing: kept as typed, they would be
+        // written over a change made to it meanwhile.
+        if let entry, typedNotes?.entry != entry, projects.open?.entry == entry, projects.open?.project.notes == notes { return }
         notesSave?.cancel()
         typedNotes = entry.map { (notes, $0) }
         guard entry != nil else { return }
@@ -171,7 +192,7 @@ extension SpecProjectSession {
         // The save it stops is made here, with the notes: an edit settling is never dropped.
         await settleWrites()
         guard let now = projects.open, now.entry == open.entry else { return }
-        var project = projectSnapshot(of: now.project)
+        var project = current(now)
         project.notes = notes
         await projects.save(project)
     }
@@ -182,24 +203,38 @@ extension SpecProjectSession {
     @discardableResult
     func openProject(_ entry: SpecProjectStore.Entry, locate: (SpecProject.Source) async -> URL?) async throws -> [SpecProject.Source] {
         await saveSettling()
-        loadingProject = true
-        defer { loadingProject = false }
+        loads += 1
+        defer { loads -= 1 }
         let project = try await projects.open(entry)
+        guard projects.open?.entry == entry else { throw ProjectOpenSuperseded() }
+        openGeneration += 1
+        let generation = openGeneration
         closeAll()
+        heldSourceIDs = Set(project.sources.map(\.id))
         // Every source listed at once, until its file is read (the person,
         // 2026-11-28), and the selection set once: the project's own, the
         // first file read standing in until that one is. Each file read is
         // selected by openItem; the list no longer follows it down.
         projectOpening = project.sources
-        defer { projectOpening = [] }
+        defer { if generation == openGeneration { projectOpening = [] } }
         // Without one, the list's first: its spectra come before its images and photometry.
         let chosen = project.view.selected
             ?? (project.sources.first { ($0.kind ?? .spectrum) == .spectrum } ?? project.sources.first)?.id
         var held: UUID?
         var missing: [SpecProject.Source] = []
         for source in project.sources {
-            defer { projectOpening.removeAll { $0.id == source.id } }
-            guard let url = await locate(source), let opened = await workspace.openItem(url) else { missing.append(source); continue }
+            let url = await locate(source)
+            guard generation == openGeneration else { throw ProjectOpenSuperseded() }
+            let id = UUID()
+            var found: SpecItem?
+            if let url { found = await workspace.openItem(url, id: id) }
+            guard generation == openGeneration else {
+                // Read for a project no longer the one opening: taken out again, when this read put it there.
+                if found?.id == id { workspace.close(id) }
+                throw ProjectOpenSuperseded()
+            }
+            projectOpening.removeAll { $0.id == source.id }
+            guard let opened = found else { missing.append(source); continue }
             show(source, as: opened)
             if held == nil || source.id == chosen { held = opened.id }
             workspace.selectedID = held
@@ -222,9 +257,11 @@ extension SpecProjectSession {
     /// the viewer shows it, when it is the one open.
     func copyProjectToStorage(_ name: String) async throws {
         var shown: SpecProject?
+        // Notes just typed are saved first: the copy is what the person sees.
+        await saveTypedNotes()
         await settleWrites()
         if let open = projects.open, open.entry == .init(name: name, place: .mac) {
-            shown = projectSnapshot(of: open.project)
+            shown = current(open)
         }
         try await projects.copyToStorage(name, as: shown)
     }
@@ -240,9 +277,9 @@ extension SpecProjectSession {
     /// offline — then closed when it is the one open, then deleted. The
     /// files it refers to stay where they are, with their marks.
     func deleteProject(_ entry: SpecProjectStore.Entry) async throws {
-        _ = try await projects.deletion(of: entry)
+        let planned = try await projects.deletion(of: entry)
         if projects.open?.entry == entry { closeProject() }
-        try await projects.delete(entry)
+        try await projects.delete(entry, planned: planned)
     }
 
     /// Leaves the open project, its edits still settling saved to it first,
@@ -256,15 +293,22 @@ extension SpecProjectSession {
     /// project being deleted, or one already saved.
     func closeProject() {
         projectSave?.cancel()
+        notesSave?.cancel()
+        typedNotes = nil
+        deletionAsked = nil
+        fileDeletionAsked = nil
+        openGeneration += 1
+        projectOpening = []
         projects.close()
         closeAll()
         if tile?.detailPane == .project { tile?.detailPane = .spectrum }
     }
 
     private func closeAll() {
-        for id in workspace.sources.map(\.id) + workspace.images.map(\.id) + workspace.photometry.map(\.id) { workspace.close(id) }
+        for file in workspace.openFiles { workspace.close(file.id) }
         projectSourceIDs = [:]
         projectMissing = []
+        heldSourceIDs = []
         assistantNote = nil
         pendingAdd = nil
         onProjectChanged?()

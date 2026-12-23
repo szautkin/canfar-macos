@@ -166,21 +166,26 @@ struct StopComputeTool: JSONWriteTool {
 
 struct StopComputeApplier: ProposalApplier {
     let kind = "stop_compute"
-    /// Deletes the session; false when there was none.
-    let stop: @Sendable () async throws -> Bool
+    /// Deletes the session — only an ended one when asked so; false when
+    /// there was none to delete.
+    let stop: @Sendable (_ endedOnly: Bool) async throws -> Bool
     let activity: AgentActivityStore
 
     func apply(_ proposal: PendingProposal) async throws {
+        // What applied without the person's leave stays that: a session
+        // started since it was planned is not deleted.
+        let endedOnly = try JSONDecoder().decode(StopComputeTool.Payload.self, from: proposal.payload).ended == true
         let stop = stop
         let foundRunning: Bool
         do {
-            foundRunning = try await withApplierTimeout(seconds: 180, label: "stop_compute") { try await stop() }
+            foundRunning = try await withApplierTimeout(seconds: 180, label: "stop_compute") { try await stop(endedOnly) }
         } catch let pa as ProposalApplyError {
             throw pa
         } catch {
             throw ProposalApplyError.backendError("stop_compute: \(error.localizedDescription)")
         }
-        let summary = foundRunning ? proposal.summary : "No compute instance running — stop_compute was a no-op."
+        let nothing = endedOnly ? "No ended compute session to delete." : "No compute instance running — stop_compute was a no-op."
+        let summary = foundRunning ? proposal.summary : nothing
         await MainActor.run { activity.append(.applied(proposal: proposal.summarised(summary), kind: kind)) }
     }
 }

@@ -61,6 +61,9 @@ struct AnalysisSetup: Equatable {
     static func input(of refusal: AnalysisCaution, _ descriptor: AnalysisDescriptor) -> String {
         switch refusal.code {
         case "bandMissesSource": return "band"
+        case "valueNotOnAxis":
+            if case .string(let name)? = refusal.args["parameter"] { return name }
+            return "parameters"
         case "windowsMissSource":
             return descriptor.parameters.first { if case .ranges(.spectral, _) = $0.kind { true } else { false } }?.name ?? "parameters"
         default: return "sources"

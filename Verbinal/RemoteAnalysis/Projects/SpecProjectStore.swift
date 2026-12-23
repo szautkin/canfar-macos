@@ -61,10 +61,33 @@ final class SpecProjectStore {
     private(set) var listing = false
     /// Storage could not be listed: its projects are those this Mac kept.
     private(set) var storageUnreachable = false
-    private(set) var open: Open?
-    private(set) var status = Status.idle
+    /// Written by this store's own files alone, as `status` is.
+    var open: Open?
+    var status = Status.idle
     /// The saves on the activity bar: a slow one, a failed one (2026-11-28).
     @ObservationIgnored let saveActivity = RepeatedWork(.analysis)
+    /// "Kept on this Mac" has been said, as the bar observes it.
+    private(set) var saidKeptHere = false
+    /// The copy on this Mac of the project open from storage, which the
+    /// person may remove now that storage has it: the same project — made
+    /// at the same moment — under its name, or under its name from before
+    /// names were kept as storage takes them. Never one made apart under a
+    /// name like it (plan 55 2.9: found live, 2026-11-09 — "NGC 6720 North"
+    /// with its runs was offered for removal as the copy of a new
+    /// "NGC_6720_North").
+    var macCopyOfOpen: Entry?
+    /// The last save asked for: each waits for the one before it, so no two
+    /// write at once from one revision.
+    @ObservationIgnored private var lastSave: Task<Void, Never>?
+    /// What each project's last save wrote: the revision and base of one left
+    /// while a later save waits.
+    @ObservationIgnored private var written: [String: (rev: Int, base: SpecProject?)] = [:]
+    /// The latest open, create or close: an earlier open whose read ends after
+    /// it never takes its place.
+    @ObservationIgnored private var opening = 0
+    /// The listing asked for and not yet begun, and the latest one.
+    @ObservationIgnored private var nextListing: Task<Void, Never>?
+    @ObservationIgnored private var lastListing: Task<Void, Never>?
 
     @ObservationIgnored private var storagePlace: (any ProjectPlace)?
     /// The person's storage, for a project's files kept there (`vos:`).
@@ -84,6 +107,11 @@ final class SpecProjectStore {
         var bookmarks: [String: Data] = [:]
         /// "Kept on this Mac" has been said.
         var saidKeptHere = false
+        /// Whose storage `cached` is, and other accounts' copies, set aside
+        /// with their unsent edits until they sign in again. Optional: files
+        /// written before them still read.
+        var account: String?
+        var others: [String: [String: Cached]]?
 
         struct Cached: Codable, Equatable {
             var data: Data
@@ -101,6 +129,7 @@ final class SpecProjectStore {
         self.persistence = persistence
         self.changes = changes
         if case .value(let stored)? = persistence?.readResult() { device = stored } else { device = DeviceState() }
+        saidKeptHere = device.saidKeptHere
     }
 
     nonisolated static let productionPersistence: DiskPersistence<DeviceState>? = AppSupport.isTestHost ? nil
@@ -110,7 +139,8 @@ final class SpecProjectStore {
     // MARK: - Where projects go
 
     /// Signed in: projects can go to storage when the account has it.
-    func signedIn(remote: any StorageRemote, hasStorage: @escaping () -> Bool?) {
+    func signedIn(remote: any StorageRemote, account: String? = nil, hasStorage: @escaping () -> Bool?) {
+        if let account { keepCopies(of: account) }
         storagePlace = StorageProjectPlace(remote: remote)
         self.remote = remote
         self.hasStorage = hasStorage
@@ -133,8 +163,9 @@ final class SpecProjectStore {
                 guard let self, watch == self.answerWatch, self.storagePlace != nil else { return }
                 let before = self.storage
                 self.refreshStorage()
-                if self.storage != before { await self.refresh() }
+                // Watching again before the listing: an answer given while it runs is heard.
                 self.watchStorageAnswer(watch)
+                if self.storage != before { await self.refresh() }
             }
         }
     }
@@ -145,7 +176,27 @@ final class SpecProjectStore {
         remote = nil
         hasStorage = { nil }
         storage = .signedOut
+        listing = false
+        storageUnreachable = false
         entries.removeAll { $0.place == .storage }
+    }
+
+    /// This Mac's copies of storage's projects are one account's: another's are
+    /// set aside, never shown, merged or sent as this one's, and one of its
+    /// projects left open is closed.
+    private func keepCopies(of account: String) {
+        guard device.account != account else { return }
+        if let previous = device.account {
+            var others = device.others ?? [:]
+            others[previous] = device.cached
+            device.cached = others.removeValue(forKey: account) ?? [:]
+            device.others = others
+            titles = titles.filter { !$0.key.hasPrefix("\(SpecProjectPlace.storage.rawValue)/") }
+            written = [:]
+            if open?.entry.place == .storage { close() }
+        }
+        device.account = account
+        persist()
     }
 
     /// What the account says now about its storage.
@@ -189,20 +240,42 @@ final class SpecProjectStore {
 
     /// "Kept on this Mac" is said once, then the badge says it.
     func keptHereSaid() {
+        saidKeptHere = true
         device.saidKeptHere = true
         persist()
     }
 
     // MARK: - The projects there are
 
+    /// Askers before a listing begins share it; one asked while it runs has
+    /// the next, so each sees what was there when it asked.
     func refresh() async {
+        if let nextListing { return await nextListing.value }
+        let before = lastListing
+        let task = Task {
+            await before?.value
+            nextListing = nil
+            await list()
+        }
+        nextListing = task
+        lastListing = task
+        await task.value
+    }
+
+    private func list() async {
         refreshStorage()
         var found = ((try? await macPlace.projects()) ?? []).map { Entry(name: $0, place: .mac) }
         if storage == .available, let storagePlace {
             listing = true
-            if let names = try? await storagePlace.projects() {
+            let signIn = answerWatch
+            let kept = Set(device.cached.keys)
+            let names = try? await storagePlace.projects()
+            // Signed out, or in again, while it was read: that sign-in's projects, not this one's.
+            guard signIn == answerWatch else { return }
+            if let names {
                 found += names.map { Entry(name: $0, place: .storage) }
                 storageUnreachable = false
+                prune(kept, keeping: names)
             } else {
                 // Offline: the projects this Mac has cached.
                 found += device.cached.keys.compactMap { key in
@@ -215,6 +288,16 @@ final class SpecProjectStore {
         entries = found.sorted { ($0.name.lowercased(), $0.place.rawValue) < ($1.name.lowercased(), $1.place.rawValue) }
         await readTitles()
         await findMacCopy()
+    }
+
+    /// Copies of projects storage no longer lists — deleted elsewhere — go;
+    /// one with edits not yet sent stays.
+    private func prune(_ kept: Set<String>, keeping names: [String]) {
+        let listed = Set(names.map { Entry(name: $0, place: .storage).id })
+        let gone = kept.subtracting(listed).filter { device.cached[$0]?.unsent == false }
+        guard !gone.isEmpty else { return }
+        for id in gone { device.cached[id] = nil }
+        persist()
     }
 
     // MARK: - One project
@@ -237,23 +320,28 @@ final class SpecProjectStore {
     }
 
     /// Makes `project` in `kind`, and opens it — a change, recorded as one.
-    func create(_ project: SpecProject, in kind: SpecProjectPlace) async throws {
+    /// `preflighted`: the caller has just listed the projects and found the title free.
+    func create(_ project: SpecProject, in kind: SpecProjectPlace, preflighted: Bool = false) async throws {
+        var project = project
+        project.title = project.title.trimmingCharacters(in: .whitespacesAndNewlines)
         if let why = Self.problem(with: project.title) { throw Problem(.refused, why, retry: false) }
-        await refresh()
-        if let why = await titleTaken(project.title, in: kind) { throw Problem(.refused, why, retry: false) }
+        if !preflighted {
+            await refresh()
+            if let why = await titleTaken(project.title, in: kind) { throw Problem(.refused, why, retry: false) }
+        }
         // Its folder, as storage takes the title; one taken some other way takes the time, never a number (D6).
         var folder = Self.keptName(project.title)
         if existing(named: folder) != nil { folder += "_" + Self.stamp(Date()) }
         let entry = Entry(name: folder, place: kind)
         // The title as the person typed it; the folder, as storage takes a name (plan 67).
-        let named = project
-        let file = SpecProjectFile(project: named, rev: 1, device: device.device)
+        let file = SpecProjectFile(project: project, rev: 1, device: device.device)
         let place = try place(kind)
         let what = kind == .storage ? "the project “\(entry.name)” in your CANFAR storage at \(place.location(entry.name))"
             : "the project “\(entry.name)” on this Mac"
         try await changes.run("create_project", what) { try await place.write(try file.data(), entry.name) }
         if kind == .storage { cache(file, entry, unsent: false) }
-        open = Open(entry: entry, project: named, rev: 1, base: kind == .storage ? named : nil)
+        opening += 1
+        open = Open(entry: entry, project: project, rev: 1, base: kind == .storage ? project : nil)
         status = .saved(Date())
         await refresh()
     }
@@ -262,16 +350,23 @@ final class SpecProjectStore {
     /// when storage cannot be reached.
     @discardableResult
     func open(_ entry: Entry) async throws -> SpecProject {
-        var file: SpecProjectFile?
+        opening += 1
+        let request = opening
+        let data: Data?
         var reached = true
         do {
-            if let data = try await place(entry.place).read(entry.name) { file = try SpecProjectFile(data: data) }
-        } catch where entry.place == .storage {
+            data = try await place(entry.place).read(entry.name)
+        } catch {
+            // Storage out of reach: this Mac's copy, when it has one.
+            guard entry.place == .storage, let cached = device.cached[entry.id] else { throw error }
             reached = false
-            if let cached = device.cached[entry.id] { file = try SpecProjectFile(data: cached.data) }
-            status = .waiting(String(localized: "Opened from this Mac's copy: your storage cannot be reached"))
+            data = cached.data
         }
-        guard let file else { throw Problem(.notFound, String(localized: "No project “\(entry.name)” there"), retry: false) }
+        guard let data else { throw Problem(.notFound, String(localized: "No project “\(entry.name)” there"), retry: false) }
+        // Outside the reading's catch: a file this Verbinal cannot read is said so, never taken for storage out of reach.
+        let file = try SpecProjectFile(data: data)
+        guard request == opening else { throw ProjectOpenSuperseded() }
+        if !reached { status = .waiting(String(localized: "Opened from this Mac's copy: your storage cannot be reached")) }
         // Edits kept here while storage could not be reached, with their base. Storage reached: opened as this
         // Mac has them and sent now, merged by their base; storage's copy had been opened, the edits dropped (P5).
         let kept = entry.place == .storage ? device.cached[entry.id].flatMap { $0.unsent ? $0 : nil } : nil
@@ -280,6 +375,7 @@ final class SpecProjectStore {
             open = Open(entry: entry, project: mine.project, rev: mine.rev, base: keptBase)
             await save(mine.project, force: true)
             await findMacCopy()
+            guard request == opening else { throw ProjectOpenSuperseded() }
             return open?.project ?? mine.project
         }
         if reached {
@@ -302,26 +398,53 @@ final class SpecProjectStore {
     }
 
     func close() {
+        opening += 1
         open = nil
         macCopyOfOpen = nil
         status = .idle
     }
 
     /// Writes the open project as `project`: one revision on. In storage,
-    /// a newer revision from another device is merged first (plan 45: the
-    /// field merge, storage's where both changed the same field); offline,
-    /// it is kept here and sent with the next save.
+    /// another device's revision is merged first (plan 45: the field merge,
+    /// storage's where both changed the same field); offline, it is kept here
+    /// and sent with the next save. One save writes at a time.
     /// `force`: written again though nothing changed — the activity bar's Retry.
     func save(_ project: SpecProject, force: Bool = false) async {
         guard var current = open, force || project != current.project || isUnsent(current.entry) else { return }
         current.project = project
         open = current
         status = .saving
+        let before = lastSave
+        let turn = Task {
+            await before?.value
+            await write(project, of: current, force: force)
+        }
+        lastSave = turn
+        await turn.value
+    }
+
+    /// Every save asked for so far has ended.
+    func settleSaves() async { await lastSave?.value }
+
+    /// One save's turn. Of the project still open, what it holds now is
+    /// written; of one left meanwhile, `snapshot`.
+    private func write(_ snapshot: SpecProject, of asked: Open, force: Bool) async {
+        var current = asked
+        if let open, open.entry == asked.entry {
+            current = open
+        } else {
+            if let last = written[asked.entry.id], last.rev > current.rev { (current.rev, current.base) = (last.rev, last.base) }
+            current.project = snapshot
+        }
+        let project = current.project
+        let inStorage = current.entry.place == .storage
+        if open?.entry == current.entry { status = .saving }
         // How it ended, on the activity bar: slow, failed, or waiting for storage.
-        let number = saveActivity.began(current.entry.place == .storage ? String(localized: "Save “\(project.title)” to your storage")
-                                                                        : String(localized: "Save “\(project.title)”"))
-        defer {
-            let why: String? = switch status {
+        let number = saveActivity.began(inStorage ? String(localized: "Save “\(project.title)” to your storage")
+                                                  : String(localized: "Save “\(project.title)”"))
+        func ended(_ outcome: Status) {
+            if open?.entry == current.entry { status = outcome }
+            let why: String? = switch outcome {
             case .failed(let why), .waiting(let why): why
             default: nil
             }
@@ -333,15 +456,15 @@ final class SpecProjectStore {
             let place = try place(current.entry.place)
             var next = project
             var rev = current.rev
-            if current.entry.place == .storage {
+            if inStorage {
                 // Gone from storage since it was read — deleted on another device, or in Storage: never
                 // written back by a save from here (plan 67 §6). What this Mac has stays open.
                 guard let data = try await place.read(current.entry.name) else {
-                    status = .failed(String(localized: "“\(project.title)” is no longer in your CANFAR storage — deleted on another device, or in Storage — and is not saved there again."))
-                    return
+                    return ended(.failed(String(localized: "“\(project.title)” is no longer in your CANFAR storage — deleted on another device, or in Storage — and is not saved there again.")))
                 }
                 let theirs = try SpecProjectFile(data: data)
-                if theirs.rev > current.rev {
+                // Two devices writing at once from one revision give the same number: the writer tells them apart.
+                if theirs.rev > current.rev || (theirs.rev == current.rev && theirs.device != device.device.id) {
                     next = try SpecProjectFile.merge(base: current.base, mine: project, theirs: theirs.project)
                 }
                 rev = max(rev, theirs.rev)
@@ -349,26 +472,30 @@ final class SpecProjectStore {
             let file = SpecProjectFile(project: next, rev: rev + 1, device: device.device)
             try await place.write(try file.data(), current.entry.name)
             titles[current.entry.id] = next.title
-            if current.entry.place == .storage { cache(file, current.entry, unsent: false) }
-            guard open?.entry == current.entry else { return }
-            open = Open(entry: current.entry, project: next, rev: file.rev,
-                        base: current.entry.place == .storage ? next : nil)
-            status = .saved(Date())
+            written[current.entry.id] = (file.rev, inStorage ? next : nil)
+            if inStorage { cache(file, current.entry, unsent: false) }
+            if let now = open, now.entry == current.entry {
+                // Edited while this was on its way: the edits stay, over what was written, for the save waiting.
+                var kept = next
+                if now.project != project {
+                    kept = next == project ? now.project
+                        : (try? SpecProjectFile.merge(base: project, mine: now.project, theirs: next)) ?? now.project
+                }
+                open = Open(entry: current.entry, project: kept, rev: file.rev, base: inStorage ? next : nil)
+            }
+            ended(.saved(Date()))
         } catch let newer as SpecProjectFile.Newer {
             // Storage's is of a format this Verbinal cannot read (plan 67 3.2): never written over. This Mac's
             // changes stay here, and the reason is said — it is not that storage cannot be reached.
-            if let file = try? SpecProjectFile(project: project, rev: current.rev, device: device.device).data() {
-                device.cached[current.entry.id] = DeviceState.Cached(data: file, unsent: true, base: unsentBase(current))
-                persist()
-            }
-            status = .failed(newer.localizedDescription)
+            keepUnsent(current)
+            ended(.failed(newer.localizedDescription))
         } catch {
-            guard current.entry.place == .storage else { status = .failed(Problem(error).message); return }
-            if let file = try? SpecProjectFile(project: project, rev: current.rev, device: device.device).data() {
-                device.cached[current.entry.id] = DeviceState.Cached(data: file, unsent: true, base: unsentBase(current))
-                persist()
-            }
-            status = .waiting(String(localized: "Kept on this Mac; it goes to your storage when it can be reached"))
+            guard inStorage else { return ended(.failed(Problem(error).message)) }
+            keepUnsent(current)
+            // A refusal, or a file that cannot be read, does not pass when storage answers.
+            let lasting = error is DecodingError || error is CocoaError || (error as? Problem)?.kind == .refused
+            ended(lasting ? .failed(Problem(error).message)
+                  : .waiting(String(localized: "Kept on this Mac; it goes to your storage when it can be reached")))
         }
     }
 
@@ -386,177 +513,16 @@ final class SpecProjectStore {
         return current.base.flatMap { try? SpecProjectFile(project: $0, rev: current.rev, device: device.device).data() }
     }
 
-    private func cache(_ file: SpecProjectFile, _ entry: Entry, unsent: Bool) {
+    /// Edits storage does not have, kept here with their base.
+    private func keepUnsent(_ current: Open) {
+        let file = SpecProjectFile(project: current.project, rev: current.rev, device: device.device)
+        cache(file, current.entry, unsent: true, base: unsentBase(current))
+    }
+
+    func cache(_ file: SpecProjectFile, _ entry: Entry, unsent: Bool, base: Data? = nil) {
         guard let data = try? file.data() else { return }
-        device.cached[entry.id] = DeviceState.Cached(data: data, unsent: unsent)
+        device.cached[entry.id] = DeviceState.Cached(data: data, unsent: unsent, base: base)
         persist()
-    }
-
-    // MARK: - Its runs (plan 55 2.3)
-
-    /// Keeps `run` in the open project: its record, `runs/<id>/run.json`,
-    /// beside `project.json`, and its line in the runs table. Nothing is
-    /// written over — each run has its own folder.
-    func keep(_ run: AnalysisRun) async throws {
-        guard let current = open else { return }
-        let entry = SpecProject.Run(run)
-        let place = try place(current.entry.place)
-        let data = try run.data()
-        try await changes.run("save_analysis_run", "the run \(run.id) of \(run.analysis) in the project “\(current.entry.name)”") {
-            try await place.writeFile(data, entry.record, of: current.entry.name)
-        }
-        guard open?.entry == current.entry, let latest = open?.project else { return }
-        var project = latest
-        project.runs.removeAll { $0.id == entry.id }
-        project.runs.append(entry)
-        await save(project)
-    }
-
-    /// Keeps a run that failed in the open project's runs table, marked
-    /// (plan 59 2.6): no record, as nothing came back.
-    func keep(failed entry: SpecProject.Run) async {
-        guard var project = open?.project else { return }
-        project.runs.removeAll { $0.id == entry.id }
-        project.runs.append(entry)
-        await save(project)
-    }
-
-    /// Takes run `id` out of the open project's runs table (plan 55
-    /// 2.9.3c); its files are removed by whoever deletes it.
-    func forget(run id: String) async {
-        guard var project = open?.project, project.runs.contains(where: { $0.id == id }) else { return }
-        project.runs.removeAll { $0.id == id }
-        await save(project)
-    }
-
-    /// The open project's latest run with `key`, read from its record.
-    func run(forCacheKey key: String) async -> AnalysisRun? {
-        guard let current = open, let entry = current.project.runs.last(where: { $0.cacheKey == key }),
-              let place = try? place(current.entry.place),
-              let data = try? await place.readFile(entry.record, of: current.entry.name) else { return nil }
-        return try? AnalysisRun.decoded(from: data)
-    }
-
-    /// The open project's run `id`, read from its record.
-    func run(id: String) async -> AnalysisRun? {
-        guard let current = open, let entry = current.project.runs.first(where: { $0.id == id }),
-              let place = try? place(current.entry.place),
-              let data = try? await place.readFile(entry.record, of: current.entry.name) else { return nil }
-        return try? AnalysisRun.decoded(from: data)
-    }
-
-    /// Writes a file into the open project's folder: a product brought back
-    /// from a run on CANFAR for a project on this Mac.
-    func writeFile(_ data: Data, _ path: String) async throws {
-        guard let current = open else { throw Problem(.refused, String(localized: "No project is open to keep it in"), retry: false) }
-        try await place(current.entry.place).writeFile(data, path, of: current.entry.name)
-    }
-
-    // MARK: - From this Mac to storage
-
-    /// The open project can be copied to the person's storage: it is on
-    /// this Mac, they have storage, and it has no project of that name.
-    var canCopyToStorage: Bool {
-        guard let open, open.entry.place == .mac, storage == .available else { return false }
-        return storageHasName == nil
-    }
-
-    /// The project in storage under the open one's name, as kept: why it cannot be copied there.
-    var storageHasName: String? {
-        guard let open, open.entry.place == .mac else { return nil }
-        return entries.first { $0.place == .storage && $0.name == Self.keptName(open.entry.name) }?.name
-    }
-
-    /// The copy on this Mac of the project open from storage, which the
-    /// person may remove now that storage has it: the same project — made
-    /// at the same moment — under its name, or under its name from before
-    /// names were kept as storage takes them. Never one made apart under a
-    /// name like it (plan 55 2.9: found live, 2026-11-09 — "NGC 6720 North"
-    /// with its runs was offered for removal as the copy of a new
-    /// "NGC_6720_North").
-    private(set) var macCopyOfOpen: Entry?
-
-    private func findMacCopy() async {
-        guard let open, open.entry.place == .storage else { macCopyOfOpen = nil; return }
-        for entry in entries where entry.place == .mac && Self.keptName(entry.name) == Self.keptName(open.entry.name) {
-            if await isCopy(entry.name, of: open.project) { macCopyOfOpen = entry; return }
-        }
-        macCopyOfOpen = nil
-    }
-
-    /// Whether the project `name` on this Mac is `stored`: made at the
-    /// same moment (a file keeps it to the second).
-    func isCopy(_ name: String, of stored: SpecProject) async -> Bool {
-        guard let data = try? await macPlace.read(name), let file = try? SpecProjectFile(data: data) else { return false }
-        return abs(file.project.created.timeIntervalSince(stored.created)) < 1
-    }
-
-    /// Copies the project `name` on this Mac to the person's storage — as
-    /// `shown`, when it is open — and opens it from there if it was open.
-    /// One named before names were kept as storage takes them goes under
-    /// its kept name: "NGC 6720 North" as "NGC_6720_North".
-    /// The Mac's copy stays until the person removes it (plan 55: moving is
-    /// the person's confirmed, reversible action).
-    func copyToStorage(_ name: String, as shown: SpecProject? = nil) async throws {
-        let from = Entry(name: name, place: .mac), to = Entry(name: Self.keptName(name), place: .storage)
-        let storagePlace = try place(.storage)
-        await refresh()
-        guard entries.contains(from) else { throw Problem(.notFound, String(localized: "No project “\(name)” on this Mac"), retry: false) }
-        if let why = Self.problem(with: name) { throw Problem(.refused, why, retry: false) }
-        guard !entries.contains(to) else {
-            throw Problem(.refused, String(localized: "Your storage has a project “\(to.name)” already"), retry: false)
-        }
-        var project: SpecProject
-        if let shown {
-            project = shown
-        } else {
-            guard let data = try await macPlace.read(name) else { throw Problem(.notFound, String(localized: "No project “\(name)” on this Mac"), retry: false) }
-            project = try SpecProjectFile(data: data).project
-        }
-        let file = SpecProjectFile(project: project, rev: 1, device: device.device)
-        let files = macFiles(of: name)
-        try await changes.run("copy_project_to_storage",
-                              "the project “\(name)” and its \(files.count) run and product files to your CANFAR storage at \(storagePlace.location(to.name))") {
-            // Its runs' folders and products first, project.json last: a copy cut short is no project there (79-P-7).
-            try await self.copyFiles(files, of: name, to: to.name, in: storagePlace)
-            try await storagePlace.write(try file.data(), to.name)
-        }
-        cache(file, to, unsent: false)
-        if open?.entry == from {
-            open = Open(entry: to, project: project, rev: 1, base: project)
-            status = .saved(Date())
-        }
-        await refresh()
-    }
-
-    /// Removes the project `name` from this Mac — only when storage has it
-    /// too, the same project (made at the same moment), and it is not the
-    /// one open from this Mac.
-    func removeFromMac(_ name: String) async throws {
-        let entry = Entry(name: name, place: .mac)
-        await refresh()
-        guard entries.contains(entry) else { throw Problem(.notFound, String(localized: "No project “\(name)” on this Mac"), retry: false) }
-        guard let stored = entries.first(where: { $0.place == .storage && Self.keptName($0.name) == Self.keptName(name) }) else {
-            throw Problem(.refused, String(localized: "“\(name)” is only on this Mac: copy it to your storage first"), retry: false)
-        }
-        let theirs: SpecProject
-        if let open, open.entry == stored {
-            theirs = open.project
-        } else {
-            guard let data = try await place(.storage).read(stored.name) else {
-                throw Problem(.refused, String(localized: "“\(name)” is only on this Mac: copy it to your storage first"), retry: false)
-            }
-            theirs = try SpecProjectFile(data: data).project
-        }
-        guard await isCopy(name, of: theirs) else {
-            throw Problem(.refused, String(localized: "“\(name)” on this Mac is not a copy of “\(stored.name)” in your storage: they were made apart. Nothing was removed."), retry: false)
-        }
-        guard open?.entry != entry else { throw Problem(.refused, String(localized: "“\(name)” is open from this Mac: close it first"), retry: false) }
-        if let why = await keptOnlyHere(name, as: stored.name) { throw Problem(.refused, why, retry: false) }
-        try await changes.run("remove_project_from_mac", "the project “\(name)” on this Mac") {
-            try await macPlace.remove(name)
-        }
-        await refresh()
     }
 
     // MARK: - The person's own files
@@ -583,7 +549,17 @@ final class SpecProjectStore {
         let options: URL.BookmarkResolutionOptions = []
         #endif
         var stale = false
-        return try? URL(resolvingBookmarkData: bookmark, options: options, relativeTo: nil, bookmarkDataIsStale: &stale)
+        guard let url = try? URL(resolvingBookmarkData: bookmark, options: options, relativeTo: nil, bookmarkDataIsStale: &stale)
+        else { return nil }
+        // Stale: still resolved this time, maybe not the next; made again.
+        if stale {
+            let scoped = url.startAccessingSecurityScopedResource()
+            device.bookmarks[identity] = nil
+            remember(url, as: identity)
+            if device.bookmarks[identity] == nil { device.bookmarks[identity] = bookmark }
+            if scoped { url.stopAccessingSecurityScopedResource() }
+        }
+        return url
     }
 
     /// Forgets what this Mac keeps of a project deleted: its cached copy

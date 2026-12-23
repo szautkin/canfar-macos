@@ -38,7 +38,7 @@ from ..stats import MAD_PER_SIGMA
 from .spec_stack_epochs import _merge_duplicates
 
 ANALYSIS = "spec_normalize_continuum"
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 NEEDS = ["numpy", "scipy", "astropy"]
 
 METHODS = ("spline", "median")

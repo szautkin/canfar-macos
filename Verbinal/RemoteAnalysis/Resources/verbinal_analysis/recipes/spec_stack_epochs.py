@@ -32,7 +32,7 @@ from ..frames import OBSERVED, air_to_vacuum, correction, media, shifted
 from ..known_answers import case
 
 ANALYSIS = "spec_stack_epochs"
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 NEEDS = ["numpy", "scipy", "astropy"]
 
 COMBINES = ("mean", "median")
@@ -46,6 +46,7 @@ def run(request, workdir):
     """Reads every source, stacks them, and keeps the stack as a product."""
     parameters = request.get("parameters") or {}
     count = len(request.get("inputs") or [])
+    _enough(count)
     sources = [inputs.spectrum(request, workdir, index) for index in range(count)]
     xs, ys, sigmas = same_units(sources)
     found = stack_epochs(xs, ys, sigmas, combine=parameters.get("combine", "mean"),
@@ -112,21 +113,42 @@ def measured(found, source):
     }
 
 
+def _enough(count):
+    if count < 2:
+        raise InvalidInput("sources", "Stacking takes 2 spectra or more.")
+
+
 def same_units(sources):
     """Each source's axis, flux and σ in the first one's units, and in one
     medium: air put in vacuum when both are there; a flux that does not
-    convert is refused, naming its source."""
+    convert is refused, naming its source — as is one without a unit beside
+    one with."""
+    return in_first_units(sources)
+
+
+def in_first_units(sources, one_flux=True):
+    """``same_units``; without ``one_flux`` a flux with a unit beside one
+    without is taken as it is, for a caller its scale does not matter to."""
     import astropy.units as u
     import numpy
 
+    _enough(len(sources))
     first = sources[0]
     _, both = media([source.observation for source in sources])
     xs, ys, sigmas = [], [], []
     for source in sources:
         x, flux, sigma = source.x, source.flux, source.sigma
+        # Without a unit its numbers cannot be put in the first's: taken as they are, they were other numbers.
+        if (source.x_unit is None) != (first.x_unit is None):
+            raise InvalidInput("sources", f"{source.name} and {first.name}: only one says its axis's unit.")
+        if one_flux and (source.flux_unit is None) != (first.flux_unit is None):
+            raise InvalidInput("sources", f"{source.name} and {first.name}: only one says its flux's unit.")
+        if both and source.medium == "air" and source.x_unit is None:
+            raise InvalidInput("sources", f"{source.name} is in air and its axis has no unit: it cannot be put in "
+                                          f"vacuum beside the others.")
         if both and source.medium == "air" and source.x_unit is not None and source.x_unit.physical_type == "length":
             x = (air_to_vacuum((numpy.asarray(x) * source.x_unit).to_value(u.AA)) * u.AA).to_value(source.x_unit)
-        if source.x_unit is not None and first.x_unit is not None and source.x_unit != first.x_unit:
+        if source.x_unit is not None and source.x_unit != first.x_unit:
             try:
                 x = (x * source.x_unit).to_value(first.x_unit, equivalencies=u.spectral())
             except u.UnitConversionError:
@@ -136,6 +158,9 @@ def same_units(sources):
             raise InvalidInput("sources", f"{source.name}'s flux ({source.flux_said}) is not {first.flux_said}: "
                                           f"stack spectra of one kind of flux.")
         if source.flux_unit is not None and first.flux_unit is not None and source.flux_unit != first.flux_unit:
+            if first.x_unit is None and not source.flux_unit.is_equivalent(first.flux_unit):
+                raise InvalidInput("sources", f"{source.name}'s flux ({source.flux_unit}) does not convert to "
+                                              f"{first.flux_unit} without an axis unit.")
             try:
                 where = x * first.x_unit if first.x_unit is not None else None
                 factor = (1 * source.flux_unit).to(first.flux_unit, equivalencies=u.spectral_density(where)).value
@@ -171,8 +196,7 @@ def stack_epochs(xs, ys, sigmas, combine="mean", grid="coarsest", scale=True, fr
     if frames not in FRAMES:
         raise InvalidInput("frames", f"Frames are corrected or kept as they are, not {frames}.")
     count = len(xs)
-    if count < 2:
-        raise InvalidInput("sources", "Stacking takes 2 spectra or more.")
+    _enough(count)
     observations = list(observations) if observations else [{} for _ in xs]
     warnings = []
     xs, corrections, frames_in = _in_one_frame(xs, observations, frames, warnings)
@@ -189,6 +213,9 @@ def stack_epochs(xs, ys, sigmas, combine="mean", grid="coarsest", scale=True, fr
                                            f"do, from {lower:g} to {upper:g}; {lost:.0%} of one is left out.",
                          {"lower": lower, "upper": upper, "lost": lost}))
 
+    # Merged first: a wavelength repeated where orders overlap is no step of 0.
+    merged = [_merge_duplicates(x, y, sigma) for x, y, sigma in zip(xs, ys, sigmas)]
+    xs = [x for x, _, _ in merged]
     steps = [float(numpy.median(numpy.diff(x[(x >= lower) & (x <= upper)]))) if ((x >= lower) & (x <= upper)).sum() > 1
              else float("inf") for x in xs]
     base = 0 if grid == "first" else int(numpy.argmax(steps))
@@ -198,8 +225,7 @@ def stack_epochs(xs, ys, sigmas, combine="mean", grid="coarsest", scale=True, fr
     edges = _edges(centres)
 
     epochs, variances = [], []
-    for x, y, sigma in zip(xs, ys, sigmas):
-        x, y, sigma = _merge_duplicates(x, y, sigma)
+    for x, y, sigma in merged:
         flux, variance = resample(x, y, sigma, edges)
         epochs.append(flux)
         variances.append(variance)
@@ -229,7 +255,8 @@ def stack_epochs(xs, ys, sigmas, combine="mean", grid="coarsest", scale=True, fr
             if have_sigma:
                 # The median's σ for normal errors: √(π/2) × the mean's.
                 var = numpy.vstack(variances)
-                sigma = numpy.sqrt(numpy.pi / 2 * numpy.nansum(numpy.where(finite, var, 0), axis=0)) / numpy.maximum(used, 1)
+                summed = numpy.nansum(numpy.where(finite, var, 0), axis=0)
+                sigma = numpy.where(used > 0, numpy.sqrt(numpy.pi / 2 * summed) / numpy.maximum(used, 1), numpy.nan)
     elif have_sigma:
         var = numpy.vstack(variances)
         weights = numpy.where(finite & (var > 0), 1.0 / numpy.where(var > 0, var, numpy.inf), 0.0)
@@ -311,30 +338,31 @@ def resample(x, y, sigma, edges):
     """``y`` over ``x`` into the bins ``edges`` bound, conserving flux: each
     bin's value is the mean over it of ``y`` taken as constant across each
     of its own bins; its variance from ``sigma`` by the same weights. A bin
-    not wholly covered is NaN."""
+    not wholly covered by channels with a value (and a σ, when given) is NaN."""
     import numpy
     from scipy import sparse
 
     source = _edges(x)
-    rows, columns, values = [], [], []
-    for index in range(len(edges) - 1):
-        low, high = edges[index], edges[index + 1]
-        if low < source[0] or high > source[-1]:
-            continue
-        first = max(int(numpy.searchsorted(source, low, side="right")) - 1, 0)
-        last = min(int(numpy.searchsorted(source, high, side="left")), len(x))
-        for j in range(first, last):
-            overlap = min(high, source[j + 1]) - max(low, source[j])
-            if overlap > 0:
-                rows.append(index)
-                columns.append(j)
-                values.append(overlap / (high - low))
-    weights = sparse.csr_matrix((values, (rows, columns)), shape=(len(edges) - 1, len(x)))
-    covered = numpy.asarray(weights.sum(axis=1)).ravel()
-    flux = numpy.where(covered > 0.999, weights @ numpy.where(numpy.isfinite(y), y, 0.0), numpy.nan)
+    low, high = edges[:-1], edges[1:]
+    # Each bin's run of source bins, found at once: a loop over the bins was seconds on an echelle spectrum.
+    first = numpy.maximum(numpy.searchsorted(source, low, side="right") - 1, 0)
+    last = numpy.minimum(numpy.searchsorted(source, high, side="left"), len(x))
+    counts = numpy.where((low < source[0]) | (high > source[-1]), 0, numpy.maximum(last - first, 0))
+    rows = numpy.repeat(numpy.arange(len(low)), counts)
+    columns = first[rows] + numpy.arange(len(rows)) - numpy.repeat(numpy.cumsum(counts) - counts, counts)
+    overlap = numpy.minimum(high[rows], source[columns + 1]) - numpy.maximum(low[rows], source[columns])
+    rows, columns, overlap = rows[overlap > 0], columns[overlap > 0], overlap[overlap > 0]
+    weights = sparse.csr_matrix((overlap / (high - low)[rows], (rows, columns)), shape=(len(low), len(x)))
+    # A channel without a value or a σ covers nothing: counted, it pulled its bin towards 0.
+    good = numpy.isfinite(y) if sigma is None else numpy.isfinite(y) & numpy.isfinite(sigma)
+    covered = weights @ good.astype(float)
+    whole = covered > 0.999
+    share = numpy.where(whole, covered, 1.0)
+    flux = numpy.where(whole, (weights @ numpy.where(good, y, 0.0)) / share, numpy.nan)
     variance = None
     if sigma is not None:
-        variance = numpy.where(covered > 0.999, weights.multiply(weights) @ (sigma ** 2), numpy.nan)
+        variance = numpy.where(whole, (weights.multiply(weights) @ numpy.where(good, sigma, 0.0) ** 2) / share ** 2,
+                               numpy.nan)
     return flux, variance
 
 

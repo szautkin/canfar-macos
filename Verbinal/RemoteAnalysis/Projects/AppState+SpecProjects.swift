@@ -13,9 +13,10 @@ import VerbinalKit
 /// own file, by its bookmark.
 extension AppState {
     /// Projects can go to the person's storage: signed in, with the
-    /// storage sync's answer whether the account has any.
+    /// storage sync's answer whether the account has any. This Mac's copies
+    /// are kept apart by account.
     func specProjectsSignedIn(_ remote: any StorageRemote) {
-        projectSession.projects.signedIn(remote: remote, hasStorage: { [weak self] in self?.storageSync.hasStorage })
+        projectSession.projects.signedIn(remote: remote, account: username, hasStorage: { [weak self] in self?.storageSync.hasStorage })
     }
 
     /// Where `source` is on this Mac now; nil when it cannot be had here.
@@ -30,9 +31,7 @@ extension AppState {
     func locate(_ source: SpecProject.Source) async -> URL? {
         let identity = source.identity
         if let path = FileOrigins.storagePath(identity) { return await storageCopy(path) }
-        if identity.hasPrefix("caom:"), let slash = identity.lastIndex(of: "/") {
-            let key = String(identity[identity.index(identity.startIndex, offsetBy: 5)..<slash])
-            let name = String(identity[identity.index(after: slash)...])
+        if let (key, name) = FileOrigins.researchRecord(identity) {
             guard let record = researchModel.observationStore.observations.first(where: { $0.recordKey == key }),
                   let file = record.openableFiles.first(where: { $0.name == name && $0.local.exists }) else { return nil }
             return record.readableURL(of: file)
@@ -79,6 +78,28 @@ extension AppState {
         if session.workspace.isOpen(url) {
             throw AddToProjectRefusal(message: String(localized: "\(url.lastPathComponent) is in the project “\(project)” already."))
         }
+        return try await openInWorkspace(file, by: by)
+    }
+
+    /// A new project holding `file`: what Remote Analysis has open is closed —
+    /// a project's own is saved — the file opened there, and New Project
+    /// asks, as it does, whether to take what is open. A file that cannot be
+    /// read opens no sheet.
+    func startProject(with file: SpecSourceFile) async throws(AddToProjectRefusal) {
+        let session = projectSession
+        if session.projects.open != nil { await session.leaveProject() }
+        let item = try await openInWorkspace(file, by: .person)
+        // Once it is read: a file that cannot be leaves what was open as it was.
+        for open in session.workspace.openFiles where open.id != item.id { session.workspace.close(open.id) }
+        navigateTo(.remoteAnalysis)
+        remoteAnalysis.newProjectPresented = true
+    }
+
+    /// `file` opened in Remote Analysis's workspace, with its spectrum chosen.
+    @discardableResult
+    private func openInWorkspace(_ file: SpecSourceFile, by: MadeBy) async throws(AddToProjectRefusal) -> SpecItem {
+        let session = projectSession
+        let url = file.url
         guard let item = await session.workspace.openItem(url, said: file.said, by: by) else {
             throw AddToProjectRefusal(message: session.workspace.document.state.problem?.message
                 ?? String(localized: "\(url.lastPathComponent) holds no spectrum, image or photometry Spec Viewer can read"))

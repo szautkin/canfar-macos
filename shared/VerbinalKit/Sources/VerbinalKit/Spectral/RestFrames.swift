@@ -49,11 +49,13 @@ extension SpectralUnit {
         let o = spectrum.observation
         let c = PhysicalConstants.codata2018.speedOfLight
         guard spectrum.spectralUnit.dimension != .velocity else { return [] }
+        func usable(_ metres: Double) -> Bool { metres.isFinite && metres > 0 }
         let rest: Double
-        if let line, line.metres > 0 {
+        if let line, usable(line.metres) {
             rest = line.metres
         } else {
-            guard spectrum.medium != .air, let own = o.restFrequency.map({ c / $0 }) ?? o.restWavelength else { return [] }
+            let own = [o.restFrequency.map { c / $0 }, o.restWavelength].compactMap { $0 }.first(where: usable)
+            guard spectrum.medium != .air, let own else { return [] }
             rest = own
         }
         let natural: VelocityConvention = spectrum.spectralUnit.dimension == .frequency ? .radio : .optical
@@ -61,7 +63,8 @@ extension SpectralUnit {
         let conventions = [first] + [VelocityConvention.radio, .optical].filter { $0 != first }
         let fileFrame = o.frameCorrection?.frame ?? "observed"
         var frames: [(name: String, offset: Double)] = [(fileFrame, 0)]
-        if ["barycentric", "heliocentric"].contains(fileFrame), let ra = o.rightAscension, let dec = o.declination {
+        if ["barycentric", "heliocentric"].contains(fileFrame.lowercased()), let ra = o.rightAscension, let dec = o.declination,
+           ra.isFinite, (-90...90).contains(dec) {
             let lsrk = (name: "LSRK", offset: RestFrames.lsrkCorrection(rightAscension: ra, declination: dec))
             if o.sourceFrame?.uppercased() == "LSRK" { frames.insert(lsrk, at: 0) } else { frames.append(lsrk) }
         }

@@ -42,8 +42,8 @@ public actor FixtureEngine: AnalysisEngine {
     public func set(code: String?) { self.code = code }
     public func set(answer: @escaping Answer) { self.answer = answer }
 
-    /// An answer that gives every output the descriptor declares: 1 ± 0.1
-    /// in `unit` for a value, `[0, 1]` for a series, and a file in
+    /// An answer that gives every output the descriptor declares: 1 in `unit`
+    /// for a value (± 0.1 where it has a σ), `[0, 1]` for a series, and a file in
     /// `products/` for a product.
     public static func holding(_ call: AnalysisCall) -> AnalysisEnvelope {
         let descriptor = call.descriptor
@@ -53,7 +53,8 @@ public actor FixtureEngine: AnalysisEngine {
             let key = output.keys.first
             switch output.kind {
             case .value(let unit):
-                envelope.values[key] = .init(value: 1, sigma: 0.1, unit: unit.hasUnit ? "unit" : nil)
+                envelope.values[key] = .init(value: 1, sigma: output.hasSigma && unit != .none ? 0.1 : nil,
+                                             unit: unit.hasUnit ? "unit" : nil)
             case .text:
                 envelope.texts[key] = "words"
             case .series:

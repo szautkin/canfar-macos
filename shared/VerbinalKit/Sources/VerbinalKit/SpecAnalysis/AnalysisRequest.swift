@@ -210,7 +210,7 @@ public struct AnalysisRun: Codable, Sendable, Equatable, Identifiable {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         encoder.dateEncodingStrategy = .custom { date, encoder in
             var container = encoder.singleValueContainer()
-            try container.encode(Self.dateFormatter(fractional: true).string(from: date))
+            try container.encode(AnalysisDates.shared.string(from: date, fractional: true))
         }
         return try encoder.encode(self)
     }
@@ -220,18 +220,12 @@ public struct AnalysisRun: Codable, Sendable, Equatable, Identifiable {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .custom { decoder in
             let text = try decoder.singleValueContainer().decode(String.self)
-            guard let date = dateFormatter(fractional: true).date(from: text) ?? dateFormatter(fractional: false).date(from: text) else {
+            guard let date = AnalysisDates.shared.date(from: text) else {
                 throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "not an ISO 8601 date: \(text)"))
             }
             return date
         }
         return try decoder.decode(AnalysisRun.self, from: data)
-    }
-
-    private static func dateFormatter(fractional: Bool) -> ISO8601DateFormatter {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = fractional ? [.withInternetDateTime, .withFractionalSeconds] : [.withInternetDateTime]
-        return formatter
     }
 
     public init(call: AnalysisCall, cacheKey: String?, startedAt: Date, finishedAt: Date,
@@ -250,5 +244,28 @@ public struct AnalysisRun: Codable, Sendable, Equatable, Identifiable {
         self.finishedAt = finishedAt
         self.envelope = envelope
         by = call.by
+    }
+}
+
+/// The two ISO 8601 formatters run records and tables are written with, made
+/// once. `Date.ISO8601FormatStyle` truncates where these round.
+final class AnalysisDates: @unchecked Sendable {
+    static let shared = AnalysisDates()
+    private let lock = NSLock()
+    private let fractional = ISO8601DateFormatter()
+    private let whole = ISO8601DateFormatter()
+
+    private init() {
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        whole.formatOptions = [.withInternetDateTime]
+    }
+
+    func string(from date: Date, fractional withFraction: Bool) -> String {
+        lock.withLock { (withFraction ? fractional : whole).string(from: date) }
+    }
+
+    /// With or without its fraction of a second.
+    func date(from text: String) -> Date? {
+        lock.withLock { fractional.date(from: text) ?? whole.date(from: text) }
     }
 }

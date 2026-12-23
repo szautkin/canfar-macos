@@ -97,7 +97,7 @@ struct SpecSourceFactsSection: View {
         switch name {
         case .medium: Spectrum1D.Medium(rawValue: value)?.said ?? value
         case .spectralUnit: SpectralUnit.unit(withID: value)?.label ?? value
-        case .frame: (SourceFacts.Frame(rawValue: value) ?? .observed).said
+        case .frame: SourceFacts.Frame(rawValue: value)?.said ?? value
         case .magnitudes: value
         }
     }

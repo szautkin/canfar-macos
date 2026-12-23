@@ -4,7 +4,6 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
-import AppKit
 import Foundation
 import VerbinalKit
 
@@ -72,26 +71,6 @@ extension AppState {
             RemoveRecentLaunchApplier(store: recentLaunchStore, activity: activity),
             ClearRecentLaunchesApplier(store: recentLaunchStore, activity: activity),
             ClearImageCacheApplier(clear: { [weak self] in self?.portalImageCacheService.clear() }, activity: activity),
-            // Remote compute — all through the one service the Remote
-            // Compute screen uses, so a run is remembered as the assistant's.
-            RunCodeApplier(
-                submit: { [weak self] request, launch in
-                    guard let self else { throw ProposalApplyError.backendError("app state gone") }
-                    return try await self.remoteCompute.submit(request, by: .agent, launch: launch)
-                },
-                activity: activity),
-            StartComputeApplier(
-                ensure: { [weak self] launch in
-                    guard let self else { throw ProposalApplyError.backendError("app state gone") }
-                    return try await self.remoteCompute.ensureSession(launch)
-                },
-                activity: activity),
-            StopComputeApplier(
-                stop: { [weak self] in
-                    guard let self else { throw ProposalApplyError.backendError("app state gone") }
-                    return try await self.remoteCompute.stop()
-                },
-                activity: activity),
             LaunchHeadlessJobApplier(
                 launch: { [headlessLaunches] params, checkFirst in try await headlessLaunches.launch(params, checkFirst: checkFirst) },
                 recentLaunchStore: recentLaunchStore,
@@ -110,40 +89,9 @@ extension AppState {
             ),
         ]
         appliers.append(contentsOf: sessionAppliers)
+        appliers.append(contentsOf: makeComputeAppliers(activity: activity))
 
-        // Image-discovery applier: routes to whatever
-        // ImageDiscoveryCoordinator is current at apply time. The
-        // coordinator is auth-scoped (created in
-        // `afterAuthenticated`, nil before login); the resolver
-        // captures `self` weakly so unauthenticated apply attempts
-        // surface a clean error.
-        // `AppState` is @MainActor, so reading `imageDiscoveryCoordinator`
-        // from this non-MainActor closure already implies an actor hop —
-        // the explicit `MainActor.run { self?... }` was redundant and
-        // tripped the "self captured twice in concurrent code" warning.
-        let imageDiscoveryApplier = DiscoverImagePackagesApplier(
-            resolveCoordinator: { [weak self] in
-                await self?.imageDiscoveryCoordinator
-            },
-            activity: activity
-        )
-        appliers.append(imageDiscoveryApplier)
-        appliers.append(ClearProbeFailuresApplier(
-            resolveCoordinator: { [weak self] in
-                await self?.imageDiscoveryCoordinator
-            },
-            activity: activity))
-        appliers.append(ClearImageManifestsApplier(
-            resolveCoordinator: { [weak self] in
-                await self?.imageDiscoveryCoordinator
-            },
-            activity: activity))
-        appliers.append(AddRegistryImageApplier(
-            add: { [weak self] image in await self?.userImages.add(image) ?? false },
-            activity: activity))
-        appliers.append(RemoveRegistryImageApplier(
-            remove: { [weak self] id in await self?.userImages.remove(id) ?? false },
-            activity: activity))
+        appliers.append(contentsOf: makeImageAppliers(activity: activity))
 
         // Parity batch: renewal, exports, arbitrary-file upload, FITS
         // bookmarks. Capabilities captured here (MainActor) so the
@@ -156,14 +104,6 @@ extension AppState {
             run: { [weak self] request in
                 guard let self else { throw ProposalApplyError.backendError("app state gone") }
                 return try await self.runSearchExport(request, vospace: vospace)
-            },
-            activity: activity))
-        appliers.append(UploadFileToVOSpaceApplier(
-            upload: { [weak self] fileURL, remotePath in
-                guard let self else { throw ProposalApplyError.backendError("app state gone") }
-                let user = await self.username
-                guard !user.isEmpty else { throw ProposalApplyError.backendError("Sign in to CADC first") }
-                try await vospace.uploadFile(username: user, remotePath: remotePath, fileURL: fileURL)
             },
             activity: activity))
         appliers.append(ExportResearchBundleApplier(
@@ -200,57 +140,8 @@ extension AppState {
                 }
             },
             activity: activity))
-        appliers.append(OpenVOSpaceFileApplier(
-            openFile: { [weak self] path, viewer in
-                guard let self else { throw ProposalApplyError.backendError("app state gone") }
-                let user = await self.username
-                guard !user.isEmpty else { throw ProposalApplyError.backendError("Sign in to CADC first") }
-                let (tempURL, _) = try await vospace.downloadFile(username: user, path: path)
-                await FileOrigins.shared.noteFromStorage(tempURL, path: path)
-                let chosen: AppState.FileViewer? = switch viewer {
-                case "spec"?: .spec
-                case "cube"?: .astronomy(.cube)
-                case "fits"?: .astronomy(.fits)
-                default: nil
-                }
-                return try await self.openForAgent(tempURL, in: chosen)
-            },
-            activity: activity))
-        appliers.append(SetVOSpaceACLApplier(
-            set: { [weak self] path, groupRead, groupWrite, isPublic in
-                guard let self else { throw ProposalApplyError.backendError("app state gone") }
-                let user = await self.username
-                guard !user.isEmpty else { throw ProposalApplyError.backendError("Sign in to CADC first") }
-                try await vospace.setNodeACL(
-                    username: user, path: path,
-                    groupRead: groupRead, groupWrite: groupWrite, isPublic: isPublic)
-            },
-            activity: activity))
-        appliers.append(ResultApplier<CubeFigureRequest>(
-            kind: "export_cube_figure",
-            run: { [weak self] request in
-                guard let self else { throw ProposalApplyError.backendError("app state gone") }
-                return try await MainActor.run {
-                    self.navigateTo(.cubeViewer)
-                    let cube = self.cubeViewer
-                    let marks = cube.markTarget.map { self.marks.marks(on: $0) } ?? []
-                    return try exportCubeFigureHeadless(model: cube, request: request, marks: marks).path
-                }
-            },
-            activity: activity))
-        appliers.append(ResultApplier<FITSFigureRequest>(
-            kind: "export_fits_figure",
-            run: { [weak self] request in
-                guard let self else { throw ProposalApplyError.backendError("app state gone") }
-                return try await MainActor.run {
-                    guard let tab = self.fitsTabHost.activeTab else {
-                        throw ProposalApplyError.backendError("No FITS tab is open")
-                    }
-                    let marks = tab.markTarget.map { self.marks.marks(on: $0) } ?? []
-                    return try exportFITSFigureHeadless(model: tab, request: request, marks: marks).path
-                }
-            },
-            activity: activity))
+        appliers.append(contentsOf: makeStorageFileAppliers(vospace: vospace, activity: activity))
+        appliers.append(contentsOf: makeFigureAppliers(activity: activity))
         appliers.append(contentsOf: makeAIGuideAppliers(activity: activity))
         appliers.append(contentsOf: makeResearchRecordAppliers(describe: describe, activity: activity))
         appliers.append(contentsOf: makeResearchFileTransferAppliers(activity: activity))
@@ -270,5 +161,144 @@ extension AppState {
         appliers.append(SetCatalogueMirrorsApplier(store: catalogueMirrors, activity: activity))
 
         agentsService.register(appliers: appliers)
+    }
+
+    /// Remote compute — all through the one service the Remote Compute screen
+    /// uses, so a run is remembered as the assistant's.
+    private func makeComputeAppliers(activity: AgentActivityStore) -> [any ProposalApplier] {
+        [
+            RunCodeApplier(
+                submit: { [weak self] request, launch in
+                    guard let self else { throw ProposalApplyError.backendError("app state gone") }
+                    return try await self.remoteCompute.submit(request, by: .agent, launch: launch)
+                },
+                activity: activity),
+            StartComputeApplier(
+                ensure: { [weak self] launch in
+                    guard let self else { throw ProposalApplyError.backendError("app state gone") }
+                    return try await self.remoteCompute.ensureSession(launch)
+                },
+                activity: activity),
+            StopComputeApplier(
+                stop: { [weak self] endedOnly in
+                    guard let self else { throw ProposalApplyError.backendError("app state gone") }
+                    return try await self.remoteCompute.stop(endedOnly: endedOnly)
+                },
+                activity: activity),
+        ]
+    }
+
+    /// Image discovery and the person's registry images.
+    private func makeImageAppliers(activity: AgentActivityStore) -> [any ProposalApplier] {
+        // Image-discovery applier: routes to whatever
+        // ImageDiscoveryCoordinator is current at apply time. The
+        // coordinator is auth-scoped (created in
+        // `afterAuthenticated`, nil before login); the resolver
+        // captures `self` weakly so unauthenticated apply attempts
+        // surface a clean error.
+        // `AppState` is @MainActor, so reading `imageDiscoveryCoordinator`
+        // from this non-MainActor closure already implies an actor hop —
+        // the explicit `MainActor.run { self?... }` was redundant and
+        // tripped the "self captured twice in concurrent code" warning.
+        let imageDiscoveryApplier = DiscoverImagePackagesApplier(
+            resolveCoordinator: { [weak self] in
+                await self?.imageDiscoveryCoordinator
+            },
+            activity: activity
+        )
+        var appliers: [any ProposalApplier] = [imageDiscoveryApplier]
+        appliers.append(ClearProbeFailuresApplier(
+            resolveCoordinator: { [weak self] in
+                await self?.imageDiscoveryCoordinator
+            },
+            activity: activity))
+        appliers.append(ClearImageManifestsApplier(
+            resolveCoordinator: { [weak self] in
+                await self?.imageDiscoveryCoordinator
+            },
+            activity: activity))
+        appliers.append(AddRegistryImageApplier(
+            add: { [weak self] image in await self?.userImages.add(image) ?? false },
+            activity: activity))
+        appliers.append(RemoveRegistryImageApplier(
+            remove: { [weak self] id in await self?.userImages.remove(id) ?? false },
+            activity: activity))
+        return appliers
+    }
+
+    /// The signed-in person's name, for a change in their storage.
+    private func requireSignedInUsername() throws -> String {
+        guard !username.isEmpty else { throw ProposalApplyError.backendError("Sign in to CADC first") }
+        return username
+    }
+
+    /// Upload, open and share: the changes to one file or node in storage.
+    private func makeStorageFileAppliers(vospace: VOSpaceBrowserService,
+                                         activity: AgentActivityStore) -> [any ProposalApplier] {
+        [
+            UploadFileToVOSpaceApplier(
+                upload: { [weak self] fileURL, remotePath in
+                    guard let self else { throw ProposalApplyError.backendError("app state gone") }
+                    let user = try await self.requireSignedInUsername()
+                    try await vospace.uploadFile(username: user, remotePath: remotePath, fileURL: fileURL)
+                },
+                activity: activity),
+            OpenVOSpaceFileApplier(
+                openFile: { [weak self] path, viewer in
+                    guard let self else { throw ProposalApplyError.backendError("app state gone") }
+                    let user = try await self.requireSignedInUsername()
+                    let (tempURL, _) = try await vospace.downloadFile(username: user, path: path)
+                    await FileOrigins.shared.noteFromStorage(tempURL, path: path)
+                    let chosen: AppState.FileViewer? = switch viewer {
+                    case "spec"?: .spec
+                    case "cube"?: .astronomy(.cube)
+                    case "fits"?: .astronomy(.fits)
+                    default: nil
+                    }
+                    return try await self.openForAgent(tempURL, in: chosen)
+                },
+                activity: activity),
+            SetVOSpaceACLApplier(
+                set: { [weak self] path, groupRead, groupWrite, isPublic in
+                    guard let self else { throw ProposalApplyError.backendError("app state gone") }
+                    let user = try await self.requireSignedInUsername()
+                    try await vospace.setNodeACL(
+                        username: user, path: path,
+                        groupRead: groupRead, groupWrite: groupWrite, isPublic: isPublic)
+                },
+                activity: activity),
+        ]
+    }
+
+    /// The viewers' publication figures, written to Downloads.
+    private func makeFigureAppliers(activity: AgentActivityStore) -> [any ProposalApplier] {
+        [
+            ResultApplier<CubeFigureRequest>(
+                kind: "export_cube_figure",
+                run: { [weak self] request in
+                    guard let self else { throw ProposalApplyError.backendError("app state gone") }
+                    return try await MainActor.run {
+                        let cube = self.cubeViewer
+                        // With no cube the export refuses; the window stays where it is.
+                        if cube.hasData { self.navigateTo(.cubeViewer) }
+                        let marks = cube.markTarget.map { self.marks.marks(on: $0) } ?? []
+                        return try exportCubeFigureHeadless(model: cube, request: request, marks: marks).path
+                    }
+                },
+                activity: activity),
+            ResultApplier<FITSFigureRequest>(
+                kind: "export_fits_figure",
+                run: { [weak self] request in
+                    guard let self else { throw ProposalApplyError.backendError("app state gone") }
+                    return try await MainActor.run {
+                        guard let tab = self.fitsTabHost.activeTab else {
+                            throw ProposalApplyError.backendError("No FITS tab is open")
+                        }
+                        let marks = tab.markTarget.map { self.marks.marks(on: $0) } ?? []
+                        return try exportFITSFigureHeadless(model: tab, request: request, marks: marks).path
+                    }
+                },
+                activity: activity),
+        ]
     }
 }

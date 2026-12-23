@@ -18,6 +18,14 @@ extension Spectrum1D {
     public static func fromCube(_ values: [Float], axis: SpectralWCS, bunit: String, what: String,
                                 observation: Observation = Observation(), reader: String = "Cube", hdu: Int? = nil,
                                 uncertainty: [Double]? = nil) -> Spectrum1D? {
+        fromCube(values: values.map { Double($0) }, axis: axis, bunit: bunit, what: what, observation: observation,
+                 reader: reader, hdu: hdu, uncertainty: uncertainty)
+    }
+
+    /// The same from a file's own values, kept at their precision.
+    public static func fromCube(values: [Double], axis: SpectralWCS, bunit: String, what: String,
+                                observation: Observation = Observation(), reader: String = "Cube", hdu: Int? = nil,
+                                uncertainty: [Double]? = nil) -> Spectrum1D? {
         let channels = values.indices
         var assumptions: [String] = []
         let unit: SpectralUnit
@@ -37,7 +45,7 @@ extension Spectrum1D {
         if parsedFlux == nil { assumptions.append(bunit.isEmpty ? "the cube names no BUNIT: shown as relative" : "BUNIT \(bunit) is not one known here: shown as relative") }
         let ctype = axis.ctype.uppercased()
         let medium: Medium = ctype.hasPrefix("AWAV") ? .air : .vacuum
-        guard let segment = Segment.make(spectral: spectral, flux: values.map { Double($0) }, uncertainty: uncertainty) else { return nil }
+        guard let segment = Segment.make(spectral: spectral, flux: values, uncertainty: uncertainty) else { return nil }
         return Spectrum1D(spectralUnit: unit, fluxUnit: fluxUnit, fluxUnitText: bunit.isEmpty ? nil : bunit, medium: medium,
                           segments: [segment], observation: observation,
                           provenance: .init(reader: reader, hdu: hdu, detail: what, assumptions: assumptions))

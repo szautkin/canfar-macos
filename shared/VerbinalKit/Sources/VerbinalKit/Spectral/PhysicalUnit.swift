@@ -69,7 +69,8 @@ public struct PhysicalUnit: Sendable, Equatable {
 
     /// The same quantity per steradian, or not: the radians taken away.
     public var withoutSolidAngle: Dimensions { var d = dimensions; d.rad = 0; return d }
-    public var isPerSolidAngle: Bool { dimensions.rad < 0 }
+    /// A steradian is rad².
+    public var isPerSolidAngle: Bool { dimensions.rad == -2 }
 
     // MARK: - Reading
 
@@ -98,7 +99,6 @@ public struct PhysicalUnit: Sendable, Equatable {
 
     struct Base { let scale: Double; let dimensions: Dimensions; let prefixable: Bool }
 
-    private static let electronVolt = 1.602_176_634e-19
     private static let arcsecond = Double.pi / 648_000
 
     /// Exact spellings first; then an SI prefix on one that takes it.
@@ -125,7 +125,7 @@ public struct PhysicalUnit: Sendable, Equatable {
         "ergs": Base(scale: 1e-7, dimensions: .energy, prefixable: false),
         "J": Base(scale: 1, dimensions: .energy, prefixable: true),
         "W": Base(scale: 1, dimensions: Dimensions(kg: 1, m: 2, s: -3), prefixable: true),
-        "eV": Base(scale: electronVolt, dimensions: .energy, prefixable: true),
+        "eV": Base(scale: PhysicalConstants.codata2018.electronVolt, dimensions: .energy, prefixable: true),
         "Jy": Base(scale: 1e-26, dimensions: .fluxPerFrequency, prefixable: true),
         "K": Base(scale: 1, dimensions: .temperature, prefixable: true),
         "sr": Base(scale: 1, dimensions: Dimensions(rad: 2), prefixable: false),
@@ -172,6 +172,14 @@ public struct PhysicalUnit: Sendable, Equatable {
     private struct Reader {
         let chars: [Character]
         var at = 0
+        /// Parentheses open: a file's text must not recurse without end.
+        var depth = 0
+        /// Powers beyond these are no unit, and their sums must not overflow.
+        static let largestPower = 100, largestDimension = 1000, deepest = 32
+
+        static func inBounds(_ d: Dimensions) -> Bool {
+            [d.kg, d.m, d.s, d.rad, d.photon, d.count, d.kelvin].allSatisfy { abs($0) <= largestDimension }
+        }
 
         init(_ chars: [Character]) { self.chars = chars }
 
@@ -182,11 +190,17 @@ public struct PhysicalUnit: Sendable, Equatable {
 
         mutating func unit() -> PhysicalUnit? {
             skipSpaces()
-            let scale = leadingScale() ?? 1
+            let leading = leadingScale()
+            let scale = leading ?? 1
             skipSpaces()
-            if done { return PhysicalUnit(scale: scale, dimensions: .none) }
+            func sized(_ scale: Double, _ dimensions: Dimensions) -> PhysicalUnit? {
+                scale.isFinite && scale > 0 ? PhysicalUnit(scale: scale, dimensions: dimensions) : nil
+            }
+            if done { return sized(scale, .none) }
+            // "1e-17 * erg/…": the size may be joined to the unit by a product sign.
+            if leading != nil, current == "*" || current == "." { at += 1 }
             guard let product = product(), done else { return nil }
-            return PhysicalUnit(scale: scale * product.scale, dimensions: product.dimensions)
+            return sized(scale * product.scale, product.dimensions)
         }
 
         /// "1E-17", "1e-17", "10**-17", "10^-17", "1.5", leading the unit.
@@ -194,7 +208,7 @@ public struct PhysicalUnit: Sendable, Equatable {
             let start = at
             if matches("10**") || matches("10^") {
                 at += matches("10**") ? 4 : 3
-                if let power = signedInt() { return pow(10, Double(power)) }
+                if let power = power() { return pow(10, Double(power)) }
                 at = start
                 return nil
             }
@@ -235,6 +249,7 @@ public struct PhysicalUnit: Sendable, Equatable {
                 let power = invertNext ? -1 : 1
                 scale *= pow(factor.scale, Double(power))
                 dimensions = dimensions + factor.dimensions * power
+                guard Self.inBounds(dimensions) else { return nil }
                 invertNext = false
                 dangling = false
                 factors += 1
@@ -245,9 +260,11 @@ public struct PhysicalUnit: Sendable, Equatable {
         mutating func factor() -> (scale: Double, dimensions: Dimensions)? {
             if current == "(" {
                 at += 1
-                guard let inner = product(), current == ")" else { return nil }
+                depth += 1
+                guard depth <= Self.deepest, let inner = product(), current == ")" else { return nil }
+                depth -= 1
                 at += 1
-                let power = exponent() ?? 1
+                guard let power = exponent() else { return nil }
                 return (pow(inner.scale, Double(power)), inner.dimensions * power)
             }
             var name = ""
@@ -256,14 +273,24 @@ public struct PhysicalUnit: Sendable, Equatable {
                 at += 1
             }
             guard !name.isEmpty, let base = PhysicalUnit.base(named: name) else { return nil }
-            let power = exponent() ?? 1
+            guard let power = exponent() else { return nil }
             return (pow(base.scale, Double(power)), base.dimensions * power)
         }
 
+        /// The factor's power, 1 when none is written; nil for a "^" or "**" with no whole number after it.
         mutating func exponent() -> Int? {
-            if matches("**") { at += 2 } else if current == "^" { at += 1 }
+            if matches("**") { at += 2 } else if current == "^" { at += 1 } else {
+                // "(2)" is a power; any other bracket starts the next factor.
+                if let value = power() { return abs(value) <= Self.largestPower ? value : nil }
+                return 1
+            }
+            return power().flatMap { abs($0) <= Self.largestPower ? $0 : nil }
+        }
+
+        /// "-17" or "(-17)"; nil, and nothing taken, for anything else.
+        mutating func power() -> Int? {
+            let start = at
             if current == "(" {
-                let start = at
                 at += 1
                 if let value = signedInt(), current == ")" { at += 1; return value }
                 at = start

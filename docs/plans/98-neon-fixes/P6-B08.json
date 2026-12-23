@@ -1,0 +1,433 @@
+{
+ "batch": "P6-B08",
+ "findings": [
+  {
+   "id": "NR-P6-009",
+   "severity": "S1",
+   "category": "CONC",
+   "file": "Verbinal/RemoteAnalysis/Projects/SpecProjectSession+Projects.swift",
+   "title": "Overlapping `openProject` calls corrupt workspace and auto-save mixed sources",
+   "status": "fixed",
+   "note": "openProject takes a generation token; a superseded open commits nothing and closes what it opened.",
+   "tests": [
+    "SpecProjectConcurrencyTests.testAProjectOpenedWhileAnotherIsStillReadingTakesNoneOfItsFiles"
+   ]
+  },
+  {
+   "id": "NR-P6-010",
+   "severity": "S1",
+   "category": "CONC",
+   "file": "Verbinal/RemoteAnalysis/Projects/SpecProjectStore.swift",
+   "title": "Unsynchronized re-entrancy in `SpecProjectStore.save(_:force:)` clobbers concurrent saves and status",
+   "status": "fixed",
+   "note": "save() is serialised; each write takes the latest open state and rev/base, and keeps edits made during the write.",
+   "tests": [
+    "SpecProjectConcurrencyTests.testTwoSavesAtOnceWriteOneAfterTheOtherAndKeepBoth"
+   ]
+  },
+  {
+   "id": "NR-P6-077",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Projects/SpecProjectPane.swift",
+   "title": "Programmatic `notes` loads trigger `typeNotes`, risking reverting external updates",
+   "status": "fixed",
+   "note": "typeNotes ignores a programmatic fill: nothing pending and the text equals the project's notes.",
+   "tests": [
+    "SpecProjectConcurrencyTests.testNotesShownAreNotNotesTyped"
+   ]
+  },
+  {
+   "id": "NR-P6-078",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Projects/SpecProjectSession+Membership.swift",
+   "title": "`restore`, `restoreMissing`, and `locate` lack project-identity and post-await guards, enabling cross-project corruption",
+   "status": "fixed",
+   "note": "restore, restoreMissing and locate carry the project id and drop or close what arrives for another project.",
+   "tests": [
+    "SpecProjectConcurrencyTests.testUndoPutsASourceBackOnlyIntoItsOwnProjectAndRedoTakesItAgain"
+   ]
+  },
+  {
+   "id": "NR-P6-079",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Projects/SpecProjectSession+Projects.swift",
+   "title": "`copyProjectToStorage` does not flush `typedNotes`, dropping recently typed notes",
+   "status": "fixed",
+   "note": "copyProjectToStorage saves typed notes first.",
+   "tests": [
+    "SpecProjectConcurrencyTests.testNotesJustTypedGoWithTheCopyToStorage"
+   ]
+  },
+  {
+   "id": "NR-P6-080",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Projects/SpecProjectStore+Copy.swift",
+   "title": "Symlink prefix mismatch in `macFiles(of:)` corrupts relative paths and silently skips copied files",
+   "status": "fixed",
+   "note": "Paths are resolved and enumerated relative to the folder.",
+   "tests": [
+    "SpecProjectConcurrencyTests.testTheFilesOfAProjectReachedThroughALinkKeepTheirPaths"
+   ]
+  },
+  {
+   "id": "NR-P6-081",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Projects/SpecProjectStore.swift",
+   "title": "`open(_:)` swallows `SpecProjectFile.Newer` as offline error and corrupts status on cache miss",
+   "status": "fixed",
+   "note": "open() throws Newer or corrupt instead of falling back to the copy, and says why when nothing is cached.",
+   "tests": [
+    "SpecProjectConcurrencyTests.testAFileANewerVerbinalWroteIsSaidNotOpenedFromTheCopy",
+    "SpecProjectConcurrencyTests.testAProjectNotCachedAndOutOfReachSaysWhy"
+   ]
+  },
+  {
+   "id": "NR-P6-082",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Projects/SpecProjectStore.swift",
+   "title": "Same-revision concurrent write from another device bypasses 3-way merge and gets overwritten",
+   "status": "fixed",
+   "note": "A same revision written by another device is merged.",
+   "tests": [
+    "SpecProjectConcurrencyTests.testAnotherDevicesWriteOfTheSameRevisionIsMerged"
+   ]
+  },
+  {
+   "id": "NR-P6-083",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Projects/SpecProjectStore.swift",
+   "title": "Stale security-scoped bookmarks are discarded without refresh and `device.bookmarks` grows unboundedly",
+   "status": "partial",
+   "note": "Stale bookmarks are regenerated. Not pruned: knowing which are unreferenced means reading every project, offline storage ones included, and a moved file gets a new identity anyway. Proposal if wanted: prune on Delete only, for identities no cached project names."
+  },
+  {
+   "id": "NR-P6-084",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Projects/SpecProjectViews.swift",
+   "title": "Clicking OK never dismisses \"Kept on this Mac\" banner because `device` is `@ObservationIgnored`",
+   "status": "fixed",
+   "note": "saidKeptHere is observed, so OK dismisses the banner."
+  },
+  {
+   "id": "NR-P6-085",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/envelope.py",
+   "title": "IEEE 754 truncation in `binned()` silently drops the last point for ~24% of series lengths",
+   "status": "fixed",
+   "note": "binned() uses whole-number bin bounds, so the last point is kept.",
+   "tests": [
+    "test_envelope"
+   ]
+  },
+  {
+   "id": "NR-P6-086",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/environment.py",
+   "title": "Unhandled `ValueError`, `HTTPException`, `ZeroDivisionError`, and `None` metadata crash `environment.check()`",
+   "status": "fixed",
+   "note": "HTTPException, ValueError, missing metadata and empty limits are handled.",
+   "tests": [
+    "test_environment"
+   ]
+  },
+  {
+   "id": "NR-P6-087",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/environment.py",
+   "title": "Inverted `ModuleNotFoundError` check in `package()` swaps \"missing\" and \"broken\" classifications",
+   "status": "fixed",
+   "note": "A missing module or parent is missing; anything else it fails to import is broken.",
+   "tests": [
+    "test_environment.test_a_missing_submodule_of_its_own_is_broken_and_a_missing_parent_is_missing"
+   ]
+  },
+  {
+   "id": "NR-P6-088",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/frames.py",
+   "title": "Unvalidated `date_obs`, string coordinates, and non-finite `mjd` crash `barycentric()` / `observation_time()`",
+   "status": "fixed",
+   "note": "Times and coordinates are validated; a bad one leaves the data as observed.",
+   "tests": [
+    "test_edge_cases.test_a_time_or_place_that_does_not_read_leaves_it_as_observed"
+   ]
+  },
+  {
+   "id": "NR-P6-130",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/RemoteAnalysis/Projects/SpecProjectPane.swift",
+   "title": "`UndoManager` self-retain cycle in `registerMissing` and missing Redo registration in `remove(_:)`",
+   "status": "fixed",
+   "note": "Undo registration holds the undo manager weakly, and remove() now registers redo too.",
+   "tests": [
+    "SpecProjectConcurrencyTests.testUndoPutsASourceBackOnlyIntoItsOwnProjectAndRedoTakesItAgain"
+   ]
+  },
+  {
+   "id": "NR-P6-131",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/RemoteAnalysis/Projects/SpecProjectPane.swift",
+   "title": "`SpecProjectPane.onDisappear` launches racing concurrent Tasks for title rename and notes save",
+   "status": "fixed",
+   "note": "Saves are written one after the other in the store, so the pane's two tasks can no longer race; the pane itself is unchanged.",
+   "tests": [
+    "SpecProjectConcurrencyTests.testTwoSavesAtOnceWriteOneAfterTheOtherAndKeepBoth"
+   ]
+  },
+  {
+   "id": "NR-P6-132",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/RemoteAnalysis/Projects/SpecProjectSession+Projects.swift",
+   "title": "`projectMayHaveChanged` overwrites in-flight `projectWrite` and `settleWrites` misses direct `save` calls",
+   "status": "fixed",
+   "note": "The store chains saves and has settleSaves(), which settleWrites awaits.",
+   "tests": [
+    "SpecProjectConcurrencyTests.testTwoSavesAtOnceWriteOneAfterTheOtherAndKeepBoth"
+   ]
+  },
+  {
+   "id": "NR-P6-151",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "Verbinal/RemoteAnalysis/Projects/SpecProjectStore.swift",
+   "title": "Unscoped `device.cached` risks cross-account project leakage and stale offline uploads",
+   "status": "fixed",
+   "note": "The cache is kept per account; another account sees and sends none of it. Old caches are kept aside, not deleted.",
+   "tests": [
+    "SpecProjectConcurrencyTests.testAnotherAccountSeesAndSendsNoneOfTheFirstsProjects"
+   ]
+  },
+  {
+   "id": "NR-P6-214",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Projects/SpecProjectPane.swift",
+   "title": "Focus-loss auto-commit on Title field commits before keyboard users can activate Revert",
+   "status": "fixed",
+   "note": "Tabbing from Title to Revert no longer commits (focus enum). View behaviour: no test."
+  },
+  {
+   "id": "NR-P6-215",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Projects/SpecProjectSession+Projects.swift",
+   "title": "`closeProject` leaks `notesSave`/`typedNotes`, `createProject` leaves title untrimmed and settles before network preflight",
+   "status": "fixed",
+   "note": "closeProject cancels the notes save and clears pending state; the title is trimmed; createProject settles after the preflight."
+  },
+  {
+   "id": "NR-P6-216",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Projects/SpecProjectStore+Delete.swift",
+   "title": "Partial failure in `delete(_:)` skips `refresh()` and case-sensitive copy lookup can miss Mac copies",
+   "status": "fixed",
+   "note": "Every true Mac copy is deleted (case-insensitive kept name) and a partial failure refreshes before rethrowing."
+  },
+  {
+   "id": "NR-P6-217",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/envelope.py",
+   "title": "Non-finite floats in `linear_algebra()` or `remedy()` crash `dumps(..., allow_nan=False)` with traceback",
+   "status": "fixed",
+   "note": "Non-finite values are strings or None, and dumps() answers notFinite instead of a traceback.",
+   "tests": [
+    "test_envelope",
+    "test_environment"
+   ]
+  },
+  {
+   "id": "NR-P6-218",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/frames.py",
+   "title": "`correction()` does not recognize its own `OBSERVED = \"as observed\"` sentinel as uncorrected",
+   "status": "fixed",
+   "note": "'as observed' counts as uncorrected.",
+   "tests": [
+    "test_edge_cases.test_the_modules_own_word_for_uncorrected_is_no_frame"
+   ]
+  },
+  {
+   "id": "NR-P6-219",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/frames.py",
+   "title": "`air_to_vacuum()` eagerly divides by zero and hits dispersion poles below `2000 Å` before masking",
+   "status": "fixed",
+   "note": "The formula is evaluated only at or above the floor.",
+   "tests": [
+    "test_edge_cases.test_padding_and_the_ultraviolet_raise_no_warning"
+   ]
+  },
+  {
+   "id": "NR-P6-253",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/RemoteAnalysis/Projects/SpecProjectSession+FileDeletion.swift",
+   "title": "`askToDeleteFile` lacks post-await staleness check before presenting deletion confirmation",
+   "status": "fixed",
+   "note": "askToDeleteFile rechecks the file and the open project after its await."
+  },
+  {
+   "id": "NR-P6-254",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/RemoteAnalysis/Projects/SpecProjectStore.swift",
+   "title": "Concurrent `refresh()` races with `signedOut()` and `watchStorageAnswer` misses transitions during refresh",
+   "status": "fixed",
+   "note": "refresh() is coalesced and checks the sign-in epoch; the storage watch re-registers before refreshing."
+  },
+  {
+   "id": "NR-P6-264",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/RemoteAnalysis/Projects/SpecProjectSession+FileDeletion.swift",
+   "title": "Hardcoded `\"caom:\"` offset-5 parsing duplicates `AppState+SpecProjects` instead of using `FileOrigins`",
+   "status": "fixed",
+   "note": "One parser, FileOrigins.researchRecord, used by both places."
+  },
+  {
+   "id": "NR-P6-265",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/RemoteAnalysis/Projects/SpecProjectSession+Membership.swift",
+   "title": "Workspace item arrays (`sources`, `images`, `photometry`) manually traversed in 5 places",
+   "status": "fixed",
+   "note": "SpecViewerModel.openFiles replaces the manual traversals."
+  },
+  {
+   "id": "NR-P6-291",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/RemoteAnalysis/Projects/SpecProjectSession+Membership.swift",
+   "title": "`removeFromProject` invokes full mutating `projectSnapshot` just to look up one source",
+   "status": "by-design",
+   "note": "projectSnapshot is what gives a not-yet-saved source its id; its side effects are idempotent, and a second lookup path would duplicate it. Only the url lookup now uses openFiles."
+  },
+  {
+   "id": "NR-P6-292",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/RemoteAnalysis/Projects/SpecProjectSession+Projects.swift",
+   "title": "Redundant remote `refresh()`/`titleTaken()` and `deletion(of:)` round-trips on create and delete",
+   "status": "fixed",
+   "note": "create takes preflighted:, delete takes the deletion already planned."
+  },
+  {
+   "id": "NR-P6-293",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/RemoteAnalysis/Projects/SpecProjectStore+Names.swift",
+   "title": "Sequential uncached remote reads in `entries(holding:)`, `titleTaken`, and `readTitles`",
+   "status": "fixed",
+   "note": "Project files are read with a task group of 4; the open project is read from memory."
+  },
+  {
+   "id": "NR-P6-294",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/RemoteAnalysis/Projects/SpecProjectViews.swift",
+   "title": "Duplicate `.task { await store.refresh() }` in both `SpecProjectBar` and child `SpecProjectMenu`",
+   "status": "fixed",
+   "note": "The child menu's duplicate refresh task is removed."
+  },
+  {
+   "id": "NR-P6-305",
+   "severity": "S3",
+   "category": "SEC",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/envelope.py",
+   "title": "Incomplete path-containment validation in `Result.product()` permits `\"products/\"`, `\".\"`, and backslashes",
+   "status": "fixed",
+   "note": "product() refuses empty, '.', trailing slash and backslash paths.",
+   "tests": [
+    "test_envelope"
+   ]
+  },
+  {
+   "id": "NR-P6-306",
+   "severity": "S3",
+   "category": "SEC",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/environment.py",
+   "title": "Unvalidated URL scheme in `environment.cadc()` allows non-HTTP(S) schemes like `file://` in `urlopen`",
+   "status": "fixed",
+   "note": "Only http and https are opened.",
+   "tests": [
+    "test_environment.test_only_a_web_address_is_checked"
+   ]
+  },
+  {
+   "id": "NR-P6-315",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/environment.py",
+   "title": "`environment.writable()` leaks zero-byte probe file if `write()` fails",
+   "status": "fixed",
+   "note": "The probe is removed in finally."
+  },
+  {
+   "id": "NR-P6-325",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "Verbinal/RemoteAnalysis/Projects/SpecProjectStore.swift",
+   "title": "Duplicated offline-caching snippet in `save(_:force:)` and overly broad `.waiting` error classification",
+   "status": "fixed",
+   "note": "One cache helper; decoding, file and refusal errors are .failed, the rest .waiting."
+  },
+  {
+   "id": "NR-P6-332",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "Verbinal/RemoteAnalysis/Projects/SpecProjectStore+Names.swift",
+   "title": "Per-call `DateFormatter` allocation in `SpecProjectStore.stamp(_:)`",
+   "status": "fixed",
+   "note": "Date.VerbatimFormatStyle in GMT, no per-call formatter.",
+   "tests": [
+    "SpecProjectConcurrencyTests.testAFoldersTimeIsSpeltTheSameEverywhere"
+   ]
+  },
+  {
+   "id": "NR-P6-333",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/envelope.py",
+   "title": "Redundant `float()` conversions, double min/max scans in `binned()`, and duplicate UTF-8 encoding in `dumps()`",
+   "status": "fixed",
+   "note": "One pass in binned(), one encoding in dumps()."
+  },
+  {
+   "id": "NR-P6-344",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/RemoteAnalysis/Projects/SpecProjectSession.swift",
+   "title": "Unused `import AppKit` in `SpecProjectSession.swift`",
+   "status": "fixed",
+   "note": "Unused import removed."
+  },
+  {
+   "id": "NR-P6-345",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/RemoteAnalysis/Projects/SpecProjectsExporter.swift",
+   "title": "Inaccurate sort comment and unsorted Mac projects in `SpecProjectsExporter`",
+   "status": "fixed",
+   "note": "Mac projects are sorted and the comment says by name."
+  }
+ ]
+}

@@ -124,11 +124,11 @@ final class ComputeLifecycleToolsTests: XCTestCase {
 
     /// Stopping as the app does: through the remote-compute service over `service`.
     @MainActor
-    private func stopper(_ service: SessionService) -> @Sendable () async throws -> Bool {
+    private func stopper(_ service: SessionService) -> @Sendable (Bool) async throws -> Bool {
         let compute = RemoteComputeService(
             runs: ComputeRunStore(persistence: nil), sessions: service, files: FakeComputeFiles(),
             username: { "u" }, configuration: { .init(image: "img", cores: 1, ram: 1) }, registryAuth: { nil })
-        return { try await compute.stop() }
+        return { try await compute.stop(endedOnly: $0) }
     }
 
     private func makeProposal(kind: String) -> PendingProposal {
@@ -203,5 +203,35 @@ final class ComputeLifecycleToolsTests: XCTestCase {
         let applier = StopComputeApplier(stop: stopper(service), activity: activity)
         try await applier.apply(makeProposal(kind: "stop_compute"))
         XCTAssertEqual(deletedID.value, "vc-2")
+    }
+
+    /// Planned when only an ended session was there, so applied without the
+    /// person's leave: one started since must survive it.
+    @MainActor
+    func testAnEndedOnlyStopLeavesALiveSessionAlone() async throws {
+        let service = makeService()
+        let activity = AgentActivityStore(fileName: "test_stop_ended_\(UUID().uuidString).json")
+        let deleteHit = Locked(false)
+        MockURLProtocol.requestHandler = { request in
+            if request.httpMethod == "DELETE" { deleteHit.set(true) }
+            let body = "[\(self.sessionJSON(id: "vc-3", type: RunCodeContract.sessionType, name: RunCodeContract.sessionName, status: "running"))]"
+            let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (resp, Data(body.utf8))
+        }
+        let proposal = PendingProposal(
+            toolName: "stop_compute", kind: "stop_compute", summary: "test",
+            payload: try JSONEncoder().encode(StopComputeTool.Payload(ended: true)),
+            origin: .external(clientID: "test"))
+        try await StopComputeApplier(stop: stopper(service), activity: activity).apply(proposal)
+        XCTAssertFalse(deleteHit.value)
+    }
+
+    @MainActor
+    func testAnExpiredSignInIsSaidAsOne() {
+        for error in [NetworkError.unauthorized, .httpError(401, ""), .httpError(403, "")] {
+            guard case .authRequired = AppState.computeFailure(error, doing: "get_compute_state") else {
+                return XCTFail("\(error)")
+            }
+        }
     }
 }

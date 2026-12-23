@@ -39,7 +39,7 @@ from ..known_answers import case
 from ..stats import MAD_PER_SIGMA
 
 ANALYSIS = "spec_baseline"
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 NEEDS = ["numpy", "astropy"]
 
 ORDERS = range(0, 8)

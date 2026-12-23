@@ -95,14 +95,15 @@ public struct FluxUnit: Sendable, Hashable {
         let label = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let unit = PhysicalUnit.parse(label) else { return nil }
         if unit.magnitude == .ab { return .abMagnitude }
+        // A magnitude of no named system is like no other unit but one written the same.
         if unit.magnitude != nil {
-            return FluxUnit(kind: .other, scale: 1, perSolidAngle: false, label: label, otherDimensions: unit.dimensions)
+            return FluxUnit(kind: .other, scale: 1, perSolidAngle: false, label: label, otherDimensions: nil)
         }
         if unit.isRelative || (unit.dimensions == .none && unit.scale == 1) {
             return FluxUnit(kind: .relative, scale: 1, perSolidAngle: false, label: label.isEmpty ? "relative" : label,
                             otherDimensions: nil)
         }
-        let perSolidAngle = unit.dimensions.rad == -2
+        let perSolidAngle = unit.isPerSolidAngle
         let solidAngleOK = unit.dimensions.rad == 0 || perSolidAngle
         let kind: Kind
         switch unit.withoutSolidAngle {
@@ -187,7 +188,7 @@ public struct FluxUnit: Sendable, Hashable {
     public func converts(to other: FluxUnit) -> Bool {
         switch (kind, other.kind) {
         case (.relative, .relative): return true
-        case (.other, .other): return otherDimensions == other.otherDimensions
+        case (.other, .other): return sameOther(other)
         case (.relative, _), (_, .relative), (.other, _), (_, .other): return false
         default: return perSolidAngle == other.perSolidAngle
         }
@@ -199,10 +200,12 @@ public struct FluxUnit: Sendable, Hashable {
     public static func convert(_ value: Double, from: FluxUnit, to: FluxUnit, atWavelength metres: Double,
                                constants: PhysicalConstants = .codata2018) -> Double? {
         guard value.isFinite, from.converts(to: to) else { return nil }
-        if from.kind == to.kind, from.kind != .abMagnitude { return value * from.scale / to.scale }
+        if from == to { return value }
+        func finite(_ result: Double) -> Double? { result.isFinite ? result : nil }
+        if from.kind == to.kind, from.kind != .abMagnitude { return finite(value * (from.scale / to.scale)) }
         guard metres.isFinite, metres > 0,
               let fnu = from.fNu(value, metres, constants) else { return nil }
-        return to.fromFNu(fnu, metres, constants)
+        return to.fromFNu(fnu, metres, constants).flatMap(finite)
     }
 
     /// An uncertainty `sigma` on `value` of `from`, in `to`: linear for
@@ -210,17 +213,17 @@ public struct FluxUnit: Sendable, Hashable {
     public static func convertUncertainty(_ sigma: Double, of value: Double, from: FluxUnit, to: FluxUnit,
                                           atWavelength metres: Double,
                                           constants: PhysicalConstants = .codata2018) -> Double? {
-        guard sigma.isFinite, sigma >= 0,
-              let converted = convert(value, from: from, to: to, atWavelength: metres, constants: constants) else { return nil }
-        let k = 2.5 / log(10.0)
+        guard sigma.isFinite, sigma >= 0, from.converts(to: to) else { return nil }
+        // Between fluxes a σ scales as a value does, whatever the value is; between magnitudes it is itself.
         switch (from.kind == .abMagnitude, to.kind == .abMagnitude) {
-        case (false, false):
-            guard value != 0 else { return convert(sigma, from: from, to: to, atWavelength: metres, constants: constants) }
-            return abs(converted / value) * sigma
-        case (false, true): return value != 0 ? k * sigma / abs(value) : nil
-        case (true, false): return abs(converted) * sigma / k
+        case (false, false): return convert(sigma, from: from, to: to, atWavelength: metres, constants: constants)
         case (true, true): return sigma
+        default: break
         }
+        guard let converted = convert(value, from: from, to: to, atWavelength: metres, constants: constants) else { return nil }
+        let k = 2.5 / log(10.0)
+        if to.kind == .abMagnitude { return value != 0 ? k * sigma / abs(value) : nil }
+        return abs(converted) * sigma / k
     }
 
     /// The value as Fν in W m⁻² Hz⁻¹.
@@ -248,8 +251,14 @@ public struct FluxUnit: Sendable, Hashable {
         }
     }
 
+    /// Without dimensions (made by hand, or a magnitude) an `.other` unit is only the one written the same.
+    private func sameOther(_ other: FluxUnit) -> Bool {
+        otherDimensions == other.otherDimensions && (otherDimensions != nil || label == other.label)
+    }
+
     public static func == (a: FluxUnit, b: FluxUnit) -> Bool {
-        a.kind == b.kind && a.scale == b.scale && a.perSolidAngle == b.perSolidAngle && a.otherDimensions == b.otherDimensions
+        a.kind == b.kind && a.scale == b.scale && a.perSolidAngle == b.perSolidAngle
+            && (a.kind != .other || a.sameOther(b))
     }
 
     public func hash(into hasher: inout Hasher) {

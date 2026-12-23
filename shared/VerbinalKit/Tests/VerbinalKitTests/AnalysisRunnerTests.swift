@@ -210,8 +210,8 @@ final class AnalysisRunnerTests: XCTestCase {
     /// A run kept before plan 68 is found again: without the unit, the key is
     /// the one the code made before it could say one.
     func testAKeyWithoutTheUnitIsTheOneMadeBefore() throws {
-        // Made by the code at 07b99806 for this call at version 1.1.0; bump updates the key (1.2.0).
-        let before = "af666866ae1d44c37640d79281a89e0f35d2e9fcba56e539375c402a5b7eea8c"
+        // Made by the code at 07b99806 for this call at version 1.1.0; bump updates the key (1.3.0).
+        let before = "92f4c8be17d8f6952b4bb5b5b0dea8747c307e4f172e72a03017948a29ef0ed1"
         let call = try AnalysisRunner.call(for: request(["centres": .array([.double(6563)])]), of: fit, runID: "a")
         XCTAssertNil(call.parametersUnit)
         XCTAssertEqual(AnalysisRunner.cacheKey(of: call), before)
@@ -332,7 +332,7 @@ final class AnalysisRunnerTests: XCTestCase {
         XCTAssertEqual(envelope.timing?.seconds, 1.8)
 
         let failed = try JSONDecoder().decode(AnalysisEnvelope.self, from: Data(#"""
-        { "analysis": "spec_fit_line_profile", "version": "1.2.0", "status": "packageChanged",
+        { "analysis": "spec_fit_line_profile", "version": "1.3.0", "status": "packageChanged",
           "problem": { "code": "packageChanged", "text": "recipes/fit.py is not what the manifest says." } }
         """#.utf8))
         XCTAssertEqual(failed.values, [:])
@@ -379,5 +379,58 @@ final class AnalysisRunnerTests: XCTestCase {
         let id = AnalysisRunner.runID(at: Date(timeIntervalSince1970: 1_794_200_000))
         XCTAssertNotNil(id.range(of: #"^\d{8}-\d{6}-[0-9a-f]{4}$"#, options: .regularExpression), id)
         XCTAssertTrue(id.hasPrefix("20261109-0453"), id)
+    }
+
+    func testAResultWithNumbersThatAreNoneOrUnitsLeftOutBreaksTheContract() throws {
+        var envelope = FixtureEngine.holding(try AnalysisRunner.call(for: request(), of: fit, runID: "r"))
+        envelope.values["centre_2"] = .init(value: 1)
+        envelope.series["model"] = .init(x: [0, .nan], y: [0, 1])
+        envelope.timing = .init(seconds: .infinity)
+        XCTAssertEqual(envelope.problems(for: fit), [
+            "centre_2 has no unit",
+            "series model holds a number that is not finite",
+            "its time is not a finite number ≥ 0",
+        ])
+        for path in ["products/.", "products/./a", "products/a\nb", "products\\a", "products/a\u{0}"] {
+            XCTAssertFalse(AnalysisEnvelope.isProductPath(path), path)
+        }
+    }
+
+    func testAWholeNumberTooLargeIsOutOfRangeNotAFraction() throws {
+        let components = try XCTUnwrap(fit.parameter("components"))
+        for large in [JSONValue.int(.max), .double(1e18), .double(1e300)] {
+            XCTAssertEqual(components.checked(large), .failure(.outOfRange(lower: 1, upper: 3)), "\(large)")
+        }
+    }
+
+    func testAnEmptyParametersUnitIsNone() throws {
+        let call = try AnalysisRunner.call(
+            for: AnalysisRequest(analysis: fit.id, inputs: [source], parameters: ["centres": .array([.double(6563)])],
+                                 parametersUnit: " "),
+            of: AnalysisDescriptor(id: fit.id, version: fit.version, title: fit.title, summary: fit.summary, method: fit.method,
+                                   area: fit.area, engine: fit.engine, inputs: .oneSpectrum, parameters: fit.parameters,
+                                   outputs: fit.outputs, usualSeconds: fit.usualSeconds),
+            runID: "r")
+        XCTAssertNil(call.parametersUnit)
+    }
+
+    func testACancelledRequestIsACancellationNotAFailure() async {
+        let engine = FixtureEngine(kind: .canfar, answer: { _ in throw URLError(.cancelled) })
+        let runner = runner([engine])
+        let failure = await failure { () async throws(AnalysisFailure) in try await runner.run(request()) }
+        XCTAssertEqual(failure, .cancelled)
+    }
+
+    func testARunIdIsItsTimeInUTCAndTheMemoryCacheKeepsOnlySoMany() async throws {
+        XCTAssertTrue(AnalysisRunner.runID(at: Date(timeIntervalSince1970: 1_794_200_000.9)).hasPrefix("20261109-045320-"))
+        let cache = AnalysisMemoryCache(capacity: 2)
+        let call = try AnalysisRunner.call(for: request(), of: fit, runID: "r")
+        for key in ["a", "b", "c"] {
+            await cache.keep(AnalysisRun(call: call, cacheKey: key, startedAt: Date(), finishedAt: Date(),
+                                         envelope: FixtureEngine.holding(call)))
+        }
+        let a = await cache.run(for: "a"), c = await cache.run(for: "c")
+        XCTAssertNil(a)
+        XCTAssertNotNil(c)
     }
 }

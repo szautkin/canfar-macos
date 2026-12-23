@@ -87,8 +87,12 @@ public struct PhotometryTable: Sendable, Equatable {
     /// Magnitude columns whose name says AB.
     static let abNames = ["abmag", "ab_mag", "mag_ab", "ab"]
     static let vegaNames = ["vegamag", "vega_mag", "mag_vega"]
-    static let errorNames = ["error", "err", "flux_err", "flux_error", "e_flux", "sigma", "uncertainty", "unc",
-                             "mag_err", "e_mag", "magerr", "sed_eflux"]
+    /// An error column's names: of the values' own kind, else one that says neither.
+    static let fluxErrorNames = ["flux_err", "flux_error", "e_flux", "sed_eflux"]
+    static let magnitudeErrorNames = ["mag_err", "e_mag", "magerr"]
+    static let errorNames = ["error", "err", "sigma", "uncertainty", "unc"]
+    private static let columnNames = Set(bandNames + spectralNames + fluxNames + magnitudeNames + vegaNames
+                                         + errorNames + fluxErrorNames + magnitudeErrorNames)
 
     /// Whether `text` is laid out as photometry rather than a spectrum: it
     /// names a band column, or magnitudes.
@@ -128,7 +132,7 @@ public struct PhotometryTable: Sendable, Equatable {
         let magnitudeIndex = index(magnitudeNames)
         guard let valueIndex = index(fluxNames) ?? magnitudeIndex else { throw .noColumns }
         let isMagnitude = index(fluxNames) == nil
-        let errorIndex = index(errorNames)
+        let errorIndex = index(isMagnitude ? magnitudeErrorNames : fluxErrorNames) ?? index(errorNames)
         let bandIndex = index(bandNames)
 
         var assumptions: [String] = []
@@ -139,9 +143,10 @@ public struct PhotometryTable: Sendable, Equatable {
         let fluxUnit: FluxUnit
         var magnitudes: SourceFacts.Origin?
         if isMagnitude {
-            if valueName.lowercased().contains("vega") { throw .vegaMagnitudes }
+            let unitText = ecsvUnits[valueName] ?? TextSpectrumReader.unitInName(valueName)
+            if [valueName, unitText ?? ""].contains(where: { $0.lowercased().contains("vega") }) { throw .vegaMagnitudes }
             // AB by its name or its unit; else only by the person's word.
-            let unit = (ecsvUnits[valueName] ?? TextSpectrumReader.unitInName(valueName)).flatMap(PhysicalUnit.parse)
+            let unit = unitText.flatMap(PhysicalUnit.parse)
             if unit?.magnitude == .ab || abNames.contains(TextSpectrumReader.bareName(valueName)) {
                 magnitudes = .read
             } else if said.magnitudes == .ab {
@@ -166,9 +171,11 @@ public struct PhotometryTable: Sendable, Equatable {
             var flux = value
             if isMagnitude {
                 flux = 3631 * pow(10, -0.4 * value)
-                error = error.map { flux * 0.4 * log(10) * $0 }
+                // A "no value" magnitude (-999) is no flux, and neither is its σ.
+                error = error.map { flux * 0.4 * log(10) * $0 }.flatMap { $0.isFinite ? $0 : nil }
+                guard flux.isFinite else { continue }
             }
-            let band = bandIndex.map { row[$0].trimmingCharacters(in: CharacterSet(charactersIn: "\"' ")) }
+            let band = bandIndex.map { unquoted(row[$0]) }
             points.append(Point(band: band?.isEmpty == false ? band : nil, spectral: spectral, flux: flux, sigma: error))
         }
         guard points.count >= 2 else { throw .tooFewPoints(points.count) }
@@ -211,27 +218,53 @@ public struct PhotometryTable: Sendable, Equatable {
     }
 
     private static func isColumnName(_ field: String) -> Bool {
-        let name = TextSpectrumReader.bareName(field)
-        return (bandNames + spectralNames + fluxNames + magnitudeNames + vegaNames + errorNames).contains(name)
+        columnNames.contains(TextSpectrumReader.bareName(field))
     }
 
-    /// Fields, a quoted one kept whole ("2MASS J").
+    /// A band's name without the single quotes around it; one of its own stays (g').
+    private static func unquoted(_ field: String) -> String {
+        let text = field.trimmingCharacters(in: .whitespaces)
+        guard text.count >= 2, text.hasPrefix("'"), text.hasSuffix("'") else { return text }
+        return String(text.dropFirst().dropLast())
+    }
+
+    /// Fields, a quoted one kept whole ("2MASS J"), its doubled quotes one.
     static func fieldsOf(_ line: String) -> [String] {
-        let separator: Character? = line.contains(",") ? "," : line.contains("\t") ? "\t" : nil
+        var outside = "", quoted = false
+        for character in line {
+            if character == "\"" { quoted.toggle() } else if !quoted { outside.append(character) }
+        }
+        let separator: Character? = outside.contains(",") ? "," : outside.contains("\t") ? "\t" : nil
+        let characters = Array(line)
         var fields: [String] = []
         var current = ""
-        var quoted = false
-        for character in line {
-            if character == "\"" { quoted.toggle(); continue }
-            let splits = separator.map { character == $0 } ?? character.isWhitespace
-            if splits, !quoted {
-                if separator != nil || !current.isEmpty { fields.append(current.trimmingCharacters(in: .whitespaces)) }
-                current = ""
+        var wasQuoted = false
+        quoted = false
+        var at = 0
+        func end() {
+            // Between separators an empty field is a field; between spaces only "" is.
+            if separator != nil || wasQuoted || !current.isEmpty { fields.append(current.trimmingCharacters(in: .whitespaces)) }
+            current = ""
+            wasQuoted = false
+        }
+        while at < characters.count {
+            let character = characters[at]
+            if character == "\"" {
+                if quoted, at + 1 < characters.count, characters[at + 1] == "\"" {
+                    current.append(character)
+                    at += 1
+                } else {
+                    quoted.toggle()
+                    wasQuoted = true
+                }
+            } else if !quoted, separator.map({ character == $0 }) ?? character.isWhitespace {
+                end()
             } else {
                 current.append(character)
             }
+            at += 1
         }
-        if separator != nil || !current.isEmpty { fields.append(current.trimmingCharacters(in: .whitespaces)) }
+        end()
         return fields
     }
 }

@@ -22,15 +22,18 @@ public struct AnalysisParameter: Sendable, Equatable {
     /// A number with no default that a run can go without (plan 66: moments'
     /// rms): given nothing, it is nothing (`null`), not missing.
     public let optional: Bool
+    /// A number that means nothing at zero or below (a noise level): refused before the run.
+    public let aboveZero: Bool
 
     public init(_ name: String, _ title: String, _ kind: Kind, help: String, suggested: Suggestion? = nil,
-                optional: Bool = false) {
+                optional: Bool = false, aboveZero: Bool = false) {
         self.name = name
         self.title = title
         self.kind = kind
         self.help = help
         self.suggested = suggested
         self.optional = optional
+        self.aboveZero = aboveZero
     }
 
     /// A value a viewer offers before the person types one.
@@ -102,7 +105,7 @@ public struct AnalysisParameter: Sendable, Equatable {
         var said: String? {
             switch self {
             case .none: nil
-            case .spectral: "in the band's spectral unit"
+            case .spectral: "in the spectral unit the viewer shows"
             case .fixed(let unit): "in \(unit)"
             }
         }
@@ -118,7 +121,7 @@ public struct AnalysisParameter: Sendable, Equatable {
         }
     }
 
-    /// Whether a run can go without it being given.
+    /// Whether it must be given: it has no default, and a run cannot go without it.
     public var isRequired: Bool {
         if optional { return false }
         return switch kind {
@@ -158,12 +161,12 @@ public struct AnalysisParameter: Sendable, Equatable {
             case .outOfRange(let lower, let upper): "must be from \(Self.format(lower)) to \(Self.format(upper))"
             case .notAnOption(let options): "must be one of \(options.joined(separator: ", "))"
             case .tooMany(let max): "takes at most \(max)"
-            case .unknown(let takes): "is not one of its parameters (\(takes.joined(separator: ", ")))"
+            case .unknown(let takes): "is not one of its parameters (\(takes.isEmpty ? "it takes none" : takes.joined(separator: ", ")))"
             }
         }
 
         static func format(_ number: Double) -> String {
-            number == number.rounded() && abs(number) < 1e15 ? String(Int(number)) : String(number)
+            number.wholeText ?? String(number)
         }
     }
 
@@ -176,16 +179,20 @@ public struct AnalysisParameter: Sendable, Equatable {
         switch kind {
         case .number(_, let range, _):
             guard let number = given.number, number.isFinite else { return .failure(.notA("a number")) }
+            if aboveZero, number <= 0 { return .failure(.notA("a number above 0")) }
             if let range, !range.contains(number) {
                 return .failure(.outOfRange(lower: range.lowerBound, upper: range.upperBound))
             }
             return .success(.double(number))
         case .integer(let range, _):
-            guard let number = given.number, number == number.rounded(), abs(number) < 1e15 else {
-                return .failure(.notA("a whole number"))
+            let whole: Int?
+            switch given {
+            case .int(let value): whole = value
+            case .double(let value) where value.isFinite && value == value.rounded(): whole = Int(exactly: value)
+            default: return .failure(.notA("a whole number"))
             }
-            let whole = Int(number)
-            guard range.contains(whole) else {
+            // Too large for an `Int` is out of any range, not a fraction.
+            guard let whole, range.contains(whole) else {
                 return .failure(.outOfRange(lower: Double(range.lowerBound), upper: Double(range.upperBound)))
             }
             return .success(.int(whole))
@@ -225,15 +232,20 @@ public struct AnalysisParameter: Sendable, Equatable {
     public var schemaProperty: JSONValue {
         var property: [String: JSONValue] = [:]
         var said = help
+        func say(_ unit: Unit) {
+            if let unit = unit.said { said += " \(unit.prefix(1).uppercased() + unit.dropFirst())." }
+        }
         switch kind {
         case .number(let unit, let range, let value):
+            // One type, even where null leaves it out: some clients refuse a list of types, and with it every tool.
             property["type"] = .string("number")
+            if aboveZero { property["exclusiveMinimum"] = .int(0) }
             if let range {
                 property["minimum"] = .double(range.lowerBound)
                 property["maximum"] = .double(range.upperBound)
             }
             if let value { property["default"] = .double(value) }
-            if let unit = unit.said { said += " \(unit.prefix(1).uppercased() + unit.dropFirst())." }
+            say(unit)
         case .integer(let range, let value):
             property["type"] = .string("integer")
             property["minimum"] = .int(range.lowerBound)
@@ -250,13 +262,13 @@ public struct AnalysisParameter: Sendable, Equatable {
             property["type"] = .string("array")
             property["items"] = .object(["type": .string("number")])
             property["maxItems"] = .int(max)
-            if let unit = unit.said { said += " \(unit.prefix(1).uppercased() + unit.dropFirst())." }
+            say(unit)
         case .ranges(let unit, let max):
             property["type"] = .string("array")
             property["items"] = .object(["type": .string("array"), "items": .object(["type": .string("number")]),
                                          "minItems": .int(2), "maxItems": .int(2)])
             property["maxItems"] = .int(max)
-            if let unit = unit.said { said += " \(unit.prefix(1).uppercased() + unit.dropFirst())." }
+            say(unit)
         }
         // Where a value can be had (plan 68 T5): taken as the form fills it, unless given — null leaves it out.
         if case .fromRun(let analysis, let value, let rule)? = suggested {
@@ -264,6 +276,13 @@ public struct AnalysisParameter: Sendable, Equatable {
         }
         property["description"] = .string(said)
         return .object(property)
+    }
+}
+
+extension Double {
+    /// A whole number as one is written, "400" for 400.0; nil for any other.
+    var wholeText: String? {
+        self == rounded() && abs(self) < 1e15 ? String(Int(self)) : nil
     }
 }
 

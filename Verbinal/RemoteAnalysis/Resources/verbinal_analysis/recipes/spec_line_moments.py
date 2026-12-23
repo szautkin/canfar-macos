@@ -58,7 +58,7 @@ from ..known_answers import case
 from ..stats import FWHM_PER_SIGMA
 
 ANALYSIS = "spec_line_moments"
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 NEEDS = ["numpy", "astropy"]
 
 #: Channels a window needs.

@@ -68,6 +68,25 @@ final class ProjectMemberToolsTests: XCTestCase {
         return (kept.publisherID, spectrum)
     }
 
+    // MARK: - New Project with It
+
+    func testANewProjectWithAFileOpensItAndAsksAndAnUnreadableOneDoesNot() async throws {
+        let state = AppState()
+        defer { state.projectSession.closeProject() }
+        let bad = folder.appendingPathComponent("nothing.csv")
+        try Data("not a spectrum".utf8).write(to: bad)
+        do {
+            try await state.startProject(with: SpecSourceFile(url: bad))
+            XCTFail("an unreadable file must be refused")
+        } catch {}
+        XCTAssertFalse(state.remoteAnalysis.newProjectPresented)
+
+        let good = try spectrumFile("good.csv")
+        try await state.startProject(with: SpecSourceFile(url: good))
+        XCTAssertTrue(state.remoteAnalysis.newProjectPresented)
+        XCTAssertEqual(state.analysisWorkspace.openFiles.map(\.url.lastPathComponent), ["good.csv"])
+    }
+
     // MARK: - The tools there are (D4)
 
     func testTheProjectToolsHaveTheirGenericNames() {

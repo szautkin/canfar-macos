@@ -26,20 +26,21 @@ struct ComputeRunDetail: Encodable, Sendable, Equatable {
     let timeoutSeconds: Int
     /// The image the code ran on; absent for runs from before it was kept.
     let image: String?
+    let analysis: ComputeRunAnalysis?
     let code: String
 
     init(_ run: ComputeRun) {
-        let iso = ISO8601DateFormatter()
         executionId = run.id
         author = run.author.rawValue
         language = run.language
-        submittedAt = iso.string(from: run.submittedAt)
+        submittedAt = run.submittedAt.formatted(.iso8601)
         status = run.state
         exitCode = run.exitCode
         durationMs = run.durationMs
-        finishedAt = run.finishedAt.map(iso.string(from:))
+        finishedAt = run.finishedAt.map { $0.formatted(.iso8601) }
         timeoutSeconds = run.timeoutSeconds
         image = run.image
+        analysis = ComputeRunAnalysis(run)
         code = run.code
     }
 }
@@ -86,9 +87,9 @@ struct GetComputeViewTool: JSONReadTool {
         """#
     )
 
-    let view: @Sendable () async -> ComputeScreenView
+    let view: @Sendable () async throws -> ComputeScreenView
 
-    func handle(_ args: EmptyArgs, context: AIToolContext) async throws -> ComputeScreenView { await view() }
+    func handle(_ args: EmptyArgs, context: AIToolContext) async throws -> ComputeScreenView { try await view() }
 }
 
 // MARK: - show_compute_run

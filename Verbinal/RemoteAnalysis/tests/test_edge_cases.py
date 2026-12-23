@@ -19,7 +19,7 @@ import unittest
 import unittest.mock
 
 import support
-from verbinal_analysis import envelope, inputs, integrity, known_answers
+from verbinal_analysis import envelope, frames, inputs, integrity, known_answers
 
 try:
     import numpy
@@ -284,6 +284,28 @@ class RecipeEdgeTests(Folder):
         x = numpy.repeat([1.0, 2.0, 3.0], 20)
         self.refused("band", spec_normalize_continuum.normalize_continuum, x, numpy.ones(60), None, spacing=10)
 
+
+class FrameEdgeTests(unittest.TestCase):
+    PLACED = {"ra": "150.0", "dec": "2.0", "latitude": "19.8", "longitude": "-155.5"}
+
+    def test_the_modules_own_word_for_uncorrected_is_no_frame(self):
+        for word in ("observed", "as observed", "OBSERVED"):
+            self.assertEqual(frames.correction({"frame": word}, "none"), (0.0, frames.OBSERVED), word)
+
+    def test_a_time_or_place_that_does_not_read_leaves_it_as_observed(self):
+        for wrong in ({"date_obs": "TBD"}, {"mjd": float("nan")}, {"mjd": 60000.0, "dec": "north"},
+                      {"mjd": 60000.0, "latitude": 190.0}):
+            observation = dict(self.PLACED)
+            observation.update(wrong)
+            if HAVE_NUMBERS or "date_obs" not in wrong:
+                self.assertIsNone(frames.barycentric(observation), wrong)
+
+    @unittest.skipUnless(HAVE_NUMBERS, "numpy and astropy")
+    def test_padding_and_the_ultraviolet_raise_no_warning(self):
+        with numpy.errstate(all="raise"):
+            out = frames.air_to_vacuum([0.0, 876.7, 1602.8, float("nan"), 6562.79])
+        self.assertEqual(list(out[:3]), [0.0, 876.7, 1602.8])
+        self.assertAlmostEqual(out[4], 6564.61, delta=0.013)  # the known answer's
 
 if __name__ == "__main__":
     unittest.main()

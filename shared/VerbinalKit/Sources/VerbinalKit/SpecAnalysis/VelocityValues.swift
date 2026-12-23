@@ -21,9 +21,12 @@ public enum VelocityValues {
 
     /// `value` (± `sigma`) of `unit` as `kind` on the velocity axis
     /// `velocity`; an interval at `at` (in `unit`). Nil when it cannot be
-    /// placed: an interval with no place, or a value off the axis.
+    /// placed: an interval with no place, or a value off the axis. A σ that
+    /// is no spread is dropped.
     public static func converted(_ value: Double, sigma: Double?, as kind: Kind, at: Double?,
                                  from unit: SpectralUnit, to velocity: SpectralUnit) -> (value: Double, sigma: Double?)? {
+        guard value.isFinite else { return nil }
+        let sigma = sigma.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
         switch kind {
         case .position:
             guard let v = SpectralUnit.convert(value, from: unit, to: velocity) else { return nil }
@@ -37,10 +40,13 @@ public enum VelocityValues {
 
     /// dv/dx at `x`: km/s per one of `unit`, by central difference.
     static func derivative(at x: Double, from unit: SpectralUnit, to velocity: SpectralUnit) -> Double? {
+        if unit == velocity { return 1 }
         // A step of 10⁻⁵ of x: exact for the radio convention's straight line, and rounding stays far below a part in 10⁹.
-        let h = max(abs(x), 1e-30) * 1e-5
+        // From a velocity axis, whose x may be 0, 1 km/s: a smaller one is lost in rounding the wavelength it stands for.
+        let h = unit.dimension == .velocity ? 1 : max(abs(x), 1e-30) * 1e-5
         guard let a = SpectralUnit.convert(x - h, from: unit, to: velocity),
               let b = SpectralUnit.convert(x + h, from: unit, to: velocity) else { return nil }
-        return (b - a) / (2 * h)
+        let slope = (b - a) / (2 * h)
+        return slope.isFinite ? slope : nil
     }
 }

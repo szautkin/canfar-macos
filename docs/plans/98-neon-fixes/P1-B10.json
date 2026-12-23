@@ -1,0 +1,398 @@
+{
+ "batch": "P1-B10",
+ "findings": [
+  {
+   "id": "NR-P1-020",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/AnalysisCaution.swift",
+   "title": "AnalysisBand.range(in:) fails on velocity-axis (\"km / s\") bands, breaking cautions, refusals, and runs on velocity spectra",
+   "status": "fixed",
+   "note": "A velocity spectrum's own 'km / s' parsed as no unit, so every band check was skipped and CanfarEngine refused its bands; on a velocity axis that text is now that axis.",
+   "tests": [
+    "AnalysisCautionTests.testAVelocityBandIsItsSpectrumsOwnKmPerSecond"
+   ]
+  },
+  {
+   "id": "NR-P1-021",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/MeasuredText.swift",
+   "title": "MeasuredText.rounded fatally crashes with Int(±infinity) on extreme value/sigma ratios or subnormal Doubles",
+   "status": "fixed",
+   "note": "Far-apart or subnormal value and sigma trapped in Int(log10); exponents now come from formatted text, scaling is in two steps, and a sigma under 1e-15 of the value is said on its own.",
+   "tests": [
+    "MeasuredTextTests.testExtremesAreSaidWithoutATrap"
+   ]
+  },
+  {
+   "id": "NR-P1-039",
+   "severity": "S1",
+   "category": "SEC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/AnalysisPython.swift",
+   "title": "Unescaped newlines in run.id, run.version, or band.unit enable Python code injection in generated scripts",
+   "status": "fixed",
+   "note": "Values from a run's record in comments lose line breaks, control characters and ':' '=' (a first-line 'coding:' could change the source encoding).",
+   "tests": [
+    "AnalysisPythonTests.testNothingInARunsRecordRunsAsCode"
+   ]
+  },
+  {
+   "id": "NR-P1-143",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/AnalysisCaution.swift",
+   "title": "noErrorColumn treats explicit JSONValue.null and non-positive rms as provided errors, suppressing the caution",
+   "status": "fixed",
+   "note": "A null or non-positive rms hid noErrorColumn; only a finite rms > 0 does now.",
+   "tests": [
+    "AnalysisCautionTests.testARmsThatIsNoneDoesNotHideTheMissingErrors"
+   ]
+  },
+  {
+   "id": "NR-P1-144",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/AnalysisCaution.swift",
+   "title": "Unchecked ClosedRange construction on reversed AnalysisBand or NaN range endpoints fatally crashes cautions/refusals",
+   "status": "fixed",
+   "note": "Ranges are built low-first through AnalysisBand.span, NaN window ends are skipped, and the force unwraps are gone.",
+   "tests": [
+    "AnalysisCautionTests.testAReversedBandIsTakenLowFirstAndDoesNotTrap"
+   ]
+  },
+  {
+   "id": "NR-P1-145",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/AnalysisCaution.swift",
+   "title": "mixedCorrections emits a no-op or misleading sayCorrected remedy for unrecognized or mixed frame names",
+   "status": "fixed",
+   "note": "sayCorrected is offered only when the framed spectra agree on a heliocentric or barycentric frame."
+  },
+  {
+   "id": "NR-P1-146",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/AnalysisDescriptor.swift",
+   "title": "spectralValues silently retains unconverted values in the old unit when SpectralUnit.convert fails",
+   "status": "fixed",
+   "note": "A window converts both ends or neither, and refusals() now stops a run whose spectral value has no place on the data's axis (new code valueNotOnAxis). spectralValues keeps what was typed so the form loses nothing.",
+   "tests": [
+    "AnalysisCautionTests.testACentreWithNoPlaceOnTheDataAxisStopsTheRun"
+   ]
+  },
+  {
+   "id": "NR-P1-147",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/AnalysisEnvelope.swift",
+   "title": "AnalysisEnvelope.problems(for:) skips series/timing finiteness checks and unit checks for optional or component 2+ outputs",
+   "status": "fixed",
+   "note": "Non-finite series and timing are refused, and every present value with a unit kind (optional and per-component too) must say its unit.",
+   "tests": [
+    "AnalysisRunnerTests.testAResultWithNumbersThatAreNoneOrUnitsLeftOutBreaksTheContract"
+   ]
+  },
+  {
+   "id": "NR-P1-148",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/AnalysisParameter.swift",
+   "title": "Unit.spectral.said hardcodes stale \"in the band's spectral unit\" wording contradicting tool unit handling",
+   "status": "fixed",
+   "note": "The schema now says 'in the spectral unit the viewer shows'. The one test line that asserted the old, wrong wording was corrected.",
+   "tests": [
+    "AnalysisCatalogTests.testAParameterTakesItsValueTheWayItSaysAndFillsItsDefault"
+   ]
+  },
+  {
+   "id": "NR-P1-149",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/AnalysisParameter.swift",
+   "title": "schemaProperty disallows null in JSON Schema type for optional parameters whose description says \"null leaves it out\"",
+   "status": "by-design",
+   "note": "The server takes null whatever the schema says, and the description says null leaves it out. A list of types would be the only one in the tool list, and some MCP clients refuse it, and with it every tool.",
+   "tests": [
+    "AnalysisCatalogTests"
+   ]
+  },
+  {
+   "id": "NR-P1-150",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/AnalysisPython.swift",
+   "title": "Generated Python script emits undefined `sources` or wrong target unit for observations/absoluteAxis combinations",
+   "status": "fixed",
+   "note": "One-spectrum scripts pass [spectrum.observation], absoluteAxis converts spectral values to u.AA, and an empty unit emits no Quantity. No shipped descriptor reaches the first two yet; x_unit None is left, as Verbinal's inputs always carry a unit."
+  },
+  {
+   "id": "NR-P1-151",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/AnalysisRemedy.swift",
+   "title": "AnalysisRemedy.problems(for:) accepts run-only no-ops and fails to validate band bounds, facts, and leaveOut",
+   "status": "fixed",
+   "note": "Run-again alone, a bad band, facts of nothing and leaveOut on a one-source analysis are refused; the shipped recipes send none of these.",
+   "tests": [
+    "AnalysisCautionTests.testARemedyThatCouldNotApplyBreaksTheContract"
+   ]
+  },
+  {
+   "id": "NR-P1-152",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/AnalysisResultTable.swift",
+   "title": "CSV/ECSV/TSV quoting misses Swift CRLF grapheme clusters, CR, ECSV newlines, and leading '#'",
+   "status": "fixed",
+   "note": "CSV quotes by scalar (CRLF too); TSV and ECSV cells are kept on one line, and ECSV quotes a leading '#'.",
+   "tests": [
+    "AnalysisResultTableTests.testACellThatWouldBreakItsRowIsQuotedOrKeptOnOneLine"
+   ]
+  },
+  {
+   "id": "NR-P1-153",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/AnalysisResultTable.swift",
+   "title": "AnalysisResultTable.runs risks duplicate column names and mis-typed ECSV float64 columns on parameter/output name collision",
+   "status": "fixed",
+   "note": "Columns carry their type, and a parameter named as another column is written parameter_<name>."
+  },
+  {
+   "id": "NR-P1-154",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/AnalysisRunner.swift",
+   "title": "AnalysisRunner.run misclassifies cancelled non-CancellationError throws (e.g. URLError.cancelled) as engineFailed",
+   "status": "fixed",
+   "note": "URLError.cancelled or a cancelled task now ends as cancelled, not engineFailed.",
+   "tests": [
+    "AnalysisRunnerTests.testACancelledRequestIsACancellationNotAFailure"
+   ]
+  },
+  {
+   "id": "NR-P1-155",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/MeasuredText.swift",
+   "title": "MeasuredText.said scales by abs(value) alone, mangling near-zero measurements (0.00005 ± 0.5) and emitting × 10⁰",
+   "status": "fixed",
+   "note": "The power of ten comes from the larger of |value| and sigma (0.00005 +/- 0.5 reads 0.00 +/- 0.50) and x10^0 is never written.",
+   "tests": [
+    "MeasuredTextTests.testAValueNearZeroTakesItsPowerFromItsSigma"
+   ]
+  },
+  {
+   "id": "NR-P1-156",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/MeasuredText.swift",
+   "title": "MeasuredText.figures leaks e-notation (\"1e+06\") and rounding boundaries produce unnormalized \"10.0 × 10ⁿ\" / 3-sig-fig σ",
+   "status": "fixed",
+   "note": "Exponents are taken after rounding to the figures shown: 0.0996 reads 0.10, 9.96e-5 reads 1.0 x 10^-4, 999999.9 is never 1e+06.",
+   "tests": [
+    "MeasuredTextTests.testRoundingUpToAPowerOfTenKeepsItsFiguresAndNotation"
+   ]
+  },
+  {
+   "id": "NR-P1-247",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/AnalysisEnvelope.swift",
+   "title": "isProductPath allows \"products/.\" and control chars, and runs only after CanfarEngine writes products to Mac",
+   "status": "fixed",
+   "note": "isProductPath refuses '.', backslashes and control characters, is public, and CanfarEngine.bringBack asks it before fetching or writing.",
+   "tests": [
+    "AnalysisRunnerTests.testAResultWithNumbersThatAreNoneOrUnitsLeftOutBreaksTheContract"
+   ]
+  },
+  {
+   "id": "NR-P1-260",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/FixtureEngine.swift",
+   "title": "Test-only FixtureEngine actor is shipped in the production VerbinalKit library target",
+   "status": "needs-lead",
+   "note": "VerbinalTests (app) uses FixtureEngine too, so moving it needs a new library product (e.g. VerbinalKitTestSupport depending on VerbinalKit) in Package.swift, linked by VerbinalKitTests and by the app test target in project.yml, then xcodegen, and imports in about a dozen test files."
+  },
+  {
+   "id": "NR-P1-313",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/AnalysisCaution.swift",
+   "title": "notOnOneAxis embeds untranslated English prose in localized refusal args and misattributes skipped spectra[0]",
+   "status": "fixed",
+   "note": "The English 'the spectra before it' became its own translated wording (noSharedStretch.several, same code); skipped spectra no longer count and the unit is the first contributor's.",
+   "tests": [
+    "AnalysisCautionTests.testSpectraApartFromSeveralBeforeThemAreSaidSo"
+   ]
+  },
+  {
+   "id": "NR-P1-314",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/AnalysisDescriptor.swift",
+   "title": "Reach.observed(upTo:) can trap on inverted ClosedRange if leastZ <= -1 or bounds are non-finite",
+   "status": "fixed",
+   "note": "Only compile-time descriptors make a Reach; AnalysisCatalog.problems now checks rest > 0 and leastZ > -1."
+  },
+  {
+   "id": "NR-P1-315",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/AnalysisParameter.swift",
+   "title": "checked(.integer) round-trips .int through Double and reports large whole numbers as \"not a whole number\"",
+   "status": "fixed",
+   "note": "Integers are checked without going through Double; too large is outOfRange.",
+   "tests": [
+    "AnalysisRunnerTests.testAWholeNumberTooLargeIsOutOfRangeNotAFraction"
+   ]
+  },
+  {
+   "id": "NR-P1-316",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/AnalysisResultTable.swift",
+   "title": "AnalysisResultTable.text(_:) flattens nested .ranges arrays with the same ';' separator, losing pair boundaries",
+   "status": "fixed",
+   "note": "Nested lists write as a..b;c..d. testARunWithoutABandSaysTheUnitOfItsWindows asserted the ambiguous 654.5;656.0 and was corrected.",
+   "tests": [
+    "AnalysisResultTableTests.testAListOfWindowsKeepsItsPairs"
+   ]
+  },
+  {
+   "id": "NR-P1-317",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/AnalysisRunner.swift",
+   "title": "AnalysisRunner.call accepts empty string parametersUnit, breaking astropy unit conversion and cache keys",
+   "status": "fixed",
+   "note": "A blank parametersUnit is nil.",
+   "tests": [
+    "AnalysisRunnerTests.testAnEmptyParametersUnitIsNone"
+   ]
+  },
+  {
+   "id": "NR-P1-318",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/AnalysisSchema.swift",
+   "title": "AnalysisSchema.texts(of:) omits ProductSpectrum.name from localization completeness coverage",
+   "status": "fixed",
+   "note": "Header cells are escaped like body cells. ProductSpectrum.name is read nowhere in the app or kit (only column is), so it is not user-visible and was not added to the translation texts."
+  },
+  {
+   "id": "NR-P1-319",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/FixtureEngine.swift",
+   "title": "FixtureEngine.holding(_:) assigns synthetic sigma 0.1 even to outputs declaring hasSigma == false",
+   "status": "fixed",
+   "note": "The fixture gives sigma only where the output has one and a unit kind other than none."
+  },
+  {
+   "id": "NR-P1-320",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/MeasuredText.swift",
+   "title": "MeasuredText.unit fails on velocity unit IDs and has unreachable dead .nuFnuCGS fallback logic",
+   "status": "fixed",
+   "note": "A velocity unit's id reads km/s (only velocity ids: unit(withID:) would turn 'A' into Å), and the dead flux branches are gone.",
+   "tests": [
+    "MeasuredTextTests.testAVelocityUnitsIdIsSaidAsKmPerSecond"
+   ]
+  },
+  {
+   "id": "NR-P1-388",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/AnalysisCaution.swift",
+   "title": "offZero copies and O(N log N)-sorts already-sorted single-segment spectra synchronously on @MainActor",
+   "status": "fixed",
+   "note": "A single segment is no longer sorted again. The linear copy and the second error-usability pass stay: both are O(n) and sharing them would add state."
+  },
+  {
+   "id": "NR-P1-389",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/AnalysisPython.swift",
+   "title": "AnalysisPython.literal allocates a JSONEncoder per string and is duplicated in AnalysisRunFolder.swift",
+   "status": "fixed",
+   "note": "Strings are escaped by a scalar pass with the same output as JSONEncoder; AnalysisRunFolder.literal and the spectral-parameter predicate are shared.",
+   "tests": [
+    "AnalysisPythonTests.testNothingInARunsRecordRunsAsCode"
+   ]
+  },
+  {
+   "id": "NR-P1-390",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/AnalysisRequest.swift",
+   "title": "AnalysisRun.data() and decoded(from:) allocate new ISO8601DateFormatter instances for every date field",
+   "status": "fixed",
+   "note": "Two formatters are made once behind a lock. Date.ISO8601FormatStyle was checked and rejected: it truncates where ISO8601DateFormatter rounds."
+  },
+  {
+   "id": "NR-P1-391",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/AnalysisResultTable.swift",
+   "title": "AnalysisResultTable.date(_:) allocates a new ISO8601DateFormatter for every exported row",
+   "status": "fixed",
+   "note": "Table dates use the shared formatter."
+  },
+  {
+   "id": "NR-P1-392",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/AnalysisRunner.swift",
+   "title": "AnalysisMemoryCache retains full AnalysisRun payloads without any size bound or eviction",
+   "status": "fixed",
+   "note": "AnalysisMemoryCache keeps the last 64 keys (FIFO). No clear(): nothing would call it.",
+   "tests": [
+    "AnalysisRunnerTests.testARunIdIsItsTimeInUTCAndTheMemoryCacheKeepsOnlySoMany"
+   ]
+  },
+  {
+   "id": "NR-P1-393",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/AnalysisRunner.swift",
+   "title": "AnalysisRunner.runID allocates DateFormatter/Locale/TimeZone per call and runs during dry-run validation",
+   "status": "fixed",
+   "note": "runID is made from a UTC Calendar, no DateFormatter. call(for:) still makes one for a dry run: it is now cheap and the call needs an id.",
+   "tests": [
+    "AnalysisRunnerTests.testARunIdIsItsTimeInUTCAndTheMemoryCacheKeepsOnlySoMany"
+   ]
+  },
+  {
+   "id": "NR-P1-412",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/AnalysisCaution.swift",
+   "title": "Central AnalysisWording hardcodes specific analysis IDs without generic fallbacks, breaking descriptor extensibility",
+   "status": "by-design",
+   "note": "AnalysisCatalog.problems deliberately refuses a caution with no wording ('A caution it cannot say would reach the person as a code', plan 59 M2); a wording entry is data with French, not a switch. A generic fallback would ship untranslated sentences."
+  },
+  {
+   "id": "NR-P1-423",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/AnalysisCaution.swift",
+   "title": "Duplicated JSONValue numeric extraction, whole-number formatting, and wording helpers across SpecAnalysis",
+   "status": "fixed",
+   "note": "One JSONValue.number, one Double.wholeText, and said()/wording() reused in the cautions."
+  },
+  {
+   "id": "NR-P1-447",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "shared/VerbinalKit/Sources/VerbinalKit/SpecAnalysis/AnalysisParameter.swift",
+   "title": "isRequired has an inverted doc comment and is unused in production; repeated unit suffix logic in schemaProperty",
+   "status": "fixed",
+   "note": "Doc comment corrected, empty parentheses gone, unit suffix written once. isRequired stays: the catalog tests read it."
+  }
+ ]
+}

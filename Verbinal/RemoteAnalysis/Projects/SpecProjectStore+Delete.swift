@@ -35,8 +35,9 @@ extension SpecProjectStore {
         if let open, open.entry == entry { project = open.project } else { project = try SpecProjectFile(data: data).project }
         var places = [entry]
         if entry.place == .storage {
-            for copy in entries where copy.place == .mac && Self.keptName(copy.name) == Self.keptName(entry.name) {
-                if await isCopy(copy.name, of: project) { places.append(copy); break }
+            let kept = Self.keptName(entry.name)
+            for copy in entries where copy.place == .mac && Self.keptName(copy.name).caseInsensitiveCompare(kept) == .orderedSame {
+                if await isCopy(copy.name, of: project) { places.append(copy) }
             }
         }
         return Deletion(entry: entry, title: project.title, runs: project.runs.count, references: project.sources.count, places: places)
@@ -44,18 +45,28 @@ extension SpecProjectStore {
 
     /// Deletes `entry` — from storage first, then this Mac's copy — once it
     /// is closed. Each removal is a change, recorded as one.
-    func delete(_ entry: Entry) async throws {
+    /// `planned`: what `deletion(of:)` has just answered for it.
+    func delete(_ entry: Entry, planned: Deletion? = nil) async throws {
         guard open?.entry != entry else {
             throw Problem(.refused, String(localized: "Close the project before it is deleted"), retry: false)
         }
-        let deletion = try await deletion(of: entry)
-        for gone in deletion.places {
-            let place = try place(gone.place)
-            let what = gone.place == .storage
-                ? "the project “\(deletion.title)” and its runs, in your CANFAR storage at \(StorageProjectPlace.folder)/\(gone.name)"
-                : "the project “\(deletion.title)” and its runs, on this Mac"
-            try await changes.run("delete_project", what) { try await place.remove(gone.name) }
-            forget(gone)
+        let deletion: Deletion
+        if let planned, planned.entry == entry { deletion = planned } else { deletion = try await self.deletion(of: entry) }
+        // A save on its way lands first: after the removal it would make the folder again.
+        await settleSaves()
+        do {
+            for gone in deletion.places {
+                let place = try place(gone.place)
+                let what = gone.place == .storage
+                    ? "the project “\(deletion.title)” and its runs, in your CANFAR storage at \(StorageProjectPlace.folder)/\(gone.name)"
+                    : "the project “\(deletion.title)” and its runs, on this Mac"
+                try await changes.run("delete_project", what) { try await place.remove(gone.name) }
+                forget(gone)
+            }
+        } catch {
+            // What did go is not listed still.
+            await refresh()
+            throw error
         }
         await refresh()
     }

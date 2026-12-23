@@ -22,41 +22,52 @@ struct RowsImageSpectrumReader: SpectrumReading {
 
     /// Each row's name card, `COLn`; nil unless every row has one.
     private static func rowNames(_ header: FITSHeader) -> [FITSCard]? {
-        let names = (1...max(header.naxis2, 1)).compactMap { index in header.orderedCards.first { $0.keyword == "COL\(index)" } }
-        return names.count == header.naxis2 ? names : nil
+        let rows = header.naxis2
+        guard rows > 0, rows <= header.orderedCards.count else { return nil }
+        var cards: [String: FITSCard] = [:]
+        for card in header.orderedCards where card.keyword.hasPrefix("COL") { cards[card.keyword] = card }
+        let names = (1...rows).compactMap { cards["COL\($0)"] }
+        return names.count == rows ? names : nil
     }
 
     func recognises(_ hdu: FITSHDUnit) -> Bool {
         let header = hdu.header
         guard !hdu.isTable, !hdu.isCompressed, header.naxis == 2, header.naxis2 >= 2, header.naxis1 > 1,
               let names = Self.rowNames(header) else { return false }
-        return names.contains { Self.isWavelength($0.value) }
+        return names.contains { Self.isWavelength($0.text) }
     }
 
     func read(_ hdu: FITSHDUnit, in file: FITSFile, data: Data) -> [SpectrumChoice]? {
         let header = hdu.header
         let rows = header.naxis2, width = header.naxis1
         guard recognises(hdu), let names = Self.rowNames(header),
-              hdu.dataOffset + hdu.dataLength <= data.count,
-              let values = try? FITSParser.decodeDoubles(data[hdu.dataOffset..<(hdu.dataOffset + hdu.dataLength)],
-                                                        bitpix: header.bitpix, count: rows * width,
-                                                        blank: header.contains("BLANK") ? Int64(header.int("BLANK")) : nil,
-                                                        bscale: header.bscale, bzero: header.bzero)
+              let count = FITSHDUnit.pixelCount([width, rows]),
+              let values = hdu.imageValues(count: count, in: data)
         else { return nil }
         let row = { (r: Int) in Array(values[(r * width)..<((r + 1) * width)]) }
-        let primary = file.hdus.first.map { [$0.header] } ?? []
-        let headers = hdu.id == 0 ? [header] : primary + [header]
+        let headers = SpectrumHeader.headers(of: hdu, in: file)
         var observation = SpectrumHeader.observation(headers)
-        observation.frameCorrection = SpectrumHeader.frameCorrection(headers.flatMap(\.comments))
+        // Libre-ESpRIT says its correction in comments; SPECSYS otherwise.
+        observation.frameCorrection = SpectrumHeader.frameCorrection(headers.flatMap(\.comments)) ?? observation.frameCorrection
         let medium = SpectrumHeader.medium(headers)
 
         var choices: [SpectrumChoice] = []
-        for group in Self.groups(names.map { ($0.value.trimmingCharacters(in: .whitespaces), $0.comment) }) {
+        for group in Self.groups(names.map { ($0.text, $0.comment) }) {
             let wave = row(group.wavelength)
             guard let guess = SpectralUnitGuess.guess(values: wave, instrument: observation.instrument, telescope: observation.telescope) else { continue }
-            let flux = group.flux.map(row) ?? Array(repeating: .nan, count: width)
+            // Without its flux a wavelength row is no spectrum.
+            guard let flux = group.flux.map(row) else { continue }
             let sigma = group.error.map(row)
-            let extra = Dictionary(uniqueKeysWithValues: group.extra.map { ($0.name, row($0.row)) })
+            // Two rows of one name are both kept.
+            var extra: [String: [Double]] = [:]
+            for (name, index) in group.extra {
+                var key = name, copy = 2
+                while extra[key] != nil {
+                    key = "\(name) \(copy)"
+                    copy += 1
+                }
+                extra[key] = row(index)
+            }
             let segments = Self.ascendingRuns(wave).compactMap { run in
                 Spectrum1D.Segment.make(spectral: Array(wave[run]), flux: Array(flux[run]), uncertainty: sigma.map { Array($0[run]) },
                                         extra: extra.mapValues { Array($0[run]) })
@@ -64,7 +75,7 @@ struct RowsImageSpectrumReader: SpectrumReading {
             let normalized = group.name.lowercased().hasPrefix("normali")
             let fluxUnit = FluxUnit(kind: .relative, scale: 1, label: normalized ? "normalized" : "relative")
             let detail = "rows \(group.rows.map { String($0 + 1) }.joined(separator: ", ")) (\(group.name))"
-            let mediumTaken = SpectrumHeader.measuredMedium(headers).flatMap { $0.medium == medium ? $0.reason : nil }
+            let mediumTaken = SpectrumHeader.mediumTaken(headers)
             guard let spectrum = Spectrum1D(spectralUnit: guess.unit, fluxUnit: fluxUnit, medium: medium, segments: segments,
                                             observation: observation,
                                             provenance: .init(reader: name, hdu: hdu.id, detail: detail,
@@ -117,9 +128,14 @@ struct RowsImageSpectrumReader: SpectrumReading {
     static func ascendingRuns(_ values: [Double]) -> [Range<Int>] {
         guard !values.isEmpty else { return [] }
         var runs: [Range<Int>] = [], start = 0
-        for i in 1..<values.count where values[i] < values[i - 1] {
-            runs.append(start..<i)
-            start = i
+        // Against the last number: a gap of NaNs must not hide a step back.
+        var last = -Double.infinity
+        for (i, value) in values.enumerated() where value.isFinite {
+            if value < last {
+                runs.append(start..<i)
+                start = i
+            }
+            last = value
         }
         runs.append(start..<values.count)
         return runs

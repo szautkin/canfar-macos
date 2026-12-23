@@ -31,7 +31,7 @@ from ..known_answers import case
 from ..stats import FWHM_PER_SIGMA, seeded_rng
 
 ANALYSIS = "spec_fit_line_profile"
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 NEEDS = ["numpy", "scipy", "astropy"]
 
 #: Where σ comes from (plan 59 A1).

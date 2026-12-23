@@ -43,9 +43,9 @@ struct SpecProjectsExporter: ExportableModule {
         ExportCounts.projects(await macProjects().count + storageProjects().count)
     }
 
-    private func macProjects() async -> [String] { (try? await store.macPlace.projects()) ?? [] }
+    private func macProjects() async -> [String] { ((try? await store.macPlace.projects()) ?? []).sorted() }
 
-    /// The projects in storage this Mac keeps a copy of, by name, oldest name first.
+    /// The projects in storage this Mac keeps a copy of, by name.
     private func storageProjects() -> [(String, Data)] {
         let prefix = SpecProjectPlace.storage.rawValue + "/"
         return store.device.cached.filter { $0.key.hasPrefix(prefix) }

@@ -20,6 +20,8 @@ below 2000 Å air and vacuum are the same. The kit's test and the case below
 hold the same numbers (plan 59 Q4).
 """
 
+import math
+
 from .known_answers import case
 
 #: km/s.
@@ -35,7 +37,8 @@ def air_to_vacuum(angstrom):
     import numpy
 
     a = numpy.asarray(angstrom, dtype=float)
-    s2 = (1e4 / a) ** 2
+    # The formula has poles below the floor, and 0 pads a spectrum: not evaluated there.
+    s2 = (1e4 / numpy.where(a >= AIR_FLOOR, a, AIR_FLOOR)) ** 2
     n = 1 + 8.336624212083e-5 + 2.408926869968e-2 / (130.1065924522 - s2) + 1.599740894897e-4 / (38.92568793293 - s2)
     out = numpy.where(a >= AIR_FLOOR, a * n, a)
     return float(out) if out.ndim == 0 else out
@@ -53,7 +56,7 @@ def correction(observation, kind="auto"):
     is then in: 0 for one already in a frame, or for ``kind`` ``none``; None
     when it needs one that cannot be computed."""
     frame = observation.get("frame")
-    if frame and frame != "observed":
+    if frame and str(frame).strip().lower() not in ("observed", OBSERVED):
         return 0.0, str(frame)
     if kind == "none":
         return 0.0, OBSERVED
@@ -67,8 +70,12 @@ def barycentric(observation):
     table: a session need not reach out, and it changes this by far less
     than a m/s."""
     time = observation_time(observation)
-    needed = [observation.get(key) for key in ("ra", "dec", "latitude", "longitude")]
-    if time is None or any(value is None for value in needed):
+    needed = [_number(observation.get(key)) for key in ("ra", "dec", "latitude", "longitude")]
+    exposure = _number(observation.get("exposure") or 0.0)
+    elevation = _number(observation.get("elevation") or 0.0)
+    if any(value is None for value in [time, exposure, elevation, *needed]):
+        return None
+    if abs(needed[1]) > 90 or abs(needed[2]) > 90:  # no such declination or latitude
         return None
     import astropy.units as u
     from astropy.coordinates import EarthLocation, SkyCoord
@@ -76,8 +83,8 @@ def barycentric(observation):
     from astropy.utils import iers
 
     ra, dec, latitude, longitude = needed
-    middle = time + float(observation.get("exposure") or 0.0) / 2 / 86400
-    place = EarthLocation.from_geodetic(longitude * u.deg, latitude * u.deg, float(observation.get("elevation") or 0.0) * u.m)
+    middle = time + exposure / 2 / 86400
+    place = EarthLocation.from_geodetic(longitude * u.deg, latitude * u.deg, elevation * u.m)
     with iers.conf.set_temp("auto_download", False), iers.conf.set_temp("auto_max_age", None), \
             iers.conf.set_temp("iers_degraded_accuracy", "ignore"):
         sky = SkyCoord(ra * u.deg, dec * u.deg, frame="icrs")
@@ -88,14 +95,26 @@ def barycentric(observation):
 def observation_time(observation):
     """When it was observed, as an MJD; None when only a day is known: the
     Earth's speed along a line of sight changes by 0.5 km/s in a day."""
-    mjd = observation.get("mjd")
+    mjd = _number(observation.get("mjd"))
     if mjd is not None:
-        return float(mjd)
+        return mjd
     date = observation.get("date_obs")
     if date and "T" in str(date):
         from astropy.time import Time
-        return float(Time(str(date), scale="utc").mjd)
+        try:
+            return _number(Time(str(date), scale="utc").mjd)
+        except ValueError:  # "TBD", or another placeholder
+            return None
     return None
+
+
+def _number(value):
+    """``value`` as a finite float; None when it is not one."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
 
 
 def shifted(x, velocity_kms, axis="wavelength"):

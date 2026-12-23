@@ -104,6 +104,13 @@ class PackageTests(unittest.TestCase):
         dependency = environment.package({"name": "vafake"}, self.places)
         self.assertEqual(dependency["status"], "broken", "its own dependency missing is not it missing")
 
+    def test_a_missing_submodule_of_its_own_is_broken_and_a_missing_parent_is_missing(self):
+        support.fake_distribution(self.image, "vafake", "2.1.0", module_text="import vafake._compiled\n")
+        self.on_path(self.image)
+        self.assertEqual(environment.package({"name": "vafake"}, self.places)["status"], "broken")
+        dotted = environment.package({"name": "va", "import": "vafake_absent.part"}, self.places)
+        self.assertEqual(dotted["status"], "missing")
+
 
 class SessionTests(unittest.TestCase):
     def setUp(self):
@@ -128,6 +135,19 @@ class SessionTests(unittest.TestCase):
         support.write(os.path.join(cgroup, "memory.max"), "max\n")
         unlimited = environment.resources(cgroup)
         self.assertEqual(unlimited["cores"], os.cpu_count())
+
+    def test_limits_that_do_not_read_are_the_machines(self):
+        cgroup = os.path.join(self.base, "cgroup")
+        support.write(os.path.join(cgroup, "cpu.max"), "100000 0\n")
+        support.write(os.path.join(cgroup, "memory.max"), "lots\n")
+        self.assertEqual(environment.resources(cgroup)["cores"], os.cpu_count())
+
+    def test_only_a_web_address_is_checked(self):
+        secret = os.path.join(self.base, "secret")
+        support.write(secret, "x")
+        for url in ("file://" + secret, "data:,x", "not an address"):
+            report = environment.cadc(url, certificate=os.path.join(self.base, "none.pem"))
+            self.assertEqual(report["data"], "failed", url)
 
     def test_without_a_data_url_cadc_is_not_checked_and_the_certificate_is_looked_for(self):
         report = environment.cadc(None, certificate=os.path.join(self.base, "cadcproxy.pem"))

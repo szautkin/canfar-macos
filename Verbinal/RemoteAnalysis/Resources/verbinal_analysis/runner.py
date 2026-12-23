@@ -55,6 +55,11 @@ def main(request_path, out=None, root=ROOT):
                                        problem=envelope.problem("badRequest", f"The request could not be read: {error}",
                                                                 input="request")))
         return 1
+    if not isinstance(request, dict):
+        _answer(out, envelope.envelope("?", "?", "invalidInput",
+                                       problem=envelope.problem("badRequest", "The request is not a JSON object.",
+                                                                input="request")))
+        return 1
     for key in ("workdir", "packagesFolder"):
         if isinstance(request.get(key), str):
             request[key] = os.path.expanduser(request[key])
@@ -63,6 +68,12 @@ def main(request_path, out=None, root=ROOT):
         sys.path.insert(0, folder)
     report = integrity.check(root)
     command = request.get("command", "run")
+    result = request.get("result")
+    if isinstance(result, str) and not _inside_workdir(result):
+        _answer(out, envelope.envelope(request.get("analysis", "?"), request.get("version", "?"), "invalidInput",
+                                       problem=envelope.problem("badRequest", f"The result file is not in the run's folder: {result}",
+                                                                input="result")))
+        return 1
     if not report["intact"]:
         document = _package_changed(request, report)
     elif command == "check":
@@ -74,8 +85,8 @@ def main(request_path, out=None, root=ROOT):
                                      problem=envelope.problem("unknownCommand", f"There is no command {command}.",
                                                               input="command"))
     text = envelope.dumps(document)
-    if isinstance(request.get("result"), str):
-        _keep(text, os.path.join(request.get("workdir") or os.getcwd(), request["result"]))
+    if isinstance(result, str):
+        _keep_or_say(text, os.path.join(request.get("workdir") or os.getcwd(), result))
     out.write(text)
     out.write("\n")
     out.flush()
@@ -100,7 +111,13 @@ def run(request, checked=None):
     not run."""
     analysis = request.get("analysis", "?")
     version = request.get("version", "?")
-    recipe = recipes.find(analysis)
+    try:
+        with contextlib.redirect_stdout(sys.stderr):
+            recipe = recipes.find(analysis)
+    except Exception as error:  # a module that will not import
+        traceback.print_exc(file=sys.stderr)
+        return envelope.envelope(analysis, version, "failed", problem=envelope.problem(
+            "recipeFailed", f"The analysis could not be loaded: {type(error).__name__}."))
     if recipe is None:
         return envelope.envelope(analysis, version, "failed",
                                  problem=envelope.problem("unknownAnalysis",
@@ -167,8 +184,8 @@ def _check_beside(request, report):
     document = check(request, report)
     result = request.get("result")
     if isinstance(result, str):
-        _keep(envelope.dumps(document), os.path.join(request.get("workdir") or os.getcwd(),
-                                                     os.path.dirname(result), "check.json"))
+        _keep_or_say(envelope.dumps(document), os.path.join(request.get("workdir") or os.getcwd(),
+                                                            os.path.dirname(result), "check.json"))
     return document
 
 
@@ -195,12 +212,30 @@ def _answer(out, document):
     out.flush()
 
 
+def _inside_workdir(result):
+    """``result`` names a file below the run's folder."""
+    return bool(os.path.basename(result)) and not os.path.isabs(result) and ".." not in result.split("/")
+
+
+def _keep_or_say(text, path):
+    """Keeps ``text``; a disk that will not take it is said in the log, and
+    the answer still goes to stdout."""
+    try:
+        _keep(text, path)
+    except OSError:
+        traceback.print_exc(file=sys.stderr)
+
+
 def _keep(text, path):
     """Writes ``text`` to ``path`` beside it first, then renames it there:
     on one filesystem a reader sees the whole answer or none of it."""
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     partial = f"{path}.partial-{os.getpid()}"
-    with open(partial, "w", encoding="utf-8") as handle:
-        handle.write(text)
-        handle.write("\n")
-    os.replace(partial, path)
+    try:
+        with open(partial, "w", encoding="utf-8") as handle:
+            handle.write(text)
+            handle.write("\n")
+        os.replace(partial, path)
+    finally:
+        if os.path.exists(partial):
+            os.remove(partial)

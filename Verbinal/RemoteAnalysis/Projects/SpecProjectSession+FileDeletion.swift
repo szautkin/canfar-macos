@@ -35,18 +35,13 @@ extension SpecProjectSession {
 
     /// The source `id`'s file and its identity.
     private func file(of id: UUID) -> (url: URL, identity: String)? {
-        if let source = workspace.sources.first(where: { $0.id == id }) { return (source.url, source.identity) }
-        if let image = workspace.images.first(where: { $0.id == id }) { return (image.url, image.identity) }
-        if let table = workspace.photometry.first(where: { $0.id == id }) { return (table.url, table.identity) }
-        return nil
+        workspace.openFiles.first { $0.id == id }.map { ($0.url, $0.identity) }
     }
 
     /// Who deletes the source `id`'s file, by its identity (`FileOrigins`).
     func owner(of id: UUID) -> FileOwner? {
         guard let (url, identity) = file(of: id) else { return nil }
-        if identity.hasPrefix("caom:"), let slash = identity.lastIndex(of: "/") {
-            return .research(recordKey: String(identity[identity.index(identity.startIndex, offsetBy: 5)..<slash]))
-        }
+        if let record = FileOrigins.researchRecord(identity) { return .research(recordKey: record.recordKey) }
         if let path = FileOrigins.storagePath(identity) { return .storage(path: path) }
         return .mac(url)
     }
@@ -57,6 +52,8 @@ extension SpecProjectSession {
         guard let owner = owner(of: id), let (url, identity) = file(of: id) else { return }
         let open = projects.open?.entry
         let others = await projects.entries(holding: [identity]).filter { $0 != open }.map { projects.title(of: $0) }
+        // Storage's files take a while: not asked of a file closed, or a project left, meanwhile.
+        guard file(of: id) != nil, projects.open?.entry == open else { return }
         fileDeletionAsked = FileDeletion(sourceID: id, name: url.lastPathComponent, owner: owner, otherProjects: others)
     }
 

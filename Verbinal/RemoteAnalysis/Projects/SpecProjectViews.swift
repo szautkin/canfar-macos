@@ -70,7 +70,7 @@ struct SpecProjectBar: View {
                 // Who changed the list, said (plan 67 4b decision 3): an assistant's call, not the person.
                 SpecAssistantNoteLine(session: session, note: note, undo: undoManager)
             }
-            if store.open?.entry.place == .mac, !store.device.saidKeptHere, let why = store.storageUnavailable {
+            if store.open?.entry.place == .mac, !store.saidKeptHere, let why = store.storageUnavailable {
                 HStack(alignment: .top, spacing: 6) {
                     Text(why).font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     Button { store.keptHereSaid() } label: { Text("OK").hitArea() }.buttonStyle(.borderless).font(.caption2)
@@ -188,7 +188,6 @@ struct SpecProjectMenu<MenuLabel: View>: View {
             label
         }
         .help(Text("New, open or close a project: the spectra worked on together, kept in your storage or on this Mac"))
-        .task { await store.refresh() }
     }
 }
 
@@ -327,7 +326,7 @@ struct SpecNewProjectSheet: View {
 
     /// What is open, by file.
     private var openNames: String {
-        (session.workspace.sources.map(\.url) + session.workspace.images.map(\.url) + session.workspace.photometry.map(\.url)).map(\.lastPathComponent).joined(separator: ", ")
+        session.workspace.openFiles.map(\.url.lastPathComponent).joined(separator: ", ")
     }
 
     /// Create: with something open, the person says first whether it goes in.

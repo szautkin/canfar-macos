@@ -4,10 +4,15 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
-import AppKit
 import Foundation
 import Observation
 import VerbinalKit
+
+/// An opening that another open, a new project or a close came after: it
+/// stops where it is.
+struct ProjectOpenSuperseded: LocalizedError {
+    var errorDescription: String? { String(localized: "Another project was opened or closed before this one had loaded.") }
+}
 
 /// A project at work (plan 67, plan 69): the projects and the one open, and
 /// the workspace it opens into and saves from. The project watches the
@@ -41,6 +46,9 @@ final class SpecProjectSession {
     var assistantNote: AssistantNote?
     /// Each source's id in the open project.
     @ObservationIgnored var projectSourceIDs: [SpecSource.ID: String] = [:]
+    /// Every id of the open project's sources this Mac has held: one of the
+    /// project's that is not among them was added on another device.
+    @ObservationIgnored var heldSourceIDs: Set<String> = []
     /// The save waiting for the edits to settle; a project being opened is not saved.
     @ObservationIgnored var projectSave: Task<Void, Never>?
     /// That save's write, once it has begun: never cut off, and waited for by
@@ -50,7 +58,11 @@ final class SpecProjectSession {
     /// the project they were typed in.
     @ObservationIgnored var notesSave: Task<Void, Never>?
     @ObservationIgnored var typedNotes: (notes: String, entry: SpecProjectStore.Entry)?
-    @ObservationIgnored var loadingProject = false
+    /// Projects being opened or made now: none is saved from the workspace then.
+    @ObservationIgnored var loads = 0
+    var loadingProject: Bool { loads > 0 }
+    /// The latest project put into the workspace: an earlier opening stops at it.
+    @ObservationIgnored var openGeneration = 0
     /// How long edits settle before the open project is saved: a test's own,
     /// shorter, so its histories need not wait (plan 95 O3).
     @ObservationIgnored var saveDelay: Duration = SpecProjectSession.projectSaveDelay

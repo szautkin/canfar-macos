@@ -77,20 +77,25 @@ public enum AnalysisResultTable {
         let fixed = ["run", "finished", "sources", "band_lower", "band_upper", "band_unit"]
         // The unit its spectral parameters are in, after them: a band's, or a run's with none (plan 68 T1).
         let spectral = descriptor.parameters.contains(where: \.isSpectral) ? ["parameters_unit"] : []
-        let columns = fixed + parameters + spectral + valueKeys.flatMap { [$0, "\($0)_sigma", "\($0)_unit"] }
+        // Each column with its type. A parameter named as another column is `parameter_<name>`:
+        // a table has each name once.
+        let values = valueKeys.flatMap { [($0, "float64"), ("\($0)_sigma", "float64"), ("\($0)_unit", "string")] }
+        let taken = Set(fixed + spectral + values.map(\.0))
+        let columns = fixed.map { ($0, ["band_lower", "band_upper"].contains($0) ? "float64" : "string") }
+            + parameters.map { (taken.contains($0) ? "parameter_\($0)" : $0, "string") }
+            + spectral.map { ($0, "string") } + values
+        let names = columns.map(\.0)
         var out = ""
         switch format {
         case .tsv, .csv:
-            out = row(columns, format) + "\n"
+            out = row(names, format) + "\n"
         case .ecsv:
             out = "# %ECSV 1.0\n# ---\n# datatype:\n"
-            for column in columns {
-                let numeric = ["band_lower", "band_upper"].contains(column)
-                    || valueKeys.contains(column) || valueKeys.contains { column == "\($0)_sigma" }
-                out += "# - {name: \(column), datatype: \(numeric ? "float64" : "string")}\n"
+            for (name, datatype) in columns {
+                out += "# - {name: \(name), datatype: \(datatype)}\n"
             }
             out += "# meta:\n#   analysis: \(SpectrumTable.yaml(descriptor.id))\n#   title: \(SpectrumTable.yaml(descriptor.title))\n"
-            out += "# schema: astropy-2.0\n" + columns.joined(separator: " ") + "\n"
+            out += "# schema: astropy-2.0\n" + names.joined(separator: " ") + "\n"
         }
         let missing = format == .ecsv ? "nan" : ""
         for run in ordered {
@@ -129,15 +134,23 @@ public enum AnalysisResultTable {
 
     static func row(_ cells: [String], _ format: Format) -> String {
         switch format {
-        case .tsv: cells.map { $0.replacingOccurrences(of: "\t", with: " ").replacingOccurrences(of: "\n", with: " ") }
-            .joined(separator: "\t")
-        case .csv: cells.map { quoted($0, when: ",\"\n") }.joined(separator: ",")
-        case .ecsv: cells.map { $0.isEmpty ? "\"\"" : quoted($0, when: " \"\t") }.joined(separator: " ")
+        case .tsv: cells.map { oneLine($0).replacingOccurrences(of: "\t", with: " ") }.joined(separator: "\t")
+        case .csv: cells.map { quoted($0, when: ",\"\r\n") }.joined(separator: ",")
+        // astropy reads ECSV a line at a time, and a line starting with # as a comment.
+        case .ecsv: cells.map(oneLine).map { $0.isEmpty ? "\"\"" : quoted($0, when: " \"\t", orStarting: "#") }
+            .joined(separator: " ")
         }
     }
 
-    private static func quoted(_ cell: String, when special: String) -> String {
-        guard cell.contains(where: { special.contains($0) }) else { return cell }
+    private static func oneLine(_ cell: String) -> String {
+        cell.replacingOccurrences(of: "\r\n", with: " ").replacingOccurrences(of: "\n", with: " ")
+            .replacingOccurrences(of: "\r", with: " ")
+    }
+
+    /// Scalar by scalar: "\r\n" is one `Character`, equal to neither of its two.
+    private static func quoted(_ cell: String, when special: String, orStarting lead: String? = nil) -> String {
+        let specials = special.unicodeScalars
+        guard cell.unicodeScalars.contains(where: { specials.contains($0) }) || lead.map(cell.hasPrefix) == true else { return cell }
         return "\"" + cell.replacingOccurrences(of: "\"", with: "\"\"") + "\""
     }
 
@@ -151,14 +164,15 @@ public enum AnalysisResultTable {
         case .int(let number): "\(number)"
         case .double(let number): self.number(number)
         case .string(let string): string
-        case .array(let items): items.map(text).joined(separator: ";")
+        // A list of windows keeps its pairs: "654.5..656;658..660".
+        case .array(let items): items.map { item in
+            if case .array(let ends) = item { ends.map(text).joined(separator: "..") } else { text(item) }
+        }.joined(separator: ";")
         case .object: AnalysisPython.literal(value)
         }
     }
 
     static func date(_ date: Date) -> String {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter.string(from: date)
+        AnalysisDates.shared.string(from: date, fractional: false)
     }
 }

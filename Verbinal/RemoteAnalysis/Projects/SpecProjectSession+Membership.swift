@@ -19,6 +19,8 @@ extension SpecProjectSession {
         let url: URL
         /// Its id in Remote Analysis, the tools' `id`: put back, it has it again.
         var shownID: UUID? = nil
+        /// The project it was taken out of, by its id: put back into no other.
+        let projectID: String
     }
 
     /// A file another screen would add to the open project, waiting for
@@ -75,14 +77,14 @@ extension SpecProjectSession {
     @discardableResult
     func removeFromProject(_ id: UUID) -> Removed? {
         guard let open = projects.open else { return nil }
-        let url = workspace.sources.first { $0.id == id }?.url ?? workspace.images.first { $0.id == id }?.url ?? workspace.photometry.first { $0.id == id }?.url
+        let url = workspace.openFiles.first { $0.id == id }?.url
         guard let url, let entry = projectSnapshot(of: open.project).sources.first(where: { $0.id == projectSourceIDs[id] })
         else { return nil }
         workspace.close(id)
         projectSourceIDs[id] = nil
         if assistantNote?.what == .added(id) { assistantNote = nil }
         projectMayHaveChanged()
-        return Removed(entry: entry, url: url, shownID: id)
+        return Removed(entry: entry, url: url, shownID: id, projectID: open.project.id)
     }
 
     /// Takes a member this Mac could not find out of the open project.
@@ -91,10 +93,10 @@ extension SpecProjectSession {
         projectMayHaveChanged()
     }
 
-    /// Puts a member this Mac could not find back in the list, as it was:
-    /// Undo of `removeMissing`.
-    func restoreMissing(_ entry: SpecProject.Source) {
-        guard projects.open != nil, !projectMissing.contains(where: { $0.id == entry.id }) else { return }
+    /// Puts a member this Mac could not find back in the list of the project
+    /// `projectID`, as it was: Undo of `removeMissing`.
+    func restoreMissing(_ entry: SpecProject.Source, of projectID: String) {
+        guard projects.open?.project.id == projectID, !projectMissing.contains(where: { $0.id == entry.id }) else { return }
         projectMissing.append(entry)
         projectMayHaveChanged()
     }
@@ -102,7 +104,8 @@ extension SpecProjectSession {
     /// Puts back what Remove from Project took: the same entry — its id, the
     /// spectrum chosen, what was said of it and by whom — shown again.
     func restore(_ removed: Removed) async {
-        guard projects.open != nil, let opened = await workspace.openItem(removed.url, id: removed.shownID ?? UUID()) else { return }
+        guard projects.open?.project.id == removed.projectID else { return }
+        guard let opened = await openForProject(removed.url, id: removed.shownID ?? UUID()) else { return }
         show(removed.entry, as: opened)
         workspace.selectedID = opened.id
         projectMayHaveChanged()
@@ -114,12 +117,25 @@ extension SpecProjectSession {
     @discardableResult
     func locate(_ missing: SpecProject.Source, at url: URL) async -> Bool {
         guard projects.open != nil, projectMissing.contains(where: { $0.id == missing.id }),
-              let opened = await workspace.openItem(url) else { return false }
+              let opened = await openForProject(url) else { return false }
         show(missing, as: opened)
         projectMissing.removeAll { $0.id == missing.id }
         workspace.selectedID = opened.id
         projectMayHaveChanged()
         return true
+    }
+
+    /// `url` opened for the project open now; nil, and nothing left open, when
+    /// another project took its place while the file was read.
+    private func openForProject(_ url: URL, id: UUID = UUID()) async -> SpecItem? {
+        let project = projects.open?.project.id, generation = openGeneration
+        let wasOpen = workspace.isOpen(url)
+        let opened = await workspace.openItem(url, id: id)
+        guard generation == openGeneration, projects.open?.project.id == project else {
+            if !wasOpen, opened?.id == id { workspace.close(id) }
+            return nil
+        }
+        return opened
     }
 
     /// `opened` is the project's `entry`: its id, the spectrum chosen and
@@ -133,5 +149,14 @@ extension SpecProjectSession {
         if let facts = entry.facts {
             workspace.setFacts(facts, of: opened.id, authors: SourceFacts.authors(entry.authors, from: facts, to: facts, by: .person))
         }
+    }
+}
+
+extension SpecViewerModel {
+    /// Every file open, of any kind, in the list's order: its spectra, then its images and photometry.
+    var openFiles: [(id: SpecSource.ID, url: URL, identity: String)] {
+        sources.map { (id: $0.id, url: $0.url, identity: $0.identity) }
+            + images.map { (id: $0.id, url: $0.url, identity: $0.identity) }
+            + photometry.map { (id: $0.id, url: $0.url, identity: $0.identity) }
     }
 }

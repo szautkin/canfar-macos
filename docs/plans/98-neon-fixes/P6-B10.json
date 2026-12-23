@@ -1,0 +1,263 @@
+{
+ "batch": "P6-B10",
+ "findings": [
+  {
+   "id": "NR-P6-013",
+   "severity": "S1",
+   "category": "SEC",
+   "file": "Verbinal/RemoteCompute/MCP/ComputeLifecycleTools.swift",
+   "title": "TOCTOU permission bypass: auto-applied ended-only stop_compute can delete a live session",
+   "status": "fixed",
+   "note": "The applier decodes the payload; ended:true deletes only ended sessions (RemoteComputeService.stop(endedOnly:)).",
+   "tests": [
+    "ComputeLifecycleToolsTests.testAnEndedOnlyStopLeavesALiveSessionAlone"
+   ]
+  },
+  {
+   "id": "NR-P6-097",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/recipes/spec_stack_epochs.py",
+   "title": "same_units() silently mixes unitful and unitless spectra and misses AttributeError on None axis unit",
+   "status": "fixed",
+   "note": "Stacking refuses a unit against none on axis or flux, and air with no axis unit.",
+   "tests": [
+    "test_stack_epochs.StackEdgeTests.test_one_spectrum_with_a_unit_beside_one_without_is_refused"
+   ]
+  },
+  {
+   "id": "NR-P6-098",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/recipes/spec_stack_epochs.py",
+   "title": "resample() replaces non-finite flux with 0.0 while leaving coverage unadjusted and sigma unguarded",
+   "status": "fixed",
+   "note": "Non-finite flux or sigma is masked and coverage renormalised.",
+   "tests": [
+    "test_stack_epochs.StackEdgeTests.test_a_channel_without_a_value_or_a_sigma_leaves_its_bin_empty"
+   ]
+  },
+  {
+   "id": "NR-P6-099",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/recipes/spec_stack_epochs.py",
+   "title": "Empty inputs list crashes same_units() with IndexError before count validation",
+   "status": "fixed",
+   "note": "The count is checked before anything is read.",
+   "tests": [
+    "test_stack_epochs.StackEdgeTests.test_fewer_than_2_sources_is_refused_before_any_is_read"
+   ]
+  },
+  {
+   "id": "NR-P6-100",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/recipes/spec_template_redshift.py",
+   "title": "_candidates() drops boundary peaks and vertex extrapolation is unbounded near edges",
+   "status": "fixed",
+   "note": "Boundary maxima are candidates and the vertex stays within a bin of an edge peak. Needs scipy.signal: not run."
+  },
+  {
+   "id": "NR-P6-101",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/recipes/spec_template_redshift.py",
+   "title": "Uncaught unit/domain/zmax edge cases crash or risk OOM in _binned() instead of raising InvalidInput",
+   "status": "fixed",
+   "note": "zmax, unit, length and value errors are InvalidInput. Needs scipy.signal: not run."
+  },
+  {
+   "id": "NR-P6-102",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/runner.py",
+   "title": "_keep() leaks partial temp files on error and blocks stdout envelope emission",
+   "status": "fixed",
+   "note": "A result that cannot be kept still answers on stdout and leaves no .partial.",
+   "tests": [
+    "test_runner.test_a_result_that_cannot_be_kept_still_answers_and_leaves_no_part"
+   ]
+  },
+  {
+   "id": "NR-P6-103",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Views/AddToProjectMenu.swift",
+   "title": "newProject() unconditionally throws via addToProject() and swallows openItem failures in catch",
+   "status": "fixed",
+   "note": "New Project with It calls AppState.startProject: no throw-as-control-flow, the choice is validated, leftovers closed, a failed open is said and no sheet shown.",
+   "tests": [
+    "ProjectMemberToolsTests.testANewProjectWithAFileOpensItAndAsksAndAnUnreadableOneDoesNot"
+   ]
+  },
+  {
+   "id": "NR-P6-104",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Views/RemoteAnalysisSheets.swift",
+   "title": "Export Result sheet presents an empty, undismissable sheet when analysis descriptor is missing",
+   "status": "fixed",
+   "note": "A run whose analysis is gone gets a sheet that says so, with Close. New string has French. No test."
+  },
+  {
+   "id": "NR-P6-105",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteCompute/MCP/AppState+ComputeTools.swift",
+   "title": "get_compute_state drops authRequired mapping and read tool factories fabricate outputs when self is nil",
+   "status": "fixed",
+   "note": "One error mapping for output and state (signed out, 401, 403 are authRequired); the read tools throw when the app is gone.",
+   "tests": [
+    "ComputeLifecycleToolsTests.testAnExpiredSignInIsSaidAsOne"
+   ]
+  },
+  {
+   "id": "NR-P6-133",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/RemoteAnalysis/Views/RemoteAnalysisRootView.swift",
+   "title": "Unstructured concurrent openProject tasks race on non-reentrant SpecProjectSession loading state",
+   "status": "fixed",
+   "note": "Already solved by P6-B08's generation token; the superseded open is now ignored silently in the Spec Viewer menu too.",
+   "tests": [
+    "SpecProjectConcurrencyTests.testAProjectOpenedWhileAnotherIsStillReadingTakesNoneOfItsFiles"
+   ]
+  },
+  {
+   "id": "NR-P6-157",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/runner.py",
+   "title": "Unvalidated request[\"result\"] path allows traversal/overwrite outside workdir",
+   "status": "fixed",
+   "note": "The result path must be relative with no '..', checked before anything runs.",
+   "tests": [
+    "test_runner.test_a_result_outside_the_runs_folder_is_refused_and_nothing_runs"
+   ]
+  },
+  {
+   "id": "NR-P6-170",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/recipes/spec_stack_epochs.py",
+   "title": "Mixed-media conversion and warning/metadata stamping are split across three disconnected checks",
+   "status": "fixed",
+   "note": "The unit and medium checks are in same_units, on the run path; RV keeps its behaviour (one_flux=False)."
+  },
+  {
+   "id": "NR-P6-171",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/RemoteCompute/MCP/AppState+ComputeTools.swift",
+   "title": "Shared cross-module MCP helpers requireSignInFor and noteLive are misplaced in RemoteCompute",
+   "status": "fixed",
+   "note": "requireSignInFor and noteLive moved to Verbinal/MCP/AppState+AgentScreenGuards.swift (new file)."
+  },
+  {
+   "id": "NR-P6-232",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/recipes/spec_stack_epochs.py",
+   "title": "Coarsest-grid step calculation runs before _merge_duplicates(), biasing median step on duplicate wavelengths",
+   "status": "fixed",
+   "note": "Duplicates are merged before the grid step is taken."
+  },
+  {
+   "id": "NR-P6-233",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/recipes/spec_stack_epochs.py",
+   "title": "Median stack emits 0.0 uncertainty instead of NaN for bins with zero finite epochs",
+   "status": "fixed",
+   "note": "A median bin with no epoch has sigma NaN.",
+   "tests": [
+    "test_stack_epochs.StackEdgeTests.test_a_median_over_no_epoch_has_no_sigma"
+   ]
+  },
+  {
+   "id": "NR-P6-234",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/recipes/spec_template_redshift.py",
+   "title": "Single short template aborting _on_grid() fails the entire redshift search instead of being skipped",
+   "status": "fixed",
+   "note": "A template that cannot be used is skipped. Needs scipy.signal: not run."
+  },
+  {
+   "id": "NR-P6-235",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/recipes/spec_template_redshift.py",
+   "title": "_reach() ignores z_max for star templates when z_max < STAR_REACH",
+   "status": "fixed",
+   "note": "Stars are searched no further than z_max. Needs scipy.signal: not run."
+  },
+  {
+   "id": "NR-P6-236",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/runner.py",
+   "title": "Non-dict JSON requests and recipe import errors bypass structured error envelopes in runner.py",
+   "status": "fixed",
+   "note": "A non-object request is badRequest; a recipe that will not import is recipeFailed.",
+   "tests": [
+    "test_runner.test_a_request_that_is_no_object_is_a_bad_request"
+   ]
+  },
+  {
+   "id": "NR-P6-237",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Views/RemoteAnalysisRootView.swift",
+   "title": "Drop destination silently discards all files after urls.first and accepts non-file URLs",
+   "status": "fixed",
+   "note": "Every dropped file URL is opened in turn, stopping if another project is opened. View behaviour: no test."
+  },
+  {
+   "id": "NR-P6-238",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteCompute/MCP/AppState+ComputeTools.swift",
+   "title": "showComputeRun() navigates away from the user's screen even when the requested run does not exist",
+   "status": "fixed",
+   "note": "The run is looked up before the screen changes. No test (needs a signed-in AppState)."
+  },
+  {
+   "id": "NR-P6-267",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/RemoteCompute/MCP/ComputeReadTools.swift",
+   "title": "Duplicated ComputeRun wire DTO fields and formatting between Entry and ComputeRunDetail",
+   "status": "fixed",
+   "note": "Analysis and time formatting are shared; get_compute_view and show_compute_run now give `analysis` too (additive)."
+  },
+  {
+   "id": "NR-P6-296",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/RemoteAnalysis/Resources/verbinal_analysis/recipes/spec_stack_epochs.py",
+   "title": "Pure-Python nested loop with per-bin searchsorted in resample() scales poorly on high-res spectra",
+   "status": "fixed",
+   "note": "Resampling is vectorised; existing stack numbers unchanged."
+  },
+  {
+   "id": "NR-P6-297",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/RemoteCompute/MCP/ComputeReadTools.swift",
+   "title": "Per-item ISO8601DateFormatter allocation inside ComputeRun DTO initializers",
+   "status": "fixed",
+   "note": "Date.formatted(.iso8601), same text, no formatter per row."
+  },
+  {
+   "id": "NR-P6-346",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/RemoteCompute/MCP/AppState+ComputeTools.swift",
+   "title": "Unused import AppKit in AppState+ComputeTools.swift",
+   "status": "fixed",
+   "note": "Unused import removed."
+  }
+ ]
+}

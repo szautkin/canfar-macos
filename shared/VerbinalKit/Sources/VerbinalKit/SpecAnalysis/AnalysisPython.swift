@@ -32,7 +32,7 @@ public enum AnalysisPython {
         guard case .canfar(_, _, let calls) = descriptor.engine, descriptor.inputs.data == .spectrum else { return nil }
         let several = descriptor.inputs.count.upperBound > 1
         var lines = [
-            "# \(descriptor.title) \(run.version), run \(run.id), from Verbinal.",
+            "# \(comment(descriptor.title)) \(comment(run.version)), run \(comment(run.id)), from Verbinal.",
             several ? "# The recipe's own function on the spectra the run used, with the values"
                 : "# The recipe's own function on the spectrum the run measured, with the values",
             "# it ran with, its seed included: it gives the run's numbers. Change any of",
@@ -44,13 +44,8 @@ public enum AnalysisPython {
         // Values in the unit the run was set up in — its band's, else the one its record says (plan 68
         // T1) — converted for the recipe, as the run converted them; none to convert in an empty list.
         let unit = run.spectralParametersUnit
-        let spectral = descriptor.parameters.filter { parameter in
-            switch run.parameters[parameter.name] {
-            case nil, .null?, .array([])?: false
-            default: parameter.isSpectral
-            }
-        }
-        if !spectral.isEmpty, unit != nil { lines += ["import astropy.units as u", ""] }
+        let spectral = descriptor.spectralParameters(givenIn: run.parameters)
+        if !spectral.isEmpty, unit?.isEmpty == false { lines += ["import astropy.units as u", ""] }
         lines += [
             "sys.path.insert(0, os.path.expanduser(\(literal(.string("~/\(package)")))))",
             "from verbinal_analysis import inputs",
@@ -58,7 +53,7 @@ public enum AnalysisPython {
             "",
         ]
         // Plain ASCII, as code is typed: Remote Compute's editor flags a typographic dash.
-        let band = run.band.map { " (\(number($0.lower)) to \(number($0.upper)) \($0.unit))" } ?? ""
+        let band = run.band.map { " (\(number($0.lower)) to \(number($0.upper)) \(comment($0.unit)))" } ?? ""
         switch input {
         case .kept(let project) where several:
             let tables = run.inputs.indices.map { "{\"table\": \(literal(.string("runs/\(run.id)/inputs/\($0).ecsv")))}" }
@@ -97,17 +92,21 @@ public enum AnalysisPython {
         lines += ["", "found = recipe.\(calls)(", arguments]
         for parameter in descriptor.parameters {
             guard let value = run.parameters[parameter.name] else { continue }
-            if spectral.contains(where: { $0.name == parameter.name }), let unit {
+            if spectral.contains(where: { $0.name == parameter.name }), let unit, !unit.isEmpty {
+                // The recipe's axis: Å when its function takes that, else the spectrum's own.
+                let axis = descriptor.inputs.absoluteAxis && !several ? "u.AA" : "spectrum.x_unit"
                 // In the unit the run was set up in; the recipe compares it with the data's. A list of
                 // [from, to] windows converts whole: each one's ends in the data's unit.
                 lines.append("    \(parameter.name)=u.Quantity(\(literal(value)), \(literal(.string(unit))))"
-                             + ".to_value(spectrum.x_unit, equivalencies=u.spectral()),")
+                             + ".to_value(\(axis), equivalencies=u.spectral()),")
             } else {
                 lines.append("    \(parameter.name)=\(literal(value)),")
             }
         }
         if descriptor.inputs.observations {
-            lines.append("    observations=[source.observation for source in sources],  # each one's time, place and frame")
+            // One spectrum's script has no `sources`.
+            let observations = several ? "[source.observation for source in sources]" : "[spectrum.observation]"
+            lines.append("    observations=\(observations),  # each one's time, place and frame")
         }
         if descriptor.inputs.absoluteAxis {
             lines.append("    medium=spectrum.medium,  # air or vacuum, as the spectrum says")
@@ -129,10 +128,7 @@ public enum AnalysisPython {
         case .bool(let flag): return flag ? "True" : "False"
         case .int(let number): return "\(number)"
         case .double(let number): return number.isFinite ? number.description : "float(\"\(number)\")"
-        case .string(let text):
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.withoutEscapingSlashes]
-            return (try? encoder.encode(text)).flatMap { String(data: $0, encoding: .utf8) } ?? "\"\""
+        case .string(let text): return quoted(text)
         case .array(let items): return "[" + items.map(literal).joined(separator: ", ") + "]"
         case .object(let fields):
             return "{" + fields.sorted { $0.key < $1.key }.map { literal(.string($0.key)) + ": " + literal($0.value) }
@@ -140,7 +136,33 @@ public enum AnalysisPython {
         }
     }
 
-    private static func number(_ value: Double) -> String {
-        value == value.rounded() && abs(value) < 1e15 ? String(Int(value)) : value.description
+    /// `text` in double quotes, escaped as JSON escapes it, which Python reads the same.
+    private static func quoted(_ text: String) -> String {
+        var out = "\""
+        for scalar in text.unicodeScalars {
+            switch scalar {
+            case "\"": out += "\\\""
+            case "\\": out += "\\\\"
+            case "\n": out += "\\n"
+            case "\r": out += "\\r"
+            case "\t": out += "\\t"
+            case "\u{08}": out += "\\b"
+            case "\u{0C}": out += "\\f"
+            case _ where scalar.value < 0x20: out += String(format: "\\u%04x", scalar.value)
+            default: out.unicodeScalars.append(scalar)
+            }
+        }
+        return out + "\""
     }
+
+    /// A value from a run's record, fit for a comment: no line break ends the
+    /// comment, and no `:` or `=` makes its first line an encoding line (PEP 263).
+    private static func comment(_ text: String) -> String {
+        String(String.UnicodeScalarView(text.unicodeScalars.map { scalar in
+            CharacterSet.controlCharacters.contains(scalar) || CharacterSet.newlines.contains(scalar)
+                || scalar == ":" || scalar == "=" ? " " : scalar
+        }))
+    }
+
+    private static func number(_ value: Double) -> String { value.wholeText ?? value.description }
 }

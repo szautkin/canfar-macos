@@ -31,12 +31,18 @@ public enum BinLayout: Equatable, Sendable {
         // Each one's part of the spare by its size: the whole part now, the
         // bins left over to the largest remainders.
         let parts = counts.map { $0 > 0 ? Double(spare) * Double($0) / Double(total) : 0 }
-        var shares = zip(counts, parts).map { count, part in count > 0 ? 1 + Int(part.rounded(.down)) : 0 }
+        // Never more bins than points: what a small one cannot use goes to the others.
+        var shares = zip(counts, parts).map { count, part in count > 0 ? min(count, 1 + Int(part.rounded(.down))) : 0 }
         var left = cap - shares.reduce(0, +)
-        for index in parts.indices.sorted(by: { parts[$0] - parts[$0].rounded(.down) > parts[$1] - parts[$1].rounded(.down) })
-        where left > 0 && counts[index] > 0 {
-            shares[index] += 1
-            left -= 1
+        let order = parts.indices.sorted { parts[$0] - parts[$0].rounded(.down) > parts[$1] - parts[$1].rounded(.down) }
+        var gave = true
+        while left > 0, gave {
+            gave = false
+            for index in order where left > 0 && shares[index] < counts[index] {
+                shares[index] += 1
+                left -= 1
+                gave = true
+            }
         }
         self = .perSegment(shares)
     }
@@ -57,7 +63,9 @@ public enum BinLayout: Equatable, Sendable {
     /// the merged layout's bins, by place on the axis.
     static func stretch(of value: Double, low: Double, high: Double, bins: Int) -> Int {
         guard high > low, bins > 1 else { return 0 }
-        let index = Int(((value - low) / (high - low) * Double(bins)).rounded(.down))
-        return min(bins - 1, max(0, index))
+        // Held to the bins as a Double: an Int of NaN or of a huge one traps.
+        let place = (value - low) / (high - low) * Double(bins)
+        guard place > 0 else { return 0 }
+        return place < Double(bins) ? Int(place) : bins - 1
     }
 }

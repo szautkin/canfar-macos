@@ -123,7 +123,7 @@ final class CanfarEngine: AnalysisEngine {
         let folder: AnalysisRunFolder
         switch place {
         case .storage(let project): folder = AnalysisRunFolder(workdir: project, runID: call.runID)
-        case .mac: folder = AnalysisRunFolder(workdir: "\(AnalysisRunFolder.scratch)/\(call.runID)", runID: call.runID)
+        case .mac: folder = AnalysisRunFolder(workdir: AnalysisRunFolder.scratchWorkdir(of: call.runID), runID: call.runID)
         }
         await AnalysisProgress.say(.deploying)
         try await deployer.ensureDeployed(user)
@@ -185,6 +185,10 @@ final class CanfarEngine: AnalysisEngine {
     /// fails the run, saying where it still is: a product is never lost.
     private func bringBack(_ envelope: AnalysisEnvelope, from folder: AnalysisRunFolder, as user: String) async throws {
         for path in envelope.products.values.sorted() {
+            // Before anything is written here: the contract is checked after.
+            guard AnalysisEnvelope.isProductPath(path) else {
+                throw AnalysisFailure.badResult(["a product is not inside products/: \(path)"])
+            }
             do {
                 guard let data = try await files.readFile(username: user, path: folder.home(path), maxBytes: Self.maxProductBytes) else {
                     throw CocoaError(.fileNoSuchFile)

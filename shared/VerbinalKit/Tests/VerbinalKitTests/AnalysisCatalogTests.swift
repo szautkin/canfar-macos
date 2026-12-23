@@ -142,7 +142,7 @@ final class AnalysisCatalogTests: XCTestCase {
         XCTAssertEqual(property?["maxItems"], .int(2))
         XCTAssertEqual(property?["items"]?.objectValue?["minItems"], .int(2))
         XCTAssertEqual(property?["items"]?.objectValue?["maxItems"], .int(2))
-        XCTAssertEqual(property?["description"], .string("The lines. In the band's spectral unit."))
+        XCTAssertEqual(property?["description"], .string("The lines. In the spectral unit the viewer shows."))
 
         // Plan 66 P1: an optional number, moments' rms, is neither required nor defaulted:
         // given nothing, nothing — as found by the first moments test, which was refused without it.

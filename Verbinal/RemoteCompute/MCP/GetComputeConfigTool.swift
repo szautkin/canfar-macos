@@ -45,9 +45,9 @@ struct GetComputeConfigTool: JSONReadTool {
         """#
     )
 
-    let snapshot: @Sendable () async -> Output
+    let snapshot: @Sendable () async throws -> Output
 
     func handle(_ args: EmptyArgs, context: AIToolContext) async throws -> Output {
-        await snapshot()
+        try await snapshot()
     }
 }

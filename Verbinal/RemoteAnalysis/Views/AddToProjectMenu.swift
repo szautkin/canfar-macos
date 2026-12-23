@@ -79,28 +79,21 @@ struct AddToProjectMenu: View {
                 try await session.openProject(entry) { await appState.locate($0) }
                 if !session.workspace.isOpen(file.url) { try await appState.addToProject(file, by: .person) }
                 appState.navigateTo(.remoteAnalysis)
+            } catch is ProjectOpenSuperseded {
+                // The person opened another: nothing to say.
             } catch {
                 session.projects.tell(Problem(error).message, about: String(localized: "Add \(file.url.lastPathComponent) to the project"))
             }
         }
     }
 
-    /// A new project holding it: what Remote Analysis has open is closed —
-    /// a project's own is saved — the file opened there, and New Project
-    /// asks, as it does, whether to take what is open.
     private func newProject() {
-        let session = appState.projectSession
         Task {
-            if session.projects.open != nil { await session.leaveProject() }
             do throws(AddToProjectRefusal) {
-                try await appState.addToProject(file, by: .person)
+                try await appState.startProject(with: file)
             } catch {
-                // With no project open, the workspace takes it as it is, and New Project asks to keep it.
-                if case .spectrum? = await session.workspace.openItem(file.url, said: file.said, by: .person),
-                   let choice = file.choice, let source = session.workspace.selected { session.workspace.choose(choice, of: source.id) }
+                appState.projectSession.projects.tell(error.message, about: String(localized: "Add \(file.url.lastPathComponent) to the project"))
             }
-            appState.navigateTo(.remoteAnalysis)
-            appState.remoteAnalysis.newProjectPresented = true
         }
     }
 }

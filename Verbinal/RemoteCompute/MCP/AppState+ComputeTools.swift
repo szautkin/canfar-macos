@@ -4,7 +4,6 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
-import AppKit
 import Foundation
 import VerbinalKit
 
@@ -17,23 +16,34 @@ extension AppState {
             guard let self else { throw ToolFailureReason.backendError("appState gone") }
             do {
                 return try await self.remoteCompute.fetchOut(id)
-            } catch RemoteComputeError.signedOut {
-                throw ToolFailureReason.authRequired
-            } catch let e as NetworkError {
-                switch e {
-                case .unauthorized, .httpError(401, _), .httpError(403, _):
-                    throw ToolFailureReason.authRequired
-                default:
-                    throw ToolFailureReason.backendError("run_code_output read failed: \(e.localizedDescription)")
-                }
+            } catch {
+                throw AppState.computeFailure(error, doing: "run_code_output read")
             }
         })
+    }
+
+    /// A sign-in that ran out is said as one, so an assistant asks for it
+    /// rather than reporting a broken service.
+    nonisolated static func computeFailure(_ error: Error, doing what: String) -> ToolFailureReason {
+        switch error {
+        case let reason as ToolFailureReason:
+            return reason
+        case RemoteComputeError.signedOut, NetworkError.unauthorized,
+             NetworkError.httpError(401, _), NetworkError.httpError(403, _):
+            return .authRequired
+        default:
+            return .backendError("\(what) failed: \(error.localizedDescription)")
+        }
     }
 
     func makeGetComputeStateTool() -> GetComputeStateTool {
         var tool = GetComputeStateTool(snapshot: { [weak self] in
             guard let self else { throw ToolFailureReason.backendError("appState gone") }
-            return try await self.remoteCompute.snapshot()
+            do {
+                return try await self.remoteCompute.snapshot()
+            } catch {
+                throw AppState.computeFailure(error, doing: "get_compute_state")
+            }
         })
         #if os(macOS)
         tool.analyses = { [weak self] in await self?.computeAnalysesSummary() }
@@ -42,15 +52,15 @@ extension AppState {
     }
 
     func makeListComputeRunsTool() -> ListComputeRunsTool {
-        ListComputeRunsTool(runs: { [weak self] in await self?.remoteCompute.runs.runs ?? [] })
+        ListComputeRunsTool(runs: { [weak self] in
+            guard let self else { throw ToolFailureReason.backendError("appState gone") }
+            return await self.remoteCompute.runs.runs
+        })
     }
 
     func makeGetComputeConfigTool() -> GetComputeConfigTool {
         GetComputeConfigTool(snapshot: { [weak self] in
-            guard let self else {
-                return .init(isEnabled: false, image: "", cores: 0, ramGB: 0,
-                             registryHost: "", registryUsername: "", hasRegistrySecret: false, recentImages: [])
-            }
+            guard let self else { throw ToolFailureReason.backendError("appState gone") }
             return await MainActor.run {
                 let settings = self.aiComputeSettings.settings
                 return GetComputeConfigTool.Output(
@@ -80,10 +90,8 @@ extension AppState {
 
     func makeGetComputeViewTool() -> GetComputeViewTool {
         GetComputeViewTool(view: { [weak self] in
-            await self?.computeScreenView()
-                ?? ComputeScreenView(shown: false, state: "unknown", tab: "run", selectedRun: nil,
-                                     snippet: .init(language: "python", timeoutSeconds: RunCodeContract.defaultTimeoutSeconds, code: ""),
-                                     message: "app state unavailable")
+            guard let self else { throw ToolFailureReason.backendError("app state unavailable") }
+            return await self.computeScreenView()
         })
     }
 
@@ -106,10 +114,11 @@ extension AppState {
     func showComputeRun(_ id: String?) async throws -> ComputeScreenView {
         try requireSignInFor("Remote Compute")
         let model = remoteComputeModel
-        navigateTo(.remoteCompute)
+        // Looked up first: the person's screen is left alone when there is nothing to show.
         guard let run = id.flatMap(model.service.runs.find) ?? (id == nil ? model.runs.first : nil) else {
             return computeScreenView(message: id.map { "no run \($0) — see list_compute_runs" } ?? "nothing has run yet")
         }
+        navigateTo(.remoteCompute)
         model.select(run.id)
         noteLive("show_compute_run", "Showed a compute run")
         await model.loadOutput()
@@ -126,17 +135,5 @@ extension AppState {
         noteLive("set_compute_snippet", "Put code in the Run code box")
         return computeScreenView(message: model.isConfigured
             ? nil : "remote compute is not set up, so the person sees the setup steps rather than the box")
-    }
-
-    /// An agent's screen that needs the person signed in to CANFAR.
-    func requireSignInFor(_ screen: String) throws {
-        guard isAuthenticated, !username.isEmpty else {
-            throw ToolFailureReason.notOpen("\(screen) needs the person signed in to CANFAR")
-        }
-    }
-
-    /// A live change an agent made, on the activity feed.
-    func noteLive(_ kind: String, _ summary: String) {
-        agentsService.activityStore.append(.live(kind: kind, summary: summary, origin: .external(clientID: kind)))
     }
 }

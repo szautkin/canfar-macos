@@ -130,6 +130,8 @@ final class RemoteComputeService {
     private let changes: ChangeLog
     @ObservationIgnored private var watchers: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var resuming = false
+    /// How often watching was stopped: a resume under way across a stop watches nothing more.
+    @ObservationIgnored private var stops = 0
     /// Whose run folders are known to be there, this app run (plan 36 2.9).
     @ObservationIgnored private var treeReady: Set<String> = []
     /// Counts the sessions started or stopped here, whoever asked — the
@@ -260,10 +262,11 @@ final class RemoteComputeService {
     /// that has ended; false when there is none. An expired session, which
     /// CANFAR lists as Failed until it is deleted, stayed: Stop deleted only
     /// a live one (QA 79 X2, the person 2026-11-21).
+    /// `endedOnly` leaves a live session alone: clearing ended ones needs no permission.
     @discardableResult
-    func stop() async throws -> Bool {
+    func stop(endedOnly: Bool = false) async throws -> Bool {
         let ours = try await sessions.getSessions().filter(Self.isComputeSession)
-        let going = ours.filter { RunCodeContract.isLive($0.status) || $0.hasEnded }
+        let going = ours.filter { $0.hasEnded || (!endedOnly && RunCodeContract.isLive($0.status)) }
         for session in going { try await sessions.deleteSession(id: session.id) }
         guard !going.isEmpty else { return false }
         sessionChanges += 1
@@ -322,7 +325,10 @@ final class RemoteComputeService {
         guard isSignedIn, !resuming else { return }
         resuming = true
         defer { resuming = false }
+        let started = stops
         for run in runs.runs where watchers[run.id] == nil {
+            // A sign-out while a result was being read.
+            guard stops == started else { return }
             if !run.isFinished {
                 if giveUpAt(run) > now {
                     let task = task(for: run)
@@ -382,6 +388,7 @@ final class RemoteComputeService {
 
     /// Stops watching every run — on sign-out.
     func stopWatching() {
+        stops += 1
         watchers.values.forEach { $0.cancel() }
         watchers = [:]
     }

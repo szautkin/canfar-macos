@@ -143,8 +143,9 @@ public struct SourceFacts: Codable, Sendable, Equatable, Hashable {
         if asRead.provenance.guessedSpectralUnit || said.spectralUnit != nil {
             facts.append(shown(.spectralUnit, file: asRead.spectralUnit.id, said: said.spectralUnit))
         }
-        let frame = asRead.observation.frameCorrection.flatMap { Frame(rawValue: $0.frame) }
-        let frameShown = shown(.frame, file: frame?.rawValue, said: said.frame?.rawValue)
+        // A file's frame may be one a person cannot say (LSRK): it is shown as the file names it.
+        let frame = asRead.observation.frameCorrection?.frame
+        let frameShown = shown(.frame, file: frame, said: said.frame?.rawValue)
         // A file that names no frame is taken to be as observed.
         facts.append(frame == nil && said.frame == nil
                      ? Shown(name: .frame, value: Frame.observed.rawValue, origin: .taken, why: taken[.frame]) : frameShown)

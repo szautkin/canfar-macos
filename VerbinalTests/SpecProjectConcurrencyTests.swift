@@ -1,0 +1,275 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+
+import XCTest
+import VerbinalKit
+@testable import Verbinal
+
+/// What happens to a project while something else is still on its way: two
+/// saves, a second open, another account, another device at the same revision.
+@MainActor
+final class SpecProjectConcurrencyTests: XCTestCase {
+    typealias FakeStorage = SpecProjectTests.FakeStorage
+
+    private var folder: URL!
+
+    override func setUpWithError() throws {
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("spec-concurrency-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws { try? FileManager.default.removeItem(at: folder) }
+
+    private func store(_ remote: FakeStorage? = nil, account: String? = nil) -> SpecProjectStore {
+        let store = SpecProjectStore(mac: MacProjectPlace(root: folder.appendingPathComponent("mac")), persistence: nil)
+        if let remote { store.signedIn(remote: remote, account: account, hasStorage: { true }) }
+        return store
+    }
+
+    private func project(_ name: String) -> SpecProject {
+        SpecProject(title: name, created: Date(timeIntervalSince1970: 1_800_000_000))
+    }
+
+    private func stored(_ remote: FakeStorage, _ name: String) async throws -> SpecProjectFile {
+        let data = await remote.file(StorageProjectPlace.path(name))
+        return try SpecProjectFile(data: try XCTUnwrap(data))
+    }
+
+    private func spectrum(_ name: String) throws -> URL {
+        let url = folder.appendingPathComponent(name)
+        try Data("wavelength [Angstrom],flux\n6500,1\n6600,2\n6700,1\n".utf8).write(to: url)
+        return url
+    }
+
+    private func session(_ store: SpecProjectStore) -> SpecProjectSession {
+        RemoteAnalysisModel(workspace: SpecViewerModel(identity: { FileIdentity.key($0) }), projects: store).session
+    }
+
+    // MARK: - The store
+
+    func testTwoSavesAtOnceWriteOneAfterTheOtherAndKeepBoth() async throws {
+        let remote = FakeStorage()
+        let store = store(remote)
+        try await store.create(project("P"), in: .storage)
+        await remote.setWriteDelay(.milliseconds(80))
+        var titled = try XCTUnwrap(store.open?.project)
+        titled.title = "Renamed"
+        let first = Task { await store.save(titled) }
+        while store.open?.project.title != "Renamed" { await Task.yield() }
+        var noted = try XCTUnwrap(store.open?.project)
+        noted.notes = "seen"
+        await store.save(noted)
+        await first.value
+        let file = try await stored(remote, "P")
+        XCTAssertEqual([file.project.title, file.project.notes], ["Renamed", "seen"])
+        XCTAssertEqual(file.rev, 3, "each save one revision on")
+        XCTAssertEqual(store.open?.rev, 3)
+    }
+
+    func testAnotherDevicesWriteOfTheSameRevisionIsMerged() async throws {
+        let remote = FakeStorage()
+        let store = store(remote)
+        try await store.create(project("P"), in: .storage)
+        var theirs = try await stored(remote, "P")
+        theirs.project.notes = "from the other Mac"
+        theirs.device = "another"
+        await remote.put(try theirs.data(), StorageProjectPlace.path("P"))
+        var mine = try XCTUnwrap(store.open?.project)
+        mine.view.redshift = 0.5
+        await store.save(mine)
+        let file = try await stored(remote, "P")
+        XCTAssertEqual(file.project.notes, "from the other Mac")
+        XCTAssertEqual(file.project.view.redshift, 0.5)
+    }
+
+    func testAFileANewerVerbinalWroteIsSaidNotOpenedFromTheCopy() async throws {
+        let remote = FakeStorage()
+        let store = store(remote)
+        try await store.create(project("P"), in: .storage)
+        await remote.put(Data(#"{"format": 99, "rev": 2}"#.utf8), StorageProjectPlace.path("P"))
+        do {
+            try await store.open(.init(name: "P", place: .storage))
+            XCTFail("opened")
+        } catch {
+            XCTAssertTrue(error is SpecProjectFile.Newer, "\(error)")
+        }
+    }
+
+    func testAProjectNotCachedAndOutOfReachSaysWhy() async throws {
+        let remote = FakeStorage()
+        let store = store(remote)
+        await remote.setDown(true)
+        do {
+            try await store.open(.init(name: "Elsewhere", place: .storage))
+            XCTFail("opened")
+        } catch {
+            XCTAssertTrue(error is URLError, "\(error)")
+        }
+        XCTAssertEqual(store.status, .idle)
+    }
+
+    func testAnotherAccountSeesAndSendsNoneOfTheFirstsProjects() async throws {
+        let first = FakeStorage(), second = FakeStorage()
+        let store = store(first, account: "alice")
+        try await store.create(project("P"), in: .storage)
+        await first.setDown(true)
+        var edited = try XCTUnwrap(store.open?.project)
+        edited.notes = "alice's, not yet sent"
+        await store.save(edited)
+
+        store.signedOut()
+        store.signedIn(remote: second, account: "bob", hasStorage: { true })
+        XCTAssertNil(store.open, "hers is closed")
+        XCTAssertTrue(store.device.cached.isEmpty)
+        await second.setDown(true)
+        await store.refresh()
+        XCTAssertEqual(store.entries, [])
+
+        store.signedOut()
+        await first.setDown(false)
+        store.signedIn(remote: first, account: "alice", hasStorage: { true })
+        try await store.open(.init(name: "P", place: .storage))
+        let file = try await stored(first, "P")
+        XCTAssertEqual(file.project.notes, "alice's, not yet sent", "kept for her, and sent")
+        let others = await second.paths()
+        XCTAssertEqual(others, [])
+    }
+
+    func testACopyOfAProjectDeletedElsewhereGoesWhenStorageIsListed() async throws {
+        let remote = FakeStorage()
+        let store = store(remote)
+        try await store.create(project("P"), in: .storage)
+        store.close()
+        await remote.remove(prefix: StorageProjectPlace.folder + "/P")
+        await store.refresh()
+        XCTAssertTrue(store.device.cached.isEmpty)
+    }
+
+    func testAFoldersTimeIsSpeltTheSameEverywhere() {
+        XCTAssertEqual(SpecProjectStore.stamp(Date(timeIntervalSince1970: 1_800_003_605)), "20270115-090005")
+    }
+
+    func testTheFilesOfAProjectReachedThroughALinkKeepTheirPaths() throws {
+        let real = folder.appendingPathComponent("real")
+        let project = real.appendingPathComponent("P/products")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: project.appendingPathComponent("a.ecsv"))
+        try Data("{}".utf8).write(to: real.appendingPathComponent("P/project.json"))
+        let link = folder.appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+        let store = SpecProjectStore(mac: MacProjectPlace(root: link), persistence: nil)
+        XCTAssertEqual(store.macFiles(of: "P"), ["products/a.ecsv"])
+    }
+
+    // MARK: - The session
+
+    /// A save merged another Mac's source into the project, the viewer did not
+    /// hold it, and the save after took it out of the project again.
+    func testASourceAddedOnAnotherMacStaysThroughTheNextSaves() async throws {
+        let remote = FakeStorage()
+        let store = store(remote)
+        let session = session(store)
+        _ = await session.workspace.open(try spectrum("a.csv"))
+        try await session.createProject(named: "P", in: .storage, adding: true)
+        var theirs = try await stored(remote, "P")
+        theirs.project.sources.append(.init(id: "theirs", identity: "vos:home/b.csv", name: "b.csv", choice: ""))
+        theirs.rev += 1
+        theirs.device = "another"
+        await remote.put(try theirs.data(), StorageProjectPlace.path("P"))
+
+        for notes in ["one", "two", "three"] { await session.setProjectNotes(notes) }
+        var file = try await stored(remote, "P")
+        XCTAssertEqual(file.project.notes, "three")
+        XCTAssertEqual(file.project.sources.map(\.name), ["a.csv", "b.csv"])
+        XCTAssertEqual(session.projectMissing.map(\.id), ["theirs"], "listed, not opened here")
+
+        // Taken out here, it goes; and what this Mac takes out does not come back.
+        session.removeMissing(try XCTUnwrap(session.projectMissing.first))
+        XCTAssertNotNil(session.removeFromProject(try XCTUnwrap(session.workspace.sources.first?.id)))
+        await session.saveSettling()
+        await session.setProjectNotes("four")
+        file = try await stored(remote, "P")
+        XCTAssertEqual(file.project.sources, [])
+    }
+
+    func testAProjectOpenedWhileAnotherIsStillReadingTakesNoneOfItsFiles() async throws {
+        let store = store()
+        let session = session(store)
+        let a = try spectrum("a.csv"), b = try spectrum("b.csv")
+        for (name, file) in [("A", a), ("B", b)] {
+            _ = await session.workspace.open(file)
+            try await session.createProject(named: name, in: .mac, adding: true)
+            await session.leaveProject()
+        }
+        var waiting: CheckedContinuation<URL?, Never>?
+        let first = Task {
+            try await session.openProject(.init(name: "A", place: .mac)) { _ in
+                await withCheckedContinuation { waiting = $0 }
+            }
+        }
+        while waiting == nil { await Task.yield() }
+        try await session.openProject(.init(name: "B", place: .mac)) { _ in b }
+        waiting?.resume(returning: a)
+        do {
+            _ = try await first.value
+            XCTFail("the first opening went on")
+        } catch {
+            XCTAssertTrue(error is ProjectOpenSuperseded, "\(error)")
+        }
+        XCTAssertEqual(session.workspace.sources.map(\.url.lastPathComponent), ["b.csv"])
+        XCTAssertFalse(session.loadingProject)
+        XCTAssertEqual(store.open?.entry.name, "B")
+    }
+
+    func testUndoPutsASourceBackOnlyIntoItsOwnProjectAndRedoTakesItAgain() async throws {
+        let store = store()
+        let session = session(store)
+        _ = await session.workspace.open(try spectrum("a.csv"))
+        try await session.createProject(named: "A", in: .mac, adding: true)
+        let id = try XCTUnwrap(session.workspace.sources.first?.id)
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        undo.beginUndoGrouping()
+        SpecProjectListActions(session: session, undo: undo).remove(id)
+        undo.endUndoGrouping()
+        XCTAssertTrue(session.workspace.isEmpty)
+        undo.undo()
+        for _ in 0..<500 where session.workspace.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(session.workspace.sources.map(\.id), [id])
+        XCTAssertTrue(undo.canRedo)
+        undo.redo()
+        XCTAssertTrue(session.workspace.isEmpty)
+
+        let removed = SpecProjectSession.Removed(entry: .init(id: "x", identity: "x", name: "a.csv", choice: ""),
+                                                 url: try spectrum("a.csv"), projectID: try XCTUnwrap(store.open?.project.id))
+        try await session.createProject(named: "B", in: .mac, adding: false)
+        await session.restore(removed)
+        XCTAssertTrue(session.workspace.isEmpty, "A's source never goes into B")
+    }
+
+    func testNotesShownAreNotNotesTyped() async throws {
+        let store = store()
+        let session = session(store)
+        try await session.createProject(named: "A", in: .mac, adding: false)
+        let entry = try XCTUnwrap(store.open?.entry)
+        session.typeNotes("", of: entry)
+        XCTAssertNil(session.typedNotes)
+        await session.setProjectNotes("said elsewhere")
+        await session.saveTypedNotes()
+        XCTAssertEqual(store.open?.project.notes, "said elsewhere")
+    }
+
+    func testNotesJustTypedGoWithTheCopyToStorage() async throws {
+        let remote = FakeStorage()
+        let store = store(remote)
+        let session = session(store)
+        try await session.createProject(named: "A", in: .mac, adding: false)
+        session.typeNotes("typed just now", of: store.open?.entry)
+        try await session.copyProjectToStorage("A")
+        let file = try await stored(remote, "A")
+        XCTAssertEqual(file.project.notes, "typed just now")
+    }
+}

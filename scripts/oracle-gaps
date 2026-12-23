@@ -116,7 +116,7 @@ ORACLES = {
             ]),
             ('Verbinal/RemoteAnalysis/Projects/SpecProjectStore.swift', [
                 (r'    func open\(_ entry: Entry\)', r'/// Says why something the person asked'),
-                (r'    func save\(_ project: SpecProject', r'    private func cache\('),
+                (r'    func save\(_ project: SpecProject', r'    func cache\('),
             ]),
         ],
         'except': {
@@ -139,7 +139,7 @@ ORACLES = {
             'Verbinal/RemoteAnalysis/Projects/SpecProjectStore.swift': [
                 (r'base: entry\.place == \.storage \? keptBase', r'await findMacCopy\(\)'),
                 (r'    func save\(_ project: SpecProject, force: Bool = false\)', r'guard var current = open'),
-                (r'^\s*if current\.entry\.place == \.storage \{$', r'try await place\.write\(try file\.data\(\)'),
+                (r'^\s*if inStorage \{$', r'try await place\.write\(try file\.data\(\)'),
             ],
         },
         'reports': [r'\bstatus\b', r'saveActivity', r'\bChangeLog\b', r'\bchanges\.', r'\blogger\b', r'\btell\('],

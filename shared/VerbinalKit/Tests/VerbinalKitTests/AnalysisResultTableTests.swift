@@ -68,7 +68,7 @@ final class AnalysisResultTableTests: XCTestCase {
         XCTAssertTrue(AnalysisResultTable.values(made, baseline, format: .ecsv).contains("#   parameters_unit: nm\n"))
         let lines = AnalysisResultTable.runs([made], baseline, format: .csv).split(separator: "\n").map(String.init)
         XCTAssertTrue(lines[0].hasPrefix("run,finished,sources,band_lower,band_upper,band_unit,order,exclude,parameters_unit,"), lines[0])
-        XCTAssertTrue(lines[1].hasPrefix("r1,1970-01-01T00:01:40Z,hd1.fits,,,,1,654.5;656.0,nm,"), lines[1])
+        XCTAssertTrue(lines[1].hasPrefix("r1,1970-01-01T00:01:40Z,hd1.fits,,,,1,654.5..656.0,nm,"), lines[1])
         XCTAssertFalse(AnalysisResultTable.values(try run("r2", finished: 0), fit, format: .ecsv).contains("parameters_unit"),
                        "with a band, the band says it")
     }
@@ -84,5 +84,16 @@ final class AnalysisResultTableTests: XCTestCase {
         XCTAssertTrue(lines[1].hasPrefix("r1,1970-01-01T00:01:40Z,HD 1_x1d.fits,6550.0,6575.0,Angstrom,2,gaussian,linear,6563.0;6565.0,200,"))
         XCTAssertTrue(lines[2].hasPrefix("r2,"))
         XCTAssertTrue(lines[2].contains(",,,,"), "r2 has no second component: its cells are empty")
+    }
+
+    func testACellThatWouldBreakItsRowIsQuotedOrKeptOnOneLine() {
+        XCTAssertEqual(AnalysisResultTable.row(["a\r\nb", "c\rd"], .csv), "\"a\r\nb\",\"c\rd\"")
+        XCTAssertEqual(AnalysisResultTable.row(["a\r\nb", "c\td"], .tsv), "a b\tc d")
+        XCTAssertEqual(AnalysisResultTable.row(["#1", "a\nb", ""], .ecsv), "\"#1\" \"a b\" \"\"")
+    }
+
+    func testAListOfWindowsKeepsItsPairs() {
+        XCTAssertEqual(AnalysisResultTable.text(.array([.array([.double(654.5), .double(656)]), .array([.double(658), .double(660)])])),
+                       "654.5..656.0;658.0..660.0")
     }
 }

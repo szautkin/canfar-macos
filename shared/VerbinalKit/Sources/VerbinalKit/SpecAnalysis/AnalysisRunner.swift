@@ -40,10 +40,15 @@ public protocol AnalysisCache: Sendable {
 /// A cache held in memory, for tests and until a project keeps its runs.
 public actor AnalysisMemoryCache: AnalysisCache {
     private var runs: [String: AnalysisRun] = [:]
-    public init() {}
+    /// The keys, oldest first: a run's series are large, and it lives as long as the app.
+    private var keys: [String] = []
+    private let capacity: Int
+    public init(capacity: Int = 64) { self.capacity = max(1, capacity) }
     public func run(for key: String) -> AnalysisRun? { runs[key] }
     public func keep(_ run: AnalysisRun) {
-        if let key = run.cacheKey { runs[key] = run }
+        guard let key = run.cacheKey else { return }
+        if runs.updateValue(run, forKey: key) == nil { keys.append(key) }
+        while keys.count > capacity { runs[keys.removeFirst()] = nil }
     }
 }
 
@@ -115,6 +120,8 @@ public struct AnalysisRunner: Sendable {
         } catch is CancellationError {
             throw .cancelled
         } catch {
+            // A cancelled upload or poll ends in URLSession's own error.
+            if Task.isCancelled || (error as? URLError)?.code == .cancelled { throw .cancelled }
             throw .failed(code: "engineFailed", text: error.localizedDescription, details: String(describing: error))
         }
         let problems = envelope.problems(for: descriptor)
@@ -177,7 +184,8 @@ public struct AnalysisRunner: Sendable {
         }
         // The unit spectral parameters are in, kept only where it says something: with no band, and
         // a spectral value given (plan 68 T1). Otherwise absent, and the run's key is as it was.
-        let unit = request.band == nil && descriptor.givesSpectralValues(parameters) ? request.parametersUnit : nil
+        let said = request.parametersUnit.flatMap { $0.allSatisfy(\.isWhitespace) ? nil : $0 }
+        let unit = request.band == nil && descriptor.givesSpectralValues(parameters) ? said : nil
         return AnalysisCall(runID: runID, descriptor: descriptor, inputs: request.inputs, band: request.band,
                             parameters: parameters, parametersUnit: unit, by: request.by)
     }
@@ -217,10 +225,10 @@ public struct AnalysisRunner: Sendable {
     /// `20261109-104233-3fa1`: sorted by when, and unique enough that two
     /// runs started in the same second never share a folder.
     public static func runID(at date: Date = Date()) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(identifier: "UTC")
-        formatter.dateFormat = "yyyyMMdd-HHmmss"
-        return formatter.string(from: date) + "-" + String(format: "%04x", UInt16.random(in: .min ... .max))
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        let at = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+        return String(format: "%04d%02d%02d-%02d%02d%02d-%04x", at.year ?? 0, at.month ?? 0, at.day ?? 0,
+                      at.hour ?? 0, at.minute ?? 0, at.second ?? 0, UInt16.random(in: .min ... .max))
     }
 }

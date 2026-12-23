@@ -82,10 +82,25 @@ public struct AnalysisDescriptor: Sendable, Equatable, Identifiable {
     /// line's starting centres, a baseline's line windows — something, not
     /// nothing (`null`, an empty list): what needs its unit said (plan 68 T1).
     public func givesSpectralValues(_ values: [String: JSONValue]) -> Bool {
-        parameters.contains { parameter in
+        !spectralParameters(givenIn: values).isEmpty
+    }
+
+    /// Those of its parameters on the spectral axis that `values` gives something.
+    func spectralParameters(givenIn values: [String: JSONValue]) -> [AnalysisParameter] {
+        parameters.filter { parameter in
             guard parameter.isSpectral, let value = values[parameter.name], value != .null, value != .array([]) else { return false }
             return true
         }
+    }
+
+    /// The first parameter on the spectral axis with a number that has no
+    /// place in `unit` (0 nm as a frequency); nil when all convert.
+    func unplacedSpectralParameter(_ values: [String: JSONValue], from: SpectralUnit, to unit: SpectralUnit) -> String? {
+        func unplaced(_ value: JSONValue) -> Bool {
+            if case .array(let items) = value { return items.contains(where: unplaced) }
+            return value.number.map { SpectralUnit.convert($0, from: from, to: unit) == nil } ?? false
+        }
+        return spectralParameters(givenIn: values).first { unplaced(values[$0.name] ?? .null) }?.name
     }
 
     /// `values` with those of its parameters on the spectral axis — a line's
@@ -96,14 +111,9 @@ public struct AnalysisDescriptor: Sendable, Equatable, Identifiable {
     /// that to the data's (plan 64, plan 68 T7).
     public func spectralValues(_ values: [String: JSONValue], from: SpectralUnit, to unit: SpectralUnit) -> [String: JSONValue] {
         guard from != unit else { return values }
+        // One with no place in `unit` stays as typed, for the form; `refusals` stops its run.
         func converted(_ value: JSONValue) -> JSONValue {
-            let number: Double
-            switch value {
-            case .double(let given): number = given
-            case .int(let given): number = Double(given)
-            default: return value
-            }
-            return SpectralUnit.convert(number, from: from, to: unit).map { .double($0) } ?? value
+            value.number.flatMap { SpectralUnit.convert($0, from: from, to: unit) }.map { .double($0) } ?? value
         }
         var converting = values
         for parameter in parameters {
@@ -118,7 +128,9 @@ public struct AnalysisDescriptor: Sendable, Equatable, Identifiable {
                     converting[parameter.name] = .array(items.map { item in
                         guard case .array(let ends) = item, ends.count == 2 else { return item }
                         let both = ends.map { converted($0) }
-                        guard case .double(let a) = both[0], case .double(let b) = both[1] else { return .array(both) }
+                        // Both or neither: a window is never half in each unit.
+                        guard ends.allSatisfy({ $0.number.flatMap { SpectralUnit.convert($0, from: from, to: unit) } != nil }),
+                              case .double(let a) = both[0], case .double(let b) = both[1] else { return item }
                         return .array([.double(Swift.min(a, b)), .double(Swift.max(a, b))])
                     })
                 }

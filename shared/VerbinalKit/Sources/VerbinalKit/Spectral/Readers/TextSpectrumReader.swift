@@ -58,16 +58,25 @@ struct TextSpectrumReader {
         var header: [String]?
         var rows: [[Double]] = []
         let isECSV = text.hasPrefix("# %ECSV")
-        var inMeta = false
+        var section: String?
+        /// The column a block-style `datatype` entry is naming.
+        var blockColumn: String?
         for raw in text.split(whereSeparator: \.isNewline) {
             let line = raw.trimmingCharacters(in: .whitespaces)
             if line.isEmpty { continue }
             if line.hasPrefix("#") {
-                if isECSV, let (column, unit) = Self.ecsvUnit(line) { units[column] = unit }
-                if isECSV, let section = Self.ecsvSection(line) { inMeta = section == "meta" }
-                // astropy's meta, an ordered map: `# - {run: 2026…}`, `# - sources: [a, b]`.
-                let entry = isECSV && inMeta ? Self.omapItem(line) ?? line : line
-                if let (key, value) = Self.metaEntry(entry), meta[key] == nil { meta[key] = value }
+                var entry: String? = line
+                if isECSV {
+                    if let opened = Self.ecsvSection(line) { section = opened; continue }
+                    if let (column, unit) = Self.ecsvUnit(line) { units[column] = unit }
+                    if section == "datatype", let (key, value) = Self.metaEntry(Self.omapItem(line) ?? line) {
+                        if key == "name" { blockColumn = value }
+                        if key == "unit", let blockColumn, !value.isEmpty, value != "''" { units[blockColumn] = value }
+                    }
+                    // astropy's meta, an ordered map: `# - {run: 2026…}`, `# - sources: [a, b]`.
+                    entry = section == "meta" ? Self.omapItem(line) ?? line : nil
+                }
+                if let entry, let (key, value) = Self.metaEntry(entry), meta[key] == nil { meta[key] = value }
                 continue
             }
             let fields = Self.fields(line)
@@ -75,7 +84,7 @@ struct TextSpectrumReader {
             if numbers.allSatisfy({ $0 != nil }), numbers.count >= 2 {
                 rows.append(numbers.map { $0! })
             } else if header == nil, rows.isEmpty {
-                header = fields.map { $0.trimmingCharacters(in: .whitespaces) }
+                header = fields.map { $0.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "\"")) }
             }
         }
         guard let width = rows.first?.count, width >= 2 else { return nil }
@@ -166,6 +175,12 @@ struct TextSpectrumReader {
             // A velocity is placed only by its reference: without one, it is no axis here.
             guard let velocity = SpectrumTable.velocityUnit(meta) else { return nil }
             spectralUnit = velocity
+            // The axis is in km/s; a column that says another speed is brought to it.
+            if let declared = spectralText.flatMap(PhysicalUnit.parse) {
+                guard declared.dimensions == .velocity else { return nil }
+                let factor = declared.scale / 1000
+                if factor != 1 { axis = axis.map { $0 * factor } }
+            }
         } else if let named = spectralText.flatMap(SpectralUnit.parse) {
             spectralUnit = named
         } else if let guess = SpectralUnitGuess.guess(values: axis, instrument: nil) {
@@ -183,23 +198,51 @@ struct TextSpectrumReader {
         let fluxText = unitText ?? unit ?? meta["flux_unit_text"]
         let fluxUnit = fluxText.flatMap(FluxUnit.parse)
             ?? fluxText.map { FluxUnit(kind: .relative, scale: 1, label: $0) } ?? .relative
-        if fluxText == nil { assumptions.append("the file names no flux unit: shown as relative") }
+        if let fluxText {
+            if FluxUnit.parse(fluxText) == nil { assumptions.append("flux unit \(fluxText) is not one known here: shown as relative") }
+        } else {
+            assumptions.append("the file names no flux unit: shown as relative")
+        }
 
         var sigma = errorIndex.map(table.column)
         if let errorIndex, let names, Self.bareName(names[errorIndex]) == "ivar" {
             sigma = sigma?.map { $0 > 0 ? 1 / $0.squareRoot() : .nan }
         }
-        guard let segment = Spectrum1D.Segment.make(spectral: axis, flux: table.column(fluxIndex), uncertainty: sigma,
-                                                    anyValue: spectralUnit.dimension == .velocity) else { return nil }
+        // Echelle orders, as `SpectrumTable` writes them: a segment each, not one sorted through the others.
+        let flux = table.column(fluxIndex)
+        let orders = names?.firstIndex { Self.bareName($0) == "segment" }.map(table.column)
+        let segments = Self.rows(of: orders, count: axis.count).compactMap { rows in
+            Spectrum1D.Segment.make(spectral: rows.map { axis[$0] }, flux: rows.map { flux[$0] },
+                                    uncertainty: sigma.map { sigma in rows.map { sigma[$0] } },
+                                    anyValue: spectralUnit.dimension == .velocity)
+        }
+        guard !segments.isEmpty else { return nil }
         let detail = names.map { n in
             "\(n[fluxIndex]) against \(n[axisIndex])" + (errorIndex.map { ", σ from \(n[$0])" } ?? "")
         } ?? "columns \(axisIndex + 1), \(fluxIndex + 1)" + (errorIndex.map { ", σ from column \($0 + 1)" } ?? "")
         return Spectrum1D(spectralUnit: spectralUnit, fluxUnit: fluxUnit, fluxUnitText: fluxText,
                           medium: (meta["wavelengths"] ?? meta["medium"]).flatMap(Spectrum1D.Medium.init(rawValue:)) ?? .unknown,
-                          segments: [segment], observation: Self.observation(meta),
+                          segments: segments, observation: Self.observation(meta),
                           provenance: .init(reader: table.isECSV ? "ECSV" : name, hdu: nil, detail: detail,
                                             assumptions: assumptions, taken: unitGuess.map { [.spectralUnit: $0] } ?? [:],
                                             run: run))
+    }
+
+    /// The rows of each order, in the order the orders come; all of them without any.
+    private static func rows(of orders: [Double]?, count: Int) -> [[Int]] {
+        guard let orders else { return [Array(0..<count)] }
+        var place: [Double: Int] = [:]
+        var groups: [[Int]] = []
+        for (row, order) in orders.enumerated() {
+            let key = order.isFinite ? order : -1
+            if let group = place[key] {
+                groups[group].append(row)
+            } else {
+                place[key] = groups.count
+                groups.append([row])
+            }
+        }
+        return groups
     }
 
     /// ECSV's header section a line opens — `# datatype:`, `# meta: !!omap`,
@@ -270,38 +313,63 @@ struct TextSpectrumReader {
     /// and the rest of the description a run's product carries (`described`).
     static func observation(_ meta: [String: String]) -> Spectrum1D.Observation {
         var o = Spectrum1D.Observation()
+        // "nan" and "inf" read as Doubles, and are no value here.
+        func number(_ key: String) -> Double? { meta[key].flatMap(Double.init).flatMap { $0.isFinite ? $0 : nil } }
+        func positive(_ key: String) -> Double? { number(key).flatMap { $0 > 0 ? $0 : nil } }
         o.object = meta["object"]
         o.telescope = meta["telescope"]
         o.instrument = meta["instrument"]
         o.dateObs = meta["date_obs"]
         o.program = meta["program"]
-        o.resolvingPower = meta["resolving_power"].flatMap(Double.init).flatMap { $0 > 0 ? $0 : nil }
+        o.resolvingPower = positive("resolving_power")
         // A source's description as a run's input and its product carry it (plan 66 piece 0).
-        o.rightAscension = meta["ra"].flatMap(Double.init)
-        o.declination = meta["dec"].flatMap(Double.init)
+        o.rightAscension = number("ra")
+        o.declination = number("dec")
         // When and from where (plan 68 T6): what puts a product of a spectrum not yet in a frame in one.
-        o.mjd = meta["mjd"].flatMap(Double.init)
-        o.exposure = meta["exposure"].flatMap(Double.init)
-        o.siteLatitude = meta["latitude"].flatMap(Double.init)
-        o.siteLongitude = meta["longitude"].flatMap(Double.init)
-        o.siteElevation = meta["elevation"].flatMap(Double.init)
+        o.mjd = number("mjd")
+        o.exposure = number("exposure")
+        o.siteLatitude = number("latitude")
+        o.siteLongitude = number("longitude")
+        o.siteElevation = number("elevation")
         o.temperatureScale = meta["temperature_scale"]
-        o.restFrequency = meta["rest_frequency"].flatMap(Double.init).flatMap { $0 > 0 ? $0 : nil }
-        o.restWavelength = meta["rest_wavelength"].flatMap(Double.init).flatMap { $0 > 0 ? $0 : nil }
+        o.restFrequency = positive("rest_frequency")
+        o.restWavelength = positive("rest_wavelength")
         o.velocityConvention = meta["velocity_convention"].flatMap(VelocityConvention.init(rawValue:))
         o.sourceFrame = meta["source_frame"]
         o.line = meta["line"]
         if let frame = meta["frame"], !frame.isEmpty {
-            o.frameCorrection = .init(frame: frame, velocity: meta["frame_velocity"].flatMap(Double.init))
+            o.frameCorrection = .init(frame: frame, velocity: number("frame_velocity"))
         }
         return o
     }
 
-    /// Fields split by commas when there are any, else by whitespace.
+    /// Fields split by commas when there are any, else by tabs, else by whitespace.
     static func fields(_ line: String) -> [String] {
         if line.contains(",") { return line.split(separator: ",", omittingEmptySubsequences: false).map(String.init) }
-        if line.contains("\t") { return line.split(separator: "\t").map(String.init) }
-        return line.split(whereSeparator: \.isWhitespace).map(String.init)
+        if line.contains("\t") { return line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init) }
+        guard line.contains(where: { "[(\"".contains($0) }) else { return line.split(whereSeparator: \.isWhitespace).map(String.init) }
+        var fields: [String] = []
+        var current = "", depth = 0, quoted = false
+        func end() {
+            // "flux [erg / s]": a unit written apart belongs to the name before it.
+            if current.hasPrefix("[") || current.hasPrefix("("), let name = fields.popLast() {
+                fields.append(name + " " + current)
+            } else if !current.isEmpty {
+                fields.append(current)
+            }
+            current = ""
+        }
+        for character in line {
+            if character == "\"" {
+                quoted.toggle()
+            } else if !quoted {
+                if character == "[" || character == "(" { depth += 1 }
+                if character == "]" || character == ")" { depth = max(0, depth - 1) }
+            }
+            if character.isWhitespace, !quoted, depth == 0 { end() } else { current.append(character) }
+        }
+        end()
+        return fields
     }
 
     /// "Wavelength [nm]" → "wavelength"; "flux(Jy)" → "flux".
@@ -330,7 +398,8 @@ struct TextSpectrumReader {
             let end = rest.firstIndex { $0 == "," || $0 == "}" } ?? rest.endIndex
             return rest[..<end].trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "'\""))
         }
-        guard let name = value("name"), let unit = value("unit") else { return nil }
+        // `unit: ''` is no unit: it must not stand in for the one the product or the meta says.
+        guard let name = value("name"), let unit = value("unit"), !name.isEmpty, !unit.isEmpty else { return nil }
         return (name, unit)
     }
 }

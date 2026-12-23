@@ -172,7 +172,18 @@ public struct AnalysisRemedy: Codable, Sendable, Equatable {
         }
         if band != nil, descriptor.inputs.band == .none { problems.append("remedy \(code) sets a band, which it takes none of") }
         if band == .whole, descriptor.inputs.band == .required { problems.append("remedy \(code) asks for the whole spectrum, and it needs a band") }
-        if kinds.isEmpty { problems.append("remedy \(code) changes nothing") }
+        if case .band(let asked)? = band,
+           !(asked.lower.isFinite && asked.upper.isFinite && asked.lower < asked.upper && !asked.unit.isEmpty) {
+            problems.append("remedy \(code) sets a band that is not [from, to] in a unit")
+        }
+        if (facts ?? []).contains(where: { $0.source.isEmpty || $0.facts.isEmpty }) {
+            problems.append("remedy \(code) says facts of no source, or none of one")
+        }
+        if let leaveOut, !leaveOut.isEmpty, descriptor.inputs.count.upperBound == 1 || leaveOut.contains("") {
+            problems.append("remedy \(code) leaves out a source it cannot")
+        }
+        // Running again alone would answer the same.
+        if kinds.subtracting([.runAgain]).isEmpty { problems.append("remedy \(code) changes nothing") }
         return problems
     }
 }

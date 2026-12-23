@@ -45,7 +45,7 @@ from ..logspectrum import (C_KMS, FEWEST_BINS, VERTEX, WEAK_PEAK, clear_of_tellu
                            stretch_spread, vertex)
 
 ANALYSIS = "spec_template_redshift"
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 NEEDS = ["numpy", "scipy", "astropy"]
 
 KINDS = ("all", "galaxy", "quasar", "star")
@@ -79,8 +79,11 @@ def run(request, workdir):
     parameters = request.get("parameters") or {}
     source = inputs.spectrum(request, workdir, 0)
     x, y, sigma = in_angstrom(source)
-    found = template_redshift(x, y, sigma, templates=parameters.get("templates", "all"),
-                              zmax=float(parameters.get("zmax", 2.0)), telluric=bool(parameters.get("telluric", True)),
+    try:
+        zmax = float(parameters.get("zmax", 2.0))
+    except (TypeError, ValueError):
+        raise InvalidInput("zmax", "The largest redshift is a number above 0.")
+    found = template_redshift(x, y, sigma, templates=parameters.get("templates", "all"), zmax=zmax, telluric=bool(parameters.get("telluric", True)),
                               medium=source.medium)
     result = Result()
     for name, (value, sigma_value, unit) in measured(found, source).items():
@@ -144,7 +147,11 @@ def in_angstrom(source):
 
     if source.x_unit is None:
         raise InvalidInput("sources", f"{source.name} has no spectral unit: a redshift needs one.")
-    angstrom = (numpy.asarray(source.x) * source.x_unit).to_value(u.AA, equivalencies=u.spectral())
+    try:
+        angstrom = (numpy.asarray(source.x) * source.x_unit).to_value(u.AA, equivalencies=u.spectral())
+    except u.UnitConversionError:
+        raise InvalidInput("sources", f"{source.name}'s axis ({source.x_unit}) is not a wavelength, frequency or "
+                                      f"energy: a redshift needs one.")
     order = numpy.argsort(angstrom, kind="stable")
     return angstrom[order], source.flux[order], None if source.sigma is None else source.sigma[order]
 
@@ -177,8 +184,15 @@ def template_redshift(x, y, sigma, templates="all", zmax=2.0, telluric=True, med
 
     if templates not in KINDS:
         raise InvalidInput("templates", f"The templates are all, galaxy, quasar or star, not {templates}.")
-    if not zmax > 0:
-        raise InvalidInput("zmax", "The largest redshift is above 0.")
+    if not (zmax > 0 and math.isfinite(zmax)):
+        raise InvalidInput("zmax", "The largest redshift is a number above 0.")
+    x, y = numpy.asarray(x, dtype=float), numpy.asarray(y, dtype=float)
+    if len(x) < FEWEST_BINS:
+        raise InvalidInput("sources", "The spectrum has too few usable points to compare with a template.")
+    if not (numpy.isfinite(x).all() and (x > 0).all() and numpy.isfinite(y).all()):
+        raise InvalidInput("sources", "The spectrum's wavelengths are all to be above 0, and its flux finite.")
+    if sigma is not None and not (numpy.isfinite(sigma).all() and (numpy.asarray(sigma) > 0).all()):
+        raise InvalidInput("sources", "The spectrum's errors are all to be above 0.")
     warnings = []
     if medium == "air":
         x = air_to_vacuum(x)
@@ -213,11 +227,13 @@ def template_redshift(x, y, sigma, templates="all", zmax=2.0, telluric=True, med
     centre = min(max(index, VERTEX), len(fit["lags"]) - 1 - VERTEX)
     window = slice(centre - VERTEX, centre + VERTEX + 1)
     lag, curvature = vertex(fit["lags"][window].astype(float), fit["score"][window])
+    if at_edge and abs(lag - fit["lags"][index]) > 1:
+        lag = float(fit["lags"][index])  # the window is not centred on the best shift: its top is another's
     z = math.expm1(lag * step)
-    residual = max(fit["total"][centre] - fit["score"][centre], 0.0) / max(fit["shared"][centre] - 1, 1)
+    residual = max(fit["total"][index] - fit["score"][index], 0.0) / max(fit["shared"][index] - 1, 1)
     sigma_fit = (1 + z) * step * math.sqrt(2 * residual / -curvature) if curvature < 0 and residual > 0 else None
 
-    model = _placed(fit["template_values"], fit["template_weights"], fit["first"], first, int(fit["lags"][centre]), len(values))
+    model = _placed(fit["template_values"], fit["template_weights"], fit["first"], first, int(fit["lags"][index]), len(values))
     scatter = stretch_spread((values, weights, None), (model[0], model[1], None), 0, step)
     sigma_stretches = None if scatter is None else (1 + z) * step * scatter
     beyond_fit = sigma_stretches is not None and (sigma_fit is None or sigma_stretches > MORE_THAN_FIT * sigma_fit)
@@ -238,7 +254,7 @@ def template_redshift(x, y, sigma, templates="all", zmax=2.0, telluric=True, med
 
     grid_rest = numpy.exp((first + numpy.arange(len(values)) + 0.5) * step) / (1 + z)
     shown = (weights > 0) & (model[1] > 0)
-    amplitude = fit["amplitude"][centre]
+    amplitude = fit["amplitude"][index]
     score_z, score = _envelope(fits, step)
     return {"z": z, "sigma": sigma_z, "sigma_fit": sigma_fit, "sigma_stretches": sigma_stretches, "peak": best["peak"],
             "template": best["template"], "title": fit["template"]["title"], "kind": best["kind"],
@@ -298,7 +314,7 @@ def _softened(values, weights):
 def _reach(kind, z_max):
     """The redshifts a template of ``kind`` is tried at."""
     if kind == "star":
-        return -STAR_REACH, STAR_REACH
+        return -STAR_REACH, min(z_max, STAR_REACH)
     if kind == "galaxy":
         return LEAST_Z, min(z_max, GALAXY_MOST)
     return LEAST_Z, z_max
@@ -307,11 +323,14 @@ def _reach(kind, z_max):
 def _fit(values, weights, first, template, step, z_max, fewest):
     """A template against the spectrum at every shift in its reach: at each,
     the best amplitude and how much of the spectrum it explains. None when
-    no shift shares enough."""
+    no shift shares enough, or the template has too little on this grid."""
     import numpy
     from scipy.signal import correlate
 
-    template_first, prepared_template = _on_grid(template["wavelength"], template["flux"], None, step, False)
+    try:
+        template_first, prepared_template = _on_grid(template["wavelength"], template["flux"], None, step, False)
+    except InvalidInput:  # its own shortness at this step, not the spectrum's: the others are still tried
+        return None
     t, valid = prepared_template
     used = (weights > 0).astype(float)
     wf = weights * values
@@ -344,7 +363,10 @@ def _candidates(fits, step):
     found = []
     for fit in fits:
         score = fit["score"]
-        tops = numpy.flatnonzero((score[1:-1] > score[:-2]) & (score[1:-1] >= score[2:])) + 1
+        # The ends of the reach count: a match beyond it rises to one, and is said to be at the edge.
+        rises = numpy.concatenate([[True], score[1:] > score[:-1]])
+        holds = numpy.concatenate([score[:-1] >= score[1:], [True]])
+        tops = numpy.flatnonzero(rises & holds)
         for index in tops[numpy.argsort(score[tops])[::-1][:10]]:
             found.append({"lag": int(fit["lags"][index]), "z": math.expm1(int(fit["lags"][index]) * step),
                           "template": fit["template"]["id"], "kind": fit["template"]["class"],

@@ -59,4 +59,28 @@ final class MeasuredTextTests: XCTestCase {
         XCTAssertEqual(MeasuredText.unit("Counts/s Angstrom"), "Counts/s Angstrom", "one it does not name, as given")
         XCTAssertEqual(MeasuredText.unit(nil), "")
     }
+
+    func testAValueNearZeroTakesItsPowerFromItsSigma() {
+        XCTAssertEqual(MeasuredText.said(0.00005, sigma: 0.5), "0.00 ± 0.50")
+        XCTAssertEqual(MeasuredText.said(5.0, sigma: 1e-12), "5.0000000000000 ± 0.0000000000010", "no × 10⁰")
+    }
+
+    func testRoundingUpToAPowerOfTenKeepsItsFiguresAndNotation() {
+        XCTAssertEqual(MeasuredText.said(1.234, sigma: 0.0996), "1.23 ± 0.10")
+        XCTAssertEqual(MeasuredText.said(uncertainty: 9.96e-5), "1.0 × 10⁻⁴")
+        XCTAssertEqual(MeasuredText.said(999999.9, sigma: nil), "1 × 10⁶")
+        XCTAssertEqual(MeasuredText.said(9.999999e7, sigma: nil), "1 × 10⁸")
+    }
+
+    func testExtremesAreSaidWithoutATrap() {
+        XCTAssertEqual(MeasuredText.said(1e200, sigma: 1e-200), "1 × 10²⁰⁰ ± 1.0 × 10⁻²⁰⁰")
+        XCTAssertEqual(MeasuredText.said(1e-200, sigma: 1e200), "(0.0 ± 1.0) × 10²⁰⁰")
+        XCTAssertFalse(MeasuredText.said(.leastNonzeroMagnitude, sigma: .leastNonzeroMagnitude).isEmpty)
+        XCTAssertFalse(MeasuredText.said(uncertainty: .leastNonzeroMagnitude).isEmpty)
+    }
+
+    func testAVelocityUnitsIdIsSaidAsKmPerSecond() {
+        let velocity = SpectralUnit.velocity(.init(rest: 6.5628e-7, convention: .optical, offset: 0, frame: "LSRK"))
+        XCTAssertEqual(MeasuredText.unit(velocity.id), "km/s")
+    }
 }

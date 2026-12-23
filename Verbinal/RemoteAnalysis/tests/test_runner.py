@@ -172,6 +172,25 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(json.loads(out.getvalue())["problem"]["code"], "badRequest")
 
+    def test_a_result_outside_the_runs_folder_is_refused_and_nothing_runs(self):
+        ran = []
+        fake_recipe(lambda request, workdir: ran.append(1) or envelope.Result())
+        for result in ("", "/tmp/x.json", "../x.json", "runs/../../x.json", "runs/"):
+            code, answer, _ = self.answer(self.request(result=result))
+            self.assertEqual((code, answer["status"], answer["problem"]["input"]), (1, "invalidInput", "result"), result)
+        self.assertEqual(ran, [])
+
+    def test_a_result_that_cannot_be_kept_still_answers_and_leaves_no_part(self):
+        fake_recipe(lambda request, workdir: envelope.Result())
+        os.makedirs(os.path.join(self.runs, "taken", "result.json"))  # a folder where the file goes
+        code, answer, err = self.answer(self.request(result="taken/result.json"))
+        self.assertEqual((code, answer["status"]), (0, "ok"))
+        self.assertEqual(os.listdir(os.path.join(self.runs, "taken")), ["result.json"])
+        self.assertIn("Error", err)
+
+    def test_a_request_that_is_no_object_is_a_bad_request(self):
+        code, answer, _ = self.answer([1, 2])
+        self.assertEqual((code, answer["problem"]["code"]), (1, "badRequest"))
 
 if __name__ == "__main__":
     unittest.main()

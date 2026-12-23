@@ -107,12 +107,16 @@ public enum AnalysisSchema {
     /// (the English is the key), as the manual's chapter shows it.
     public static func manualTable(_ catalog: AnalysisCatalog, localize: (String) -> String = { $0 }) -> String {
         let header = ["Analysis", "Where it runs", "What it does", "How", "Tool"].map(localize)
-        var lines = ["| " + header.joined(separator: " | ") + " |", "|" + String(repeating: "---|", count: header.count)]
+        func row(_ cells: [String]) -> String {
+            "| " + cells.map { $0.replacingOccurrences(of: "|", with: "\\|").replacingOccurrences(of: "\n", with: " ") }
+                .joined(separator: " | ") + " |"
+        }
+        var lines = [row(header), "|" + String(repeating: "---|", count: header.count)]
         for descriptor in catalog.all {
             let place = localize(descriptor.engine.kind == .native ? "On this Mac" : "On CANFAR")
             let cells = ["**\(localize(descriptor.title))**", place, localize(descriptor.summary),
                          localize(descriptor.method), "`\(descriptor.id)`"]
-            lines.append("| " + cells.map { $0.replacingOccurrences(of: "|", with: "\\|") }.joined(separator: " | ") + " |")
+            lines.append(row(cells))
         }
         return lines.joined(separator: "\n")
     }

@@ -41,9 +41,25 @@ class EnvelopeTests(unittest.TestCase):
     def test_a_product_is_written_only_inside_products(self):
         result = envelope.Result().product("profile", "products/HD12345_profile_20261109.ecsv")
         self.assertEqual(result.products, {"profile": "products/HD12345_profile_20261109.ecsv"})
-        for path in ("../profile.ecsv", "products/../x.ecsv", "/arc/home/x.ecsv"):
+        for path in ("../profile.ecsv", "products/../x.ecsv", "/arc/home/x.ecsv", "products/", "products/.",
+                     "products//x.ecsv", "products/..\\x.ecsv", "products/x\x00.ecsv"):
             with self.assertRaises(envelope.Failure):
                 result.product("profile", path)
+
+    def test_binning_keeps_the_last_point_whatever_the_length(self):
+        for count in (4004, 4007, 4012, 4015, 4020):
+            x = list(range(count))
+            self.assertEqual(envelope.binned(x, x)["x"][-1], count - 1.0, count)
+
+    def test_a_number_json_cannot_hold_is_a_failure_said_not_a_crash(self):
+        document = envelope.envelope("spec_x_y", "1.0.0", env={"odd": math.nan})
+        answer = json.loads(envelope.dumps(document))
+        self.assertEqual((answer["status"], answer["problem"]["code"]), ("failed", "notFinite"))
+
+    def test_a_remedy_whose_band_has_no_end_is_left_out(self):
+        self.assertIsNone(envelope.remedy("n", "Narrow", band=(6560, math.inf, "Angstrom")))
+        result = envelope.Result().warn("w", "text", remedies=[None])
+        self.assertNotIn("remedies", result.warnings[0])
 
     def test_the_envelope_has_only_what_the_app_reads(self):
         document = envelope.envelope("spec_x_y", "1.0.0", result=envelope.Result().value("a", 1),

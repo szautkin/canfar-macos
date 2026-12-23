@@ -49,8 +49,11 @@ public enum Doppler {
         case .radio: return c * (1 - rest / observed)
         case .optical: return c * (observed / rest - 1)
         case .relativistic:
-            let o2 = observed * observed, r2 = rest * rest
-            return c * (o2 - r2) / (o2 + r2)
+            // (λ² − λ₀²)/(λ² + λ₀²) by q = λ/λ₀, so no length unit overflows a square;
+            // q − 1 as (λ − λ₀)/λ₀ keeps a small speed's digits.
+            let q = observed / rest
+            guard q < 1e150 else { return c }
+            return c * ((observed - rest) / rest) * (q + 1) / (q * q + 1)
         }
     }
 
@@ -59,11 +62,12 @@ public enum Doppler {
                                   constants: PhysicalConstants = .codata2018) -> Double? {
         guard velocity.isFinite, rest.isFinite, rest > 0 else { return nil }
         let beta = velocity / constants.speedOfLight
-        switch convention {
-        case .radio: return beta < 1 ? rest / (1 - beta) : nil
-        case .optical: return beta > -1 ? rest * (1 + beta) : nil
-        case .relativistic: return abs(beta) < 1 ? rest * ((1 + beta) / (1 - beta)).squareRoot() : nil
+        let metres: Double? = switch convention {
+        case .radio: beta < 1 ? rest / (1 - beta) : nil
+        case .optical: beta > -1 ? rest * (1 + beta) : nil
+        case .relativistic: abs(beta) < 1 ? rest * ((1 + beta) / (1 - beta)).squareRoot() : nil
         }
+        return metres.flatMap { $0.isFinite ? $0 : nil }
     }
 
     /// z of a feature seen at `observed`, rest at `rest`.
@@ -88,6 +92,7 @@ public enum AirVacuum {
 
     /// The refractive index of standard air at vacuum wavelength `metres`.
     public static func refractiveIndex(vacuum metres: Double) -> Double {
+        guard metres.isFinite, metres >= lowerLimit else { return 1 }
         let s2 = pow(1e4 / (metres * 1e10), 2)
         return 1 + 8.34254e-5 + 2.406147e-2 / (130 - s2) + 1.5998e-4 / (38.9 - s2)
     }

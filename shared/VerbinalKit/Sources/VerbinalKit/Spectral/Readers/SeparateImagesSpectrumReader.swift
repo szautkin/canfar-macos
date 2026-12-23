@@ -24,13 +24,13 @@ struct SeparateImagesSpectrumReader: SpectrumReading {
     /// The fibre a flux image is of — "AB" of `FluxAB` — or nil.
     static func fibre(of hdu: FITSHDUnit) -> String? {
         guard !hdu.isTable, !hdu.isCompressed, hdu.header.naxis == 2, hdu.header.naxis1 > 1,
-              let name = hdu.header.text("EXTNAME"), name.lowercased().hasPrefix("flux"), name.count > 4 else { return nil }
+              hdu.header.naxis2 > 0, let name = hdu.header.text("EXTNAME"), name.lowercased().hasPrefix("flux"), name.count > 4 else { return nil }
         return String(name.dropFirst(4))
     }
 
     /// The image `kind` + `fibre` ("Wave" + "AB"), of the flux image's size.
-    static func image(_ kind: String, fibre: String, sizeOf flux: FITSHDUnit, in file: FITSFile) -> FITSHDUnit? {
-        file.hdus.first { hdu in
+    static func image(_ kind: String, fibre: String, sizeOf flux: FITSHDUnit, among hdus: [FITSHDUnit]) -> FITSHDUnit? {
+        hdus.first { hdu in
             !hdu.isTable && !hdu.isCompressed && hdu.header.naxis == 2
                 && (hdu.header.text("EXTNAME") ?? "").caseInsensitiveCompare(kind + fibre) == .orderedSame
                 && hdu.header.naxis1 == flux.header.naxis1 && hdu.header.naxis2 == flux.header.naxis2
@@ -39,21 +39,27 @@ struct SeparateImagesSpectrumReader: SpectrumReading {
 
     func recognises(_ hdu: FITSHDUnit) -> Bool { Self.fibre(of: hdu) != nil }
 
+    /// An image called FLUX_ERR or FLUX_MAP with no wavelengths beside it is just an image.
+    func recognises(_ hdu: FITSHDUnit, among hdus: [FITSHDUnit]) -> Bool {
+        guard let fibre = Self.fibre(of: hdu) else { return false }
+        return Self.image("Wave", fibre: fibre, sizeOf: hdu, among: hdus) != nil
+    }
+
     func read(_ hdu: FITSHDUnit, in file: FITSFile, data: Data) -> [SpectrumChoice]? {
         guard let fibre = Self.fibre(of: hdu),
-              let waveHDU = Self.image("Wave", fibre: fibre, sizeOf: hdu, in: file),
+              let waveHDU = Self.image("Wave", fibre: fibre, sizeOf: hdu, among: file.hdus),
               let flux = Self.values(of: hdu, in: data), let wave = Self.values(of: waveHDU, in: data) else { return nil }
-        let blaze = Self.image("Blaze", fibre: fibre, sizeOf: hdu, in: file).flatMap { Self.values(of: $0, in: data) }
-        let width = hdu.header.naxis1, rows = hdu.header.int("NAXIS2")
-        let primary = hdu.id == 0 ? [] : (file.hdus.first.map { [$0.header] } ?? [])
-        let headers = primary + [hdu.header]
+        let blaze = Self.image("Blaze", fibre: fibre, sizeOf: hdu, among: file.hdus).flatMap { Self.values(of: $0, in: data) }
+        let width = hdu.header.naxis1, rows = hdu.header.naxis2
+        let headers = SpectrumHeader.headers(of: hdu, in: file)
         let observation = SpectrumHeader.observation(headers)
         guard let unit = SpectralUnitGuess.guess(values: wave, instrument: observation.instrument, telescope: observation.telescope)
         else { return nil }
         let medium = SpectrumHeader.medium(headers)
-        let mediumTaken = SpectrumHeader.measuredMedium(headers).flatMap { $0.medium == medium ? $0.reason : nil }
-        let berv = headers.lazy.compactMap { Double($0.text("BERV") ?? "") }.first { $0.isFinite }
-        let frameTaken = berv.map { "as observed — its BERV, \(String(format: "%.3f", $0)) km/s, is not applied" }
+        let mediumTaken = SpectrumHeader.mediumTaken(headers)
+        let berv = headers.lazy.compactMap { $0.text("BERV").flatMap(SpectrumHeader.number) }.first
+        // A header that says its frame (SPECSYS) is read; only one that says none is taken.
+        let frameTaken = (observation.frameCorrection == nil ? berv : nil).map { "as observed — its BERV, \(String(format: "%.3f", $0)) km/s, is not applied" }
         let waveName = waveHDU.header.text("EXTNAME") ?? "Wave\(fibre)"
         let fluxName = hdu.header.text("EXTNAME") ?? "Flux\(fibre)"
 
@@ -84,12 +90,7 @@ struct SeparateImagesSpectrumReader: SpectrumReading {
 
     /// An image's values, row after row.
     static func values(of hdu: FITSHDUnit, in data: Data) -> [Double]? {
-        let h = hdu.header
-        guard hdu.dataOffset + hdu.dataLength <= data.count else { return nil }
-        return try? FITSParser.decodeDoubles(data[hdu.dataOffset..<(hdu.dataOffset + hdu.dataLength)], bitpix: h.bitpix,
-                                             count: h.naxis1 * h.int("NAXIS2"),
-                                             blank: h.contains("BLANK") ? Int64(h.int("BLANK")) : nil,
-                                             bscale: h.bscale, bzero: h.bzero)
+        FITSHDUnit.pixelCount([hdu.header.naxis1, hdu.header.naxis2]).flatMap { hdu.imageValues(count: $0, in: data) }
     }
 
     /// The middle value — of the two middle ones, their mean; nil of none.

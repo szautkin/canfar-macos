@@ -76,7 +76,9 @@ class Result:
         return self
 
     def product(self, name, path):
-        if not path.startswith("products/") or ".." in path.split("/"):
+        parts = path.split("/") if isinstance(path, str) else []
+        if (len(parts) < 2 or parts[0] != "products" or "\\" in path or "\x00" in path
+                or any(part in ("", ".", "..") for part in parts)):
             raise Failure("badProduct", f"{name} would be written outside products/: {path}")
         self.products[name] = path
         return self
@@ -88,8 +90,9 @@ class Result:
         entry = {"code": code, "text": text}
         if args:
             entry["args"] = dict(args)
-        if remedies:
-            entry["remedies"] = list(remedies)
+        offered = [one for one in remedies or [] if one is not None]
+        if offered:
+            entry["remedies"] = offered
         self.warnings.append(entry)
         return self
 
@@ -105,14 +108,21 @@ def remedy(code, text, args=None, set=None, band=None, run=False):
     """A change that answers a warning (plan 59 M3), as the app reads it:
     parameters to ``set`` by name, a ``band`` (``"whole"`` or ``(lower,
     upper, unit)``), and whether it runs (``run``) again at once. The app's
-    contract refuses one that names a parameter the analysis does not have."""
+    contract refuses one that names a parameter the analysis does not have.
+    None, which :meth:`Result.warn` leaves out, when the band has no finite
+    ends: a remedy without its band would change something else."""
     entry = {"code": code, "text": text, "run": bool(run)}
     if args:
         entry["args"] = dict(args)
     if set:
         entry["set"] = dict(set)
     if band is not None:
-        entry["band"] = band if band == "whole" else {"lower": float(band[0]), "upper": float(band[1]), "unit": str(band[2])}
+        if band != "whole":
+            lower, upper = float(band[0]), float(band[1])
+            if not (math.isfinite(lower) and math.isfinite(upper)):
+                return None
+            band = {"lower": lower, "upper": upper, "unit": str(band[2])}
+        entry["band"] = band
     return entry
 
 
@@ -120,19 +130,27 @@ def binned(x, y, points=SERIES_POINTS):
     """``x`` and ``y`` with the non-finite pairs left out (JSON has no NaN),
     and, when longer than ``points``, each bin's lowest and highest point
     kept in order, so a narrow line or a spike is never binned away."""
-    pairs = [(float(a), float(b)) for a, b in zip(x, y) if math.isfinite(float(a)) and math.isfinite(float(b))]
-    if len(pairs) > points:
+    pairs = []
+    for a, b in zip(x, y):
+        a, b = float(a), float(b)
+        if math.isfinite(a) and math.isfinite(b):
+            pairs.append((a, b))
+    count = len(pairs)
+    if count > points:
         bins = max(1, points // 2)
-        size = len(pairs) / bins
         kept = []
         for index in range(bins):
-            chunk = pairs[int(index * size):int((index + 1) * size)]
-            if not chunk:
+            # Whole-number bounds: the last bin ends at the last point, which a float step could miss.
+            start, stop = index * count // bins, (index + 1) * count // bins
+            if start == stop:
                 continue
-            low = min(range(len(chunk)), key=lambda i: chunk[i][1])
-            high = max(range(len(chunk)), key=lambda i: chunk[i][1])
-            for i in sorted({low, high}):
-                kept.append(chunk[i])
+            low = high = start
+            for i in range(start + 1, stop):
+                if pairs[i][1] < pairs[low][1]:
+                    low = i
+                if pairs[i][1] > pairs[high][1]:
+                    high = i
+            kept.extend(pairs[i] for i in sorted({low, high}))
         pairs = kept
     return {"x": [a for a, _ in pairs], "y": [b for _, b in pairs]}
 
@@ -169,9 +187,17 @@ def dumps(document):
     def encoded(value):
         return json.dumps(value, allow_nan=False, separators=(",", ":"), ensure_ascii=False)
 
-    text = encoded(document)
+    def failed(code, why):
+        return encoded(envelope(document.get("analysis", "?"), document.get("version", "?"), "failed",
+                                problem=problem(code, why)))
+
+    try:
+        text = encoded(document)
+    except ValueError:
+        return failed("notFinite", "The answer holds a number that is not finite.")
+    size = len(text.encode("utf-8"))
     points = SERIES_POINTS
-    while len(text.encode("utf-8")) > MAX_BYTES and document.get("series") and points > 16:
+    while size > MAX_BYTES and document.get("series") and points > 16:
         points //= 2
         smaller = dict(document)
         smaller["series"] = {name: binned(s["x"], s["y"], points) for name, s in document["series"].items()}
@@ -179,7 +205,7 @@ def dumps(document):
             {"code": "seriesBinned", "text": f"Each curve is binned to {points} points, so the answer fits.",
              "args": {"points": points}}]
         text = encoded(smaller)
-    if len(text.encode("utf-8")) > MAX_BYTES:
-        text = encoded(envelope(document.get("analysis", "?"), document.get("version", "?"), "failed",
-                                problem=problem("tooLarge", "The answer is larger than 1 MB.")))
+        size = len(text.encode("utf-8"))
+    if size > MAX_BYTES:
+        return failed("tooLarge", "The answer is larger than 1 MB.")
     return text
