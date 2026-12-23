@@ -1,0 +1,326 @@
+{
+ "batch": "P6-B11",
+ "findings": [
+  {
+   "id": "NR-P6-006",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/RemoteCompute/Views/RemoteComputeView.swift",
+   "title": "Selecting consecutive runs with the same state freezes output pane on infinite spinner",
+   "status": "fixed",
+   "note": "Output is read on run id + state.",
+   "tests": [
+    "RemoteComputeFindingsTests.testChoosingAnotherRunInTheSameStateReadsItsOutput"
+   ]
+  },
+  {
+   "id": "NR-P6-106",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteCompute/Models/ComputeDrift.swift",
+   "title": "`ComputeDrift` compares un-normalized image refs, causing permanent false drift warnings",
+   "status": "fixed",
+   "note": "Images compared by SessionService.imageReference, the rule a launch uses.",
+   "tests": [
+    "RemoteComputeFindingsTests.testAnImageNamedWithoutItsRegistryIsTheSameImage"
+   ]
+  },
+  {
+   "id": "NR-P6-107",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteCompute/Models/ComputeRunner.swift",
+   "title": "Transient partial `status.json` read is indistinguishable from 404 and falsely throws `noRunner`",
+   "status": "fixed",
+   "note": "A heartbeat file there but unreadable is unknown, not silent.",
+   "tests": [
+    "RemoteComputeFindingsTests.testAHeartbeatHalfWrittenIsNotARunnerGone"
+   ]
+  },
+  {
+   "id": "NR-P6-108",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteCompute/Models/RunCodeContract.swift",
+   "title": "`RunCodeContract.Fetched` misclassifies >1 MB truncated results as forever `.incomplete` and empty JSON as `.done`",
+   "status": "fixed",
+   "note": "A result needs a status; one over the 1 MB read is done, truncated, with where it is.",
+   "tests": [
+    "RemoteComputeFindingsTests.testAResultMustSayHowItEndedAndOneTooLargeIsNotWaitedFor"
+   ]
+  },
+  {
+   "id": "NR-P6-109",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteCompute/Services/ComputeImageHistory.swift",
+   "title": "Un-normalized image matching causes duplicate history entries and false drift in `ComputeImageHistory`",
+   "status": "fixed",
+   "note": "Images are one whatever way they are written.",
+   "tests": [
+    "RemoteComputeFindingsTests.testAnImageNamedWithoutItsRegistryIsTheSameImage"
+   ]
+  },
+  {
+   "id": "NR-P6-110",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteCompute/Services/RemoteComputeService.swift",
+   "title": "`reuseOrLaunch` never deletes failed/ended sessions before launching a replacement",
+   "status": "fixed",
+   "note": "Failed verbinal-compute sessions are deleted just before a launch, inside the person's start or run; other ended and live ones are left.",
+   "tests": [
+    "RemoteComputeFindingsTests.testAFailedSessionIsDeletedBeforeAnotherIsLaunched"
+   ]
+  },
+  {
+   "id": "NR-P6-111",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteCompute/Services/RemoteComputeService.swift",
+   "title": "`resumeWatching` can spawn zombie watchers after sign-out and leaves expired `.incomplete` runs stuck running",
+   "status": "fixed",
+   "note": "Sign-out was already covered by `stops`; an expired run with half a result is now closed. Reads stay one at a time.",
+   "tests": [
+    "RemoteComputeFindingsTests.testARunPastItsTimeWithHalfAResultIsClosed"
+   ]
+  },
+  {
+   "id": "NR-P6-112",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteCompute/ViewModels/RemoteComputeModel.swift",
+   "title": "`loadOutput` fails silently on case-mismatched IDs and misreports `.incomplete` as deleted",
+   "status": "fixed",
+   "note": "Case-insensitive selection; incomplete says so and is read again.",
+   "tests": [
+    "RemoteComputeFindingsTests.testARunIsSelectedWhateverTheCaseAndReadAgainWhenWholeLater"
+   ]
+  },
+  {
+   "id": "NR-P6-113",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteCompute/ViewModels/RemoteComputeModel.swift",
+   "title": "`isChanging` omits `runner == .starting`, preventing silent-runner detection after launch",
+   "status": "fixed",
+   "note": "isChanging includes a starting runner.",
+   "tests": [
+    "RemoteComputeFindingsTests.testASessionWhoseRunnerIsStartingIsStillLookedAt"
+   ]
+  },
+  {
+   "id": "NR-P6-114",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteCompute/ViewModels/RemoteComputeModel.swift",
+   "title": "`restartWithSettings` calls `ensureSession` immediately after `stop` without waiting for termination",
+   "status": "fixed",
+   "note": "Restart waits for the old session to go before starting."
+  },
+  {
+   "id": "NR-P6-134",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/RemoteCompute/Services/RemoteComputeService.swift",
+   "title": "Reentrant cold-start race in `reuseOrLaunch` can double-launch compute sessions",
+   "status": "fixed",
+   "note": "One launch at a time; a second asker waits for it.",
+   "tests": [
+    "RemoteComputeFindingsTests.testTwoAskersAtOnceStartOneSession"
+   ]
+  },
+  {
+   "id": "NR-P6-135",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/RemoteCompute/Services/RemoteComputeService.swift",
+   "title": "`watch` leaks `TaskHandle` on cancellation and drops results at the timeout boundary",
+   "status": "fixed",
+   "note": "Cancelled watch abandons its line; a last read before noResult, and a failed read leaves the run open.",
+   "tests": [
+    "RemoteComputeFindingsTests.testStoppingTheWatchTakesItsLineOffTheBar"
+   ]
+  },
+  {
+   "id": "NR-P6-136",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/RemoteCompute/ViewModels/RemoteComputeModel.swift",
+   "title": "Concurrent `refresh(quiet:)` calls race out-of-order and prematurely clear optimistic `ask` state",
+   "status": "fixed",
+   "note": "Only the latest read is applied; what was just asked stands while under way."
+  },
+  {
+   "id": "NR-P6-147",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/RemoteCompute/Views/RemoteComputeView.swift",
+   "title": "Rendering up to 1 MB stdout/stderr in selectable SwiftUI `Text` inside dual-axis `ScrollView` stalls main thread",
+   "status": "fixed",
+   "note": "Long output is shown in a text view, not a SwiftUI Text."
+  },
+  {
+   "id": "NR-P6-239",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteCompute/Models/ComputeDrift.swift",
+   "title": "`ComputeDrift` misses oversized sessions, accepts non-finite/negative values, recompiles regex, and mixes unlocalized English into localized UI",
+   "status": "fixed",
+   "note": "Comparison split into helpers, non-finite cores ignored, no regex per call, the screen shows localized differences."
+  },
+  {
+   "id": "NR-P6-240",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteCompute/Models/ComputeRunner.swift",
+   "title": "Unparseable `session.startedTime` traps `ComputeRunner` in `.starting` forever",
+   "status": "fixed",
+   "note": "No start time is unknown, not starting for ever."
+  },
+  {
+   "id": "NR-P6-241",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteCompute/Models/RunCodeContract.swift",
+   "title": "`RunCodeContract.isLive` omits whitespace trimming, disagreeing with `ComputeState`",
+   "status": "fixed",
+   "note": "isLive trims the status."
+  },
+  {
+   "id": "NR-P6-242",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteCompute/Services/RemoteComputeService.swift",
+   "title": "Whitespace `isConfigured`, partial-failure `stop()` state drift, premature `images.used`, and non-unique temp filename",
+   "status": "fixed",
+   "note": "isConfigured trims; stop counts a partial stop; image recorded after upload; unique temp file."
+  },
+  {
+   "id": "NR-P6-243",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteCompute/ViewModels/RemoteComputeModel.swift",
+   "title": "`submit` selects nonexistent run ID on pre-add error and `setSnippet` is case-sensitive on language",
+   "status": "fixed",
+   "note": "Selects only a run that was remembered; language lowercased."
+  },
+  {
+   "id": "NR-P6-244",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteCompute/Views/CodeEditor.swift",
+   "title": "`CodeEditor.updateNSView` never refreshes `Coordinator.text` binding or accessibility metadata",
+   "status": "fixed",
+   "note": "Coordinator binding and labels refreshed."
+  },
+  {
+   "id": "NR-P6-245",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteCompute/Views/RemoteComputeView.swift",
+   "title": "Inconsistent button disable guards in banners and hardcoded plural `\"1 cores\"` in `statusLine`",
+   "status": "fixed",
+   "note": "Banner buttons follow canStop; core/cores."
+  },
+  {
+   "id": "NR-P6-255",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/RemoteCompute/Views/RemoteComputeView.swift",
+   "title": "Untracked `Task` in `.onChange(of: sessionChanges)` overlaps refreshes and outlives view lifecycle",
+   "status": "partial",
+   "note": "sessionChanges now drives .task(id:). The button Tasks are one-shot actions the person asked for and are meant to finish if the view goes."
+  },
+  {
+   "id": "NR-P6-298",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/RemoteCompute/Services/ComputeImageHistory.swift",
+   "title": "`ComputeImageHistory` writes synchronously on `@MainActor` and skips invariant enforcement on load",
+   "status": "partial",
+   "note": "Loaded history is normalised through record. The write of five entries stays on the main actor."
+  },
+  {
+   "id": "NR-P6-299",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/RemoteCompute/Services/ComputeRunStore.swift",
+   "title": "Frequent synchronous `@MainActor` disk writes and no-op saves in `ComputeRunStore`",
+   "status": "fixed",
+   "note": "keep and remove write only when something changes."
+  },
+  {
+   "id": "NR-P6-300",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/RemoteCompute/Views/RemoteComputeView.swift",
+   "title": "`snippet` re-scans and trims full `model.code` on every SwiftUI view invalidation",
+   "status": "fixed",
+   "note": "Pasted kinds computed when the code changes; scan stops when all are found."
+  },
+  {
+   "id": "NR-P6-304",
+   "severity": "S3",
+   "category": "REDUND",
+   "file": "Verbinal/RemoteCompute/Models/RunCodeContract.swift",
+   "title": "`SessionInfo` and `reusableSessionID` are dead production code tested in place of `RemoteComputeService`",
+   "status": "fixed",
+   "note": "warmSession now picks through reusableSessionID."
+  },
+  {
+   "id": "NR-P6-316",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/RemoteCompute/Models/ComputeStart.swift",
+   "title": "`ComputeStart.sentence` prints `\"1 cores\"` and calls reused `pending` sessions `\"already running\"`",
+   "status": "fixed",
+   "note": "\"1 core\"; a reused pending session says starting."
+  },
+  {
+   "id": "NR-P6-327",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "Verbinal/RemoteCompute/MCP/RunCodeTool.swift",
+   "title": "`RunCodeTool.plan` duplicates `clampTimeout` and `RunCodeApplier` swallows encode errors with `try?`",
+   "status": "fixed",
+   "note": "Uses clampTimeout; an encode failure is thrown."
+  },
+  {
+   "id": "NR-P6-328",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "Verbinal/RemoteCompute/Models/ComputeRun.swift",
+   "title": "Watcher status strings (`\"ok\"`, `\"error\"`, `\"timeout\"`) are untyped magic literals across modules",
+   "status": "fixed",
+   "note": "Status literals replaced by ComputeRun constants."
+  },
+  {
+   "id": "NR-P6-329",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "Verbinal/RemoteCompute/Models/RunCodeContract.swift",
+   "title": "Duplicated 9-character `sanitize` implementation (with per-call `Set` allocation) and default resource constants",
+   "status": "fixed",
+   "note": "One sanitizer and one set of default sizes."
+  },
+  {
+   "id": "NR-P6-330",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "Verbinal/RemoteCompute/Views/RemoteComputeView.swift",
+   "title": "Duplicated `shortName`, `purpose` localization, and five near-identical banner builders in `RemoteComputeView`",
+   "status": "fixed",
+   "note": "One short name, one run subject, one banner box."
+  },
+  {
+   "id": "NR-P6-347",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/RemoteCompute/ViewModels/RemoteComputeModel.swift",
+   "title": "Unused `Message.Kind.warning` case is unhandled in `RemoteComputeView.banner`",
+   "status": "fixed",
+   "note": "The banner shows every non-info kind with the warning icon; iOS already reads .warning, so the case stays."
+  }
+ ]
+}

@@ -37,14 +37,10 @@ enum ProbeScript {
     /// (`/arc/home/$USER/.verbinal/probe-<scriptHash>.sh`) so that
     /// updating this constant automatically invalidates the previous
     /// upload without touching the cache layer.
-    static var scriptHash: String {
-        ImageProbeScriptHash.sha256Hex(of: body).prefix(12).lowercased()
-    }
+    static let scriptHash = String(ImageProbeScriptHash.sha256Hex(of: body).prefix(12))
 
     /// Filename the coordinator uploads to and references in `cmd`.
-    static var uploadFilename: String {
-        "probe-\(scriptHash).sh"
-    }
+    static let uploadFilename = "probe-\(scriptHash).sh"
 
     /// Subdirectory under `$HOME` used for both the script and the
     /// per-image manifest outputs. Hidden so it doesn't clutter the
@@ -56,7 +52,7 @@ enum ProbeScript {
     /// the two layers don't fight each other.
     static let body: String = #"""
     #!/usr/bin/env bash
-    # verbinal-image-probe v1
+    # verbinal-image-probe
     # Runs inside a Skaha container; emits a JSON manifest of installed
     # software to $HOME/.verbinal/manifests/<sanitized-image-id>.json
     #
@@ -75,8 +71,9 @@ enum ProbeScript {
     TMP="$OUT.partial"
 
     # Stage raw outputs in a tempdir; python below assembles JSON.
-    STAGE=$(mktemp -d)
-    cleanup() { rm -rf "$STAGE"; }
+    # Exported: the python below reads it, as it does CONDA.
+    export STAGE=$(mktemp -d)
+    cleanup() { rm -rf "$STAGE"; rm -f "$TMP"; }
     trap cleanup EXIT
 
     uname -srm > "$STAGE/kernel" 2>/dev/null || true
@@ -126,6 +123,7 @@ enum ProbeScript {
     for c in /opt/conda/bin/conda /usr/local/bin/conda /usr/bin/conda conda; do
         if command -v "$c" >/dev/null 2>&1; then CONDA="$c"; break; fi
     done
+    export CONDA
     if [ -n "$CONDA" ]; then
         # `conda env list --json` is well-defined; fall back to text otherwise.
         "$CONDA" env list --json 2>/dev/null > "$STAGE/conda-envs.json" || true
@@ -134,12 +132,20 @@ enum ProbeScript {
             # using the same name|version format the python assembler expects.
             python3 -c '
     import json, sys, os, subprocess
-    d = json.load(open(os.path.join(os.environ["STAGE"], "conda-envs.json")))
+    stage = os.environ["STAGE"]
+    d = json.load(open(os.path.join(stage, "conda-envs.json")))
+    used = set()
     for env_path in d.get("envs", []):
-        # env name = basename, except the root which we label "base"
+        # env name = basename, except the root (miniconda3, mambaforge),
+        # which alone has condabin and which we label "base"
         name = os.path.basename(env_path)
-        if env_path.endswith("/conda") or env_path == "/opt/conda":
+        if env_path.endswith("/conda") or os.path.isdir(os.path.join(env_path, "condabin")):
             name = "base"
+        unique, n = name, 1
+        while unique in used:
+            n += 1
+            unique = f"{name}-{n}"
+        used.add(unique)
         try:
             r = subprocess.run([os.environ["CONDA"], "list", "--prefix", env_path, "--export"],
                                capture_output=True, text=True, timeout=60)
@@ -151,13 +157,15 @@ enum ProbeScript {
                 parts = ln.split("=")
                 if len(parts) >= 2:
                     lines.append(f"{parts[0]}|{parts[1]}")
-            with open(os.path.join(os.environ["STAGE"], f"conda-pkgs-{name}.txt"), "w") as f:
+            # An env conda could not list is left to its own interpreter.
+            if not lines: continue
+            with open(os.path.join(stage, f"conda-pkgs-{unique}.txt"), "w") as f:
                 f.write("\n".join(lines))
-            with open(os.path.join(os.environ["STAGE"], f"conda-meta-{name}.txt"), "w") as f:
+            with open(os.path.join(stage, f"conda-meta-{unique}.txt"), "w") as f:
                 f.write(env_path)
-        except Exception:
-            pass
-    ' 2>/dev/null || true
+        except Exception as e:
+            print(f"conda list failed for {env_path}: {e}", file=sys.stderr)
+    ' || true
         fi
     fi
 
@@ -188,7 +196,9 @@ enum ProbeScript {
             print(name + "|" + d.version)' > "$STAGE/python-env-$n.txt" 2>/dev/null || true
         if [ ! -s "$STAGE/python-env-$n.txt" ]; then
             "$real" -m pip list --format=freeze 2>/dev/null \
-              | sed -E 's/^([^=]+)==(.*)$/\1|\2/' > "$STAGE/python-env-$n.txt" || true
+              | sed -E -e 's/^-e .*#egg=([A-Za-z0-9._-]+).*$/\1|/' \
+                  -e 's/^([^ ]+) @ .*$/\1|/' \
+                  -e 's/^([^=]+)==(.*)$/\1|\2/' > "$STAGE/python-env-$n.txt" || true
         fi
         printf '%s' "$real" > "$STAGE/python-env-$n.path"
     done < "$STAGE/python-interpreters.txt"
@@ -234,14 +244,16 @@ enum ProbeScript {
         CONTENT_HASH="sha256:none"
     fi
 
-    export STAGE CONDA IMAGE_ID CONTENT_HASH
+    export IMAGE_ID CONTENT_HASH
 
     # Assemble JSON. If python3 is missing the entire probe loses; emit
     # a minimal error manifest so the polling client sees a result, not
     # a hung job.
     if ! command -v python3 >/dev/null 2>&1; then
+        JSON_ID="${IMAGE_ID//\\/\\\\}"
+        JSON_ID="${JSON_ID//\"/\\\"}"
         cat > "$TMP" <<MINIMAL
-    {"schemaVersion":4,"imageID":"$IMAGE_ID","contentHash":"$CONTENT_HASH","capturedAt":"$(date -u +%Y-%m-%dT%H:%M:%SZ)","osFamily":"unknown","osVersion":"unknown","osRelease":"unknown","kernel":"unknown","dpkgPackages":[],"rpmPackages":[],"apkPackages":[],"pythonPackages":[],"rPackages":[],"condaEnvs":[],"capabilities":[],"pythonVersion":"unknown","shells":[],"probeNotes":"python3 not found in image"}
+    {"schemaVersion":4,"imageID":"$JSON_ID","contentHash":"$CONTENT_HASH","capturedAt":"$(date -u +%Y-%m-%dT%H:%M:%SZ)","osFamily":"unknown","osVersion":"unknown","osRelease":"unknown","kernel":"unknown","dpkgPackages":[],"rpmPackages":[],"apkPackages":[],"pythonPackages":[],"rPackages":[],"condaEnvs":[],"capabilities":[],"pythonVersion":"unknown","shells":[],"probeNotes":"python3 not found in image"}
     MINIMAL
         mv "$TMP" "$OUT"
         exit 0
@@ -254,10 +266,14 @@ enum ProbeScript {
     image_id = os.environ["IMAGE_ID"]
     content_hash = os.environ.get("CONTENT_HASH", "sha256:none")
 
+    # Package metadata is UTF-8 whatever the image's locale says.
+    def open_text(path):
+        return open(path, encoding="utf-8", errors="replace")
+
     def read_pkgs(path):
         try:
             out = []
-            for ln in open(path):
+            for ln in open_text(path):
                 ln = ln.strip()
                 if not ln or "|" not in ln: continue
                 name, _, version = ln.partition("|")
@@ -269,7 +285,7 @@ enum ProbeScript {
     def parse_os_release():
         try:
             data = {}
-            for ln in open(os.path.join(stage, "os-release")):
+            for ln in open_text(os.path.join(stage, "os-release")):
                 k, _, v = ln.strip().partition("=")
                 data[k] = v.strip('"\'')
             return (
@@ -285,7 +301,7 @@ enum ProbeScript {
         # (on Python 2 fallback) "Python 2.7.18". Strip the
         # leading "Python " and trailing whitespace.
         try:
-            raw = open(os.path.join(stage, "python-version.txt")).read().strip()
+            raw = open_text(os.path.join(stage, "python-version.txt")).read().strip()
             if raw.startswith("Python "):
                 return raw[len("Python "):].strip() or "unknown"
             return raw or "unknown"
@@ -295,7 +311,7 @@ enum ProbeScript {
     def shells_list():
         try:
             seen = []
-            for ln in open(os.path.join(stage, "shells.txt")):
+            for ln in open_text(os.path.join(stage, "shells.txt")):
                 name = ln.strip()
                 if name and name not in seen:
                     seen.append(name)
@@ -305,7 +321,7 @@ enum ProbeScript {
 
     def kernel():
         try:
-            return open(os.path.join(stage, "kernel")).read().strip() or "unknown"
+            return open_text(os.path.join(stage, "kernel")).read().strip() or "unknown"
         except FileNotFoundError:
             return "unknown"
 
@@ -313,7 +329,7 @@ enum ProbeScript {
         envs = []
         for meta in glob.glob(os.path.join(stage, "conda-meta-*.txt")):
             name = os.path.basename(meta)[len("conda-meta-"):-4]
-            prefix = open(meta).read().strip()
+            prefix = open_text(meta).read().strip()
             pkgs_file = os.path.join(stage, f"conda-pkgs-{name}.txt")
             envs.append({
                 "name": name, "prefix": prefix,
@@ -328,12 +344,12 @@ enum ProbeScript {
         # Each interpreter's packages, by its path; the python3 on PATH is
         # env "", as the system Python always was. A conda env's own
         # interpreter is skipped: conda lists its packages.
-        conda_prefixes = [open(m).read().strip().rstrip("/") + "/"
+        conda_prefixes = [open_text(m).read().strip().rstrip("/") + "/"
                           for m in glob.glob(os.path.join(stage, "conda-meta-*.txt"))]
         default = os.environ.get("DEFAULT_PY", "")
         out = []
         for path_file in sorted(glob.glob(os.path.join(stage, "python-env-*.path"))):
-            interpreter = open(path_file).read().strip()
+            interpreter = open_text(path_file).read().strip()
             if any(interpreter.startswith(p) for p in conda_prefixes):
                 continue
             env = "" if interpreter == default else interpreter
@@ -350,10 +366,10 @@ enum ProbeScript {
     for env in envs:
         flat_python.extend(env["packages"])
 
+    dpkg, rpm, apk, r = (read_pkgs(os.path.join(stage, name)) for name in ("dpkg", "rpm", "apk", "r.txt"))
+
     notes = None
-    if not envs and not flat_python and not read_pkgs(os.path.join(stage, "dpkg")) \
-       and not read_pkgs(os.path.join(stage, "rpm")) \
-       and not read_pkgs(os.path.join(stage, "apk")):
+    if not (envs or flat_python or dpkg or rpm or apk or r):
         notes = "image lacks dpkg/rpm/apk and pip — minimal manifest"
 
     # Capability markers — one per line, in order of detection.
@@ -361,7 +377,7 @@ enum ProbeScript {
     capabilities = []
     cap_path = os.path.join(stage, "capabilities.txt")
     if os.path.exists(cap_path):
-        with open(cap_path) as f:
+        with open_text(cap_path) as f:
             capabilities = [line.strip() for line in f if line.strip()]
 
     manifest = {
@@ -373,11 +389,11 @@ enum ProbeScript {
         "osVersion": os_version,
         "osRelease": os_release,
         "kernel": kernel(),
-        "dpkgPackages": read_pkgs(os.path.join(stage, "dpkg")),
-        "rpmPackages":  read_pkgs(os.path.join(stage, "rpm")),
-        "apkPackages":  read_pkgs(os.path.join(stage, "apk")),
+        "dpkgPackages": dpkg,
+        "rpmPackages":  rpm,
+        "apkPackages":  apk,
         "pythonPackages": flat_python,
-        "rPackages":    read_pkgs(os.path.join(stage, "r.txt")),
+        "rPackages":    r,
         "condaEnvs":    envs,
         "capabilities": capabilities,
         "pythonVersion": python_version(),
@@ -388,6 +404,13 @@ enum ProbeScript {
 
     print(json.dumps(manifest, separators=(",", ":")))
     PYEOF
+    rc=$?
+
+    # A list half-written is not published: the job fails, and says why.
+    if [ "$rc" -ne 0 ] || [ ! -s "$TMP" ]; then
+        echo "error: the manifest could not be assembled (python3 exit $rc)" >&2
+        exit 1
+    fi
 
     # Atomic publish
     mv "$TMP" "$OUT"

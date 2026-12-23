@@ -104,8 +104,7 @@ struct RunCodeTool: JSONWriteTool {
             throw ToolFailureReason.invalidArgument(
                 "language must be one of: \(RunCodeContract.supportedLanguages.joined(separator: ", "))")
         }
-        let timeout = min(max(args.timeout_seconds ?? RunCodeContract.defaultTimeoutSeconds, 1),
-                          RunCodeContract.maxTimeoutSeconds)
+        let timeout = RunCodeContract.clampTimeout(args.timeout_seconds ?? RunCodeContract.defaultTimeoutSeconds)
         // Lazy-launch size: the Settings default, clamped. Not exposed as
         // a per-call argument — resources are an instance property the
         // agent sets via `start_compute`.
@@ -158,7 +157,9 @@ struct RunCodeApplier: ProposalApplier, ResultReportingApplier {
         }
         await MainActor.run { activity.append(.applied(proposal: proposal, kind: kind)) }
         let note = drift.map { "Ran on the session already up. \($0.sentence) stop_compute, then run_code, starts one with the settings (the person approves the stop)." }
-        return (try? JSONEncoder().encode(AutoAppliedAck.Extra(id: payload.id, note: note))) ?? Data()
+        do { return try JSONEncoder().encode(AutoAppliedAck.Extra(id: payload.id, note: note)) } catch {
+            throw ProposalApplyError.backendError("run_code: the code was sent as \(payload.id), but the answer could not be written")
+        }
     }
 }
 

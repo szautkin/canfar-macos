@@ -66,8 +66,9 @@ enum ComputeRunner: Equatable, Sendable {
             self = .answering(version: status.watcher_version)
             return
         }
-        guard let started, now.timeIntervalSince(started) >= Self.startupGrace else { self = .starting; return }
-        self = .silent
+        // With no start time, how long it has been up cannot be said, nor waited out.
+        guard let started else { self = .unknown; return }
+        self = now.timeIntervalSince(started) >= Self.startupGrace ? .silent : .starting
     }
 
     /// One sentence on the session's image and its runner, for the person

@@ -104,47 +104,16 @@ struct ActiveFiltersBar: View {
                 model.typeFilter = nil
             }))
         }
-        for value in model.query.osFamilies.sorted() {
-            chips.append(Chip(id: "fam:\(value)", category: "OS",
-                              value: value, remove: {
-                model.query.osFamilies.remove(value)
-            }))
-        }
-        for value in model.query.osVersions.sorted() {
-            chips.append(Chip(id: "ver:\(value)", category: "Version",
-                              value: value, remove: {
-                model.query.osVersions.remove(value)
-            }))
-        }
-        for value in model.query.python.sorted() {
-            chips.append(Chip(id: "py:\(value)", category: "Python",
-                              value: value, remove: {
-                model.query.python.remove(value)
-            }))
-        }
-        for value in model.query.r.sorted() {
-            chips.append(Chip(id: "r:\(value)", category: "R",
-                              value: value, remove: {
-                model.query.r.remove(value)
-            }))
-        }
-        for value in model.query.dpkg.sorted() {
-            chips.append(Chip(id: "dpkg:\(value)", category: "apt",
-                              value: value, remove: {
-                model.query.dpkg.remove(value)
-            }))
-        }
-        for value in model.query.rpm.sorted() {
-            chips.append(Chip(id: "rpm:\(value)", category: "rpm",
-                              value: value, remove: {
-                model.query.rpm.remove(value)
-            }))
-        }
-        for value in model.query.apk.sorted() {
-            chips.append(Chip(id: "apk:\(value)", category: "apk",
-                              value: value, remove: {
-                model.query.apk.remove(value)
-            }))
+        let sets: [(id: String, category: String, values: WritableKeyPath<PackageQuery, Set<String>>)] = [
+            ("fam", "OS", \.osFamilies), ("ver", "Version", \.osVersions), ("py", "Python", \.python),
+            ("r", "R", \.r), ("dpkg", "apt", \.dpkg), ("rpm", "rpm", \.rpm), ("apk", "apk", \.apk),
+        ]
+        for set in sets {
+            for value in model.query[keyPath: set.values].sorted() {
+                chips.append(Chip(id: "\(set.id):\(value)", category: set.category, value: value) {
+                    model.query[keyPath: set.values].remove(value)
+                })
+            }
         }
         return chips
     }

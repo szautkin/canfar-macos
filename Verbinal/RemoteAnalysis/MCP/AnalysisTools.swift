@@ -86,7 +86,10 @@ struct AnalysisTool: JSONWriteTool {
         let how: String
         switch descriptor.engine.kind {
         case .canfar:
-            how = "It runs on the person's CANFAR compute session, starting it when it is stopped (about 1–2 min); the spectrum goes as Remote Analysis reads it, cut to the band; the run is kept in the open project (runs/<id>/run.json, its products in products/). Proposal-gated: it uses the person's allocation. Once applied, the answer gives the run's id and its values with σ; get_analysis_run reads it whole. A run that takes long goes on as a job (get_job_status)."
+            let inputs = descriptor.inputs
+            let sent = inputs.count.upperBound == 1 ? "the \(inputs.data.said.one) goes" : "the \(inputs.data.said.several) go"
+            let cut = inputs.data == .spectrum && inputs.band != .none ? ", cut to the band" : ""
+            how = "It runs on the person's CANFAR compute session, starting it when it is stopped (about 1–2 min); \(sent) as Remote Analysis reads it\(cut); the run is kept in the open project (runs/<id>/run.json, its products in products/). Proposal-gated: it uses the person's allocation. Once applied, the answer gives the run's id and its values with σ; get_analysis_run reads it whole. A run that takes long goes on as a job (get_job_status)."
         case .native:
             how = "It runs on this Mac, at once, and is kept in the open project. Once applied, the answer gives the run's id and its values with σ."
         }
@@ -202,7 +205,6 @@ enum AnalysisTools {
 
         init(_ run: AnalysisRun, withSeries: Bool, record: String?, call: AnalysisToolCall? = nil,
              remedies: (AnalysisRemedy) -> [AnalysisToolCall] = { _ in [] }) {
-            let iso = ISO8601DateFormatter()
             id = run.id
             by = run.by?.rawValue
             analysis = run.analysis
@@ -213,8 +215,8 @@ enum AnalysisTools {
             band = run.band
             parameters = run.parameters
             parametersUnit = run.parametersUnit
-            startedAt = iso.string(from: run.startedAt)
-            finishedAt = iso.string(from: run.finishedAt)
+            startedAt = run.startedAt.formatted(.iso8601)
+            finishedAt = run.finishedAt.formatted(.iso8601)
             values = run.envelope.values
             texts = run.envelope.texts
             series = withSeries ? run.envelope.series : nil
@@ -222,8 +224,7 @@ enum AnalysisTools {
             products = run.envelope.products
             warnings = run.envelope.warnings.map { note in
                 Warning(code: note.code, text: note.text, args: note.args, remedies: (note.remedies ?? []).map { remedy in
-                    CheckAnalysisTool.Remedy(code: remedy.code, text: remedy.saying(analysis: run.analysis)?.english ?? remedy.text,
-                                             kinds: remedy.kinds.map(\.rawValue).sorted(), runsAgain: remedy.run, calls: remedies(remedy))
+                    CheckAnalysisTool.Remedy(remedy, analysis: run.analysis, calls: remedies(remedy))
                 })
             }
             env = run.envelope.env
@@ -375,8 +376,8 @@ struct CheckAnalysisTool: JSONReadTool {
         let analysis: String
         let sources: [Source]
         let band: AnalysisBand?
-        /// ready; refused — the call as given is refused, `problems` says why; or blocked — the compute
-        /// image, `blockedBy` and `why` say why.
+        /// ready; refused — the call as given is refused, `problems` says why; or blocked — no project
+        /// open, or the compute image: `blockedBy` and `why` say why.
         let availability: String
         let blockedBy: String?
         let why: String?
@@ -402,7 +403,7 @@ struct CheckAnalysisTool: JSONReadTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: name,
-        description: "Before running an analysis: for `analysis` (an analysis tool's name, list_analyses) and the same arguments its tool takes — `source` or `sources`, `band`, its parameters — the sources and band they resolve to, `availability` — ready, refused (the call as given is refused: `problems` says why) or blocked (the compute image: `blockedBy`, `why`) — what its descriptor refuses (`problems`), and `cautions`: what can be known before the run from the sources as they are open (no error column, air or vacuum not said…), each with its remedies — `calls`, the exact calls that apply one (set_analysis_source_facts, then the analysis tool with its arguments changed). The Inspector shows the same list above Run, in the same order. Read-only.",
+        description: "Before running an analysis: for `analysis` (an analysis tool's name, list_analyses) and the same arguments its tool takes — `source` or `sources`, `band`, its parameters — the sources and band they resolve to, `availability` — ready, refused (the call as given is refused: `problems` says why) or blocked (the compute image, or no project open to keep the run in: `blockedBy`, `why`) — what its descriptor refuses (`problems`), and `cautions`: what can be known before the run from the sources as they are open (no error column, air or vacuum not said…), each with its remedies — `calls`, the exact calls that apply one (set_analysis_source_facts, then the analysis tool with its arguments changed). The Inspector shows the same list above Run, in the same order. Read-only.",
         schema: #"""
         {
           "type": "object",
@@ -421,6 +422,14 @@ struct CheckAnalysisTool: JSONReadTool {
     func handle(_ args: Args, context: AIToolContext) async throws -> Output { try await read(args) }
 }
 
+extension CheckAnalysisTool.Remedy {
+    /// `remedy` of `analysis` as a tool answer gives it, with the calls that apply it.
+    init(_ remedy: AnalysisRemedy, analysis: String, calls: [AnalysisToolCall]) {
+        self.init(code: remedy.code, text: remedy.saying(analysis: analysis)?.english ?? remedy.text,
+                  kinds: remedy.kinds.map(\.rawValue).sorted(), runsAgain: remedy.run, calls: calls)
+    }
+}
+
 extension AnalysisTools {
     /// `setup`'s cautions as a tool answer gives them: each remedy with its calls.
     @MainActor
@@ -430,10 +439,8 @@ extension AnalysisTools {
                 code: caution.code, text: caution.text,
                 source: caution.source.flatMap(viewer.sourceID(identity:))?.uuidString, args: caution.args,
                 remedies: caution.remedies.map { remedy in
-                    CheckAnalysisTool.Remedy(
-                        code: remedy.code, text: remedy.saying(analysis: setup.descriptor.id)?.english ?? remedy.text,
-                        kinds: remedy.kinds.map(\.rawValue).sorted(), runsAgain: remedy.run,
-                        calls: AnalysisRemedies.calls(remedy, for: setup, in: viewer))
+                    CheckAnalysisTool.Remedy(remedy, analysis: setup.descriptor.id,
+                                             calls: AnalysisRemedies.calls(remedy, for: setup, in: viewer))
                 })
         }
     }

@@ -45,6 +45,19 @@ struct AnalysisParameterField: View {
         .pointable("analysis.parameter.\(parameter.name)")
         .onAppear { show(value) }
         .onChange(of: revision) { _, _ in show(value) }
+        // Set from elsewhere — a remedy, an assistant — the field follows; what was typed already reads so.
+        .onChange(of: value) { _, new in if parsed(text) != new { show(new) } }
+    }
+
+    /// `text` as this parameter's field reads it.
+    private func parsed(_ text: String) -> JSONValue? {
+        switch parameter.kind {
+        case .integer: Self.integerValue(text)
+        case .number: Self.number(text)
+        case .numbers: Self.numbers(text)
+        case .ranges: Self.ranges(text)
+        case .choice, .flag: nil
+        }
     }
 
     /// Puts `value` in the field without making it the person's.
@@ -70,7 +83,7 @@ struct AnalysisParameterField: View {
             // A count that may be left out (plan 68 T3: the baseline's channels): typed, empty for none.
             LabeledContent(title) {
                 TextField(String(localized: "none"), text: $text).frame(minWidth: 60, maxWidth: 110)
-                    .onChange(of: text) { _, new in typed(new, Self.number) }
+                    .onChange(of: text) { _, new in typed(new, Self.integerValue) }
             }
         case .integer(let range, _):
             let current = Self.integer(value) ?? range.lowerBound
@@ -151,7 +164,23 @@ struct AnalysisParameterField: View {
     static func number(_ typed: String) -> JSONValue? {
         let trimmed = typed.trimmingCharacters(in: .whitespaces)
         if trimmed.isEmpty { return nil }
-        return Double(trimmed.replacingOccurrences(of: ",", with: ".")).map { .double($0) } ?? .string(trimmed)
+        // Where the point is the decimal, "1,000" is a thousand as likely as one: neither is guessed.
+        let grouped = Locale.current.decimalSeparator == "."
+            && trimmed.range(of: #"^-?[1-9][0-9]{0,2}(,[0-9]{3})+$"#, options: .regularExpression) != nil
+        guard !grouped, let number = finite(trimmed.replacingOccurrences(of: ",", with: ".")) else { return .string(trimmed) }
+        return .double(number)
+    }
+
+    /// A typed whole number, as one; else as `number` reads it.
+    static func integerValue(_ typed: String) -> JSONValue? {
+        let read = number(typed)
+        if case .double(let number)? = read, let whole = Int(exactly: number) { return .int(whole) }
+        return read
+    }
+
+    /// "nan" and "inf" are no value to run with, and cannot be kept in a run's record.
+    private static func finite(_ text: some StringProtocol) -> Double? {
+        Double(text).flatMap { $0.isFinite ? $0 : nil }
     }
 
     /// Numbers separated by commas or spaces; nothing typed is none.
@@ -160,7 +189,7 @@ struct AnalysisParameterField: View {
         if parts.isEmpty { return nil }
         var found: [JSONValue] = []
         for part in parts {
-            guard let number = Double(part) else { return .string(typed) }
+            guard let number = finite(part) else { return .string(typed) }
             found.append(.double(number))
         }
         return .array(found)
@@ -185,7 +214,7 @@ struct AnalysisParameterField: View {
             }
             let ends = marked.replacingOccurrences(of: " to ", with: "~").split(separator: "~")
                 .map { $0.trimmingCharacters(in: .whitespaces) }
-            guard ends.count == 2, let a = Double(ends[0]), let b = Double(ends[1]) else { return .string(typed) }
+            guard ends.count == 2, let a = finite(ends[0]), let b = finite(ends[1]) else { return .string(typed) }
             found.append(.array([.double(a), .double(b)]))
         }
         return .array(found)
@@ -200,6 +229,8 @@ struct AnalysisParameterField: View {
         switch value {
         case .double(let number)?: return NumberText.said(number)
         case .int(let number)?: return "\(number)"
+        // What was typed and is no value stays in the field, to be mended.
+        case .string(let typed)?: return typed
         case .array(let items)?: return items.compactMap { item -> String? in
             // A range: its two ends.
             if case .array(let ends) = item, ends.count == 2, let a = number(ends[0]), let b = number(ends[1]) { return "\(a) – \(b)" }
@@ -218,7 +249,9 @@ struct AnalysisResultView: View {
     let descriptor: AnalysisDescriptor
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        // Once a pass: each is a walk of the open sources.
+        let names = AnalysisResultOf.names(run, in: appState.analysisWorkspace)
+        return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Result").font(.headline)
                 Spacer()
@@ -250,21 +283,24 @@ struct AnalysisResultView: View {
             }, analysis: descriptor.id, place: "analysis.result.warning") { remedy in
                 apply(remedy)
             }
-            values
+            values(names)
             actions
             chart
             ForEach(run.envelope.products.sorted(by: { $0.key < $1.key }), id: \.key) { key, path in
                 product(key, path)
             }
-            if let problem {
-                Text(problem).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            if let problem, problem.run == run.id {
+                Text(problem.text).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             }
         }
         .onChange(of: run.id) { _, _ in copied = false; problem = nil }
     }
 
     @State private var copied = false
-    @State private var problem: String?
+    /// What went wrong, and with which run: one that fails late says nothing under another's result.
+    @State private var problem: (run: String, text: String)?
+
+    private func failed(_ run: String, _ error: any Error) { problem = (run, Problem(error).message) }
 
     /// A remedy of this run's: its setup back in the form, changed — and run
     /// again when it says so.
@@ -293,10 +329,7 @@ struct AnalysisResultView: View {
 
     private var changeAndRunAgain: some View {
         Button("Change and Run Again") {
-            problem = AnalysisRunLoading.load(run, into: appState).flatMap { loaded in
-                loaded.missing.isEmpty ? nil
-                    : String(localized: "Not open, so not in the form: \(loaded.missing.joined(separator: ", ")).")
-            }
+            problem = AnalysisRunLoading.load(run, into: appState)?.message.map { (run.id, $0) }
         }
         .help("This run's sources, band and values back in the form above, to change and run")
         .pointable("analysis.result.changeAndRunAgain")
@@ -338,7 +371,7 @@ struct AnalysisResultView: View {
                     if !appState.productSpectra(key, of: run).isEmpty {
                         Button("Open as a Source") {
                             Task {
-                                do { try await appState.openProduct(path, of: run) } catch { problem = Problem(error).message }
+                                do { try await appState.openProduct(path, of: run) } catch { failed(run.id, error) }
                             }
                         }
                         .help(Text("Open it as a source: its spectra, the one the run made first; the project refers to it where it is"))
@@ -346,7 +379,7 @@ struct AnalysisResultView: View {
                     }
                     Button("Save a Copy…") {
                         Task {
-                            do { _ = try await appState.saveCopy(of: path, of: run) } catch { problem = Problem(error).message }
+                            do { _ = try await appState.saveCopy(of: path, of: run) } catch { failed(run.id, error) }
                         }
                     }
                     .pointable("analysis.result.saveProduct", opens: "Save a Copy")
@@ -362,13 +395,6 @@ struct AnalysisResultView: View {
                 .controlSize(.small)
             }
         }
-    }
-
-    /// The run's sources as the person tells them apart (plan 59 2.2).
-    private var names: [String] { AnalysisResultOf.names(run, in: appState.analysisWorkspace) }
-
-    private var rows: [(label: String, measured: AnalysisEnvelope.Measured, said: String)] {
-        Self.rows(run, descriptor, names: names)
     }
 
     /// Each value the descriptor declares, a component's in order, as the
@@ -440,7 +466,7 @@ struct AnalysisResultView: View {
                                                            as: interval ? .interval : .position, at: at?.value,
                                                            from: unit, to: velocity) else { return nil }
             let measured = AnalysisEnvelope.Measured(value: converted.value, sigma: converted.sigma, unit: "km/s")
-            return (item.label, said(measured, as: output), kind == .lineFlux ? "\(fluxUnit) km/s" : "km/s")
+            return (item.label, said(measured, as: output), kind == .lineFlux && !fluxUnit.isEmpty ? "\(fluxUnit) km/s" : "km/s")
         }
     }
 
@@ -466,11 +492,12 @@ struct AnalysisResultView: View {
         }
     }
 
-    private var values: some View {
-        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 4) {
+    private func values(_ names: [String]) -> some View {
+        let rows = Self.rows(run, descriptor, names: names)
+        return Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 4) {
             // On a velocity axis, what a radio astronomer reports comes first: the axis they read
             // (plan 65; seen live, it came after eighteen rows in GHz). The data's own unit follows.
-            if let (unit, rows) = velocity, !rows.isEmpty {
+            if let (unit, rows) = velocity(names), !rows.isEmpty {
                 heading(String(localized: "On the axis shown: \(SpecAxisNames.menuLabel(unit))"), first: true)
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                     GridRow {
@@ -514,10 +541,10 @@ struct AnalysisResultView: View {
 
     /// The run's values on the velocity axis shown, when the axis is one and
     /// the run is of the spectrum shown.
-    private var velocity: (SpectralUnit, [(label: String, said: String, unit: String)])? {
+    private func velocity(_ names: [String]) -> (SpectralUnit, [(label: String, said: String, unit: String)])? {
         let viewer = appState.analysisWorkspace
         guard let unit = viewer.shownSpectralUnit, unit.dimension == .velocity, let spectrum = viewer.selected,
-              run.inputs.first?.identity == spectrum.identity else { return nil }
+              run.isOfSpectrum(spectrum) else { return nil }
         return (unit, Self.velocityRows(run, descriptor, velocity: unit, fluxUnit: spectrum.spectrum?.fluxUnit.label ?? "", names: names))
     }
 

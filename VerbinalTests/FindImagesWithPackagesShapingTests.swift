@@ -207,9 +207,12 @@ final class FindImagesWithPackagesShapingTests: XCTestCase {
                 (id: "a:1", types: ["headless"]),
                 (id: "b:1", types: ["headless"]),
             ],
-            discovered: ["a:1", "b:1"]  // both probed
+            discovered: ["a:1", "b:1"],  // both probed
+            withManifest: ["a:1", "b:1"]
         )
-        let out = try await tool.handle(.init(), context: ctx())
+        var args = FindImagesWithPackagesTool.Args()
+        args.python = ["numpy"]
+        let out = try await tool.handle(args, context: ctx())
         XCTAssertEqual(out.imageIDs, ["a:1"], "matches stay scoped to the query")
         XCTAssertEqual(Set(out.allDiscovered), ["a:1", "b:1"],
             "allDiscovered surfaces probed-but-not-matching too — the agent's existing knowledge")

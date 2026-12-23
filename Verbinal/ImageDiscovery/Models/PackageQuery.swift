@@ -136,10 +136,14 @@ struct PackageQuery: Equatable, Sendable {
             }
         }
 
-        func scoreSet(_ requested: Set<String>, _ available: Set<String>, label: String) {
+        // A category nothing was asked of is not read; names in order, so
+        // `missing` reads the same each time.
+        func scoreSet(_ requested: Set<String>, _ available: @autoclosure () -> Set<String>, label: String) {
+            guard !requested.isEmpty else { return }
             total += requested.count
-            for name in requested {
-                if available.contains(name) {
+            let have = available()
+            for name in requested.sorted() {
+                if have.contains(name) {
                     satisfied += 1
                 } else {
                     missing.append("\(label):\(name)")
@@ -220,5 +224,20 @@ struct AllPackages: Equatable, Sendable {
         apk.isEmpty &&
         python.isEmpty &&
         r.isEmpty
+    }
+
+    /// A list's names among these.
+    mutating func add(_ manifest: ImageManifest) {
+        if manifest.osFamily != "unknown" {
+            osFamilies.insert(manifest.osFamily)
+            if manifest.osVersion != "unknown" {
+                osVersionsByFamily[manifest.osFamily, default: []].insert(manifest.osVersion)
+            }
+        }
+        for p in manifest.dpkgPackages   { dpkg.insert(p.name) }
+        for p in manifest.rpmPackages    { rpm.insert(p.name) }
+        for p in manifest.apkPackages    { apk.insert(p.name) }
+        for p in manifest.pythonPackages { python.insert(p.name) }
+        for p in manifest.rPackages      { r.insert(p.name) }
     }
 }

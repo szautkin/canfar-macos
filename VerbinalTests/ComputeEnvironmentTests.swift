@@ -39,6 +39,17 @@ final class ComputeEnvironmentTests: XCTestCase {
         return text
     }
 
+    @MainActor
+    func testAnImageIsStillBeingCheckedUntilItsLastCheckEnds() {
+        let environment = ComputeEnvironment(persistence: nil)
+        environment.begin("i")
+        environment.begin("i")
+        environment.end("i")
+        XCTAssertEqual(environment.state(of: "i", manifest: nil), .checking)
+        environment.end("i")
+        XCTAssertEqual(environment.state(of: "i", manifest: nil), .unverified)
+    }
+
     /// What a wrong known answer blames (plan 59 Q1), judged as the runner
     /// judges it, from the fixture both suites read: the case's own word —
     /// a recipe's wrong answer blames the recipe, never numpy, scipy or astropy.

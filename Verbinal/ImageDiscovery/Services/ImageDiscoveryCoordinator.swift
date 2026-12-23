@@ -56,15 +56,15 @@ protocol VOSpaceFileTransfer: Sendable {
 ///     never strands an in-flight entry.
 actor ImageDiscoveryCoordinator {
 
-    private static let logger = Logger(
+    static let logger = Logger(
         subsystem: "com.codebg.Verbinal",
         category: "ImageDiscovery.coordinator"
     )
 
-    private let store: any ManifestStore
-    private let headless: any HeadlessProbeLauncher
-    private let vospace: any VOSpaceFileTransfer
-    private let username: String
+    let store: any ManifestStore
+    let headless: any HeadlessProbeLauncher
+    let vospace: any VOSpaceFileTransfer
+    let username: String
 
     /// Optional lookup so the coordinator can ask "what types does
     /// image X support?" at probe time. The answer drives strategy:
@@ -83,7 +83,7 @@ actor ImageDiscoveryCoordinator {
     /// `HeadlessLaunchParams.registryAuthHeader` so Skaha can pull
     /// from private namespaces. Nil closure ⇒ no header ⇒ matches
     /// the historic behaviour (works only for public images).
-    private let registryAuthProvider: (@Sendable () async -> String?)?
+    let registryAuthProvider: (@Sendable () async -> String?)?
 
     /// Optional resolver for the inspector-mode host image. When
     /// nil, falls back to `InspectorScript.resolvedInspectorImageID()`
@@ -91,7 +91,7 @@ actor ImageDiscoveryCoordinator {
     /// Discovery installs a closure reading the user-configured
     /// override so power users can swap in a custom inspector
     /// image without touching the Swift code.
-    private let inspectorImageResolver: (@Sendable () async -> String)?
+    let inspectorImageResolver: (@Sendable () async -> String)?
 
     /// Strategy choice per image — pure function of types.
     enum ProbeStrategy: Sendable, Equatable {
@@ -121,7 +121,7 @@ actor ImageDiscoveryCoordinator {
     /// `syft registry:<target>` pulls every layer's manifest
     /// through our `x-skaha-registry-auth` header. Tests
     /// override much lower.
-    private let probeJobTimeout: TimeInterval
+    let probeJobTimeout: TimeInterval
 
     /// Background grace polling budget after the foreground
     /// `probeJobTimeout` elapses. Within this window, a
@@ -130,54 +130,46 @@ actor ImageDiscoveryCoordinator {
     /// past the foreground budget but writes its manifest
     /// while the grace task is still watching, the cache picks
     /// it up automatically. Default 10 min.
-    private let graceJobTimeout: TimeInterval
+    let graceJobTimeout: TimeInterval
 
     /// How often the grace task re-checks VOSpace for a late-
     /// landing manifest. Default 30s — coarse enough not to
     /// thrash, tight enough that the cache reflects success
     /// within a single user attention span.
-    private let graceCheckInterval: TimeInterval
+    let graceCheckInterval: TimeInterval
 
     /// How often to re-list jobs while polling.
-    private let pollInterval: TimeInterval
+    let pollInterval: TimeInterval
 
-    /// Bound for the AsyncStream batch fan-out.
-    private let maxConcurrentProbes: Int
 
     /// Coalescing map: image id → in-flight discovery task.
-    private var inFlight: [String: Task<ImageManifest, Error>] = [:]
+    var inFlight: [String: Task<ImageManifest, Error>] = [:]
 
-    /// Live subscribers wanting `inFlight.count` changes. Each
-    /// `inFlightCountChanges()` call registers under a fresh UUID
-    /// and unregisters via `.onTermination` when the consumer
-    /// cancels. Internal mutation sites (`inFlight[...] = task` and
-    /// `clearInFlight`) call `broadcastInFlightChange()` after the
-    /// mutation so every subscriber receives the new count. Yields
-    /// only on actual change, not on every mutation that ended at
-    /// the same value (cheap dedupe via `lastBroadcastCount`).
-    private var inFlightContinuations: [UUID: AsyncStream<Int>.Continuation] = [:]
-    /// Who hears each image whose list is kept (plan 40).
-    private var manifestContinuations: [UUID: AsyncStream<String>.Continuation] = [:]
-    private var lastBroadcastCount: Int = 0
+    /// Who hears `inFlight.count` change, each image whose list is kept
+    /// (plan 40), and that the cache changed at all.
+    nonisolated let inFlightBroadcast = DiscoveryBroadcast<Int>(current: 0)
+    nonisolated let manifestBroadcast = DiscoveryBroadcast<String>()
+    nonisolated let cacheBroadcast = DiscoveryBroadcast<Void>(current: ())
+    var lastBroadcastCount: Int = 0
 
-    /// Whether we've uploaded `probe-<scriptHash>.sh` to the user's
-    /// VOSpace this session. Once true, subsequent probes skip the
-    /// upload.
-    private var probeScriptUploaded: Bool = false
+    /// The script uploads of this session, by filename: each runs once,
+    /// and probes that start together wait for the same one.
+    var scriptUploads: [String: Task<Void, Error>] = [:]
 
-    /// Same as `probeScriptUploaded` but for the inspector path.
-    /// Inspector script is independently versioned (different hash
-    /// → different uploaded filename) so the two scripts can coexist
-    /// in `.verbinal/` without overlap.
-    private var inspectorScriptUploaded: Bool = false
+    /// The late-manifest watch of each image that timed out.
+    var gracePolls: [String: Task<Void, Never>] = [:]
+
+    /// The launch slots taken, and who waits for one.
+    var inFlightLaunches: Int = 0
+    var launchWaiters: [CheckedContinuation<Void, Never>] = []
 
     /// Where each probe shows on the activity bar, with the stage it has reached.
     private let tasks: TaskRegistry
     /// Where each inspection, and each cache cleared, is recorded (plan 23 C).
-    private let changes: ChangeLog
+    let changes: ChangeLog
     /// Remembers each probe job once it ends — the platform forgets it,
     /// and this coordinator deletes it.
-    private let recordJob: (@Sendable (JobRecord) async -> Void)?
+    let recordJob: (@Sendable (JobRecord) async -> Void)?
 
     init(
         store: any ManifestStore,
@@ -188,7 +180,6 @@ actor ImageDiscoveryCoordinator {
         graceJobTimeout: TimeInterval = 600,
         graceCheckInterval: TimeInterval = 30,
         pollInterval: TimeInterval = 3,
-        maxConcurrentProbes: Int = 5,
         imageTypesLookup: (@Sendable (String) async -> [String]?)? = nil,
         registryAuthProvider: (@Sendable () async -> String?)? = nil,
         inspectorImageResolver: (@Sendable () async -> String)? = nil,
@@ -207,76 +198,9 @@ actor ImageDiscoveryCoordinator {
         self.graceJobTimeout = graceJobTimeout
         self.graceCheckInterval = graceCheckInterval
         self.pollInterval = pollInterval
-        self.maxConcurrentProbes = max(1, maxConcurrentProbes)
         self.imageTypesLookup = imageTypesLookup
         self.registryAuthProvider = registryAuthProvider
         self.inspectorImageResolver = inspectorImageResolver
-    }
-
-    // MARK: - Cache pass-through
-
-    func outcome(for imageID: String) async -> LastOutcome? {
-        await store.outcome(for: imageID)
-    }
-
-    func knownImages() async -> [String] {
-        await store.knownImages()
-    }
-
-    func allPackages() async -> AllPackages {
-        await store.allPackages()
-    }
-
-    func search(_ query: PackageQuery) async -> [String] {
-        await store.search(query)
-    }
-
-    func searchPartial(
-        _ query: PackageQuery,
-        minScore: Double,
-        limit: Int
-    ) async -> [PartialMatch] {
-        await store.searchPartial(query, minScore: minScore, limit: limit)
-    }
-
-    /// Wipe every cached manifest and failure record. Surfaced via
-    /// Settings ▸ "Clear discovery cache". Doesn't cancel any
-    /// in-flight probe jobs — they'll repopulate the cache when
-    /// they complete.
-    func clearCache() async throws {
-        let count = await store.count()
-        try await changes.run("clear_probe_cache", "the image package cache (\(count) images)") {
-            try await store.clear()
-        }
-    }
-
-    /// Drop a single image's cached outcome (success OR failure).
-    /// The discovery sheet calls this from the per-row "Dismiss
-    /// error" button to take a failed row back to never-discovered
-    /// state without launching a fresh probe.
-    func invalidate(imageID: String) async throws {
-        try await changes.run("clear_probe_result", "the cached probe of image \(imageID)") {
-            try await store.invalidate(imageID: imageID)
-        }
-    }
-
-    /// Drop every cached *failure* — leave successful manifests
-    /// intact. Surfaced as the "Clear all errors" button in the
-    /// sheet header when failed rows exist.
-    func clearFailures() async throws {
-        var failed: [String] = []
-        for id in await store.knownImages() {
-            if case .failure = await store.outcome(for: id) { failed.append(id) }
-        }
-        try await changes.run("clear_probe_failures", "the failed probes of \(failed.count) images") {
-            for id in failed { try await store.invalidate(imageID: id) }
-        }
-    }
-
-    /// Number of cached records — used by Settings to render the
-    /// "Clear cache (N entries)" label.
-    func cacheCount() async -> Int {
-        await store.count()
     }
 
     // MARK: - Single-image discovery
@@ -300,7 +224,7 @@ actor ImageDiscoveryCoordinator {
     /// The cached manifest, unless an older probe made it: the in-image
     /// probe before schema 4 asked only the python3 on PATH, and missed
     /// apt's packages when that was a separate build (QA N4).
-    private func currentManifest(_ imageID: String) async -> ImageManifest? {
+    func currentManifest(_ imageID: String) async -> ImageManifest? {
         guard case .success(let manifest) = await store.outcome(for: imageID), Self.isCurrent(manifest) else { return nil }
         return manifest
     }
@@ -325,23 +249,24 @@ actor ImageDiscoveryCoordinator {
         let changes = self.changes
         let task = Task.detached { [weak self] () async throws -> ImageManifest in
             guard let self else { throw ImageDiscoveryError.cancelled }
-            return try await context.run {
-                try await tasks.track(.discovery, String(localized: "Inspect \(imageID)")) { handle in
-                    try await changes.run("discover_image_packages", "the packages of image \(imageID)") {
-                        try await self.runDiscovery(for: imageID, force: force, task: handle)
+            let result: Result<ImageManifest, Error>
+            do {
+                result = .success(try await context.run {
+                    try await tasks.track(.discovery, String(localized: "Inspect \(imageID)")) { handle in
+                        try await changes.run("discover_image_packages", "the packages of image \(imageID)") {
+                            try await self.runDiscovery(for: imageID, force: force, task: handle)
+                        }
                     }
-                }
+                })
+            } catch {
+                result = .failure(error)
             }
+            // Before anyone hears the answer: a retry must not join this task.
+            await self.clearInFlight(imageID)
+            return try result.get()
         }
         inFlight[imageID] = task
         broadcastInFlightChange()
-
-        // Schedule cleanup separately so per-caller cancellation
-        // doesn't strand the inFlight entry.
-        Task { [weak self] in
-            _ = try? await task.value
-            await self?.clearInFlight(imageID)
-        }
 
         return try await task.value
     }
@@ -351,86 +276,8 @@ actor ImageDiscoveryCoordinator {
     /// the same path as `discover(force: true)`.
     func rediscover(_ imageID: String) async throws -> ImageManifest {
         try await store.invalidate(imageID: imageID)
+        cacheChanged()
         return try await discover(imageID, force: true)
-    }
-
-    // MARK: - Batch streaming
-
-    /// Discover a list of images, yielding events as each lands.
-    /// Cache hits yield `.completed` instantly; misses run through
-    /// the bounded-concurrency probe pipeline. Returns when every
-    /// image has either completed or failed; the stream finishes
-    /// itself.
-    nonisolated func discoverAll(_ ids: [String]) -> AsyncStream<DiscoveryEvent> {
-        AsyncStream { continuation in
-            Task { [weak self] in
-                guard let self else {
-                    continuation.finish()
-                    return
-                }
-                await self.runBatch(ids: ids, continuation: continuation)
-                continuation.finish()
-            }
-        }
-    }
-
-    private func runBatch(
-        ids: [String],
-        continuation: AsyncStream<DiscoveryEvent>.Continuation
-    ) async {
-        guard !ids.isEmpty else { return }
-
-        // Snapshot the cap because the actor's value may change later
-        // (rare, but defensive).
-        let cap = maxConcurrentProbes
-
-        await withTaskGroup(of: Void.self) { group in
-            var nextIndex = 0
-            // Prime the pool.
-            let initial = min(cap, ids.count)
-            for i in 0..<initial {
-                let id = ids[i]
-                group.addTask { [weak self] in
-                    guard let self else { return }
-                    await self.processOne(id, continuation: continuation)
-                }
-            }
-            nextIndex = initial
-
-            // Drain & refill: each completed task starts the next.
-            while await group.next() != nil {
-                if nextIndex < ids.count {
-                    let id = ids[nextIndex]
-                    nextIndex += 1
-                    group.addTask { [weak self] in
-                        guard let self else { return }
-                        await self.processOne(id, continuation: continuation)
-                    }
-                }
-            }
-        }
-    }
-
-    private func processOne(
-        _ id: String,
-        continuation: AsyncStream<DiscoveryEvent>.Continuation
-    ) async {
-        // Cache hit: yield .completed immediately, no .started event.
-        if let manifest = await currentManifest(id) {
-            continuation.yield(.completed(imageID: id, manifest: manifest))
-            return
-        }
-
-        continuation.yield(.started(imageID: id))
-        do {
-            let manifest = try await discover(id, force: false)
-            continuation.yield(.completed(imageID: id, manifest: manifest))
-        } catch let err as ImageDiscoveryError {
-            continuation.yield(.failed(imageID: id, error: err))
-        } catch {
-            continuation.yield(.failed(imageID: id,
-                                       error: .unknown(message: error.localizedDescription)))
-        }
     }
 
     // MARK: - Discovery pipeline
@@ -439,24 +286,23 @@ actor ImageDiscoveryCoordinator {
         // A list already in storage — another device's probe, or one that
         // finished after the wait gave up — is read before anything is
         // written: no script, no job (plan 40); not an older probe's (plan 19 K1).
-        if !force {
-            await task?.stage(String(localized: "Looking for its list in your storage"))
-            if let manifest = try? await fetchManifestIfPresent(for: imageID), Self.isCurrent(manifest) {
-                try await keep(manifest)
-                return manifest
-            }
+        // Read for a forced probe too: a probe that fails must not hand the
+        // list it was to replace back as its own.
+        if !force { await task?.stage(String(localized: "Looking for its list in your storage")) }
+        let stored = try? await fetchManifestIfPresent(for: imageID)
+        if !force, let stored, Self.isCurrent(stored) {
+            try await keep(stored)
+            return stored
         }
 
         let strategy = await strategy(for: imageID)
         await task?.stage(String(localized: "Preparing the probe"))
 
-        // Upload whichever script(s) the strategy requires. Both
-        // share the same `.verbinal/` parent dir; ensure-* is
-        // idempotent so this is cheap on repeat calls.
+        // Upload whichever script the strategy requires, once a session.
         do {
             switch strategy {
-            case .inTarget:  try await ensureProbeScript()
-            case .inspector: try await ensureInspectorScript()
+            case .inTarget:  try await ensureScript(ProbeScript.body, filename: ProbeScript.uploadFilename)
+            case .inspector: try await ensureScript(InspectorScript.body, filename: InspectorScript.uploadFilename)
             }
         } catch {
             try? await persistFailure(
@@ -466,6 +312,9 @@ actor ImageDiscoveryCoordinator {
             )
             throw ImageDiscoveryError.jobSubmitFailed(message: error.localizedDescription)
         }
+
+        // This probe's own list is the one the watch is for now.
+        gracePolls.removeValue(forKey: imageID)?.cancel()
 
         await task?.stage(String(localized: "Submitting the probe job"))
         let jobID: String
@@ -499,20 +348,27 @@ actor ImageDiscoveryCoordinator {
         do {
             try await pollUntilTerminal(jobID: jobID)
         } catch {
-            // Poll-timeout fallthrough: the probe job may have
-            // *completed* and written the manifest after our last
-            // poll tick. Try a fetch before giving up — saves the
-            // user from re-running a probe that already produced
-            // its output.
-            if let manifest = try? await fetchManifestIfPresent(for: imageID) {
-                try await keep(manifest)
-                return manifest
-            }
             let err: ImageDiscoveryError
             if let typed = error as? ImageDiscoveryError {
                 err = typed
+            } else if error is CancellationError {
+                err = .cancelled
             } else {
                 err = .unknown(message: error.localizedDescription)
+            }
+            // Only a wait that gave up may have a finished job behind it: a
+            // failed or cancelled one wrote nothing to take as its answer.
+            let gaveUp: Bool
+            switch err {
+            case .jobTimedOut, .unknown: gaveUp = true
+            default: gaveUp = false
+            }
+            if gaveUp,
+               let manifest = try? await fetchManifestIfPresent(for: imageID),
+               Self.isNew(manifest, after: stored?.capturedAt) {
+                try await keep(manifest)
+                await recordProbe(jobID: jobID, imageID: imageID, failure: nil)
+                return manifest
             }
             try? await persistFailure(imageID: imageID, error: err, jobID: jobID)
             // 2026-05-21: when the foreground budget runs out
@@ -527,7 +383,7 @@ actor ImageDiscoveryCoordinator {
             // — other failure modes (submit failed, parse
             // failed) won't change with more waiting.
             if case .jobTimedOut = err {
-                spawnGracePoll(for: imageID)
+                spawnGracePoll(for: imageID, newerThan: stored?.capturedAt)
             }
             throw err
         }
@@ -561,9 +417,26 @@ actor ImageDiscoveryCoordinator {
             throw err
         }
 
+        // The scripts report their own failures as a list with no packages,
+        // and end well: that is not the image's content.
+        guard manifest.imageID == imageID, !Self.isStubManifest(manifest) else {
+            let why = manifest.imageID == imageID ? manifest.probeNotes ?? "" : "it describes \(manifest.imageID)"
+            let err = ImageDiscoveryError.unknown(message: "The probe could not list the image's packages: \(why)")
+            try? await persistFailure(imageID: imageID, error: err, jobID: jobID)
+            throw err
+        }
+
         try await keep(manifest)
         await recordProbe(jobID: jobID, imageID: imageID, failure: nil)
         return manifest
+    }
+
+    /// A list this probe wrote: a current probe's, and later than the one
+    /// that was there before it.
+    static func isNew(_ manifest: ImageManifest, after stored: Date?) -> Bool {
+        guard isCurrent(manifest) else { return false }
+        guard let stored else { return true }
+        return manifest.capturedAt > stored
     }
 
     /// Try to read the manifest from VOSpace and parse it. Returns
@@ -581,7 +454,7 @@ actor ImageDiscoveryCoordinator {
     /// them would mean every Discover click silently re-uses the
     /// failure. We detect that shape and report cache-miss, which
     /// forces a fresh probe with the current (fixed) script.
-    private func fetchManifestIfPresent(for imageID: String) async throws -> ImageManifest? {
+    func fetchManifestIfPresent(for imageID: String) async throws -> ImageManifest? {
         let data: Data
         do {
             data = try await fetchManifestData(for: imageID)
@@ -658,537 +531,8 @@ actor ImageDiscoveryCoordinator {
         return Self.strategy(forTypes: types)
     }
 
-    private func ensureProbeScript() async throws {
-        if probeScriptUploaded { return }
-
-        // VOSpace doesn't auto-create parent folders on PUT.
-        // Idempotent mkdir — already-exists errors are swallowed
-        // because the only way to *know* the folder exists is to
-        // ask, which costs a round-trip we'd otherwise repeat
-        // every session. The probe script's internal `mkdir -p`
-        // handles `.verbinal/manifests` from inside the container,
-        // but the script upload itself happens FROM the Mac and
-        // needs `.verbinal/` to be there beforehand.
-        try? await vospace.createFolder(
-            username: username,
-            parentPath: "",
-            folderName: ProbeScript.homeSubdirectory
-        )
-
-        // Write the embedded script body to a tempfile.
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("verbinal-probe-upload-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        let local = tempDir.appendingPathComponent(ProbeScript.uploadFilename)
-        try ProbeScript.body.write(to: local, atomically: true, encoding: .utf8)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-
-        let remote = "\(ProbeScript.homeSubdirectory)/\(ProbeScript.uploadFilename)"
-        try await vospace.uploadFile(username: username, remotePath: remote, fileURL: local)
-
-        probeScriptUploaded = true
-        Self.logger.info("uploaded probe script to \(remote, privacy: .public)")
-    }
-
-    /// Sister of `ensureProbeScript` for the inspector path.
-    /// Independent flag because the two scripts have different hashes
-    /// and live as different files; a session might use both depending
-    /// on which targets the user inspects.
-    private func ensureInspectorScript() async throws {
-        if inspectorScriptUploaded { return }
-
-        try? await vospace.createFolder(
-            username: username,
-            parentPath: "",
-            folderName: ProbeScript.homeSubdirectory   // shared parent dir
-        )
-
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("verbinal-inspector-upload-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        let local = tempDir.appendingPathComponent(InspectorScript.uploadFilename)
-        try InspectorScript.body.write(to: local, atomically: true, encoding: .utf8)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-
-        let remote = "\(ProbeScript.homeSubdirectory)/\(InspectorScript.uploadFilename)"
-        try await vospace.uploadFile(username: username, remotePath: remote, fileURL: local)
-
-        inspectorScriptUploaded = true
-        Self.logger.info("uploaded inspector script to \(remote, privacy: .public)")
-    }
-
-    /// Submit the probe job, retrying once on Skaha's known
-    /// eventual-consistency race where the POST succeeds in
-    /// creating the K8s `jobs.batch` resource but Skaha's
-    /// immediate follow-up GET returns `404 jobs.batch ... not
-    /// found` (surfaced to the caller as HTTP 500). The race is
-    /// rare on the typical case but reproducible on small/fast-
-    /// scheduling images. Single retry after 2.5s lets the K8s
-    /// API server's read replica catch up.
-    ///
-    /// Wrapped in the launch-slot semaphore so a flurry of probe
-    /// requests doesn't burst against Skaha's per-namespace rate
-    /// limit (which it reports as the same misleading
-    /// jobs.batch-not-found error).
-    private func launchProbeJobWithRetry(for imageID: String) async throws -> String {
-        await acquireLaunchSlot()
-        defer { releaseLaunchSlot() }
-        return try await retryingOnSkahaRace(label: "probe", imageID: imageID) {
-            try await self.launchProbeJob(for: imageID)
-        }
-    }
-
-    /// Same retry envelope around the inspector launch path. The
-    /// race is at submission time (Skaha + K8s API server), not
-    /// strategy-specific — both probe and inspector launches go
-    /// through the same Skaha endpoint and hit the same race.
-    /// Same launch-slot semaphore as the in-target path.
-    private func launchInspectorJobWithRetry(for targetImageID: String) async throws -> String {
-        await acquireLaunchSlot()
-        defer { releaseLaunchSlot() }
-        return try await retryingOnSkahaRace(label: "inspector", imageID: targetImageID) {
-            try await self.launchInspectorJob(for: targetImageID)
-        }
-    }
-
-    /// Backoff schedule for the K8s `jobs.batch not found` race.
-    /// Each entry is a delay (seconds) BEFORE the next attempt.
-    /// Total wall-clock budget = sum of these. Field-tuned against
-    /// observed Skaha informer-cache lag: a single 2.5s retry
-    /// failed three times in 22 minutes for the same image, so
-    /// the schedule was widened to absorb up to ~17s of lag.
-    private static let skahaRaceBackoffsSec: [UInt64] = [3, 7, 15]
-
-    /// Single shared retry harness used by both strategies. Keeps
-    /// the race detection + backoff in one place so future
-    /// adjustments only need editing here and `skahaRaceBackoffsSec`.
-    ///
-    /// On retry exhaustion: rewrap as `.jobSubmitFailed(message:)`
-    /// with a diagnosis that reflects what Skaha actually does in
-    /// this state — its REST handler created the K8s Job, then the
-    /// immediate follow-up GET 404'd. That's an informer-cache lag
-    /// or eager garbage-collection on Skaha's side, not a quota
-    /// issue. The raw HTTP body is appended verbatim so the user
-    /// can copy + paste into a CADC ticket.
-    private func retryingOnSkahaRace<T: Sendable>(
-        label: String,
-        imageID: String,
-        _ work: @Sendable () async throws -> T
-    ) async throws -> T {
-        for (attempt, delay) in Self.skahaRaceBackoffsSec.enumerated() {
-            do {
-                return try await work()
-            } catch {
-                guard Self.isSkahaJobNotFoundRace(error) else { throw error }
-                Self.logger.notice("\(label, privacy: .public) submit hit jobs.batch not-found race for \(imageID, privacy: .public) (attempt \(attempt + 1)); retrying after \(delay)s")
-                try? await Task.sleep(nanoseconds: delay * 1_000_000_000)
-            }
-        }
-        // Final attempt after the last backoff. Either it succeeds
-        // (returns), throws a non-race error (rethrows verbatim
-        // because we don't catch it here), or throws the race
-        // error one last time (caught below and rewrapped with the
-        // friendly diagnosis message). All three exits are handled
-        // — there is no falling-off-the-end case.
-        do {
-            return try await work()
-        } catch let lastError where Self.isSkahaJobNotFoundRace(lastError) {
-            let rawSkaha = lastError.localizedDescription
-            let attempts = Self.skahaRaceBackoffsSec.count + 1
-            Self.logger.error("\(label, privacy: .public) submit retry exhausted for \(imageID, privacy: .public) after \(attempts) attempts: \(rawSkaha, privacy: .public)")
-            throw ImageDiscoveryError.jobSubmitFailed(
-                message: "Skaha couldn't see the \(label) job it just created (\(attempts) attempts over ~\(Self.skahaRaceBackoffsSec.reduce(0, +))s). This is a Skaha-side K8s informer-cache lag or eager garbage-collection — not a quota issue. The audit-id in the response headers below ties to a CADC server log; copy this whole message into a ticket. Skaha said: \(rawSkaha)"
-            )
-        }
-    }
-
-    // MARK: - Concurrency throttle
-
-    /// Hard cap on how many launch operations can be in flight at
-    /// once across the *entire* coordinator. Prevents bursty user
-    /// behaviour (rapid-fire Inspect clicks across many rows) from
-    /// tripping Skaha's per-namespace rate limit, which Skaha
-    /// reports back as the misleading "jobs.batch not found"
-    /// error pattern.
-    ///
-    /// Modeled as a counting semaphore implemented inside the
-    /// actor — each launch acquires before its work, releases
-    /// when the launch returns (success OR failure). Bypassed for
-    /// the post-launch poll loop because polling doesn't pressure
-    /// Skaha's create path.
-    private static let maxConcurrentLaunches: Int = 2
-    private var inFlightLaunches: Int = 0
-    private var launchWaiters: [CheckedContinuation<Void, Never>] = []
-
-    private func acquireLaunchSlot() async {
-        if inFlightLaunches < Self.maxConcurrentLaunches {
-            inFlightLaunches += 1
-            return
-        }
-        await withCheckedContinuation { continuation in
-            launchWaiters.append(continuation)
-        }
-        // Resumed by `releaseLaunchSlot` which has already
-        // decremented its own count and incremented ours.
-        inFlightLaunches += 1
-    }
-
-    private func releaseLaunchSlot() {
-        inFlightLaunches -= 1
-        if let next = launchWaiters.first {
-            launchWaiters.removeFirst()
-            next.resume()
-        }
-    }
-
-    /// Pattern-match the very specific error body Skaha returns
-    /// during the race. Other HTTP 500s (real backend faults,
-    /// quota exceeded, etc.) shouldn't trigger a retry.
-    static func isSkahaJobNotFoundRace(_ error: Error) -> Bool {
-        let msg = error.localizedDescription.lowercased()
-        return msg.contains("jobs.batch") && msg.contains("not found")
-    }
-
-    /// Inspector-mode launch. The container image is a *known-good
-    /// headless image* (default `terminal:1.1.2`, override via
-    /// UserDefaults `InspectorScript.inspectorImageDefaultsKey`),
-    /// the cmd is `bash` + the inspector script's absolute path, and
-    /// the target image being probed is passed via `TARGET_IMAGE`
-    /// env var. The inspector script runs syft against the registry
-    /// URL of the target and writes a manifest at the same path the
-    /// in-target probe writes — coordinator's recovery + cache
-    /// layers don't care which strategy produced the file.
-    private func launchInspectorJob(for targetImageID: String) async throws -> String {
-        let jobName = Self.makeJobName(prefix: "vi", imageID: targetImageID)
-
-        let scriptPath = "/arc/home/\(username)/\(ProbeScript.homeSubdirectory)/\(InspectorScript.uploadFilename)"
-        // Inspector image: prefer the user-configured override from
-        // Settings ▸ Image Discovery (lets the user point at a
-        // custom image they built per docs/inspector-image.md);
-        // fall back to the UserDefaults / builtin chain. Reading
-        // the resolver on every launch — not caching — so a
-        // Settings change takes effect on the next probe without
-        // restarting the app.
-        let inspectorImage: String
-        if let resolver = inspectorImageResolver {
-            inspectorImage = await resolver()
-        } else {
-            inspectorImage = InspectorScript.resolvedInspectorImageID()
-        }
-        let auth = await registryAuthProvider?()
-        var params = HeadlessLaunchParams(
-            name: jobName,
-            image: inspectorImage,           // known-good headless host
-            cmd: "bash",
-            args: scriptPath,
-            env: [.init(key: "TARGET_IMAGE", value: targetImageID)],
-            cores: Self.inspectorProbeCores,
-            ram: Self.inspectorProbeRamGB,
-            gpus: 0,
-            replicas: 1
-        )
-        params.registryAuthHeader = auth
-        let ids = try await headless.launchHeadlessJob(params)
-        guard let first = ids.first else {
-            throw ImageDiscoveryError.jobSubmitFailed(message: "Skaha returned no job id")
-        }
-        return first
-    }
-
-    private func launchProbeJob(for imageID: String) async throws -> String {
-        let jobName = Self.makeJobName(prefix: "vp", imageID: imageID)
-
-        // Skaha hands `cmd` to the OCI runtime as the binary name
-        // verbatim — no shell parsing. Joining "bash" + path with a
-        // space ("bash /arc/.../probe.sh") makes the runtime look for
-        // a binary literally named "bash /arc/.../probe.sh" (space
-        // included) and fail with `stat: no such file or directory`.
-        // Split: cmd = the binary, args = the path. Skaha tokenises
-        // args by whitespace before passing to OCI; a single
-        // space-free path becomes one argv[1] cleanly.
-        //
-        // Also: cmd must contain no `$` because Skaha runs cmd
-        // through a Java regex replacer that treats `$X` as a
-        // backreference (the previous `$HOME` bug). "bash" passes;
-        // anything else with `$` would re-trigger HTTP 400.
-        let scriptPath = "/arc/home/\(username)/\(ProbeScript.homeSubdirectory)/\(ProbeScript.uploadFilename)"
-        let auth = await registryAuthProvider?()
-        var params = HeadlessLaunchParams(
-            name: jobName,
-            image: imageID,
-            cmd: "bash",
-            args: scriptPath,
-            env: [.init(key: "IMAGE_ID", value: imageID)],
-            cores: Self.inTargetProbeCores,
-            ram: Self.inTargetProbeRamGB,
-            gpus: 0,
-            replicas: 1
-        )
-        params.registryAuthHeader = auth
-        let ids = try await headless.launchHeadlessJob(params)
-        guard let first = ids.first else {
-            throw ImageDiscoveryError.jobSubmitFailed(message: "Skaha returned no job id")
-        }
-        return first
-    }
-
-    private func pollUntilTerminal(jobID: String) async throws {
-        let deadline = Date().addingTimeInterval(probeJobTimeout)
-        while Date() < deadline {
-            let jobs: [HeadlessJob]
-            do {
-                jobs = try await headless.getHeadlessJobs()
-            } catch {
-                throw ImageDiscoveryError.unknown(message: "poll: \(error.localizedDescription)")
-            }
-            guard let job = jobs.first(where: { $0.id == jobID }) else {
-                // Job dropped from listing — Skaha retains terminated
-                // jobs for a window, so this likely means it completed
-                // and was reaped. Treat as success and let the manifest
-                // fetch validate.
-                return
-            }
-            if job.isTerminal {
-                if job.isFailed {
-                    let log = try? await headless.getLogs(id: jobID)
-                    let events = try? await headless.getEvents(id: jobID)
-                    throw ImageDiscoveryError.jobFailed(status: job.status, reason: ProbeFailureReason.from(log: log, events: events))
-                }
-                return
-            }
-            try await Task.sleep(nanoseconds: UInt64(pollInterval * 1_000_000_000))
-        }
-        throw ImageDiscoveryError.jobTimedOut
-    }
-
-    private func fetchManifestData(for imageID: String) async throws -> Data {
-        let safe = ImageManifest.sanitize(imageID: imageID)
-        let path = "\(ProbeScript.homeSubdirectory)/manifests/\(safe).json"
-        let (tempURL, _) = try await vospace.downloadFile(username: username, path: path)
-        defer { VOSpaceBrowserService.discard(tempURL) }
-        return try Data(contentsOf: tempURL)
-    }
-
-    private func persistFailure(
-        imageID: String,
-        error: ImageDiscoveryError,
-        jobID: String?
-    ) async throws {
-        if let jobID { await recordProbe(jobID: jobID, imageID: imageID, failure: error.displayMessage) }
-        try await store.setFailure(
-            imageID: imageID,
-            category: error.cacheCategory,
-            message: error.displayMessage,
-            attemptedAt: Date(),
-            jobID: jobID
-        )
-    }
-
-    /// A probe job's end, for the job history: it succeeded, or why not.
-    private func recordProbe(jobID: String, imageID: String, failure: String?) async {
-        await recordJob?(Self.probeRecord(jobID: jobID, imageID: imageID, failure: failure, at: Date()))
-    }
-
-    nonisolated static func probeRecord(jobID: String, imageID: String, failure: String?, at finished: Date) -> JobRecord {
-        JobRecord(id: jobID, name: String(localized: "Image inspection"), image: imageID, origin: .imageProbe,
-                  outcome: failure == nil ? .succeeded : .failed, status: failure == nil ? "Succeeded" : "Failed",
-                  startedAt: "", finishedAt: finished, failureReason: failure, targetImage: imageID)
-    }
-
-    /// The history's record of every stored failure that had a job — for
-    /// failures from before the history kept them.
-    func failedProbeRecords() async -> [JobRecord] {
-        var records: [JobRecord] = []
-        for id in await knownImages() {
-            if case .failure(let imageID, _, let message, let attemptedAt, let jobID?) = await outcome(for: id) {
-                records.append(Self.probeRecord(jobID: jobID, imageID: imageID, failure: message, at: attemptedAt))
-            }
-        }
-        return records
-    }
-
-    // MARK: - Grace polling for late-landing manifests
-
-    /// Spawn a detached task that polls VOSpace every
-    /// `graceCheckInterval` seconds for the manifest at the
-    /// expected path, for up to `graceJobTimeout` seconds. If
-    /// the probe completes after the foreground deadline but
-    /// before this grace deadline, the manifest gets recovered
-    /// into the cache silently and the next user interaction
-    /// (sheet reopen or explicit retry) sees it as a success.
-    ///
-    /// Self-terminates on:
-    ///   * manifest found → updates cache, exits
-    ///   * grace deadline elapsed → exits
-    ///   * coordinator deallocated → exits via weak-self guard
-    ///
-    /// Runs on a detached executor (not the actor's) so the
-    /// `Task.sleep` doesn't block other actor work. Calls back
-    /// into the actor via `await self.fetchManifestIfPresent`
-    /// for each check, which hops to the actor's executor for
-    /// the brief VOSpace read.
-    private func spawnGracePoll(for imageID: String) {
-        let deadline = Date().addingTimeInterval(graceJobTimeout)
-        let interval = graceCheckInterval
-        Task.detached { [weak self] in
-            while Date() < deadline {
-                try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
-                guard let self else { return }
-                if let manifest = try? await self.fetchManifestIfPresent(for: imageID) {
-                    try? await self.keep(manifest)
-                    await self.logGraceRecovery(imageID: imageID)
-                    return
-                }
-            }
-        }
-    }
-
-    private func logGraceRecovery(imageID: String) {
-        Self.logger.notice("grace-poll recovered manifest for \(imageID, privacy: .public) after foreground timeout")
-    }
-
-    /// Public re-check of VOSpace for a previously-attempted
-    /// image. Used by the discovery sheet on reopen to catch
-    /// manifests that landed during the grace-poll window OR
-    /// the gap between app launches. **Does not launch a new
-    /// probe** — if VOSpace has nothing for this id, the
-    /// existing failure outcome stays in place. Returns the
-    /// manifest when found (and updates the local cache as a
-    /// side effect); returns nil otherwise.
-    /// A package list found in VOSpace by the storage sync (plan 34 V) —
-    /// probed from this Mac or any other device — kept when the cache has
-    /// none for its image, or an older one. True when it was kept.
-    func importManifest(_ data: Data) async -> Bool {
-        guard let manifest = try? ManifestParser.parse(data), !Self.isStubManifest(manifest) else { return false }
-        if case .success(let cached)? = await store.outcome(for: manifest.imageID), cached.capturedAt >= manifest.capturedAt {
-            return false
-        }
-        do {
-            try await keep(manifest)
-            return true
-        } catch {
-            return false
-        }
-    }
-
-    func recoverFromVOSpaceIfPresent(imageID: String) async -> ImageManifest? {
-        guard let manifest = try? await fetchManifestIfPresent(for: imageID) else {
-            return nil
-        }
-        try? await keep(manifest)
-        return manifest
-    }
-
-    // MARK: - Internal state hooks (for tests + cleanup)
-
     private func clearInFlight(_ imageID: String) {
         inFlight[imageID] = nil
         broadcastInFlightChange()
     }
-
-    // MARK: - In-flight count surface (for background-jobs UX)
-
-    /// Current count of probes the coordinator has in flight. Use
-    /// `inFlightCountChanges()` for live updates instead of polling
-    /// this — the stream wakes UI on every actual change without a
-    /// timer.
-    func inFlightCount() -> Int { inFlight.count }
-
-    /// Sorted snapshot of image ids currently being probed.
-    /// Powers tooltip / hover-detail UI ("3 probes running:
-    /// foo:1, bar:2, baz:3"). Sorted for stable rendering across
-    /// successive snapshots.
-    func inFlightImageIDs() -> [String] { inFlight.keys.sorted() }
-
-    /// Live `inFlight.count` stream. Yields the initial value
-    /// immediately on subscribe so the UI can render a current
-    /// badge without a first-poll race; subsequent yields only on
-    /// actual count changes. The stream closes when the consumer
-    /// stops iterating (`.onTermination` fires; coordinator
-    /// drops the continuation).
-    ///
-    /// 2026-05-19 addition: the Discovery sheet "Close" button
-    /// keeps probes running in the background. The badge bound to
-    /// this stream gives the user continuous awareness from outside
-    /// the sheet — they don't need to reopen to know whether a
-    /// probe is still in progress.
-    /// Keeps a list, and says so to who listens: imported, recovered or
-    /// probed alike (plan 40).
-    private func keep(_ manifest: ImageManifest) async throws {
-        try await store.setManifest(manifest)
-        for continuation in manifestContinuations.values { continuation.yield(manifest.imageID) }
-    }
-
-    /// Each image whose list is kept from now on — the discovery sheet,
-    /// while it is open, hears a new device's import as it comes (plan 40).
-    nonisolated func manifestChanges() -> AsyncStream<String> {
-        AsyncStream { continuation in
-            let id = UUID()
-            Task { [weak self] in await self?.listen(id, continuation) }
-            continuation.onTermination = { [weak self] _ in
-                Task { await self?.stopListening(id) }
-            }
-        }
-    }
-
-    private func listen(_ id: UUID, _ continuation: AsyncStream<String>.Continuation) {
-        manifestContinuations[id] = continuation
-    }
-
-    private func stopListening(_ id: UUID) {
-        manifestContinuations.removeValue(forKey: id)?.finish()
-    }
-
-    nonisolated func inFlightCountChanges() -> AsyncStream<Int> {
-        AsyncStream { continuation in
-            let id = UUID()
-            Task { [weak self] in
-                await self?.registerInFlightContinuation(id, continuation)
-            }
-            continuation.onTermination = { [weak self] _ in
-                Task { await self?.unregisterInFlightContinuation(id) }
-            }
-        }
-    }
-
-    private func registerInFlightContinuation(
-        _ id: UUID,
-        _ continuation: AsyncStream<Int>.Continuation
-    ) {
-        inFlightContinuations[id] = continuation
-        // Initial value so the subscriber sees the current state
-        // without waiting for the next mutation. lastBroadcastCount
-        // is *not* updated here — the next real mutation will
-        // re-broadcast if the value actually changed.
-        continuation.yield(inFlight.count)
-    }
-
-    private func unregisterInFlightContinuation(_ id: UUID) {
-        if let cont = inFlightContinuations.removeValue(forKey: id) {
-            cont.finish()
-        }
-    }
-
-    /// Yield the new count to every subscriber, but only when it
-    /// actually changed since the last broadcast. Two consecutive
-    /// `inFlight[x] = task` / `clearInFlight(x)` round-trips that
-    /// land on the same count value (e.g. one launches, one
-    /// finishes simultaneously) collapse into a single yield —
-    /// agents subscribing don't see spurious churn.
-    private func broadcastInFlightChange() {
-        let count = inFlight.count
-        guard count != lastBroadcastCount else { return }
-        lastBroadcastCount = count
-        for cont in inFlightContinuations.values {
-            cont.yield(count)
-        }
-    }
-
-    /// Test hook: number of live `inFlightCountChanges()` subscribers
-    /// currently registered. Lets a test assert that a subscriber's
-    /// continuation is unregistered (count returns to zero) after the
-    /// consumer's stream terminates — e.g. when the subscribing model
-    /// is deallocated and its subscription Task ends, the stream's
-    /// `.onTermination` should drop the coordinator-side continuation.
-    func inFlightSubscriberCount() -> Int { inFlightContinuations.count }
 }

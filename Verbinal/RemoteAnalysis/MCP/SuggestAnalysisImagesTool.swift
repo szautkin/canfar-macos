@@ -52,37 +52,46 @@ struct SuggestAnalysisImagesTool: JSONReadTool {
                          requirements: suggestion.report?.requirements.map {
                              .init(name: $0.name, minimum: $0.minimum, status: $0.status.rawValue, version: $0.version)
                          })
-        }, note: suggestions.isEmpty
-            ? "No package list is cached and no image is chosen: Image Discovery looks inside images, which the person starts."
-            : "From the images' cached package lists, not a check on the session.")
+        }, note: !suggestions.isEmpty ? "From the images' cached package lists, not a check on the session."
+            : current != nil ? "This build of Verbinal holds no list of what its analyses need: the images cannot be ranked."
+            : "No package list is cached and no image is chosen: Image Discovery looks inside images, which the person starts.")
+    }
+
+    /// The bundled package's requirements, read once: reading the package hashes every file of it.
+    private static let requirements = AnalysisPackage.bundled().flatMap(AnalysisRequirements.bundled(in:))
+
+    /// The cached package lists as reports, off the main actor: there are hundreds of images.
+    static func reports(of coordinator: ImageDiscoveryCoordinator?) async -> [ComputeEnvReport]? {
+        guard let requirements else { return nil }
+        guard let coordinator else { return [] }
+        var reports: [ComputeEnvReport] = []
+        for id in await coordinator.knownImages() {
+            if case .success(let manifest) = await coordinator.outcome(for: id) {
+                reports.append(ComputeEnvReport(manifest: manifest, requirements: requirements))
+            }
+        }
+        return reports
     }
 }
 
 extension AppState {
-    /// The images ranked for the analyses, from Image Discovery's lists.
-    func analysisImageSuggestions() async -> [AnalysisImageSuggestion] {
-        guard let package = AnalysisPackage.bundled(), let requirements = AnalysisRequirements.bundled(in: package) else { return [] }
-        var reports: [ComputeEnvReport] = []
-        if let coordinator = imageDiscoveryCoordinator {
-            for id in await coordinator.knownImages() {
-                if case .success(let manifest) = await coordinator.outcome(for: id) {
-                    reports.append(ComputeEnvReport(manifest: manifest, requirements: requirements))
-                }
-            }
-        }
+    /// The images ranked for the analyses, from Image Discovery's lists, and
+    /// the image chosen, read once so the two agree.
+    func analysisImageSuggestions() async -> (images: [AnalysisImageSuggestion], current: String?) {
+        let reports = await SuggestAnalysisImagesTool.reports(of: imageDiscoveryCoordinator)
         let config = remoteCompute.current
+        let current = config.isConfigured ? config.image : nil
+        guard let reports else { return ([], current) }
         let history = remoteCompute.images.entries.map(\.image)
         let used = Set(recentLaunchStore.launches.map(\.image)).union(history)
-        return AnalysisImageSuggestion.ranked(reports, current: config.isConfigured ? config.image : nil, used: used,
-                                              history: history)
+        return (AnalysisImageSuggestion.ranked(reports, current: current, used: used, history: history), current)
     }
 
     func makeSuggestAnalysisImagesTool() -> SuggestAnalysisImagesTool {
         SuggestAnalysisImagesTool { [weak self] in
             guard let self else { return SuggestAnalysisImagesTool.output([], current: nil) }
-            let suggestions = await self.analysisImageSuggestions()
-            let config = await MainActor.run { self.remoteCompute.current }
-            return SuggestAnalysisImagesTool.output(suggestions, current: config.isConfigured ? config.image : nil)
+            let found = await self.analysisImageSuggestions()
+            return SuggestAnalysisImagesTool.output(found.images, current: found.current)
         }
     }
 }

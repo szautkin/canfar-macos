@@ -6,6 +6,7 @@
 
 import Foundation
 import Observation
+import os
 
 /// View-model for the Image Discovery sheet.
 ///
@@ -16,8 +17,8 @@ import Observation
 /// text that filters both panes.
 ///
 /// Discovery work runs on the actor-isolated coordinator; this
-/// model is the bridge that translates streaming DiscoveryEvents
-/// into @Observable property mutations the UI can render.
+/// model turns its answers into @Observable property mutations the
+/// UI can render.
 @Observable
 @MainActor
 final class ImageDiscoveryModel {
@@ -48,7 +49,12 @@ final class ImageDiscoveryModel {
     private(set) var allKnownImages: [ParsedImage] = []
 
     /// Per-image row state, keyed by image id.
-    private(set) var rowStates: [String: RowState] = [:]
+    private(set) var rowStates: [String: RowState] = [:] {
+        didSet { availableCache = [:] }
+    }
+
+    /// `availableValues` by category, until the rows or the query change.
+    @ObservationIgnored var availableCache: [PackageQuery.Category: Set<String>] = [:]
 
     /// Category of the cached failure for each `.failed` row,
     /// keyed by image id. Populated alongside `rowStates` so the
@@ -63,11 +69,18 @@ final class ImageDiscoveryModel {
     private(set) var failureCategories: [String: LastOutcome.FailureCategory] = [:]
 
     /// Aggregated package snapshot — feeds the left pane.
-    private(set) var allPackages: AllPackages = AllPackages()
+    private(set) var allPackages: AllPackages = AllPackages() {
+        didSet { sortedNames = [:] }
+    }
+
+    /// `allPackages`' names by category, sorted once for the filter pane.
+    @ObservationIgnored private var sortedNames: [PackageQuery.Category: [String]] = [:]
 
     /// User-edited query state. Setters trigger re-render via
     /// `@Observable`.
-    var query: PackageQuery = PackageQuery()
+    var query: PackageQuery = PackageQuery() {
+        didSet { availableCache = [:] }
+    }
 
     /// Search text scoped to the LEFT pane — narrows the list of
     /// package / OS-version checkboxes. Doesn't affect which images
@@ -79,27 +92,17 @@ final class ImageDiscoveryModel {
     /// checkbox list on the left.
     var imageSearchText: String = ""
 
-    /// Backwards-compat alias kept so any caller that expected the
-    /// pre-split single field continues to read the LEFT pane's
-    /// search. Prefer `packageSearchText` / `imageSearchText` for
-    /// new code.
-    var searchText: String {
-        get { packageSearchText }
-        set { packageSearchText = newValue }
-    }
-
     /// Session-type filter for the right pane (`nil` = all types).
     /// ANDs with the package query + image search. Cache-only images
-    /// (no known `types`) are never hidden by it — see `filteredImageIDs`.
+    /// (no known `types`) are never hidden by it — see `filteredImages`.
     var typeFilter: String?
 
     /// Image id the user has highlighted in the right pane.
     var selectedImageID: String?
 
-    /// The catalogue, a discovery run, and the person's other actions, each
+    /// The catalogue and the person's other actions, each
     /// a Phase; and what a recovery found (plan 38; ImageDiscoveryModel+State).
     var catalogue: Phase<Date> = .idle
-    var discovery: Phase<Date> = .idle
     var actions: Phase<Date> = .idle
     var recoveryNote: String?
 
@@ -225,7 +228,6 @@ final class ImageDiscoveryModel {
         listenForArrivals()
         let attempt = catalogue.begin()
         allKnownImages = images
-        await refreshFromCache()
         // Cache-fallback: when the live Skaha image catalogue load
         // failed (timeout, auth blip, network), `catalogue` arrives
         // empty even though we may have cached manifests on disk.
@@ -235,9 +237,10 @@ final class ImageDiscoveryModel {
         // ids — `types` defaults to empty since we don't know them
         // without the live catalogue, but ID + label are enough for
         // browsing and re-discovery.
-        if allKnownImages.isEmpty {
+        if images.isEmpty {
             await hydrateFromCacheOnly(attempt)
         } else {
+            await refreshFromCache()
             catalogue.finish(attempt, with: .success(Date()))
         }
         // 2026-05-21: re-check VOSpace for any image still
@@ -251,28 +254,39 @@ final class ImageDiscoveryModel {
         await recoverTimedOutEntries()
     }
 
-    /// Re-check VOSpace for every image that's currently
-    /// marked failed with `category: .jobTimedOut`. Promotes
-    /// each recovered row to `.discovered(manifest)` and
-    /// merges the manifest into `allPackages` so the left-pane
-    /// filter chips fill in for free.
+    /// Re-check VOSpace for every row that timed out, a few at a time.
+    /// Each one found turns discovered and names its packages.
     private func recoverTimedOutEntries() async {
-        var recovered: [String] = []
-        for id in rowStates.keys {
-            guard case .failed = rowStates[id] else { continue }
-            guard case .failure(_, .jobTimedOut, _, _, _) = await coordinator.outcome(for: id) else {
-                continue
+        let timedOut = rowStates.keys.filter { failureCategories[$0] == .jobTimedOut }
+        guard !timedOut.isEmpty else { return }
+        let coordinator = coordinator
+        var recovered = 0
+        await withTaskGroup(of: ImageManifest?.self) { group in
+            var waiting = timedOut.makeIterator()
+            func checkNext() {
+                guard let id = waiting.next() else { return }
+                group.addTask { await coordinator.recoverFromVOSpaceIfPresent(imageID: id) }
             }
-            if let manifest = await coordinator.recoverFromVOSpaceIfPresent(imageID: id) {
-                rowStates[id] = .discovered(manifest)
-                mergeIntoAllPackages(manifest)
-                recovered.append(id)
+            for _ in 0..<4 { checkNext() }
+            for await found in group {
+                if let found {
+                    markDiscovered(found)
+                    recovered += 1
+                }
+                checkNext()
             }
         }
-        if !recovered.isEmpty {
-            let n = recovered.count
-            recoveryNote = "Recovered \(n) manifest\(n == 1 ? "" : "s") that completed in the background after the prior attempt's polling deadline."
+        if recovered > 0 {
+            recoveryNote = "Recovered \(recovered) manifest\(recovered == 1 ? "" : "s") that completed in the background after the prior attempt's polling deadline."
         }
+    }
+
+    /// A row's probe succeeded: its list, no failure left, its names among
+    /// the filters'.
+    private func markDiscovered(_ manifest: ImageManifest) {
+        rowStates[manifest.imageID] = .discovered(manifest)
+        failureCategories.removeValue(forKey: manifest.imageID)
+        allPackages.add(manifest)
     }
 
     /// Build `allKnownImages` purely from cached manifest ids when
@@ -285,6 +299,8 @@ final class ImageDiscoveryModel {
             catalogue.finish(attempt, with: .failure(Problem(.offline, "The live image catalogue is unavailable.")))
             return
         }
+        // A later appearance may have brought the catalogue meanwhile.
+        guard allKnownImages.isEmpty else { return }
         allKnownImages = cachedIDs.map {
             ImageParser.parse(RawImage(id: $0, types: []))
         }
@@ -295,10 +311,15 @@ final class ImageDiscoveryModel {
     /// Sheet about to dismiss. The coordinator's polling continues
     /// in the background — we just stop driving the UI.
     func onDisappear() {
-        // Cancellation of the discovery stream happens automatically
-        // when the wrapping Task is cancelled (caller in the View).
         arrivals.task?.cancel()
         arrivals.task = nil
+        // Lists not yet shown are read from the cache on the next opening.
+        rowsDue?.cancel()
+        rowsDue = nil
+        settling?.cancel()
+        settling = nil
+        arrived = []
+        packagesComing = nil
     }
 
     /// While the sheet is open, the lists another device's probes made —
@@ -320,6 +341,7 @@ final class ImageDiscoveryModel {
         if rowsDue == nil {
             rowsDue = Task { [weak self] in
                 try? await Task.sleep(for: Self.rowsEvery)
+                guard !Task.isCancelled else { return }
                 await self?.showArrivedRows()
             }
         }
@@ -336,18 +358,23 @@ final class ImageDiscoveryModel {
         rowsDue = nil
         let ids = arrived
         arrived = []
+        let outcomes = await coordinator.allOutcomes()
+        // The sheet may have closed meanwhile.
+        guard arrivals.task != nil else { return }
+        // Read and written with no await between, so another pass or a
+        // probe's own answer is never overwritten.
         var rows = rowStates
         var packages = packagesComing ?? allPackages
         // A row for an image the sheet lists; every list's names for the
         // filters, as the cache gives them on opening.
         let listed = Set(allKnownImages.map(\.id))
         for id in ids {
-            guard case .success(let manifest) = await coordinator.outcome(for: id) else { continue }
+            guard case .success(let manifest) = outcomes[id] else { continue }
             if listed.contains(id) {
                 rows[id] = .discovered(manifest)
                 failureCategories.removeValue(forKey: id)
             }
-            Self.merge(manifest, into: &packages)
+            packages.add(manifest)
         }
         packagesComing = packages
         if rows != rowStates {
@@ -370,13 +397,18 @@ final class ImageDiscoveryModel {
     // MARK: - Cache reload
 
     /// Re-pull cached outcomes and re-aggregate AllPackages. Called
-    /// on appear and after each completed discovery so the UI
-    /// reflects the on-disk state.
+    /// on appear so the UI reflects the on-disk state. A row whose probe
+    /// is under way keeps its spinner.
     func refreshFromCache() async {
+        let outcomes = await coordinator.allOutcomes()
         var states: [String: RowState] = [:]
         var categories: [String: LastOutcome.FailureCategory] = [:]
         for img in allKnownImages {
-            let outcome = await coordinator.outcome(for: img.id)
+            if rowStates[img.id] == .running {
+                states[img.id] = .running
+                continue
+            }
+            let outcome = outcomes[img.id]
             states[img.id] = Self.rowState(from: outcome)
             if case .failure(_, let category, _, _, _) = outcome {
                 categories[img.id] = category
@@ -387,79 +419,21 @@ final class ImageDiscoveryModel {
         allPackages = await coordinator.allPackages()
     }
 
-    // MARK: - Discovery driver
-
-    /// Stream discoveries for every image we don't have cached yet.
-    /// Cache hits don't generate work; misses go through bounded-
-    /// concurrency probes via the coordinator.
-    func runDiscovery() async {
-        guard !discovery.isWorking else { return }
-        let attempt = discovery.begin()
-        defer { discovery.finish(attempt, with: .success(Date())) }
-
-        let ids = allKnownImages.map(\.id)
-        for await event in coordinator.discoverAll(ids) {
-            apply(event: event)
+    /// The names of one package category, sorted; empty for the others.
+    func sortedPackages(_ category: PackageQuery.Category) -> [String] {
+        let names: Set<String> = switch category {
+        case .osFamily: allPackages.osFamilies
+        case .python: allPackages.python
+        case .r: allPackages.r
+        case .dpkg: allPackages.dpkg
+        case .rpm: allPackages.rpm
+        case .apk: allPackages.apk
+        case .osVersion, .capabilities: []
         }
-        // Re-aggregate package snapshot one final time (cheap).
-        allPackages = await coordinator.allPackages()
-    }
-
-    private func apply(event: DiscoveryEvent) {
-        switch event {
-        case .started(let id):
-            rowStates[id] = .running
-        case .completed(let id, let manifest):
-            rowStates[id] = .discovered(manifest)
-            // Cleared on transition out of .failed — otherwise a
-            // stale "what kind of failure" badge would linger
-            // after a successful re-probe.
-            failureCategories.removeValue(forKey: id)
-            // Aggregate packages incrementally so the LEFT pane fills
-            // in as discoveries complete, not just at the end.
-            mergeIntoAllPackages(manifest)
-        case .failed(let id, let err):
-            // The coordinator persisted the cached failure already;
-            // re-read so we get the jobID + category it captured.
-            Task { [weak self] in
-                guard let self else { return }
-                let outcome = await self.coordinator.outcome(for: id)
-                if case .failure(_, let category, _, let when, let jobID) = outcome {
-                    self.rowStates[id] = .failed(
-                        message: err.displayMessage,
-                        attemptedAt: when,
-                        jobID: jobID
-                    )
-                    self.failureCategories[id] = category
-                } else {
-                    self.rowStates[id] = .failed(
-                        message: err.displayMessage,
-                        attemptedAt: Date(),
-                        jobID: nil
-                    )
-                    self.failureCategories[id] = err.cacheCategory
-                }
-            }
-        }
-    }
-
-    private func mergeIntoAllPackages(_ m: ImageManifest) {
-        Self.merge(m, into: &allPackages)
-    }
-
-    /// A list's names among the filters'.
-    static func merge(_ m: ImageManifest, into packages: inout AllPackages) {
-        if m.osFamily != "unknown" {
-            packages.osFamilies.insert(m.osFamily)
-            if m.osVersion != "unknown" {
-                packages.osVersionsByFamily[m.osFamily, default: []].insert(m.osVersion)
-            }
-        }
-        for p in m.dpkgPackages   { packages.dpkg.insert(p.name) }
-        for p in m.rpmPackages    { packages.rpm.insert(p.name) }
-        for p in m.apkPackages    { packages.apk.insert(p.name) }
-        for p in m.pythonPackages { packages.python.insert(p.name) }
-        for p in m.rPackages      { packages.r.insert(p.name) }
+        if let cached = sortedNames[category] { return cached }
+        let sorted = names.sorted()
+        sortedNames[category] = sorted
+        return sorted
     }
 
     // MARK: - Per-image actions
@@ -472,9 +446,7 @@ final class ImageDiscoveryModel {
     func discover(_ imageID: String) async {
         rowStates[imageID] = .running
         do {
-            let manifest = try await coordinator.discover(imageID)
-            rowStates[imageID] = .discovered(manifest)
-            mergeIntoAllPackages(manifest)
+            markDiscovered(try await coordinator.discover(imageID))
         } catch let err as ImageDiscoveryError {
             await refreshFailureRow(imageID: imageID, message: err.displayMessage)
         } catch {
@@ -487,14 +459,13 @@ final class ImageDiscoveryModel {
     func rediscover(_ imageID: String) async {
         rowStates[imageID] = .running
         do {
-            let manifest = try await coordinator.rediscover(imageID)
-            rowStates[imageID] = .discovered(manifest)
-            mergeIntoAllPackages(manifest)
+            markDiscovered(try await coordinator.rediscover(imageID))
         } catch let err as ImageDiscoveryError {
             await refreshFailureRow(imageID: imageID, message: err.displayMessage)
             actions.fail(Problem(.other, "Rediscover \(imageID): \(err.displayMessage)"))
         } catch {
             await refreshFailureRow(imageID: imageID, message: error.localizedDescription)
+            actions.fail(Problem(.other, "Rediscover \(imageID): \(error.localizedDescription)"))
         }
     }
 
@@ -568,81 +539,6 @@ final class ImageDiscoveryModel {
             return .failed(message: msg, attemptedAt: when, jobID: jobID)
         }
     }
-
-    // MARK: - UX helpers (timestamp + category labels)
-
-    /// Short human label for a failure category. Used by the
-    /// MatchingImagesPane row to render category-aware status
-    /// chips ("Timed out" vs "Submit failed" vs "Auth"). Static
-    /// so the View can call it without holding a model reference.
-    /// Localisation hook lives here too — the View just renders
-    /// the returned string.
-    nonisolated static func categoryLabel(_ category: LastOutcome.FailureCategory) -> String {
-        switch category {
-        case .jobSubmitFailed:    return "Submit failed"
-        case .jobTimedOut:        return "Timed out"
-        case .jobFailed:          return "Job failed"
-        case .manifestFetchFailed: return "No manifest"
-        case .manifestParseFailed: return "Bad manifest"
-        case .cancelled:          return "Cancelled"
-        case .unknown:            return "Failed"
-        }
-    }
-
-    /// Short relative-time label for an attempt or capture
-    /// timestamp ("3 min ago", "yesterday", "May 14").
-    /// Time-bounded to keep the row compact — anything older
-    /// than 14 days falls back to a short absolute date so the
-    /// user doesn't see "3 weeks ago" when "May 1" would fit
-    /// the same width.
-    nonisolated static func timeAgo(_ date: Date, now: Date = Date()) -> String {
-        let elapsed = now.timeIntervalSince(date)
-        // Future / clock skew → just show "now"
-        if elapsed < 30 { return String(localized: "just now") }
-        if elapsed < 60 { return String(localized: "\(Int(elapsed))s ago") }
-        if elapsed < 3_600 {
-            let m = Int(elapsed / 60)
-            return String(localized: "\(m)m ago")
-        }
-        if elapsed < 86_400 {
-            let h = Int(elapsed / 3_600)
-            return String(localized: "\(h)h ago")
-        }
-        if elapsed < 14 * 86_400 {
-            let d = Int(elapsed / 86_400)
-            return String(localized: "\(d)d ago")
-        }
-        // Falls back to a short absolute date format for older
-        // timestamps. Locale-respecting via DateFormatter.
-        return Self.absoluteFormatter.string(from: date)
-    }
-
-    nonisolated private static let absoluteFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.setLocalizedDateFormatFromTemplate("MMMd")   // "Nov 24", "24 nov." (QA 83)
-        return f
-    }()
-
-    /// True when a failure with the given attempt time + category
-    /// might still be recovered by the coordinator's background
-    /// grace-poll task. The UI renders these rows with a "checking
-    /// in background" hint instead of a hard "failed" pill — the
-    /// manifest may yet land at VOSpace and flip the row green on
-    /// the next sheet open.
-    ///
-    /// Conservative window: 10 minutes from the attempt timestamp,
-    /// matching the coordinator's default `graceJobTimeout`. A
-    /// fully accurate signal would require the model to know the
-    /// coordinator's grace budget — overkill for now; the time-
-    /// since-attempt heuristic is right ~always.
-    nonisolated static func isLikelyStillRecovering(
-        category: LastOutcome.FailureCategory,
-        attemptedAt: Date,
-        now: Date = Date()
-    ) -> Bool {
-        guard category == .jobTimedOut else { return false }
-        return now.timeIntervalSince(attemptedAt) < 10 * 60
-    }
 }
 
 /// Owns a single long-lived subscription `Task` and cancels it on `deinit`.
@@ -652,10 +548,15 @@ final class ImageDiscoveryModel {
 /// hatch: the model stores an `InFlightSubscription`, assigns its `task` once
 /// during init (after all stored properties are set, so a `[weak self]`
 /// capture is legal), and relies on this helper's own `deinit` to cancel —
-/// which runs in a nonisolated context and touches no main-actor state. The
-/// helper is created and mutated only from the model's MainActor init, so a
-/// single-writer `@unchecked Sendable` is accurate.
-private final class InFlightSubscription: @unchecked Sendable {
-    var task: Task<Void, Never>?
+/// which runs in a nonisolated context and touches no main-actor state, so
+/// the task is kept under a lock.
+private final class InFlightSubscription: Sendable {
+    private let held = OSAllocatedUnfairLock<Task<Void, Never>?>(initialState: nil)
+
+    var task: Task<Void, Never>? {
+        get { held.withLock { $0 } }
+        set { held.withLock { $0 = newValue } }
+    }
+
     deinit { task?.cancel() }
 }

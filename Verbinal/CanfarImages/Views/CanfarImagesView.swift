@@ -61,6 +61,7 @@ struct CanfarImagesView: View {
         }
         .pointableArea("portal.images", label: String(localized: "Canfar Images"))
         .task { if model.totalCatalogueCount == 0 { await model.reload() } }
+        .task { await model.followCache() }
         .onChange(of: model.addedImageIDs) { Task { await model.addedImagesChanged() } }
         .uiPresented("Find in Registry", .sheet, isPresented: $showRegistrySearch)
         .sheet(isPresented: $showRegistrySearch) {
@@ -191,18 +192,18 @@ struct CanfarImagesView: View {
     }
 
     private var emptyMessage: String {
-        if !model.searchText.isEmpty {
-            return "No images match the current filter."
+        if !model.searchText.trimmingCharacters(in: .whitespaces).isEmpty {
+            return String(localized: "No images match the current filter.")
         }
         switch model.selectedTab {
         case .default:
-            return "No default images marked yet. Use the star button on the launch form to set one."
+            return String(localized: "No default images marked yet. Use the star button on the launch form to set one.")
         case .popular:
-            return "No recent launches yet."
+            return String(localized: "No recent launches yet.")
         case .mine:
             return String(localized: "No images added yet. Find in Registry… adds one the catalogue does not list.")
         default:
-            return "No images of this type are available for your account."
+            return String(localized: "No images of this type are available for your account.")
         }
     }
 

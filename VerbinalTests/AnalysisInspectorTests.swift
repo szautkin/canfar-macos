@@ -561,6 +561,60 @@ final class AnalysisInspectorTests: XCTestCase {
         XCTAssertEqual(source.listDetail, "Subtracted (0fe6) · 2026-05-06")
     }
 
+    /// A run belongs to the analysis, and the project, it was started in,
+    /// whatever is chosen or opened by the time it ends.
+    func testARunsEndIsItsOwnAnalysisAndProjects() async throws {
+        let model = AnalysisInspectorModel()
+        let runner = AnalysisRunner(catalog: .standard, engines: [FixtureEngine(kind: .canfar)], newRunID: { "p1" })
+        let request = AnalysisRequest(analysis: fit.id, inputs: [.init(identity: "x", name: "x")],
+                                      band: .init(lower: 6550, upper: 6575, unit: "Angstrom"))
+
+        model.chosen = fit.id
+        model.start { throw AnalysisFailure.failed(code: "boom", text: "no", details: nil) }
+        model.chosen = SpectrumAnalyses.baseline.id
+        for _ in 0..<100 where model.running.isWorking { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(model.lastFailure?.analysis, fit.id, "not the one chosen since")
+
+        model.start { Analyses.Ran(outcome: try await runner.run(request)) }
+        model.projectChanged()
+        for _ in 0..<100 where model.running.isWorking { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertFalse(model.running.isWorking)
+        XCTAssertNil(model.shown, "the other project's result is not this one's")
+    }
+
+    /// A tool call given up stops the wait, as Cancel does.
+    func testAnAssistantsCallGivenUpStopsItsRun() async throws {
+        let model = AnalysisInspectorModel()
+        let answer = Task {
+            try await model.run(forAssistant: fit.id) {
+                try await Task.sleep(for: .seconds(30))
+                throw AnalysisFailure.cancelled
+            }
+        }
+        for _ in 0..<100 where model.assistantRunning == nil { try await Task.sleep(for: .milliseconds(10)) }
+        answer.cancel()
+        for _ in 0..<100 where model.running.isWorking { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertFalse(model.running.isWorking)
+    }
+
+    func testTheFieldsReadNothingThatCannotBeKeptOrThatCouldMeanTwoThings() throws {
+        XCTAssertEqual(AnalysisParameterField.number("nan"), .string("nan"))
+        XCTAssertEqual(AnalysisParameterField.numbers("1 inf"), .string("1 inf"))
+        XCTAssertEqual(AnalysisParameterField.ranges("1 to nan"), .string("1 to nan"))
+        XCTAssertEqual(AnalysisParameterField.integerValue("180"), .int(180))
+        if Locale.current.decimalSeparator == "." {
+            XCTAssertEqual(AnalysisParameterField.number("1,000"), .string("1,000"), "not read as one")
+        }
+        XCTAssertEqual(AnalysisParameterField.number("0,005"), .double(0.005))
+        XCTAssertEqual(AnalysisParameterField.text(.string("Ha")), "Ha", "what was typed stays to be mended")
+    }
+
+    /// A warning's numbers come from a run's record: one no integer holds is said in its own words.
+    func testAWarningWithAHugeNumberIsSaidInItsOwnWords() {
+        let note = AnalysisEnvelope.Note(code: "seriesBinned", text: "as the recipe says", args: ["points": .double(1e40)])
+        XCTAssertEqual(AnalysisWarnings.said(note, analysis: SpectrumAnalyses.fitLineProfile.id), "as the recipe says")
+    }
+
     func testProjectChangedClearsPreviousResultAndSelections() throws {
         let model = AnalysisInspectorModel()
         let call = try AnalysisRunner(catalog: .standard, engines: [], newRunID: { "20261122-163145-534b" }).call(

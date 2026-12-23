@@ -4,6 +4,7 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
+import AppKit
 import SwiftUI
 import VerbinalKit
 
@@ -24,6 +25,8 @@ struct AnalysisCodeSheet: View {
     let request: AnalysisCodeRequest
     let close: () -> Void
     @State private var code: AnalysisCode?
+    /// Whether the code was asked for: with none then, there is none to show.
+    @State private var asked = false
     @State private var tab: Tab = .recipe
     @State private var file = ""
     @State private var copied = false
@@ -42,6 +45,8 @@ struct AnalysisCodeSheet: View {
         }
     }
 
+    private static let codeBackground = RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.08))
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let code {
@@ -57,13 +62,27 @@ struct AnalysisCodeSheet: View {
                 page(code)
                 footer(code)
             } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                Group {
+                    if asked {
+                        Text("No code to show: this analysis is not one of Verbinal's recipes.")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ProgressView()
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                HStack {
+                    Spacer()
+                    Button("Done", action: close).keyboardShortcut(.cancelAction)
+                }
             }
         }
         .padding(18)
         .frame(minWidth: 640, idealWidth: 760, minHeight: 520, idealHeight: 640)
         .task(id: request) {
+            asked = false
             code = await appState.analysisCode(request.analysis, run: request.run)
+            asked = true
             tab = code?.run == nil ? .recipe : request.tab
             file = code?.recipe?.path ?? ""
         }
@@ -97,7 +116,7 @@ struct AnalysisCodeSheet: View {
 
     @ViewBuilder
     private func page(_ code: AnalysisCode) -> some View {
-        switch (tab, code.run) {
+        switch (shownTab(code), code.run) {
         case (.run, let run?):
             VStack(alignment: .leading, spacing: 8) {
                 Text(run.recordAt).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
@@ -108,9 +127,9 @@ struct AnalysisCodeSheet: View {
                         .textSelection(.enabled)
                 }
                 Text("Started on your compute session by").font(.caption.weight(.semibold))
-                CodeText(text: run.started).frame(height: 80)
+                CodeText(text: run.started).background(Self.codeBackground).frame(height: 80)
                 Text("Its record, run.json").font(.caption.weight(.semibold))
-                CodeText(text: run.record)
+                CodeText(text: run.record).background(Self.codeBackground)
             }
         case (.python, let run?):
             VStack(alignment: .leading, spacing: 8) {
@@ -118,7 +137,7 @@ struct AnalysisCodeSheet: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                CodeText(text: run.python ?? "")
+                CodeText(text: run.python ?? "").background(Self.codeBackground)
             }
         default:
             VStack(alignment: .leading, spacing: 8) {
@@ -141,7 +160,7 @@ struct AnalysisCodeSheet: View {
                             .foregroundStyle(.orange)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    CodeText(text: shown.text)
+                    CodeText(text: shown.text).background(Self.codeBackground)
                 }
                 if code.run == nil {
                     Text("Run it, and This Run and As Python show the run's request and its code.")
@@ -160,7 +179,7 @@ struct AnalysisCodeSheet: View {
             .disabled(shownText(code).isEmpty)
             .pointable("analysisCode.copy")
             if let folder = storageFolder(code) {
-                let show = Self.showInStorage(found[folder] ?? .looking, recipe: tab == .recipe, signedIn: !appState.username.isEmpty)
+                let show = Self.showInStorage(found[folder] ?? .looking, recipe: shownTab(code) == .recipe, signedIn: !appState.username.isEmpty)
                 Button("Show in Storage") {
                     appState.showStorageFolder(folder)
                     close()
@@ -169,7 +188,7 @@ struct AnalysisCodeSheet: View {
                 .help(show.help)
                 .pointable("analysisCode.showInStorage")
             }
-            if tab == .python, let python = code.run?.python {
+            if shownTab(code) == .python, let python = code.run?.python {
                 Button("Open in Remote Compute") {
                     appState.remoteComputeModel.setSnippet(code: python, language: "python",
                                                            timeoutSeconds: RunCodeContract.defaultTimeoutSeconds)
@@ -187,9 +206,13 @@ struct AnalysisCodeSheet: View {
         .onChange(of: file) { _, _ in copied = false }
     }
 
+    /// The page on show: a segmented picker does not keep a disabled
+    /// segment from being chosen, and without a run there is only the recipe.
+    private func shownTab(_ code: AnalysisCode) -> Tab { code.run == nil ? .recipe : tab }
+
     /// The text on the page now: what Copy copies.
     private func shownText(_ code: AnalysisCode) -> String {
-        switch tab {
+        switch shownTab(code) {
         case .recipe: code.files.first { $0.path == file }?.text ?? ""
         case .run: code.run?.record ?? ""
         case .python: code.run?.python ?? ""
@@ -225,7 +248,7 @@ struct AnalysisCodeSheet: View {
 
     /// The folder Show in Storage opens: the recipe's, or the run's.
     private func storageFolder(_ code: AnalysisCode) -> String? {
-        switch tab {
+        switch shownTab(code) {
         case .recipe: "\(code.packageFolder)/\((file as NSString).deletingLastPathComponent)"
         case .run, .python: code.run?.folder
         }
@@ -239,20 +262,37 @@ struct AnalysisCodeSheet: View {
     }
 }
 
-/// Code, as it is: monospaced, selectable, scrolled both ways.
-private struct CodeText: View {
+/// Code, as it is: monospaced, selectable, scrolled both ways. A text view,
+/// which lays out what is in sight: a run's record holds whole spectra.
+private struct CodeText: NSViewRepresentable {
     let text: String
 
-    var body: some View {
-        ScrollView([.vertical, .horizontal]) {
-            Text(verbatim: text)
-                .font(.system(size: 11, design: .monospaced))
-                .textSelection(.enabled)
-                .fixedSize()
-                .padding(8)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        }
-        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
-        .accessibilityLabel(Text("Code"))
+    func makeNSView(context: Context) -> NSScrollView {
+        let scrollView = NSTextView.scrollableTextView()
+        guard let textView = scrollView.documentView as? NSTextView else { return scrollView }
+        textView.isEditable = false
+        textView.isRichText = false
+        textView.usesFindBar = true
+        textView.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+        textView.textContainerInset = NSSize(width: 4, height: 8)
+        textView.setAccessibilityLabel(String(localized: "Code"))
+        // Lines as they are, not wrapped.
+        let unbounded = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        textView.maxSize = unbounded
+        textView.isHorizontallyResizable = true
+        textView.textContainer?.widthTracksTextView = false
+        textView.textContainer?.containerSize = unbounded
+        textView.layoutManager?.allowsNonContiguousLayout = true
+        textView.drawsBackground = false
+        scrollView.drawsBackground = false
+        scrollView.hasHorizontalScroller = true
+        textView.string = text
+        return scrollView
+    }
+
+    func updateNSView(_ scrollView: NSScrollView, context: Context) {
+        guard let textView = scrollView.documentView as? NSTextView, textView.string != text else { return }
+        textView.string = text
+        textView.scroll(.zero)
     }
 }

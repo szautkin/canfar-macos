@@ -29,6 +29,7 @@ final class RegistrySearchModel {
 
     let store: UserImageStore
     private let search: Search
+    private var task: Task<Void, Never>?
 
     init(store: UserImageStore, search: @escaping Search) {
         self.store = store
@@ -39,17 +40,28 @@ final class RegistrySearchModel {
         phase != .searching && !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    /// Search, as a task `cancel()` can stop.
+    func start() {
+        guard canSearch else { return }
+        task = Task { await run() }
+    }
+
+    func cancel() { task?.cancel() }
+
     func run() async {
         guard canSearch else { return }
         let asked = query.trimmingCharacters(in: .whitespacesAndNewlines)
         phase = .searching
         results = []
         do {
-            results = try await search(asked)
+            let found = try await search(asked)
+            // Stopped part-way: what came back answers nothing.
+            guard !Task.isCancelled else { phase = .idle; return }
+            results = found
             searched = asked
             phase = .found
         } catch {
-            phase = .failed(error.localizedDescription)
+            phase = Task.isCancelled ? .idle : .failed(error.localizedDescription)
         }
     }
 

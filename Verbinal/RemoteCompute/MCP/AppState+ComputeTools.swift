@@ -54,7 +54,7 @@ extension AppState {
     func makeListComputeRunsTool() -> ListComputeRunsTool {
         ListComputeRunsTool(runs: { [weak self] in
             guard let self else { throw ToolFailureReason.backendError("appState gone") }
-            return await self.remoteCompute.runs.runs
+            return await self.remoteCompute.history
         })
     }
 
@@ -115,7 +115,7 @@ extension AppState {
         try requireSignInFor("Remote Compute")
         let model = remoteComputeModel
         // Looked up first: the person's screen is left alone when there is nothing to show.
-        guard let run = id.flatMap(model.service.runs.find) ?? (id == nil ? model.runs.first : nil) else {
+        guard let run = id.flatMap(model.service.run) ?? (id == nil ? model.runs.first : nil) else {
             return computeScreenView(message: id.map { "no run \($0) — see list_compute_runs" } ?? "nothing has run yet")
         }
         navigateTo(.remoteCompute)

@@ -165,7 +165,6 @@ final class CoordinatorVOSpaceRecoveryTests: XCTestCase {
             graceJobTimeout: 1.0,
             graceCheckInterval: 0.1,
             pollInterval: 0.01,
-            maxConcurrentProbes: 3,
             imageTypesLookup: { _ in ["headless"] }
         )
     }

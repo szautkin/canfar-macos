@@ -39,7 +39,9 @@ struct FailureDetailSheet: View {
             Divider()
             footer
         }
+        #if os(macOS)
         .frame(minWidth: 720, idealWidth: 880, minHeight: 360, idealHeight: 480)
+        #endif
     }
 
     @ViewBuilder

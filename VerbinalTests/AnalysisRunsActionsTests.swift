@@ -29,6 +29,13 @@ final class AnalysisRunsActionsTests: XCTestCase {
         return name
     }
 
+    private func keepFailed(_ state: AppState, id: String) async {
+        let request = AnalysisRequest(analysis: fit.id, inputs: [.init(identity: "vos:a.fits", name: "a.fits")])
+        await state.projectSession.projects.keep(failed: SpecProject.Run(
+            failed: request, version: fit.version, engine: .canfar,
+            failure: .failed(code: "x", text: "stopped", details: nil), id: id, at: Date()))
+    }
+
     func testEveryRunOfAnAnalysisGoesIntoOneTableInTheProject() async throws {
         let state = AppState()
         let name = try await project(state, runs: ["20261109-160000-0001", "20261109-160000-0002"])
@@ -63,6 +70,39 @@ final class AnalysisRunsActionsTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("runs/20261109-170000-0002/run.json").path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("products/20261109-170000-0002_values.csv").path))
         XCTAssertNil(state.analyses.inspector.shown, "the result shown was the run deleted")
+    }
+
+    /// A project's file is read from storage, where anyone it is shared with may have written it.
+    func testARunsIdOrProductThatLeavesItsFolderIsRefused() async throws {
+        let state = AppState()
+        let name = try await project(state, runs: ["20261109-190000-0001"])
+        defer { try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(name)) }
+        let read = await state.projectSession.projects.run(id: "20261109-190000-0001")
+        let run = try XCTUnwrap(read)
+        do {
+            _ = try await state.productFile("products/../../../x", of: run)
+            XCTFail("outside the project")
+        } catch {
+            XCTAssertTrue(Problem(error).message.contains("not a product"), Problem(error).message)
+        }
+        XCTAssertNil(state.productIdentity("/etc/hosts", of: run))
+
+        await keepFailed(state, id: "..")
+        do {
+            _ = try await state.removal(ofRun: "..")
+            XCTFail("its folder is the project's own")
+        } catch {
+            XCTAssertTrue(Problem(error).message.contains("not a run"), Problem(error).message)
+        }
+    }
+
+    func testAFailedRunIsRefusedForExportAndCanStillBeDeleted() async throws {
+        let state = AppState()
+        let name = try await project(state, runs: ["20261109-200000-0001"])
+        defer { try? FileManager.default.removeItem(at: MacProjectPlace.standard.root.appendingPathComponent(name)) }
+        await keepFailed(state, id: "20261109-200000-0002")
+        XCTAssertThrowsError(try state.analysisRunPlace("20261109-200000-0002"))
+        XCTAssertNoThrow(try state.analysisRunPlace("20261109-200000-0002", toExport: false))
     }
 
     func testAnAssistantsDeleteIsARemovalFromWhereTheRunIsAndWaits() async throws {

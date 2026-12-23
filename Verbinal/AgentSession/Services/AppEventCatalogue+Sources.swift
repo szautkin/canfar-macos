@@ -101,7 +101,7 @@ extension AppEventCatalogue {
     static let statusWords = platformStatuses + ["unknown", "gone"]
     /// Statuses a session or job settles in: no longer on its way.
     static let settledStatuses: Set<String> = ["running", "succeeded", "completed", "failed", "error", "gone"]
-    static let sessionTypes = ["notebook", "desktop", "carta", "contributed", "firefly", "headless", "desktop-app", "other"]
+    static let sessionTypes = RegistryImage.sessionTypeLabels + ["other"]
     static let computeStates = ComputeState.allCases.map(\.rawValue)
     static let runStatuses = ["ok", "error", "timeout", ComputeRun.noResult, ComputeRun.notSent]
     static let interfaces = NetworkPathMonitor.Interface.allCases.map(\.rawValue)

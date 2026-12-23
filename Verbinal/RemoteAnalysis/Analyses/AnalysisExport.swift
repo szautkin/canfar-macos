@@ -43,6 +43,22 @@ enum AnalysisExport {
         "\(run.id)_\(what == .figure ? "figure" : "values").\(format)"
     }
 
+    /// Writes an export onto this Mac — recorded as a change — and sends it
+    /// on to storage when the person keeps their results there.
+    @MainActor
+    static func writeToMac(_ data: Data, to url: URL, named name: String, of run: AnalysisRun,
+                           what: AnalysisExportRequest.What) throws {
+        let said = "\(name) of the run \(run.id) to \(url.lastPathComponent)"
+        do {
+            try data.write(to: url, options: .atomic)
+            ChangeLog.shared.done("export_analysis_run", said)
+            ResultDestination.shared.kept(url, area: what == .figure ? .figures : .spectra)
+        } catch {
+            ChangeLog.shared.failed("export_analysis_run", said, because: error.localizedDescription)
+            throw error
+        }
+    }
+
     /// The bytes of what is exported.
     @MainActor
     static func data(_ run: AnalysisRun, _ descriptor: AnalysisDescriptor, what: AnalysisExportRequest.What, format: String,
@@ -63,13 +79,13 @@ extension AppState {
     /// change — and answers where it is, as the person reads it.
     @discardableResult
     func keepInProject(_ data: Data, named name: String, of run: AnalysisRun, tool: String = "export_analysis_run") async throws -> String {
-        let what = "\(name) of the run \(run.id), in its project"
+        var what = "\(name) of the run \(run.id), in its project"
         let said: String
         do {
             switch place(of: run) {
             case .storage(let project)?:
                 guard let remote = projectSession.projects.remote else {
-                    throw Problem(.signInRequired, String(localized: "Sign in to read your CANFAR storage"), retry: false)
+                    throw Problem(.signInRequired, String(localized: "Sign in to save to your CANFAR storage"), retry: false)
                 }
                 // The run's product exported before is kept: this one takes a name not there (plan 95 G2).
                 let taken = Set((try await remote.list("\(project)/products") ?? []).map(\.name))
@@ -89,6 +105,8 @@ extension AppState {
             ChangeLog.shared.failed(tool, what, because: Problem(error).message)
             throw error
         }
+        // By the name it has there, which may be a new one.
+        what = "\((said as NSString).lastPathComponent) of the run \(run.id), in its project"
         ChangeLog.shared.done(tool, what)
         return said
     }
@@ -109,15 +127,7 @@ extension AppState {
             return try await keepInProject(data, named: name, of: run)
         case .mac:
             let url = DownloadsFolder.timestampedURL(stem: (name as NSString).deletingPathExtension, ext: request.format)
-            let what = "\(name) of the run \(run.id) to \(url.lastPathComponent)"
-            do {
-                try data.write(to: url, options: .atomic)
-                ChangeLog.shared.done("export_analysis_run", what)
-                ResultDestination.shared.kept(url, area: request.what == .figure ? .figures : .spectra)
-            } catch {
-                ChangeLog.shared.failed("export_analysis_run", what, because: error.localizedDescription)
-                throw error
-            }
+            try AnalysisExport.writeToMac(data, to: url, named: name, of: run, what: request.what)
             return url.path
         }
     }

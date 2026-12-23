@@ -57,7 +57,16 @@ final class RemoteComputeModel {
     private var outputReadAt: String?
     var language = RunCodeContract.supportedLanguages[0]
     var timeoutSeconds = RunCodeContract.defaultTimeoutSeconds
-    var code = ""
+    var code = "" {
+        didSet {
+            // Read by every redraw, so worked out when the code changes.
+            pastedCharacters = PastedCode.kinds(in: code)
+            hasCode = !code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+    }
+    /// What in the Run code box Python and Bash would not read as code.
+    private(set) var pastedCharacters: [PastedCode.Kind] = []
+    private(set) var hasCode = false
     /// The person's last change here — a refresh, a start, a stop (plan
     /// 38): under way, done, or why not. Its problem shows as an error.
     private(set) var change: Phase<Date> = .idle
@@ -96,31 +105,45 @@ final class RemoteComputeModel {
     private var ask: ComputeMachine.Ask?
     var isConfigured: Bool { service.current.isConfigured }
     var hasSession: Bool { snapshot?.session != nil }
-    var runs: [ComputeRun] { service.runs.runs }
-    var selectedRun: ComputeRun? { selectedRunID.flatMap(service.runs.find) }
+    var runs: [ComputeRun] { service.history }
+    var selectedRun: ComputeRun? { selectedRunID.flatMap(service.run) }
+    /// What the selected run's output is read for: another run, or this one moved on.
+    var outputKey: [String] { [selectedRunID ?? "", selectedRun?.state ?? ""] }
 
     var canStart: Bool { !change.isWorking && state.canStart(configured: isConfigured) }
     var canStop: Bool { !change.isWorking && state.canStop }
     var canRun: Bool { !change.isWorking && state.canRun(configured: isConfigured) }
     /// Whether something is changing that a quiet re-read would show.
     var isChanging: Bool {
-        state == .starting || state == .stopping || runs.contains { !$0.isFinished } || Date() < watchUntil
+        // A runner not yet heard from on a session just up is changing too.
+        state == .starting || state == .stopping || runner == .starting
+            || runs.contains { !$0.isFinished } || Date() < watchUntil
     }
     /// Re-read until then: a session just started or stopped, which the
     /// platform takes a moment to list.
     private var watchUntil = Date.distantPast
+    /// The latest read asked for: an earlier one answering after it is out of date.
+    @ObservationIgnored private var reads = 0
+    /// How long between looks while a stopped session goes, and how many.
+    @ObservationIgnored var restartWait: (pause: Duration, looks: Int) = (.seconds(2), 30)
 
     // MARK: - Where it stands
 
     /// Reads the session again, saying so when it cannot — unless `quiet`.
     func refresh(quiet: Bool = false) async {
         let attempt = quiet ? nil : change.begin()
+        reads += 1
+        let read = reads
         do {
-            snapshot = try await service.snapshot()
-            ask = nil
-            tellState()
-            if !isConfigured, hasSession, message == nil {
-                message = Message(kind: .info, text: String(localized: "A compute session from another install is on your account, holding your cores. Stop it here, or set an image in Settings ▸ AI Compute to use it."))
+            let seen = try await service.snapshot()
+            if read == reads {
+                snapshot = seen
+                // What was just asked stands while it is under way: this look may be from before it.
+                if attempt != nil || !change.isWorking { ask = nil }
+                tellState()
+                if !isConfigured, hasSession, message == nil {
+                    message = Message(kind: .info, text: String(localized: "A compute session from another install is on your account, holding your cores. Stop it here, or set an image in Settings ▸ AI Compute to use it."))
+                }
             }
             if let attempt { change.finish(attempt, with: .success(Date())) }
         } catch {
@@ -139,6 +162,8 @@ final class RemoteComputeModel {
     /// A tick of the screen's timer: re-read only while something is changing.
     func tick() async {
         if isChanging { await refresh(quiet: true) }
+        // A result not yet whole, or not read, is tried again.
+        if outputReadAt == nil, selectedRun != nil { await loadOutput() }
     }
 
     // MARK: - The session
@@ -148,9 +173,15 @@ final class RemoteComputeModel {
         tellState()
         await perform {
             let start = try await self.service.ensureSession()
-            self.message = Message(kind: .info, text: start.reusedExisting
-                ? String(localized: "The compute session is already running — it keeps its size until it is stopped.")
-                : String(localized: "Starting — a compute session takes a minute or two to come up."))
+            self.message = Message(kind: .info, text: Self.said(start))
+        }
+    }
+
+    private static func said(_ start: ComputeStart) -> String {
+        switch start {
+        case .launched: String(localized: "Starting — a compute session takes a minute or two to come up.")
+        case .reused: String(localized: "The compute session is already running — it keeps its size until it is stopped.")
+        case .reusedStarting: String(localized: "A compute session is already starting — it keeps its size until it is stopped.")
         }
     }
 
@@ -163,10 +194,22 @@ final class RemoteComputeModel {
     /// Stops the session and starts one with the settings — for a session
     /// that differs from them (``ComputeDrift``).
     func restartWithSettings() async {
+        ask = .stop
+        tellState()
         await perform {
             _ = try await self.service.stop()
-            try await self.service.ensureSession()
-            self.message = Message(kind: .info, text: String(localized: "Starting with the new settings — a compute session takes a minute or two to come up."))
+            // The platform takes a while to take it away: started at once, the one going is kept.
+            for _ in 0..<self.restartWait.looks {
+                guard let session = try await self.service.currentSession(),
+                      RunCodeContract.isLive(session.status)
+                        || ComputeState(configured: true, sessionStatus: session.status) == .stopping else { break }
+                try await Task.sleep(for: self.restartWait.pause)
+            }
+            self.ask = .start
+            let start = try await self.service.ensureSession()
+            self.message = Message(kind: .info, text: start.reusedExisting
+                ? Self.said(start)
+                : String(localized: "Starting with the new settings — a compute session takes a minute or two to come up."))
         }
     }
 
@@ -178,9 +221,6 @@ final class RemoteComputeModel {
         await submit(language: language, code: code, timeout: timeoutSeconds)
     }
 
-    /// What in the Run code box Python and Bash would not read as code.
-    var pastedCharacters: [PastedCode.Kind] { PastedCode.kinds(in: code) }
-
     /// Makes those characters plain — the person's choice, never on its own.
     func fixPastedCharacters() {
         code = PastedCode.fixed(code)
@@ -191,12 +231,14 @@ final class RemoteComputeModel {
         await submit(language: run.language, code: run.code, timeout: run.timeoutSeconds)
     }
 
-    private func submit(language: String, code: String, timeout: Int) async {
+    /// Runs `code` as the person's, leaving the Run code box as it is.
+    func submit(language: String, code: String, timeout: Int) async {
         let id = UUID().uuidString
         let request = RunCodeContract.Request(id: id, language: language, code: code,
                                               timeout_seconds: RunCodeContract.clampTimeout(timeout))
         await perform {
-            defer { self.select(id) }
+            // A run refused before it was remembered is nothing to show.
+            defer { if self.service.run(id) != nil { self.select(id) } }
             try await self.service.submit(request, by: .user)
         }
     }
@@ -230,20 +272,32 @@ final class RemoteComputeModel {
         output = .loading
         do {
             let fetched = try await service.fetchOut(run.id)
-            guard selectedRunID == run.id else { return }
-            if case .done(let result) = fetched {
+            guard isSelected(run) else { return }
+            switch fetched {
+            case .done(let result):
                 output = .text(stdout: result.decodedStdout ?? "", stderr: result.decodedStderr ?? "", truncated: result.truncated == true)
-            } else {
+            case .incomplete:
+                output = .unavailable(String(localized: "The result is still being written to your storage. It is read again shortly."))
+                outputReadAt = nil
+            case .absent:
                 output = .unavailable(String(localized: "The result is no longer in your storage."))
             }
         } catch {
-            if selectedRunID == run.id { output = .unavailable(error.localizedDescription) }
+            guard isSelected(run) else { return }
+            output = .unavailable(error.localizedDescription)
+            outputReadAt = nil
         }
+    }
+
+    /// Ids are one whatever their case, as the history finds them.
+    private func isSelected(_ run: ComputeRun) -> Bool {
+        selectedRunID?.caseInsensitiveCompare(run.id) == .orderedSame
     }
 
     /// Puts code in the Run code box for the person to run — never runs it.
     func setSnippet(code: String, language: String, timeoutSeconds: Int) {
         self.code = code
+        let language = language.trimmingCharacters(in: .whitespaces).lowercased()
         self.language = RunCodeContract.supportedLanguages.contains(language) ? language : RunCodeContract.supportedLanguages[0]
         self.timeoutSeconds = RunCodeContract.clampTimeout(timeoutSeconds)
         tab = .code

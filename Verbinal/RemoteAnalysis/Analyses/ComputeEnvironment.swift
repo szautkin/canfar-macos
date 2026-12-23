@@ -51,7 +51,8 @@ final class ComputeEnvironment {
     }
 
     private(set) var kept: [String: Kept] = [:]
-    private(set) var checking: Set<String> = []
+    /// The checks under way of each image: two can be, and the first to end leaves the other's.
+    private(set) var checking: [String: Int] = [:]
     @ObservationIgnored private let persistence: DiskPersistence<[String: Kept]>?
 
     init(persistence: DiskPersistence<[String: Kept]>? = ComputeEnvironment.productionPersistence) {
@@ -72,7 +73,7 @@ final class ComputeEnvironment {
 
     /// `image`'s state, against the package `manifest` the app would deploy.
     func state(of image: String, manifest: String?) -> State {
-        if checking.contains(image) { return .checking }
+        if checking[image] != nil { return .checking }
         guard let kept = kept[image] else { return .unverified }
         if let stale = kept.stale { return .stale(kept.report, stale) }
         if kept.imageSure != true { return .stale(kept.report, .imageUnsure) }
@@ -96,8 +97,12 @@ final class ComputeEnvironment {
 
     // MARK: - Changes
 
-    func begin(_ image: String) { checking.insert(image) }
-    func end(_ image: String) { checking.remove(image) }
+    func begin(_ image: String) { checking[image, default: 0] += 1 }
+
+    func end(_ image: String) {
+        guard let count = checking[image] else { return }
+        checking[image] = count > 1 ? count - 1 : nil
+    }
 
     /// Keeps `report` as its image's, which no longer is stale.
     func record(_ report: ComputeEnvReport) {

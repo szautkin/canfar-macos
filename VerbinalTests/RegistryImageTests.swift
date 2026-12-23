@@ -137,6 +137,48 @@ final class RegistryImageTests: XCTestCase {
         guard case .unreachable = unreachable else { return XCTFail("\(String(describing: unreachable))") }
     }
 
+    func testARegistryOnItsOwnPortIsSearched() async throws {
+        let stub = Stub(routes: [
+            "h.example.org:8443/api/v2.0/search": (200, #"{"repository":[{"project_name":"me","repository_name":"me/astro"}]}"#),
+            "h.example.org:8443/api/v2.0/projects/me/repositories/astro/artifacts": (200, #"[{"tags":[{"name":"1"}]}]"#),
+        ])
+        let found = try await stub.search().search(host: "h.example.org:8443", query: "astro", basic: nil)
+        XCTAssertEqual(found.map(\.id), ["h.example.org:8443/me/astro:1"])
+    }
+
+    /// "Nothing matched" is only true when something could be read.
+    func testASearchThatCanReadNoRepositorySaysWhy() async {
+        let listing = #"{"repository":[{"project_name":"me","repository_name":"me/a"},{"project_name":"me","repository_name":"me/b"}]}"#
+        for (code, expected) in [(401, RegistrySearchError.rejected), (502, .status(502))] {
+            let stub = Stub(routes: ["/search": (200, listing), "/artifacts": (code, "")])
+            do {
+                _ = try await stub.search().search(host: "h", query: "x", basic: nil)
+                XCTFail("\(code) read as an empty result")
+            } catch {
+                XCTAssertEqual(error, expected)
+            }
+        }
+    }
+
+    func testAStoppedSearchIsNeitherAResultNorAFailure() async {
+        let model = RegistrySearchModel(store: UserImageStore(persistence: nil)) { _ throws(RegistrySearchError) in
+            [RegistryImage(id: "h/p/a:1", types: [])]
+        }
+        model.query = "a"
+        let search = Task { await model.run() }
+        search.cancel()
+        await search.value
+        XCTAssertEqual(model.phase, .idle)
+        XCTAssertTrue(model.results.isEmpty)
+    }
+
+    func testAnImageKeptFromAnotherDeviceTakesItsPlaceByDate() {
+        let store = UserImageStore(persistence: nil)
+        store.add(RegistryImage(id: "h/p/new:1", types: []))
+        store.keep(RegistryImage(id: "h/p/old:1", types: [], addedAt: Date(timeIntervalSince1970: 0)))
+        XCTAssertEqual(store.images.map(\.id), ["h/p/new:1", "h/p/old:1"])
+    }
+
     func testTheSearchModelShowsResultsAndKeepsWhatIsAdded() async {
         let store = UserImageStore(persistence: nil)
         let model = RegistrySearchModel(store: store) { query throws(RegistrySearchError) in

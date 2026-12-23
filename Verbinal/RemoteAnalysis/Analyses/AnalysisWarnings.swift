@@ -16,7 +16,7 @@ enum AnalysisWarnings {
     /// `names`: the run's sources as the person tells them apart, in its
     /// order; a warning about one names it (plan 59 2.2), else "Spectrum 2".
     static func said(_ note: AnalysisEnvelope.Note, analysis: String, names: [String] = []) -> String {
-        func count(_ name: String) -> Int? { note.number(name).map { Int($0.rounded()) } }
+        func count(_ name: String) -> Int? { note.number(name).flatMap { Int(exactly: $0.rounded()) } }
         func source(_ index: Int) -> String {
             names.indices.contains(index - 1) ? names[index - 1] : String(localized: "Spectrum \(index)")
         }

@@ -165,10 +165,10 @@ extension AppState {
         let viewer = analysisWorkspace
         let chosen = try analysisSources(descriptor, args)
         var band: AnalysisBand?
-        if let given = args["band"] {
+        if let given = args["band"], given != .null {
             // In the unit shown; on a velocity axis, sent in the spectrum's own (plan 64 D6).
             guard case .array(let edges) = given, edges.count == 2, let a = Self.number(edges[0]), let b = Self.number(edges[1]),
-                  let range = viewer.inRunUnit(min(a, b)...max(a, b)), let unit = viewer.runSpectralUnit else {
+                  a != b, let range = viewer.inRunUnit(min(a, b)...max(a, b)), let unit = viewer.runSpectralUnit else {
                 throw .invalidArgument("band is [from, to] in the spectral unit Remote Analysis shows.")
             }
 
@@ -191,12 +191,7 @@ extension AppState {
         let inputs = descriptor.inputs
         let kind = inputs.data
         let open = Self.openSources(of: kind, in: analysisWorkspace)
-        var named: [String] = []
-        if case .array(let items)? = args["sources"] {
-            named = items.compactMap { if case .string(let key) = $0 { key } else { nil } }
-        } else if case .string(let key)? = args["source"] {
-            named = [key]
-        }
+        let named = try Self.namedSources(args)
         var chosen: [OpenSource] = []
         if !named.isEmpty {
             for key in named {
@@ -223,10 +218,27 @@ extension AppState {
         return chosen
     }
 
+    /// The sources `sources` or `source` name; empty when neither is given. Given and not a name,
+    /// it is refused: taken as not given, the run would be of other sources than asked.
+    static func namedSources(_ args: [String: JSONValue]) throws(ToolFailureReason) -> [String] {
+        if let given = args["sources"], given != .null {
+            guard case .array(let items) = given, !items.isEmpty else { throw .invalidArgument("sources is a list of names, ids or files") }
+            var named: [String] = []
+            for item in items {
+                guard case .string(let key) = item else { throw .invalidArgument("sources is a list of names, ids or files") }
+                named.append(key)
+            }
+            return named
+        }
+        guard let given = args["source"], given != .null else { return [] }
+        guard case .string(let key) = given else { throw .invalidArgument("source is a source's name, id or file") }
+        return [key]
+    }
+
     static func number(_ value: JSONValue) -> Double? {
         switch value {
         case .int(let number): Double(number)
-        case .double(let number): number
+        case .double(let number): number.isFinite ? number : nil
         default: nil
         }
     }
@@ -253,15 +265,20 @@ extension AppState {
             problems.append(error.english)
         }
         problems += setup.refusals.map(\.text)
-        var blocked: AnalysisBlock?
-        if case .blocked(let block) = await analyses.runner.availability(of: descriptor) { blocked = block }
+        var blockedBy: String?, why: String?
+        // As the call itself goes: a run needs an open project (plan 67 D3), then the compute image.
+        if projectSession.projects.open == nil {
+            (blockedBy, why) = ("noProject", await noProjectSaid(setup))
+        } else if case .blocked(let block) = await analyses.runner.availability(of: descriptor) {
+            (blockedBy, why) = (block.code, block.english)
+        }
         // Ready only when the call would run: what it refuses comes first (QA 2026-11-14: "ready" beside
-        // "components must be from 1 to 3"), then the compute image.
-        let availability = !problems.isEmpty ? "refused" : blocked == nil ? "ready" : "blocked"
+        // "components must be from 1 to 3"), then what blocks it.
+        let availability = !problems.isEmpty ? "refused" : blockedBy == nil ? "ready" : "blocked"
         var output = CheckAnalysisTool.Output(
             analysis: id,
             sources: setup.sources.map { .init(id: $0.id.uuidString, title: $0.said, identity: $0.identity, facts: $0.facts) },
-            band: setup.band, availability: availability, blockedBy: blocked?.code, why: blocked?.english,
+            band: setup.band, availability: availability, blockedBy: blockedBy, why: why,
             problems: problems, cautions: AnalysisTools.cautions(setup, in: viewer),
             call: AnalysisToolCall(tool: id, arguments: setup.toolArguments(in: viewer)))
         // A band given high to low is taken low first, and that is said (QA 2026-11-14: it was turned round unsaid).
@@ -283,7 +300,7 @@ extension AppState {
         if let open = projectSession.projects.open {
             kept = "In the project “\(open.entry.name)” (\(open.entry.place == .storage ? "your CANFAR storage" : "this Mac")): runs/<id>/run.json."
         } else {
-            kept = "No project is open, and a run needs one: it is kept there, and none is made for it (plan 67). open_project opens one; create_project with addOpen true makes one of what is open."
+            kept = "No project is open, and a run needs one: it is kept there, and none is made for it. open_project opens one; create_project with addOpen true makes one of what is open."
         }
         return AnalysisTools.Listing(analyses: entries, runsKept: kept)
     }
@@ -292,10 +309,9 @@ extension AppState {
         guard let open = projectSession.projects.open else {
             return .init(project: nil, runs: [], note: "No project is open: runs are kept in one (open_project; create_project with addOpen true).")
         }
-        let iso = ISO8601DateFormatter()
         let runs = open.project.runs.map { entry in
             ListAnalysisRunsTool.Entry(id: entry.id, analysis: entry.analysis, version: entry.version, engine: entry.engine,
-                                       finishedAt: iso.string(from: entry.finishedAt), sources: entry.sources,
+                                       finishedAt: entry.finishedAt.formatted(.iso8601), sources: entry.sources,
                                        reusable: entry.cacheKey != nil, record: entry.failure == nil ? entry.record : "",
                                        summary: AnalysisRunsSection.told(entry, in: analysisWorkspace),
                                        failed: entry.failure?.text, call: failedCall(entry), by: entry.by?.rawValue)

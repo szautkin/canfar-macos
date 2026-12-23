@@ -72,6 +72,8 @@ struct AnalysisPackage: Sendable, Equatable {
     /// Every file under `folder`, relative, but what Python writes beside
     /// them — the same rule the package's own check follows.
     static func paths(in folder: URL) throws -> [String] {
+        // Links resolved: the walk names files by where they are, and each is cut by the folder's own length.
+        let folder = folder.resolvingSymlinksInPath()
         let base = folder.standardizedFileURL.path
         guard let walk = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey]) else { return [] }
         var paths: [String] = []
@@ -105,6 +107,8 @@ final class AnalysisDeployer {
     private let listing: (any ComputeFolderListing)?
     /// Whose home holds this manifest, as read or written this app run.
     private var deployed: Set<String> = []
+    /// The upload under way for each, which a second run waits for rather than writing over it.
+    private var deploying: [String: Task<Void, any Error>] = [:]
 
     init(files: any ComputeFiles, package: AnalysisPackage, listing: (any ComputeFolderListing)? = nil,
          changes: ChangeLog = .shared) {
@@ -165,13 +169,25 @@ final class AnalysisDeployer {
             deployed.insert(user)
             return
         }
-        try await deploy(user)
+        try await once(user) { try await self.deploy(user) }
     }
 
-    /// Deploys again: the package found a file changed, missing or extra.
+    /// Deploys again: the package found a file changed, missing or extra. The
+    /// folder goes first: writing over it leaves an extra file, refused again.
     func redeploy(_ user: String) async throws {
         deployed.remove(user)
-        try await deploy(user)
+        try await once(user) {
+            try await self.files.removeFolder(username: user, path: self.package.root)
+            try await self.deploy(user)
+        }
+    }
+
+    private func once(_ user: String, _ upload: @escaping @MainActor () async throws -> Void) async throws {
+        if let under = deploying[user] { return try await under.value }
+        let task = Task { try await upload() }
+        deploying[user] = task
+        defer { deploying[user] = nil }
+        try await task.value
     }
 
     private func deploy(_ user: String) async throws {

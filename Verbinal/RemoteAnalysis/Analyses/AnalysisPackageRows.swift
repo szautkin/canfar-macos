@@ -15,6 +15,8 @@ struct AnalysisPackageRows: View {
     @Environment(AppState.self) private var appState
     @State private var survey: Phase<AnalysisDeployer.Survey>
     @State private var removing: [String]?
+    /// Versions being removed from storage: nothing else is asked of it meanwhile.
+    @State private var isRemoving = false
 
     /// `survey`: what is known already — idle until the storage is looked in.
     init(survey: Phase<AnalysisDeployer.Survey> = .idle) {
@@ -51,23 +53,25 @@ struct AnalysisPackageRows: View {
                     .pointable("aiCompute.analyses.code.show", opens: "Analysis Code")
                     if let found = survey.value, found.here != .none {
                         Button("Remove…") { removing = [deployer.version] }
-                            .disabled(appState.username.isEmpty)
+                            .disabled(appState.username.isEmpty || isRemoving)
                             .help("Removes it from your CANFAR storage; the next analysis puts it back")
                             .pointable("aiCompute.analyses.code.remove")
                     }
                     if let found = survey.value, !found.others.isEmpty {
                         Button("Remove Older Versions…") { removing = found.others }
-                            .disabled(appState.username.isEmpty)
+                            .disabled(appState.username.isEmpty || isRemoving)
                             .pointable("aiCompute.analyses.code.removeOlder")
                     }
                     Spacer()
                     Button("Check Again") { check() }
-                        .disabled(survey.isWorking || appState.username.isEmpty)
+                        .disabled(survey.isWorking || isRemoving || appState.username.isEmpty)
                         .pointable("aiCompute.analyses.code.check")
                 }
                 .controlSize(.small)
             }
             .task(id: appState.username) { if !appState.username.isEmpty { check() } }
+            // What was found is the last account's; a look still out for it is dropped.
+            .onChange(of: appState.username) { old, _ in if !old.isEmpty { survey = .idle } }
             .uiPresented("Remove Verbinal's Analysis Code?", .confirmation,
                          isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }))
             .confirmationDialog(String(localized: "Remove Verbinal's Analysis Code?"),
@@ -133,14 +137,16 @@ struct AnalysisPackageRows: View {
     private func remove(_ versions: [String]) {
         guard let deployer = appState.analyses.canfar.deployer else { return }
         let user = appState.username
+        isRemoving = true
         Task {
+            defer { isRemoving = false }
             do {
                 for version in versions { try await deployer.remove(user, version: version) }
             } catch {
-                survey.fail(Problem(error))
+                if appState.username == user { survey.fail(Problem(error)) }
                 return
             }
-            check()
+            if appState.username == user { check() }
         }
     }
 }

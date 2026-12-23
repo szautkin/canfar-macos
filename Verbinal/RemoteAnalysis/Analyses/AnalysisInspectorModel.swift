@@ -52,6 +52,13 @@ final class AnalysisInspectorModel {
     var exporting: AnalysisRun?
     @ObservationIgnored private var task: Task<Analyses.Ran, any Error>?
     private var runningForAssistant: String?
+    /// The analysis of the run under way, by id: the foot names it under
+    /// another's form.
+    private(set) var runningAnalysis: String?
+    /// The runner's catalogue: what titles and units are looked up in.
+    @ObservationIgnored var catalog = AnalysisCatalog.standard
+    /// Moves on when the project changes: a run started before is not shown.
+    @ObservationIgnored private var projectGeneration = 0
 
     // MARK: - Where a run under way is (plan 59 2.5, U7)
 
@@ -65,8 +72,9 @@ final class AnalysisInspectorModel {
     @ObservationIgnored var tasks: TaskRegistry?
     @ObservationIgnored private var activity: TaskHandle?
 
-    private func note(_ step: AnalysisStep) {
-        guard running.isWorking, steps.last != step else { return }
+    /// A step of `attempt`; a late one from a run since replaced is dropped.
+    private func note(_ step: AnalysisStep, of attempt: Attempt) {
+        guard running.attempt == attempt, steps.last != step else { return }
         steps.append(step)
         self.step = step
         stepSince = Date()
@@ -141,7 +149,7 @@ final class AnalysisInspectorModel {
     /// typed in (plan 68 T7).
     func parameters(of analysis: String, in unit: SpectralUnit? = nil) -> [String: JSONValue] {
         let given = values[analysis] ?? [:]
-        guard let unit, let typed = valuesUnit, typed != unit, let descriptor = AnalysisCatalog.standard[analysis] else { return given }
+        guard let unit, let typed = valuesUnit, typed != unit, let descriptor = catalog[analysis] else { return given }
         return descriptor.spectralValues(given, from: typed, to: unit)
     }
 
@@ -160,7 +168,7 @@ final class AnalysisInspectorModel {
         guard let typed = valuesUnit else { return }
         var changed = false
         for (analysis, given) in values {
-            guard let descriptor = AnalysisCatalog.standard[analysis] else { continue }
+            guard let descriptor = catalog[analysis] else { continue }
             let converted = descriptor.spectralValues(given, from: typed, to: unit)
             if converted != given {
                 values[analysis] = converted
@@ -252,6 +260,7 @@ final class AnalysisInspectorModel {
         let band: AnalysisBand?
         let selected: AnalysisBand?
         let parameters: [String: JSONValue]
+        let unit: String?
     }
 
     @ObservationIgnored private var cautionMemo: (key: CautionKey, cautions: [AnalysisCaution], refusals: [AnalysisCaution])?
@@ -266,7 +275,7 @@ final class AnalysisInspectorModel {
     private func memo(_ setup: AnalysisSetup) -> (key: CautionKey, cautions: [AnalysisCaution], refusals: [AnalysisCaution]) {
         let key = CautionKey(analysis: setup.descriptor.id, sources: setup.sources.map { "\($0.id)|\($0.choice ?? "")" },
                              facts: setup.sources.map(\.facts), band: setup.band, selected: setup.selected,
-                             parameters: setup.parameters)
+                             parameters: setup.parameters, unit: setup.spectralParametersUnit)
         if let memo = cautionMemo, memo.key == key { return memo }
         let made = (key: key, cautions: setup.cautions, refusals: setup.refusals)
         cautionMemo = made
@@ -288,43 +297,62 @@ final class AnalysisInspectorModel {
     func run(forAssistant analysis: String,
              _ work: @escaping @MainActor () async throws -> Analyses.Ran) async throws -> Analyses.Ran {
         guard !running.isWorking else { return try await work() }
-        return try await finish(begin(work, forAssistant: analysis)).get()
+        let job = begin(work, forAssistant: analysis)
+        // A tool call given up stops the wait, as Cancel does.
+        return try await withTaskCancellationHandler {
+            await finish(job)
+        } onCancel: {
+            job.task.cancel()
+        }.get()
     }
 
-    private typealias Job = (attempt: Attempt, task: Task<Analyses.Ran, any Error>)
+    /// One run under way, with what it was at its start: the person may
+    /// choose another analysis, or project, before it ends.
+    private struct Job {
+        let attempt: Attempt
+        let task: Task<Analyses.Ran, any Error>
+        let analysis: String?
+        let forAssistant: Bool
+        let project: Int
+    }
 
     private func begin(_ work: @escaping @MainActor () async throws -> Analyses.Ran, forAssistant analysis: String?) -> Job {
         task?.cancel()
-        if lastFailure?.analysis == (analysis ?? chosen) { lastFailure = nil }
+        let id = analysis ?? chosen
+        if lastFailure?.analysis == id { lastFailure = nil }
         runningForAssistant = analysis
+        runningAnalysis = id
         let attempt = running.begin()
         steps = []
         step = nil
         stepSince = nil
         runSince = Date()
         activity?.abandon()
-        let title = (analysis ?? chosen).flatMap { AnalysisCatalog.standard[$0] }.map { Analyses.said($0.title) } ?? String(localized: "Analysis")
+        let title = id.flatMap { catalog[$0] }.map { Analyses.said($0.title) } ?? String(localized: "Analysis")
         activity = tasks?.begin(.compute, title, by: analysis == nil ? .person : .assistant)
-        let heard: @MainActor @Sendable (AnalysisStep) -> Void = { [weak self] step in self?.note(step) }
+        let heard: @MainActor @Sendable (AnalysisStep) -> Void = { [weak self] step in self?.note(step, of: attempt) }
         let report: AnalysisProgress.Report = { step in await heard(step) }
         let job = Task { try await AnalysisProgress.$report.withValue(report) { try await work() } }
         task = job
-        return (attempt, job)
+        return Job(attempt: attempt, task: job, analysis: id, forAssistant: analysis != nil, project: projectGeneration)
     }
 
     private func finish(_ job: Job) async -> Result<Analyses.Ran, any Error> {
         let result = await job.task.result
         let said = result.mapError { Self.problem($0) as any Error }
-        let analysis = runningForAssistant ?? chosen
         if running.finish(job.attempt, with: said.map(\.outcome)) {
             step = nil
+            // Another project's by now: the bar hears how it ended, the pane shows nothing of it.
+            let here = job.project == projectGeneration
             switch result {
             case .success(let ran):
                 activity?.succeed()
-                // The result is its own part: a finished run shows it.
-                if runningForAssistant == nil || part != .analysis || chosen == nil { part = .result }
-                shown = ran.outcome.run
-                shownByAssistant = runningForAssistant != nil
+                if here {
+                    // The result is its own part: a finished run shows it.
+                    if !job.forAssistant || part != .analysis || chosen == nil { part = .result }
+                    shown = ran.outcome.run
+                    shownByAssistant = job.forAssistant
+                }
             case .failure(let error):
                 let problem = Self.problem(error)
                 // Refused — what it was given, or cannot run now — is no failure on the bar (QA 2026-11-17).
@@ -333,12 +361,14 @@ final class AnalysisInspectorModel {
                 case .refused: activity?.refuse(problem.message)
                 default: activity?.fail(problem.message)
                 }
-                if problem.kind != .cancelled, let analysis {
+                if here, problem.kind != .cancelled, let analysis = job.analysis {
                     var details: String?
                     if case .failed(_, _, let log)? = error as? AnalysisFailure { details = log }
                     lastFailure = LastFailure(analysis: analysis, problem: problem, details: details)
                 }
             }
+            task = nil
+            activity = nil
         }
         return result
     }
@@ -370,6 +400,7 @@ final class AnalysisInspectorModel {
     /// project's result, source ticks, form values and failure so nothing
     /// leaks across projects.
     func projectChanged() {
+        projectGeneration += 1
         shown = nil
         shownByAssistant = false
         if part == .result { part = .analysis }

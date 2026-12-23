@@ -35,7 +35,7 @@ struct ListProbeFailuresTool: JSONReadTool {
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "list_probe_failures",
-        description: "List images whose last package-discovery probe FAILED (the discovery sheet's error rows): image id, failure category (job_submit_failed / job_timed_out / job_failed — the job ran and failed, the message quoting the last line of its log / manifest_fetch_failed / manifest_parse_failed / cancelled / unknown), message, attempt time, and — when a probe job was actually launched — its jobID for `get_probe_logs`. Clear with `clear_probe_failures` or retry with `discover_image_packages` (force).",
+        description: "List images whose last package-discovery probe FAILED (the discovery sheet's error rows): image id, failure category (job_submit_failed / job_timed_out / job_failed — the job ran and failed, the message quoting the last line of its log / manifest_fetch_failed / manifest_parse_failed / cancelled / unknown), message, attempt time, and — when a probe job was actually launched — its jobID for `get_probe_logs`. Clear with `clear_probe_failures` or retry with `discover_image_packages`.",
         schema: #"""
         {
           "type": "object",
@@ -74,7 +74,7 @@ struct GetProbeLogsTool: JSONReadTool {
         {
           "type": "object",
           "required": ["jobID"],
-          "properties": { "jobID": { "type": "string" } },
+          "properties": { "jobID": { "type": "string", "minLength": 1 } },
           "additionalProperties": false
         }
         """#
@@ -83,15 +83,30 @@ struct GetProbeLogsTool: JSONReadTool {
     /// Returns (logs, events); throws typed failures.
     let fetch: @Sendable (String) async throws -> (logs: String, events: String)
 
+    /// One of the two is worth having without the other: a container that
+    /// never started has events and no log. Throws when neither came.
+    static func combine(logs: Result<String, Error>, events: Result<String, Error>) throws -> (logs: String, events: String) {
+        if case .failure(let error) = logs, case .failure = events { throw error }
+        func text(_ result: Result<String, Error>) -> String {
+            switch result {
+            case .success(let text): return text
+            case .failure(let error): return "(could not be read: \(error.localizedDescription))"
+            }
+        }
+        return (text(logs), text(events))
+    }
+
     func handle(_ args: Args, context: AIToolContext) async throws -> Output {
+        let jobID = args.jobID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !jobID.isEmpty else { throw ToolFailureReason.invalidArgument("jobID is required") }
         do {
-            let result = try await fetch(args.jobID)
-            return Output(jobID: args.jobID, logs: result.logs, events: result.events)
+            let result = try await fetch(jobID)
+            return Output(jobID: jobID, logs: result.logs, events: result.events)
         } catch let error as NetworkError {
             // A job CANFAR has dropped answers 404 for good (plan 30 J2).
             guard case .httpError(404, _) = error else { throw error }
             throw ToolFailureReason.backendError(
-                "CANFAR no longer lists probe job \(args.jobID), so its logs and events are gone — list_probe_failures and list_job_history keep its reason")
+                "CANFAR no longer lists probe job \(jobID), so its logs and events are gone — list_probe_failures and list_job_history keep its reason")
         }
     }
 }
@@ -129,7 +144,7 @@ struct GetImageManifestTool: JSONReadTool {
         let current = ImageDiscoveryCoordinator.isCurrent(manifest)
         return Output(
             imageID: manifest.imageID,
-            capturedAtISO: ISO8601DateFormatter().string(from: manifest.capturedAt),
+            capturedAtISO: manifest.capturedAt.formatted(.iso8601),
             contentHash: manifest.contentHash,
             osFamily: manifest.osFamily,
             osVersion: manifest.osVersion,
@@ -151,7 +166,7 @@ struct GetImageManifestTool: JSONReadTool {
         {
           "type": "object",
           "required": ["image"],
-          "properties": { "image": { "type": "string", "description": "Full registry-qualified image id." } },
+          "properties": { "image": { "type": "string", "minLength": 1, "description": "Full registry-qualified image id." } },
           "additionalProperties": false
         }
         """#
@@ -161,9 +176,11 @@ struct GetImageManifestTool: JSONReadTool {
     let lookup: @Sendable (String) async -> Output?
 
     func handle(_ args: Args, context: AIToolContext) async throws -> Output {
-        guard let output = await lookup(args.image) else {
+        let image = args.image.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !image.isEmpty else { throw ToolFailureReason.invalidArgument("image is required") }
+        guard let output = await lookup(image) else {
             throw ToolFailureReason.unknownTarget(
-                "no cached manifest for '\(args.image)' — probe it with discover_image_packages")
+                "no cached manifest for '\(image)' — probe it with discover_image_packages")
         }
         return output
     }
@@ -190,7 +207,7 @@ struct ClearProbeFailuresTool: JSONWriteTool {
         {
           "type": "object",
           "properties": {
-            "image": { "type": "string", "description": "One image id to clear; omit for all failures." }
+            "image": { "type": "string", "minLength": 1, "description": "One image id to clear; omit for all failures." }
           },
           "additionalProperties": false
         }
@@ -198,11 +215,14 @@ struct ClearProbeFailuresTool: JSONWriteTool {
     )
 
     func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
-        try ProposalPlan.encoding(
+        let image = args.image?.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Empty is not "omitted": it must not clear them all.
+        if image?.isEmpty == true { throw ToolFailureReason.invalidArgument("image is empty; omit it to clear all failures") }
+        return try ProposalPlan.encoding(
             kind: "clear_probe_failures",
-            summary: args.image.map { "Dismiss probe failure for \($0)" }
+            summary: image.map { "Dismiss probe failure for \($0)" }
                 ?? "Clear all probe failures",
-            payload: Payload(image: args.image)
+            payload: Payload(image: image)
         )
     }
 }
@@ -219,10 +239,9 @@ struct ClearProbeFailuresApplier: ProposalApplier {
             throw ProposalApplyError.backendError("Sign in to CADC first — discovery is auth-scoped")
         }
         if let image = payload.image {
-            guard case .failure = await coordinator.outcome(for: image) else {
+            guard try await coordinator.clearFailure(imageID: image) else {
                 throw ProposalApplyError.backendError("'\(image)' has no failure record")
             }
-            try await coordinator.invalidate(imageID: image)
         } else {
             try await coordinator.clearFailures()
         }

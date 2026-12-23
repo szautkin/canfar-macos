@@ -18,7 +18,7 @@ enum ProbeFailureReason {
     static let maxLength = 300
 
     /// Words an error line carries, however it is cased.
-    private static let errorWords = ["error", "exception", "traceback", "killed", "oom", "out of memory", "fatal",
+    private static let errorWords = ["error", "exception", "traceback", "killed", "out of memory", "fatal",
                                      "panic", "segmentation fault", "permission denied", "no such file", "not found",
                                      "failed"]
 
@@ -31,7 +31,9 @@ enum ProbeFailureReason {
     static func errorLine(_ log: String) -> String? {
         lines(log).last { line in
             let lowered = line.lowercased()
+            // "oom" only as a word: "room" and "zoom" are no errors.
             return errorWords.contains { lowered.contains($0) }
+                || lowered.split(whereSeparator: { !$0.isLetter }).contains("oom")
         }
     }
 

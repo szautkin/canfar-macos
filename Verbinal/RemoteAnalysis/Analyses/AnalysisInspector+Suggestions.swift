@@ -38,7 +38,7 @@ extension AnalysisInspector {
         let bands = marks.filter { $0.kind == .band }.map { "\($0.id)|\($0.anchor.x)|\($0.extent?.halfWidth ?? 0)" }
         return SuggestionKey(analysis: descriptor.id, source: viewer.selected?.id, choice: viewer.selected?.chosen,
                              band: viewer.display.band.map { [$0.lowerBound, $0.upperBound] },
-                             onBand: model.usesBand(descriptor), unit: viewer.shownSpectralUnit?.label, counts: counts,
+                             onBand: model.usesBand(descriptor), unit: viewer.shownSpectralUnit?.id, counts: counts,
                              marks: bands, runs: projects.open?.project.runs.map(\.id) ?? [])
     }
 
@@ -105,6 +105,8 @@ extension AnalysisInspector {
     static func suggestFromRuns(_ descriptor: AnalysisDescriptor, _ viewer: SpecViewerModel, _ model: AnalysisInspectorModel,
                                 projects: SpecProjectStore) async {
         let found = await fromRuns(descriptor, for: viewer.selected, band: viewer.selectedBand, in: projects)
+        // Overtaken — another spectrum, band or project: what was found is not for the form now.
+        guard !Task.isCancelled else { return }
         for parameter in descriptor.parameters {
             guard case .fromRun? = parameter.suggested else { continue }
             let taken = found.first { $0.parameter == parameter.name }
@@ -133,7 +135,13 @@ extension AnalysisInspector {
             case .withoutErrors:
                 guard !spectrum.hasUsableErrors(over: band.flatMap { $0.range(in: spectrum.spectralUnit) }) else { continue }
             }
-            let value: JSONValue = if case .integer = parameter.kind { .int(Int(measured.value.rounded())) } else { .double(measured.value) }
+            let value: JSONValue
+            if case .integer = parameter.kind {
+                guard let whole = Int(exactly: measured.value.rounded()) else { continue }
+                value = .int(whole)
+            } else {
+                value = .double(measured.value)
+            }
             found.append(FromRun(parameter: parameter.name, value: value, run: run.id))
         }
         return found
@@ -143,8 +151,8 @@ extension AnalysisInspector {
     /// it made `source`; nil when there is none for it.
     static func suggestingRun(of analysis: String, for source: SpecSource, in projects: SpecProjectStore) async -> (run: AnalysisRun, made: Bool)? {
         guard let project = projects.open?.project else { return nil }
-        if let product = source.spectrum?.provenance.run {
-            guard product.analysis == analysis else { return nil }
+        // Another analysis's product has runs of its own, looked for below.
+        if let product = source.spectrum?.provenance.run, product.analysis == analysis {
             return await projects.run(id: product.run).map { ($0, true) }
         }
         let entries = project.runs.filter { $0.analysis == analysis && $0.failure == nil && $0.sources == [source.identity] }
@@ -214,16 +222,16 @@ extension AnalysisInspector {
     /// form lacks, else the core's refusal.
     static func request(_ descriptor: AnalysisDescriptor, _ state: AppState) async throws -> AnalysisRequest {
         let model = state.analyses.inspector
-        if let missing = missing(descriptor, state.analysisWorkspace, model, model.problems(of: descriptor), projects: state.projectSession.projects) ?? refused(descriptor, state) {
+        if let missing = missing(descriptor, state.analysisWorkspace, model, model.problems(of: descriptor), projects: state.projectSession.projects) ?? refused(setup(descriptor, state), in: model) {
             throw Problem(.refused, missing, retry: false)
         }
         return try await state.analysisRequest(setup(descriptor, state))
     }
 
-    /// Why the run, as the form sets it up, can find nothing (plan 65), in
-    /// the person's words; nil when it can run.
-    static func refused(_ descriptor: AnalysisDescriptor, _ state: AppState) -> String? {
-        state.analyses.inspector.refusals(of: setup(descriptor, state)).first.map { Analyses.said($0, analysis: descriptor.id) }
+    /// Why the run, as `setup` has it, can find nothing (plan 65), in the
+    /// person's words; nil when it can run.
+    static func refused(_ setup: AnalysisSetup, in model: AnalysisInspectorModel) -> String? {
+        model.refusals(of: setup).first.map { Analyses.said($0, analysis: setup.descriptor.id) }
     }
 
     /// Smart default selection for multi-source spectrum analyses (U1b):
@@ -233,10 +241,9 @@ extension AnalysisInspector {
     /// at least `count.lowerBound` match.
     static func defaultSources(for descriptor: AnalysisDescriptor, in viewer: SpecViewerModel) -> [UUID]? {
         guard descriptor.inputs.data == .spectrum, descriptor.inputs.count.upperBound > 1 else { return nil }
-        let open = viewer.sources
-        guard let selected = viewer.selected, open.count > descriptor.inputs.count.lowerBound else {
-            return open.map(\.id)
-        }
+        // One still loading, or that could not be read, has no axis to match.
+        let open = viewer.sources.filter { $0.spectrum != nil }
+        guard let selected = viewer.selected, selected.spectrum != nil else { return open.map(\.id) }
         let wantVelocity = selected.spectrum?.spectralUnit.dimension == .velocity
         let selectedIsDerived = selected.spectrum?.provenance.run != nil
         let axisCompatible = open.filter { ($0.spectrum?.spectralUnit.dimension == .velocity) == wantVelocity }
@@ -246,10 +253,8 @@ extension AnalysisInspector {
         if sameTitle.count >= descriptor.inputs.count.lowerBound {
             return sameTitle.map(\.id)
         }
-        if pool.count >= descriptor.inputs.count.lowerBound {
-            return pool.map(\.id)
-        }
-        return open.map(\.id)
+        // Fewer than it takes: the form asks for more, rather than mix axes.
+        return pool.map(\.id)
     }
 
     /// Run, as pressed: the form's request, run again even when kept.

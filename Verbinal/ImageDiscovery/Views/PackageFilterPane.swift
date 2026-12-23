@@ -11,7 +11,7 @@ import SwiftUI
 /// with checkboxes the user toggles to refine the right pane.
 ///
 /// Sections appear in the order most users care about:
-/// OS family / OS version / Python / R / Conda / system-pkg manager
+/// OS family / OS version / Python / R / system-pkg manager
 /// families (dpkg / rpm / apk).
 ///
 /// Width is fixed at 280pt by the parent sheet — a `List` here gives
@@ -66,29 +66,11 @@ struct PackageFilterPane: View {
             List {
                 osFamilySection
                 osVersionSection
-                packageSection(title: "Python", names: model.allPackages.python,
-                               category: .python,
-                               binding: pythonBinding,
-                               selected: model.query.python)
-                packageSection(title: "R", names: model.allPackages.r,
-                               category: .r,
-                               binding: rBinding,
-                               selected: model.query.r)
-                packageSection(title: "System (apt / dpkg)",
-                               names: model.allPackages.dpkg,
-                               category: .dpkg,
-                               binding: dpkgBinding,
-                               selected: model.query.dpkg)
-                packageSection(title: "System (rpm)",
-                               names: model.allPackages.rpm,
-                               category: .rpm,
-                               binding: rpmBinding,
-                               selected: model.query.rpm)
-                packageSection(title: "System (apk)",
-                               names: model.allPackages.apk,
-                               category: .apk,
-                               binding: apkBinding,
-                               selected: model.query.apk)
+                packageSection(title: "Python", category: .python, selection: \.python)
+                packageSection(title: "R", category: .r, selection: \.r)
+                packageSection(title: "System (apt / dpkg)", category: .dpkg, selection: \.dpkg)
+                packageSection(title: "System (rpm)", category: .rpm, selection: \.rpm)
+                packageSection(title: "System (apk)", category: .apk, selection: \.apk)
 
                 // No duplicate clear-filters control here — the active-filters
                 // chips bar owns "Clear All" (and its ⌘⌫ shortcut); two
@@ -102,10 +84,11 @@ struct PackageFilterPane: View {
 
     @ViewBuilder
     private var osFamilySection: some View {
-        if !model.allPackages.osFamilies.isEmpty {
+        let families = filtered(model.sortedPackages(.osFamily))
+        if !families.isEmpty {
             let available = model.availableValues(for: .osFamily)
             Section("OS family") {
-                ForEach(filtered(Array(model.allPackages.osFamilies)), id: \.self) { family in
+                ForEach(families, id: \.self) { family in
                     checkbox(label: family,
                              isOn: bindingForSet(\.osFamilies, value: family),
                              enabled: isEnabled(family,
@@ -116,36 +99,33 @@ struct PackageFilterPane: View {
         }
     }
 
-    /// One row per (family, version) combination known to the
-    /// catalogue. Used to populate the OS-version checkbox list
-    /// while keeping family + version separable — the previous
-    /// approach concatenated them into a single string and tried
-    /// to split at the first space, which silently mangled
-    /// multi-word families like `debian gnu/linux` (the recovered
-    /// "version" became `gnu/linux 13 (trixie)` and never matched
-    /// the manifest's actual `osVersion = "13 (trixie)"`).
-    private struct OSVersionEntry: Hashable {
-        let family: String
+    /// One row per version, naming the families that have it: the query
+    /// holds versions alone, so one shared by two families is one choice.
+    /// Family and version stay apart, as families like `debian gnu/linux`
+    /// have spaces.
+    struct OSVersionEntry: Hashable {
+        let families: [String]
         let version: String
-        var label: String { "\(family) \(version)" }
+        var label: String { "\(families.joined(separator: ", ")) \(version)" }
     }
 
-    private var osVersionEntries: [OSVersionEntry] {
-        // Only show versions for the families the user has selected
-        // (or all known families when no family filter is active).
-        let scopedFamilies = model.query.osFamilies.isEmpty
-            ? Array(model.allPackages.osVersionsByFamily.keys)
-            : Array(model.query.osFamilies)
-        return scopedFamilies.flatMap { fam in
-            (model.allPackages.osVersionsByFamily[fam] ?? [])
-                .map { OSVersionEntry(family: fam, version: $0) }
+    /// The versions of the selected families (all of them when none is),
+    /// ordered by family, then version.
+    nonisolated static func osVersionEntries(_ byFamily: [String: Set<String>], selected: Set<String>) -> [OSVersionEntry] {
+        var families: [String: [String]] = [:]
+        for family in (selected.isEmpty ? Set(byFamily.keys) : selected).sorted() {
+            for version in byFamily[family] ?? [] {
+                families[version, default: []].append(family)
+            }
         }
+        return families.map { OSVersionEntry(families: $0.value, version: $0.key) }
+            .sorted { ($0.families.joined(separator: ", "), $0.version) < ($1.families.joined(separator: ", "), $1.version) }
     }
 
     @ViewBuilder
     private var osVersionSection: some View {
-        let entries = osVersionEntries.filter { searchText.isEmpty
-            || $0.label.localizedCaseInsensitiveContains(searchText) }
+        let entries = Self.osVersionEntries(model.allPackages.osVersionsByFamily, selected: model.query.osFamilies)
+            .filter { searchText.isEmpty || $0.label.localizedCaseInsensitiveContains(searchText) }
         if !entries.isEmpty {
             let available = model.availableValues(for: .osVersion)
             Section("OS version") {
@@ -163,18 +143,17 @@ struct PackageFilterPane: View {
     @ViewBuilder
     private func packageSection(
         title: String,
-        names: Set<String>,
         category: PackageQuery.Category,
-        binding: @escaping (String) -> Binding<Bool>,
-        selected: Set<String>
+        selection: WritableKeyPath<PackageQuery, Set<String>>
     ) -> some View {
+        let names = filtered(model.sortedPackages(category))
         if !names.isEmpty {
-            let sorted = filtered(Array(names))
             let available = model.availableValues(for: category)
-            Section("\(title) (\(sorted.count))") {
-                ForEach(sorted, id: \.self) { name in
+            let selected = model.query[keyPath: selection]
+            Section("\(title) (\(names.count))") {
+                ForEach(names, id: \.self) { name in
                     checkbox(label: name,
-                             isOn: binding(name),
+                             isOn: bindingForSet(selection, value: name),
                              enabled: isEnabled(name, available: available, selected: selected))
                 }
             }
@@ -205,11 +184,9 @@ struct PackageFilterPane: View {
 
     // MARK: - Search-text filtering
 
-    private func filtered(_ names: [String]) -> [String] {
-        let unique = Array(Set(names)).sorted()
-        guard !searchText.isEmpty else { return unique }
-        let needle = searchText.lowercased()
-        return unique.filter { $0.lowercased().contains(needle) }
+    private func filtered(_ sorted: [String]) -> [String] {
+        guard !searchText.isEmpty else { return sorted }
+        return sorted.filter { $0.range(of: searchText, options: .caseInsensitive) != nil }
     }
 
     // MARK: - Bindings into PackageQuery
@@ -225,21 +202,5 @@ struct PackageFilterPane: View {
                 else    { model.query[keyPath: keyPath].remove(value) }
             }
         )
-    }
-
-    private var pythonBinding: (String) -> Binding<Bool> {
-        { name in self.bindingForSet(\.python, value: name) }
-    }
-    private var rBinding: (String) -> Binding<Bool> {
-        { name in self.bindingForSet(\.r, value: name) }
-    }
-    private var dpkgBinding: (String) -> Binding<Bool> {
-        { name in self.bindingForSet(\.dpkg, value: name) }
-    }
-    private var rpmBinding: (String) -> Binding<Bool> {
-        { name in self.bindingForSet(\.rpm, value: name) }
-    }
-    private var apkBinding: (String) -> Binding<Bool> {
-        { name in self.bindingForSet(\.apk, value: name) }
     }
 }

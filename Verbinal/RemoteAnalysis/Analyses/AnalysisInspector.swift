@@ -15,7 +15,6 @@ import VerbinalKit
 /// same runner.
 struct AnalysisInspector: View {
     @Environment(AppState.self) private var appState
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var cautionsExpanded = false
 
     private static let resultPlace = "analysis.result"
@@ -261,7 +260,8 @@ struct AnalysisInspector: View {
                                                       }),
                                        problem: problems[parameter.name],
                                        suggestion: model.isSuggested(parameter, in: descriptor.id)
-                                           ? Self.suggestionSaid(parameter, run: model.suggestedRun(parameter, in: descriptor.id)) : nil,
+                                           ? Self.suggestionSaid(parameter, run: model.suggestedRun(parameter, in: descriptor.id),
+                                                                 catalog: model.catalog) : nil,
                                        revision: model.suggestionRevision)
             }
         }
@@ -280,10 +280,11 @@ struct AnalysisInspector: View {
     }
 
     /// Where a suggested value came from, under its field.
-    static func suggestionSaid(_ parameter: AnalysisParameter, run: String?) -> String {
+    static func suggestionSaid(_ parameter: AnalysisParameter, run: String?,
+                               catalog: AnalysisCatalog = .standard) -> String {
         switch parameter.suggested {
         case .fromRun(let analysis, _, _)?:
-            let title = AnalysisCatalog.standard[analysis].map { Analyses.said($0.title) } ?? analysis
+            let title = catalog[analysis].map { Analyses.said($0.title) } ?? analysis
             return String(localized: "From \(title), run \(run ?? "—"): type another to use it instead.")
         case .bandMarks?:
             return String(localized: "From the band marks on the spectrum: type others to leave out other channels.")
@@ -299,7 +300,8 @@ struct AnalysisInspector: View {
         let viewer = appState.analysisWorkspace
         let availability = analyses.availabilityNow(of: descriptor)
         let problems = model.problems(of: descriptor)
-        let cautions = model.cautions(of: Self.setup(descriptor, appState))
+        let setup = Self.setup(descriptor, appState)
+        let cautions = model.cautions(of: setup)
         VStack(alignment: .leading, spacing: 8) {
             // What can be known before the run, with what can be done about it, in sight with Run (plan 59 M2).
             // Three or more cautions fold behind a disclosure so they never crush the parameter form above Run.
@@ -331,16 +333,16 @@ struct AnalysisInspector: View {
                     .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            let refused = Self.refused(descriptor, appState)
-            runRow(descriptor, availability: availability,
-                   ready: Self.missing(descriptor, viewer, model, problems, projects: appState.projectSession.projects) == nil && refused == nil, model)
-            if let missing = Self.missing(descriptor, viewer, model, problems, projects: appState.projectSession.projects) ?? refused {
-                Text(missing).font(.caption).foregroundStyle(.secondary)
+            let lacking = Self.missing(descriptor, viewer, model, problems, projects: appState.projectSession.projects)
+                ?? Self.refused(setup, in: model)
+            runRow(descriptor, availability: availability, ready: lacking == nil, model)
+            if let lacking {
+                Text(lacking).font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .pointable("analysis.refused")
             }
             // Plan 67 D3: Run waits for a project; making one is here, opening one is the project menu's.
-            if appState.projectSession.projects.open == nil, viewer.selected != nil {
+            if appState.projectSession.projects.open == nil, !AppState.openSources(of: descriptor.inputs.data, in: viewer).isEmpty {
                 Button("New Project…") { appState.remoteAnalysis.newProjectPresented = true }
                     .controlSize(.small)
                     .pointable("analysis.inspector.newProject", opens: "New Project")
@@ -351,7 +353,13 @@ struct AnalysisInspector: View {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     HStack(spacing: 6) {
                         ProgressView().controlSize(.small)
-                        Text(model.step.map(AnalysisInspectorModel.said) ?? String(localized: "Running…"))
+                        let at = model.step.map(AnalysisInspectorModel.said) ?? String(localized: "Running…")
+                        // Another analysis's run: named, so it is not read as this form's.
+                        if let other = model.runningAnalysis.flatMap({ analyses.runner.catalog[$0] }), other.id != descriptor.id {
+                            Text(verbatim: "\(Analyses.said(other.title)) — \(at)")
+                        } else {
+                            Text(at)
+                        }
                         if let since = model.runSince {
                             Text(Self.elapsed(since, context.date)).monospacedDigit().foregroundStyle(.secondary)
                         }
@@ -482,7 +490,7 @@ struct AnalysisInspector: View {
                     Text("This band").tag(true)
                 }
                 .pickerStyle(.segmented)
-                .disabled(selected == nil && !model.usesBand(descriptor))
+                .disabled(selected == nil)
                 .help(selected == nil ? String(localized: "Select a band on the plot to run on it alone") : "")
                 .pointable("analysis.bandChoice")
                 if let (band, unit) = selected {

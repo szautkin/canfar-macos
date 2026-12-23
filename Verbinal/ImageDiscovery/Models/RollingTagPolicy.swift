@@ -51,11 +51,8 @@ enum RollingTagPolicy {
     static func staleAgeLabel(for manifest: ImageManifest, now: Date = Date()) -> String? {
         guard isStale(manifest: manifest, now: now) else { return nil }
         let elapsed = now.timeIntervalSince(manifest.capturedAt)
-        let formatter = DateComponentsFormatter()
-        formatter.allowedUnits = [.day, .hour]
-        formatter.unitsStyle = .full
-        formatter.maximumUnitCount = 1
-        let phrase = formatter.string(from: elapsed) ?? "a while"
+        let phrase = Duration.seconds(elapsed)
+            .formatted(.units(allowed: [.days, .hours], width: .wide, maximumUnitCount: 1))
         return "Discovered \(phrase) ago — rediscover for fresh data"
     }
 }

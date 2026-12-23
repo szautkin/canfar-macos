@@ -12,47 +12,35 @@ import VerbinalKit
 extension ImageDiscoveryModel {
     // MARK: - Filtering
 
-    /// Image ids that satisfy the current query *and* the search
-    /// text (which scopes by image label / id substring on the
-    /// right pane).
-    var filteredImageIDs: [String] {
-        let cached = allKnownImages.compactMap { img -> String? in
-            // Only successful manifests can satisfy a non-empty
-            // query — failures and pending have no manifest to match.
-            if case .discovered(let m) = rowStates[img.id] {
-                return query.isEmpty || query.matches(m) ? img.id : nil
+    /// The images the right pane lists: those of the chosen type, whose
+    /// name the search text matches, that satisfy the query. Cheapest test
+    /// first; one pass.
+    var filteredImages: [ParsedImage] {
+        let needle = imageSearchText.lowercased()
+        return allKnownImages.filter { img in
+            // Unknown-type (cache-only) images are never hidden — they
+            // bucket under "All" so a Skaha-catalogue outage doesn't make
+            // them vanish when a specific type is selected.
+            if let typeFilter, !img.types.isEmpty, !img.types.contains(typeFilter) { return false }
+            if !needle.isEmpty, !img.id.lowercased().contains(needle), !img.label.lowercased().contains(needle) {
+                return false
             }
-            // For empty query, include everything we know about
-            // (running / failed / never-discovered all show up so
-            // the user can see progress).
-            return query.isEmpty ? img.id : nil
-        }
-        // Apply image-scoped search on top.
-        let searched: [String]
-        if imageSearchText.isEmpty {
-            searched = cached
-        } else {
-            let needle = imageSearchText.lowercased()
-            searched = cached.filter { id in
-                id.lowercased().contains(needle) ||
-                allKnownImages.first(where: { $0.id == id })?.label.lowercased().contains(needle) == true
-            }
-        }
-        // Session-type filter. Unknown-type (cache-only) images are never
-        // hidden — they bucket under "All" so a Skaha-catalogue outage
-        // doesn't make them vanish when a specific type is selected.
-        guard let type = typeFilter else { return searched }
-        return searched.filter { id in
-            guard let img = allKnownImages.first(where: { $0.id == id }) else { return false }
-            return img.types.isEmpty || img.types.contains(type)
+            // For empty query, include everything we know about (running /
+            // failed / never-discovered too, so progress shows). Only
+            // successful manifests can satisfy a non-empty query.
+            if query.isEmpty { return true }
+            guard case .discovered(let manifest) = rowStates[img.id] else { return false }
+            return query.matches(manifest)
         }
     }
+
+    var filteredImageIDs: [String] { filteredImages.map(\.id) }
 
     /// Session types present across the catalogue, in canonical UI order
     /// (then any extras alphabetically). Drives the type filter control.
     var availableTypes: [String] {
         let present = Set(allKnownImages.flatMap { $0.types })
-        let canonical = ["notebook", "desktop", "carta", "headless", "contributed", "firefly", "desktop-app"]
+        let canonical = RegistryImage.sessionTypeLabels
         let ordered = canonical.filter { present.contains($0) }
         let extras = present.subtracting(canonical).sorted()
         return ordered + extras
@@ -76,31 +64,34 @@ extension ImageDiscoveryModel {
     /// ticked, `Python = numpy` should grey out unless at least
     /// one centos manifest has numpy.
     func availableValues(for category: PackageQuery.Category) -> Set<String> {
+        // Read before the cache is, so that a view reading a cached answer
+        // is still redrawn when either changes.
         let scoped = query.dropping(category)
+        let rows = rowStates
+        if let cached = availableCache[category] { return cached }
         var available: Set<String> = []
-        for m in allDiscoveredManifests where scoped.matches(m) {
+        for case .discovered(let m) in rows.values where scoped.matches(m) {
             switch category {
             case .osFamily:
                 if m.osFamily != "unknown" { available.insert(m.osFamily) }
             case .osVersion:
                 if m.osVersion != "unknown" { available.insert(m.osVersion) }
-            case .python:       available.formUnion(m.pythonPackages.map(\.name))
-            case .r:            available.formUnion(m.rPackages.map(\.name))
-            case .dpkg:         available.formUnion(m.dpkgPackages.map(\.name))
-            case .rpm:          available.formUnion(m.rpmPackages.map(\.name))
-            case .apk:          available.formUnion(m.apkPackages.map(\.name))
+            case .python:       for p in m.pythonPackages { available.insert(p.name) }
+            case .r:            for p in m.rPackages { available.insert(p.name) }
+            case .dpkg:         for p in m.dpkgPackages { available.insert(p.name) }
+            case .rpm:          for p in m.rpmPackages { available.insert(p.name) }
+            case .apk:          for p in m.apkPackages { available.insert(p.name) }
             case .capabilities: available.formUnion(m.capabilities)
             }
         }
+        availableCache[category] = available
         return available
     }
 
-    /// Project-grouped view of `filteredImageIDs` for the right pane
+    /// Project-grouped view of `filteredImages` for the right pane
     /// `Section` headers.
     var filteredImagesByProject: [(project: String, images: [ParsedImage])] {
-        let allowed = Set(filteredImageIDs)
-        let group = Dictionary(grouping: allKnownImages.filter { allowed.contains($0.id) },
-                               by: { $0.project })
+        let group = Dictionary(grouping: filteredImages, by: { $0.project })
         return group
             .map { (project: $0.key, images: $0.value.sorted { $0.label < $1.label }) }
             .sorted { $0.project < $1.project }

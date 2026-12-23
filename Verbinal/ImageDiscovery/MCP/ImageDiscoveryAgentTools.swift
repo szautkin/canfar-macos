@@ -86,6 +86,8 @@ struct FindImagesWithPackagesTool: JSONReadTool {
         /// loosening the query; `partialMatches` surfaces those
         /// near-miss images directly.
         let partialMatches: [PartialMatchOut]
+        /// Said when CANFAR's image list could not be read.
+        var note: String? = nil
 
         struct Coverage: Encodable, Sendable {
             let total: Int
@@ -134,8 +136,9 @@ struct FindImagesWithPackagesTool: JSONReadTool {
     /// types from probed manifests (which the inspector path
     /// doesn't populate). Returns `[(id, types)]` so the type
     /// filter can run client-side. Empty on auth failure.
-    let catalogue: @Sendable () async -> [(id: String, types: [String])]
-    /// Image IDs already probed (any non-stub manifest cached).
+    let catalogue: @Sendable () async throws -> [(id: String, types: [String])]
+    /// Every image with a record, success or failure: none of them is
+    /// a candidate to probe.
     let discoveredIDs: @Sendable () async -> [String]
     /// Partial-match scoring used when the strict AND-match is
     /// empty. Returns the top images ranked by fraction of
@@ -166,8 +169,17 @@ struct FindImagesWithPackagesTool: JSONReadTool {
         async let cat = catalogue()
         async let discovered = discoveredIDs()
         let matchedIDs = await matches
-        let catRows = await cat
-        let allDiscovered = Set(await discovered)
+        let attempted = Set(await discovered)
+        // Without the platform's list, answer from what was looked into;
+        // nothing here keeps an image's session types.
+        var note: String?
+        let catRows: [(id: String, types: [String])]
+        do {
+            catRows = try await cat
+        } catch {
+            catRows = attempted.sorted().map { (id: $0, types: []) }
+            note = "CANFAR's image list could not be read (\(error.localizedDescription)): coverage.total counts only the images looked into on this Mac, and a `type` filter matches none of them."
+        }
 
         // Catalogue projection — apply the type filter once,
         // reuse the result for both candidate-list and total
@@ -197,14 +209,13 @@ struct FindImagesWithPackagesTool: JSONReadTool {
         // 1.0.
         let partialMatchesOut: [Output.PartialMatchOut]
         if scopedMatches.isEmpty && !query.isEmpty {
-            let scored = await searchPartial(query, 0.5, 5)
-            // Apply the type filter post-scoring; the score is
-            // independent of session-type so we just drop
-            // off-type rows after ranking.
+            // The score knows nothing of session types: with a filter,
+            // rank them all, then keep the best five of the type.
+            let scored = await searchPartial(query, 0.5, typeFilter == nil ? 5 : Int.max)
             let scopedScored = scored.filter {
                 typeFilter == nil || scopedCatalogueSet.contains($0.imageID)
             }
-            partialMatchesOut = scopedScored.map {
+            partialMatchesOut = scopedScored.prefix(5).map {
                 Output.PartialMatchOut(
                     imageID: $0.imageID,
                     score: $0.score,
@@ -221,22 +232,17 @@ struct FindImagesWithPackagesTool: JSONReadTool {
         // ordering across calls (otherwise the cap below might
         // hand back a different subset turn-to-turn and confuse
         // an agent comparing responses).
-        let probedSetForType = scopedCatalogueSet.intersection(allDiscovered)
-        let candidatesAll = scopedCatalogueIDs
-            .filter { !allDiscovered.contains($0) && !scopedMatches.contains($0) }
+        let candidates = Array(scopedCatalogueSet
+            .subtracting(attempted.union(scopedMatches))
             .sorted()
-        let candidates = Array(candidatesAll.prefix(10))
+            .prefix(10))
 
-        // `allDiscovered` (output) — every probed image, type-
+        // `allDiscovered` (output) — every image with a manifest, type-
         // filtered when applicable. Lets the agent see "I've
         // probed X but Y images haven't matched my query" in
         // one response.
-        let allDiscoveredScoped: [String]
-        if typeFilter == nil {
-            allDiscoveredScoped = allDiscovered.sorted()
-        } else {
-            allDiscoveredScoped = probedSetForType.sorted()
-        }
+        let withManifest = query.isEmpty ? Set(matchedIDs) : Set(await search(PackageQuery()))
+        let allDiscoveredScoped = (typeFilter == nil ? withManifest : scopedCatalogueSet.intersection(withManifest)).sorted()
 
         // Coverage counts the scoped universe when a type
         // filter is in play, so "discovered 2 of 8 headless" is
@@ -245,7 +251,6 @@ struct FindImagesWithPackagesTool: JSONReadTool {
         // images with a manifest. Failed probes and images gone from the
         // catalogue were counted too — 299 of 448 here, 222 on the card
         // (QA 79, 79-K-5).
-        let withManifest = query.isEmpty ? Set(matchedIDs) : Set(await search(PackageQuery()))
         let coverageTotal = scopedCatalogueSet.count
         let coverageDiscovered = scopedCatalogueSet.intersection(withManifest).count
 
@@ -260,7 +265,8 @@ struct FindImagesWithPackagesTool: JSONReadTool {
             ),
             candidatesToProbe: candidates,
             allDiscovered: allDiscoveredScoped,
-            partialMatches: partialMatchesOut
+            partialMatches: partialMatchesOut,
+            note: note
         )
     }
 }
@@ -305,14 +311,16 @@ struct DiscoverImagePackagesTool: JSONWriteTool {
     )
 
     func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
+        let image = args.image.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !image.isEmpty else { throw ToolFailureReason.invalidArgument("image is required") }
         let force = args.force ?? false
         let summary = force
-            ? "Re-probe packages installed in '\(args.image)'"
-            : "Discover packages installed in '\(args.image)'"
+            ? "Re-probe packages installed in '\(image)'"
+            : "Discover packages installed in '\(image)'"
         return try ProposalPlan.encoding(
             kind: "discover_image_packages",
             summary: summary,
-            payload: Payload(image: args.image, force: force)
+            payload: Payload(image: image, force: force)
         )
     }
 }
@@ -351,7 +359,9 @@ struct DiscoverImagePackagesApplier: ProposalApplier, ResultReportingApplier {
                 ? (try await coord.rediscover(payload.image), false)
                 : try await coord.discoverReportingCache(payload.image)
         } catch let err as ImageDiscoveryError {
-            throw ProposalApplyError.backendError(err.displayMessage)
+            var message = err.displayMessage
+            if case .jobFailed(_, nil) = err { message += " (get_probe_logs, with the jobID from list_probe_failures)" }
+            throw ProposalApplyError.backendError(message)
         } catch {
             throw ProposalApplyError.backendError(error.localizedDescription)
         }
@@ -362,7 +372,7 @@ struct DiscoverImagePackagesApplier: ProposalApplier, ResultReportingApplier {
     }
 
     static func note(_ manifest: ImageManifest, cached: Bool) -> String {
-        let taken = ISO8601DateFormatter().string(from: manifest.capturedAt)
+        let taken = manifest.capturedAt.formatted(.iso8601)
         let python = manifest.pythonPackages.count
         return cached
             ? "Answered from the cache: probed \(taken), \(python) Python packages. force: true probes it again."

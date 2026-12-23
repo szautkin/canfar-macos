@@ -29,6 +29,7 @@ final class Analyses {
         self.runner = runner
         self.canfar = canfar
         self.environment = environment
+        inspector.catalog = runner.catalog
     }
 
     /// Whether `descriptor` can run now, said at once for the person's view:
@@ -44,15 +45,16 @@ final class Analyses {
     /// project: a run is never made a project of its own (plan 67 D3, which
     /// withdrew plan 55 D18) — `analysisRequest` refuses with none open.
     func run(_ request: AnalysisRequest, rerun: Bool) async throws -> Ran {
+        let runID = runner.nextRunID()
         do throws(AnalysisFailure) {
-            return Ran(outcome: try await runner.run(request, rerun: rerun))
+            return Ran(outcome: try await runner.run(request, rerun: rerun, runID: runID))
         } catch {
             let failure = error
             // A run that was sent and gave no result is kept in sight, with its request (plan 59 2.6); one stopped
             // waiting for, or never sent, is not a run.
             if Self.isKept(failure), let descriptor = runner.catalog[request.analysis] {
                 await keepFailed?(SpecProject.Run(failed: request, version: descriptor.version, engine: descriptor.engine.kind,
-                                                  failure: failure, id: AnalysisRunner.runID(), at: Date()))
+                                                  failure: failure, id: runID, at: Date()))
             }
             throw failure
         }
@@ -155,9 +157,7 @@ extension AppState {
     /// An archive file's URL, by DataLink, for a `caom:` identity
     /// (`caom:<publisher ID>/<file>`); nil for another, or none found.
     func archiveFileURL(_ identity: String) async -> String? {
-        guard identity.hasPrefix("caom:"), let slash = identity.lastIndex(of: "/") else { return nil }
-        let publisherID = String(identity[identity.index(identity.startIndex, offsetBy: 5)..<slash])
-        let file = String(identity[identity.index(after: slash)...])
+        guard let (publisherID, file) = FileOrigins.researchRecord(identity) else { return nil }
         let links = try? await searchModel.tapClient.fetchDataLinks(publisherID: publisherID)
         return links?.directFiles.first { $0.filename == file }?.url.absoluteString
     }
@@ -170,7 +170,12 @@ extension AppState {
         let matches = analysisWorkspace.sources.filter { $0.identity == input.identity }
         let source = matches.first { input.choice == nil || $0.chosen == input.choice } ?? matches.first
         guard let source else { return nil }
-        let asRead = input.choice.flatMap { choice in source.choices.first { $0.id == choice }?.spectrum } ?? source.asRead
+        // A spectrum named and not there is not stood in for by another.
+        let asRead = if let choice = input.choice {
+            source.choices.first { $0.id == choice }?.spectrum ?? (source.chosen == choice ? source.asRead : nil)
+        } else {
+            source.asRead
+        }
         return asRead?.saying(input.facts ?? SourceFacts())
     }
 }

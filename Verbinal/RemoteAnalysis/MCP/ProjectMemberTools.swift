@@ -115,9 +115,17 @@ extension AppState {
                 guard await MainActor.run(body: { session.projects.open?.entry == entry }) else {
                     throw ProposalApplyError.backendError("The project “\(request.name)” is no longer the one open: nothing was changed")
                 }
-                if let title = request.title { try await session.retitleProject(title, of: entry) }
-                if let notes = request.notes { await session.setProjectNotes(notes, of: entry) }
-                return AutoAppliedAck.Extra(note: request.title.map { "Renamed to “\($0)”; its folder stays “\(request.name)”" } ?? "Its notes changed")
+                var said: [String] = []
+                if let title = request.title {
+                    // One save, so one revision, when the notes change with it.
+                    try await session.retitleProject(title, notes: request.notes, of: entry)
+                    said.append("Renamed to “\(title)”; its folder stays “\(request.name)”")
+                    if request.notes != nil { said.append("its notes changed") }
+                } else if let notes = request.notes {
+                    await session.setProjectNotes(notes, of: entry)
+                    said.append("Its notes changed")
+                }
+                return AutoAppliedAck.Extra(note: said.joined(separator: "; "))
             },
             activity: activity),
          makeDeleteProjectApplier(activity: activity)]
@@ -149,7 +157,7 @@ extension AppState {
             """#)) { [weak self] args in
             guard let self else { return .failure(.backendError("App state unavailable")) }
             let session = await MainActor.run { self.projectSession }
-            guard let project = await MainActor.run(body: { session.projects.open?.project.title }) else {
+            guard let (entry, project) = await MainActor.run(body: { session.projects.open.map { ($0.entry, $0.project.title) } }) else {
                 return .failure(.notOpen("No project is open: open_project or create_project first; open_spectrum opens a file in Spec Viewer, to look at"))
             }
             if let refused = Self.addRefusal(args) { return .failure(refused) }
@@ -161,22 +169,26 @@ extension AppState {
             } catch let failure as ToolFailureReason {
                 return .failure(failure)
             } catch { return .failure(.backendError(errorWords(error))) }
-            await MainActor.run { self.navigateTo(.remoteAnalysis) }
+            // Another project opened while the file was read: never changed in its place.
+            let changed = ToolFailureReason.invalidArgument("The project “\(project)” is no longer the one open: nothing was changed")
+            guard await MainActor.run(body: { session.projects.open?.entry == entry }) else { return .failure(changed) }
             if let name = args.missing {
-                guard let entry = await MainActor.run(body: { session.projectMissing.first { $0.name.caseInsensitiveCompare(name) == .orderedSame || $0.id == name } }) else {
+                guard let member = await MainActor.run(body: { session.projectMissing.first { $0.name.caseInsensitiveCompare(name) == .orderedSame || $0.id == name } }) else {
                     let missing = await MainActor.run { session.projectMissing.map(\.name) }
                     return .failure(.unknownTarget("No member “\(name)” is missing from “\(project)”\(missing.isEmpty ? "" : ": \(missing.joined(separator: ", ")) are")"))
                 }
-                guard await session.locate(entry, at: url) else {
+                guard await session.locate(member, at: url) else {
                     let why = await MainActor.run { session.workspace.document.state.problem?.message }
                     return .failure(.invalidArgument(why ?? "\(url.lastPathComponent) holds nothing Spec Viewer reads"))
                 }
                 return await MainActor.run {
-                    self.logSpec("add_to_project", "Found \(entry.name) of the project “\(project)” at \(url.lastPathComponent)")
+                    self.navigateTo(.remoteAnalysis)
+                    self.logSpec("add_to_project", "Found \(member.name) of the project “\(project)” at \(url.lastPathComponent)")
                     return .success(SpecProjectTools.listing(session))
                 }
             }
             if let refused = await self.readRefusal(url, said: SourceFacts(), in: session.workspace) { return .failure(refused) }
+            guard await MainActor.run(body: { session.projects.open?.entry == entry }) else { return .failure(changed) }
             let item: SpecItem
             do throws(AddToProjectRefusal) {
                 item = try await self.addToProject(SpecSourceFile(url: url), by: .assistant)
@@ -184,6 +196,7 @@ extension AppState {
                 return .failure(.invalidArgument(error.message))
             }
             return await MainActor.run {
+                self.navigateTo(.remoteAnalysis)
                 self.saidAdded(item.id, url.lastPathComponent)
                 self.logSpec("add_to_project", "Added \(url.lastPathComponent) to the project “\(project)”")
                 return .success(SpecProjectTools.listing(session))
@@ -218,13 +231,13 @@ extension AppState {
         } catch {
             return .failure(error)
         }
-        navigateTo(.remoteAnalysis)
         let item: SpecItem
         do throws(AddToProjectRefusal) {
             item = try await addToProject(file, by: .assistant)
         } catch {
             return .failure(.invalidArgument(error.message))
         }
+        navigateTo(.remoteAnalysis)
         saidAdded(item.id, file.url.lastPathComponent)
         logSpec("add_to_project", "Added \(file.url.lastPathComponent), open in Spec Viewer, to the project “\(project)”")
         return .success(SpecProjectTools.listing(projectSession))
@@ -233,13 +246,16 @@ extension AppState {
     /// Run `id`'s product that is a spectrum into the project, as Open as a
     /// Source does (plan 69 D5); one in it already is selected.
     private func addRunProduct(_ id: String, product: String?, to project: String) async -> Result<SpecProjectTools.Listing, ToolFailureReason> {
+        let entry = projectSession.projects.open?.entry
         let chosen: (path: String, run: AnalysisRun)
         do {
             chosen = try await runProduct(run: id, product: product)
         } catch let failure as ToolFailureReason {
             return .failure(failure)
         } catch { return .failure(.backendError(errorWords(error))) }
-        navigateTo(.remoteAnalysis)
+        guard projectSession.projects.open?.entry == entry else {
+            return .failure(.invalidArgument("The project “\(project)” is no longer the one open: nothing was changed"))
+        }
         let name = (chosen.path as NSString).lastPathComponent
         do {
             if let added = try await openProduct(chosen.path, of: chosen.run, by: .assistant) {
@@ -251,6 +267,7 @@ extension AppState {
         } catch {
             return .failure(.invalidArgument(Problem(error).message))
         }
+        navigateTo(.remoteAnalysis)
         return .success(SpecProjectTools.listing(projectSession))
     }
 
@@ -265,11 +282,24 @@ extension AppState {
         }
         let products = run.envelope.products.sorted { $0.key < $1.key }
         let spectra = products.filter { !productSpectra($0.key, of: run).isEmpty }
-        let named = product.map { wanted in products.first { $0.key == wanted || ($0.value as NSString).lastPathComponent == wanted } }
-        guard let chosen = named ?? (spectra.count == 1 ? spectra.first : nil) else {
-            let all = products.map { "\($0.key) (\(($0.value as NSString).lastPathComponent))" }.joined(separator: ", ")
-            throw ToolFailureReason.invalidArgument(products.isEmpty ? "Run \(id) kept no product"
-                : "Run \(id)'s products: \(all) — `product` names the one to add")
+        guard !products.isEmpty else { throw ToolFailureReason.invalidArgument("Run \(id) kept no product") }
+        let said = { (list: [(key: String, value: String)]) in
+            list.map { "\($0.key) (\(($0.value as NSString).lastPathComponent))" }.joined(separator: ", ")
+        }
+        let chosen: (key: String, value: String)
+        if let wanted = product {
+            guard let named = products.first(where: { $0.key == wanted || ($0.value as NSString).lastPathComponent == wanted }) else {
+                throw ToolFailureReason.invalidArgument("Run \(id) has no product “\(wanted)”: it kept \(said(products))")
+            }
+            chosen = named
+        } else {
+            guard let only = spectra.first else {
+                throw ToolFailureReason.invalidArgument("Run \(id) kept no spectrum: \(said(products)) — get_analysis_run gives its values")
+            }
+            guard spectra.count == 1 else {
+                throw ToolFailureReason.invalidArgument("Run \(id)'s spectra: \(said(spectra)) — `product` names the one to add")
+            }
+            chosen = only
         }
         guard !productSpectra(chosen.key, of: run).isEmpty else {
             throw ToolFailureReason.invalidArgument("\((chosen.value as NSString).lastPathComponent) holds no spectrum: a table of values (get_analysis_run gives them)")

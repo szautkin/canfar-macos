@@ -58,7 +58,8 @@ extension ImageDiscoveryCoordinator {
         // Replace any non-DNS-1123 char with hyphen, then collapse
         // runs of hyphens, then trim leading/trailing hyphens.
         middle = middle.map { ch -> Character in
-            if ch.isLetter || ch.isNumber || ch == "-" { return ch }
+            // ASCII only: a label takes no `é` or `²`.
+            if ch.isASCII && (ch.isLetter || ch.isNumber || ch == "-") { return ch }
             return "-"
         }.reduce(into: "") { acc, ch in
             if ch == "-" && acc.last == "-" { return }

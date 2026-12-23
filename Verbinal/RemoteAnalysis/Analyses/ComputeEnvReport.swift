@@ -58,6 +58,8 @@ struct ComputeEnvReport: Codable, Equatable, Sendable {
     var package: String
     var packageManifest: String?
     var python: String?
+    /// Whether `python` is older than the recipes run on, as the image's list says it.
+    var pythonTooOld: Bool?
     var requirements: [Requirement]
     var knownAnswers: [KnownAnswer]
     var linearAlgebra: Bool?
@@ -98,7 +100,9 @@ struct ComputeEnvReport: Codable, Equatable, Sendable {
     func block(of descriptor: AnalysisDescriptor) -> AnalysisBlock? {
         let lacking = unusable(descriptor.engine.needs)
         if !lacking.isEmpty { return .needs(lacking) }
-        return recipesWrong.contains(descriptor.id) ? .knownAnswerWrong : nil
+        // Its own case by name, so a recipe of any catalogue is held to it.
+        let wrong = knownAnswers.contains { $0.isWrong && $0.name == descriptor.id && $0.needs == [$0.name] }
+        return wrong ? .knownAnswerWrong : nil
     }
 
     /// What the report blocks of `descriptors`, by `block(of:)`.

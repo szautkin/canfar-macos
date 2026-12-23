@@ -24,6 +24,10 @@ struct ManifestDetailSheet: View {
     let manifest: ImageManifest
     @Environment(\.dismiss) private var dismiss
     @State private var didCopyJSON: Bool = false
+    /// Puts the copy button's label back; a second click starts it over.
+    @State private var copyReset: Task<Void, Never>?
+    /// The cached manifest file, when there is one to reveal.
+    @State private var localCopy: URL?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -36,10 +40,10 @@ struct ManifestDetailSheet: View {
                     capabilitiesSection
                     if !manifest.pythonPackages.isEmpty { pythonSection }
                     if !manifest.condaEnvs.isEmpty { condaSection }
-                    if !manifest.rPackages.isEmpty { rSection }
-                    if !manifest.dpkgPackages.isEmpty { dpkgSection }
-                    if !manifest.rpmPackages.isEmpty { rpmSection }
-                    if !manifest.apkPackages.isEmpty { apkSection }
+                    packageSection("r", title: "R packages")
+                    packageSection("dpkg", title: "dpkg packages")
+                    packageSection("rpm", title: "rpm packages")
+                    packageSection("apk", title: "apk packages")
                     if let notes = manifest.probeNotes, !notes.isEmpty {
                         probeNotesSection(notes)
                     }
@@ -51,7 +55,14 @@ struct ManifestDetailSheet: View {
             Divider()
             footer
         }
+        #if os(macOS)
         .frame(minWidth: 640, idealWidth: 760, minHeight: 440, idealHeight: 600)
+        #endif
+        .task(id: manifest.imageID) {
+            let file = JSONManifestStore.existingFile(for: manifest.imageID, in: JSONManifestStore.defaultDirectory())
+            localCopy = FileManager.default.fileExists(atPath: file.path) ? file : nil
+        }
+        .onDisappear { copyReset?.cancel() }
     }
 
     // MARK: - Header
@@ -77,7 +88,7 @@ struct ManifestDetailSheet: View {
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                     Text("•").font(.caption2).foregroundStyle(.tertiary)
-                    Text("\(totalPackageCount) packages")
+                    Text("\(manifest.totalPackageCount) packages")
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                 }
@@ -122,23 +133,38 @@ struct ManifestDetailSheet: View {
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
             } else {
-                FlowTagList(tags: manifest.capabilities)
+                capabilityPills
+            }
+        }
+    }
+
+    private var capabilityPills: some View {
+        FlowLayout(spacing: 6) {
+            ForEach(manifest.capabilities, id: \.self) { tag in
+                Text(tag)
+                    .font(.caption2.bold())
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.green.opacity(0.18), in: Capsule())
+                    .foregroundStyle(Color.green)
             }
         }
     }
 
     @ViewBuilder
     private var pythonSection: some View {
-        let grouped = Dictionary(grouping: manifest.pythonPackages, by: \.environment)
+        // The system's first, then each environment's, sorted by name.
+        let sections = manifest.sections.filter { $0.ecosystem.hasPrefix("python") }
         DisclosureGroup {
             VStack(alignment: .leading, spacing: 8) {
-                ForEach(grouped.keys.sorted(), id: \.self) { env in
-                    if grouped.keys.count > 1 {
-                        Text(env)
+                ForEach(sections, id: \.ecosystem) { section in
+                    if sections.count > 1 {
+                        Text(section.ecosystem == "python" ? ImageManifest.PythonPackage.systemEnvironment
+                             : String(section.ecosystem.dropFirst("python · ".count)))
                             .font(.caption.bold())
                             .foregroundStyle(.secondary)
                     }
-                    packageGrid(grouped[env]?.map { (name: $0.name, version: $0.version) } ?? [])
+                    packageGrid(section.packages)
                 }
             }
             .padding(.top, 4)
@@ -151,12 +177,13 @@ struct ManifestDetailSheet: View {
     private var condaSection: some View {
         DisclosureGroup {
             VStack(alignment: .leading, spacing: 8) {
-                ForEach(manifest.condaEnvs, id: \.name) { env in
+                // By position: two envs may share a name.
+                ForEach(Array(manifest.condaEnvs.enumerated()), id: \.offset) { _, env in
                     Text("\(env.name)  \(env.prefix)")
                         .font(.caption.monospaced())
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
-                    packageGrid(env.packages.map { (name: $0.name, version: $0.version) })
+                    packageGrid(env.packages.map { ImageManifest.Package(name: $0.name, version: $0.version) })
                 }
             }
             .padding(.top, 4)
@@ -166,42 +193,14 @@ struct ManifestDetailSheet: View {
     }
 
     @ViewBuilder
-    private var rSection: some View {
-        DisclosureGroup {
-            packageGrid(manifest.rPackages.map { (name: $0.name, version: $0.version) })
-                .padding(.top, 4)
-        } label: {
-            sectionHeader(title: "R packages", count: manifest.rPackages.count)
-        }
-    }
-
-    @ViewBuilder
-    private var dpkgSection: some View {
-        DisclosureGroup {
-            packageGrid(manifest.dpkgPackages.map { (name: $0.name, version: $0.version) })
-                .padding(.top, 4)
-        } label: {
-            sectionHeader(title: "dpkg packages", count: manifest.dpkgPackages.count)
-        }
-    }
-
-    @ViewBuilder
-    private var rpmSection: some View {
-        DisclosureGroup {
-            packageGrid(manifest.rpmPackages.map { (name: $0.name, version: $0.version) })
-                .padding(.top, 4)
-        } label: {
-            sectionHeader(title: "rpm packages", count: manifest.rpmPackages.count)
-        }
-    }
-
-    @ViewBuilder
-    private var apkSection: some View {
-        DisclosureGroup {
-            packageGrid(manifest.apkPackages.map { (name: $0.name, version: $0.version) })
-                .padding(.top, 4)
-        } label: {
-            sectionHeader(title: "apk packages", count: manifest.apkPackages.count)
+    private func packageSection(_ ecosystem: String, title: String) -> some View {
+        if let section = manifest.sections.first(where: { $0.ecosystem == ecosystem }) {
+            DisclosureGroup {
+                packageGrid(section.packages)
+                    .padding(.top, 4)
+            } label: {
+                sectionHeader(title: title, count: section.packages.count)
+            }
         }
     }
 
@@ -267,9 +266,11 @@ struct ManifestDetailSheet: View {
     }
 
     @ViewBuilder
-    private func packageGrid(_ packages: [(name: String, version: String)]) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            ForEach(packages, id: \.name) { pkg in
+    private func packageGrid(_ packages: [ImageManifest.Package]) -> some View {
+        // Lazy: a system list runs to thousands. By position: a name may
+        // be installed more than once.
+        LazyVStack(alignment: .leading, spacing: 2) {
+            ForEach(Array(packages.enumerated()), id: \.offset) { _, pkg in
                 HStack {
                     Text(pkg.name)
                         .font(.caption.monospaced())
@@ -294,6 +295,7 @@ struct ManifestDetailSheet: View {
             } label: {
                 Label("Reveal in Finder", systemImage: "folder")
             }
+            .disabled(localCopy == nil)
             .help("Open Finder with the cached manifest file highlighted.")
             #endif
 
@@ -322,21 +324,9 @@ struct ManifestDetailSheet: View {
     // MARK: - Actions
 
     #if os(macOS)
-    /// Open Finder pointing at the local cache file. The file
-    /// lives at the JSONManifestStore's directory; we recompute
-    /// the safe path here to avoid coupling this view to the
-    /// store. If the file doesn't exist (rare — would mean the
-    /// in-memory manifest was loaded from VOSpace and cache
-    /// flushed), Finder opens the parent directory.
+    /// Open Finder with the cached manifest file highlighted.
     private func revealLocalCopyInFinder() {
-        let dir = JSONManifestStore.defaultDirectory()
-        let filename = ImageManifest.sanitize(imageID: manifest.imageID) + ".json"
-        let fileURL = dir.appendingPathComponent(filename)
-        if FileManager.default.fileExists(atPath: fileURL.path) {
-            NSWorkspace.shared.activateFileViewerSelecting([fileURL])
-        } else {
-            NSWorkspace.shared.activateFileViewerSelecting([dir])
-        }
+        if let localCopy { NSWorkspace.shared.activateFileViewerSelecting([localCopy]) }
     }
     #endif
 
@@ -354,47 +344,10 @@ struct ManifestDetailSheet: View {
         }
         PlatformClipboard.copy(s)
         didCopyJSON = true
-        Task {
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
+        copyReset?.cancel()
+        copyReset = Task {
+            do { try await Task.sleep(for: .seconds(1.5)) } catch { return }
             didCopyJSON = false
-        }
-    }
-
-    // MARK: - Counts
-
-    private var totalPackageCount: Int {
-        manifest.dpkgPackages.count
-            + manifest.rpmPackages.count
-            + manifest.apkPackages.count
-            + manifest.pythonPackages.count
-            + manifest.rPackages.count
-    }
-}
-
-/// Compact flowing list of tag pills — used for the
-/// `capabilities` section. Wraps to multiple lines on width
-/// pressure. Pure layout, no model coupling, so it can be
-/// reused for other tag-style displays later.
-private struct FlowTagList: View {
-    let tags: [String]
-
-    var body: some View {
-        // SwiftUI doesn't ship a flow layout; the closest
-        // built-in is `HStack` with `.layoutPriority`. For
-        // small tag sets (capabilities cap at ~6 entries),
-        // a single HStack wraps fine via the SwiftUI 16
-        // `Layout` improvements. For larger sets we'd reach
-        // for a custom Layout — overkill at this density.
-        HStack(spacing: 6) {
-            ForEach(tags, id: \.self) { tag in
-                Text(tag)
-                    .font(.caption2.bold())
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(Color.green.opacity(0.18), in: Capsule())
-                    .foregroundStyle(Color.green)
-            }
-            Spacer()
         }
     }
 }

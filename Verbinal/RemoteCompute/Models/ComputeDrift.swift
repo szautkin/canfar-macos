@@ -17,25 +17,32 @@ import Foundation
 struct ComputeDrift: Equatable, Sendable {
     /// Each way it differs, as a phrase: "runs …:0.0.2, not …:0.0.1".
     let differences: [String]
+    /// The same, in the person's language, for the screen.
+    let shown: [String]
 
     /// Nil when the session is not live or matches.
     init?(session: Session, configuration: RemoteComputeService.Configuration) {
         guard RunCodeContract.isLive(session.status), configuration.isConfigured else { return nil }
-        var differences: [String] = []
+        var differences: [String] = [], shown: [String] = []
         let image = session.containerImage.trimmingCharacters(in: .whitespaces)
-        if !image.isEmpty, image != configuration.image {
+        if !image.isEmpty, SessionService.imageReference(image) != SessionService.imageReference(configuration.image) {
             differences.append("runs \(image), not \(configuration.image)")
+            shown.append(String(localized: "runs \(image), not \(configuration.image)"))
         }
+        // Only less than asked: a session may be sized up on purpose, with start_compute.
         let cores = RunCodeContract.clampCores(configuration.cores)
         if let has = Self.cores(session.cpuAllocated), has < Double(cores) {
             differences.append("has \(Self.number(has)) of the \(cores) cores Settings ask")
+            shown.append(String(localized: "has \(Self.number(has)) of the \(cores) cores Settings ask"))
         }
         let ram = RunCodeContract.clampRam(configuration.ram)
         if let has = PlatformMemory.gigabytes(session.memoryAllocated), has < Double(ram) - 0.05 {
             differences.append("has \(Self.number(has)) of the \(ram) GB Settings ask")
+            shown.append(String(localized: "has \(Self.number(has)) of the \(ram) GB Settings ask"))
         }
         guard !differences.isEmpty else { return nil }
         self.differences = differences
+        self.shown = shown
     }
 
     /// One sentence for a person or an agent.
@@ -46,13 +53,17 @@ struct ComputeDrift: Equatable, Sendable {
 
     /// Cores as the platform reports them ("4", "1.0"); nil when unreadable.
     static func cores(_ allocated: String) -> Double? {
-        Double(allocated.trimmingCharacters(in: .whitespaces))
+        Double(allocated.trimmingCharacters(in: .whitespaces)).flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
     }
 
     /// 1, 1.5, 1.07 — as few decimals as the value needs; 3.999 is 4, not "4.".
     static func number(_ value: Double) -> String {
-        String(format: "%.2f", value)
-            .replacingOccurrences(of: #"\.?0+$"#, with: "", options: .regularExpression)
+        var text = Substring(String(format: "%.2f", value))
+        if text.contains(".") {
+            while text.hasSuffix("0") { text = text.dropLast() }
+            if text.hasSuffix(".") { text = text.dropLast() }
+        }
+        return text == "-0" ? "0" : String(text)
     }
 }
 

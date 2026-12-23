@@ -29,7 +29,7 @@ struct ArrivingNoteTool<Wrapped: AITool>: AITool {
         case .data(let data):
             guard var object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return result }
             object["arriving"] = words
-            return (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])).map { .data($0) } ?? result
+            return (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])).map { .data($0) } ?? result
         case .failed(.unknownTarget(let why)):
             return .failed(.unknownTarget("\(why). \(words)"))
         default:

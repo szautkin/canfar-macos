@@ -102,7 +102,8 @@ extension AppState {
             result: { [weak self] request in
                 guard let self else { throw ProposalApplyError.backendError("app state gone") }
                 let (deployer, user) = await MainActor.run { (self.analyses.canfar.deployer, self.username) }
-                guard let deployer, !user.isEmpty else { throw ProposalApplyError.backendError("Sign in to CANFAR first.") }
+                guard !user.isEmpty else { throw ProposalApplyError.backendError("Sign in to CANFAR first.") }
+                guard let deployer else { throw ProposalApplyError.backendError("This build has no analysis package.") }
                 do { try await deployer.remove(user, version: request.version) } catch {
                     throw ProposalApplyError.backendError(Problem(error).message)
                 }

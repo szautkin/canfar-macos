@@ -44,8 +44,7 @@ struct AnalysisResultOf: View {
     static func names(_ run: AnalysisRun, in viewer: SpecViewerModel) -> [String] {
         let open = AnalysisDescriptor.DataKind.allCases.flatMap { AppState.openSources(of: $0, in: viewer) }
         return run.inputs.map { input in
-            (open.first { $0.identity == input.identity && $0.choice == input.choice } ?? open.first { $0.identity == input.identity })?.said
-                ?? input.name
+            AnalysisRunLoading.source(of: input, among: open)?.said ?? input.name
         }
     }
 
@@ -64,8 +63,16 @@ struct AnalysisResultOf: View {
         return descriptor.parameters.compactMap { parameter -> String? in
             guard let value = changed[parameter.name] else { return nil }
             let said = "\(Analyses.said(parameter.title)) \(Self.value(value, of: parameter))"
-            return parameter.isSpectral && !unit.isEmpty ? "\(said) \(unit)" : said
+            let written = if case .fixed(let fixed) = Self.unit(of: parameter) { fixed } else { parameter.isSpectral ? unit : "" }
+            return written.isEmpty ? said : "\(said) \(written)"
         }.joined(separator: " · ")
+    }
+
+    private static func unit(of parameter: AnalysisParameter) -> AnalysisParameter.Unit {
+        switch parameter.kind {
+        case .number(let unit, _, _), .numbers(let unit, _), .ranges(let unit, _): unit
+        case .integer, .choice, .flag: .none
+        }
     }
 
     static func value(_ value: JSONValue, of parameter: AnalysisParameter) -> String {

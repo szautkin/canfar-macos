@@ -29,8 +29,8 @@ enum RunCodeContract {
     /// and the ceiling agent-requested sizes are clamped to. Resources
     /// are an INSTANCE property — set once at `start_compute` (or the
     /// `run_code` self-launch) and fixed for that instance's lifetime.
-    static let defaultCores = 1
-    static let defaultRam = 1
+    static let defaultCores = AIComputeImage.builtinCores
+    static let defaultRam = AIComputeImage.builtinRam
     static let maxCores = 64
     static let maxRam = 256
 
@@ -45,12 +45,16 @@ enum RunCodeContract {
     }
 
     /// Sanitize a request id for filesystem use. The 9-character set
-    /// `/ : \ ? * < > | "` MUST match the watcher image and Verbinal's
-    /// `ImageManifest.sanitize` byte-for-byte, or id-derived filenames
-    /// won't agree across the two sides.
+    /// `/ : \ ? * < > | "` MUST match the watcher image byte-for-byte, or
+    /// id-derived filenames won't agree across the two sides.
+    /// `ImageManifest.sanitize` is this one.
     static func sanitize(_ id: String) -> String {
-        let bad: Set<Character> = ["/", ":", "\\", "?", "*", "<", ">", "|", "\""]
-        return String(id.map { bad.contains($0) ? "_" : $0 })
+        String(id.map { character in
+            switch character {
+            case "/", ":", "\\", "?", "*", "<", ">", "|", "\"": "_"
+            default: character
+            }
+        })
     }
     static func inboxPath(id: String) -> String { "\(inboxDir)/\(sanitize(id)).json" }
     static func outPath(id: String) -> String { "\(outDir)/\(sanitize(id)).json" }
@@ -79,6 +83,12 @@ enum RunCodeContract {
         let started_at: String?
         let finished_at: String?
 
+        /// What stands for a result file over `maxResultBytes`.
+        static let tooLarge = ResultFile(
+            id: nil, status: "error", exit_code: nil, stdout: nil, stdout_encoding: nil,
+            stderr: "The result file is larger than the 1 MB Verbinal reads, so its output is not shown here. It is in your storage, in \(RunCodeContract.outDir).",
+            stderr_encoding: nil, duration_ms: nil, truncated: true, started_at: nil, finished_at: nil)
+
         /// The output as text: base64 decoded where the watcher encoded it.
         var decodedStdout: String? { Self.decode(stdout, stdout_encoding) }
         var decodedStderr: String? { Self.decode(stderr, stderr_encoding) }
@@ -99,7 +109,16 @@ enum RunCodeContract {
 
         init(_ data: Data?) {
             guard let data else { self = .absent; return }
-            self = (try? JSONDecoder().decode(ResultFile.self, from: data)).map(Fetched.done) ?? .incomplete
+            let result = try? JSONDecoder().decode(ResultFile.self, from: data)
+            // A result says how it ended: without that it is not the watcher's, or not all of it.
+            if let result, result.status?.isEmpty == false {
+                self = .done(result)
+            } else if result == nil, data.count >= RunCodeContract.maxResultBytes {
+                // Cut off by the read itself: it will never read whole, so it is said, not waited for.
+                self = .done(.tooLarge)
+            } else {
+                self = .incomplete
+            }
         }
     }
 
@@ -124,7 +143,7 @@ enum RunCodeContract {
 
     /// Running or still starting — a session to reuse, not to launch beside.
     static func isLive(_ status: String) -> Bool {
-        ["running", "pending"].contains(status.lowercased())
+        ["running", "pending"].contains(status.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
     }
 }
 

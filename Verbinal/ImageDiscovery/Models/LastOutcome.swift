@@ -56,19 +56,19 @@ enum LastOutcome: Codable, Equatable, Sendable {
         case cancelled = "cancelled"
         /// Anything else.
         case unknown = "unknown"
+
+        /// A category a newer version wrote reads as `.unknown`, and the
+        /// record is kept.
+        init(from decoder: Decoder) throws {
+            let raw = try decoder.singleValueContainer().decode(String.self)
+            self = FailureCategory(rawValue: raw) ?? .unknown
+        }
     }
 
     var imageID: String {
         switch self {
         case .success(let m): return m.imageID
         case .failure(let id, _, _, _, _): return id
-        }
-    }
-
-    var attemptedAt: Date {
-        switch self {
-        case .success(let m): return m.capturedAt
-        case .failure(_, _, _, let date, _): return date
         }
     }
 

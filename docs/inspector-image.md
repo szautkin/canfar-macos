@@ -41,7 +41,8 @@ it as a Skaha headless job; missing tools cause the probe to fail silently
 | **`bash` ≥ 4.0**             | Inspector script is a bash heredoc.                 | `bash --version`               |
 | **`python3` ≥ 3.7**          | JSON transformer (syft SBOM → ImageManifest).       | `python3 -V`                   |
 | **`curl` or `wget`**         | Downloads the `syft` static binary at runtime.      | `command -v curl wget`         |
-| **Outbound HTTPS to GitHub** | Fetches `raw.githubusercontent.com/anchore/syft/`.  | `curl -I https://raw.githubusercontent.com/anchore/syft/main/install.sh` |
+| **`sha256sum`, `tar` with gzip** | Checks the `syft` archive against the checksum in the script, then unpacks it. | `command -v sha256sum tar` |
+| **Outbound HTTPS to GitHub** | Fetches one `syft` release from `github.com/anchore/syft/releases/`. | `curl -IL https://github.com/anchore/syft/releases/download/v1.58.0/syft_1.58.0_checksums.txt` |
 | **Outbound HTTPS to target registries** | `syft` reads remote registry manifests. | `curl -I https://images.canfar.net/v2/` |
 | **`mv`, `mktemp`, `tr`, `head`, `sed`** | Standard POSIX file plumbing. | `command -v mv mktemp tr head sed` |
 | **Skaha `headless` type**    | Image must be registered as headless-launchable on Skaha. | List in `list_session_images.type = headless` |
@@ -91,11 +92,16 @@ RUN apt-get update \
         python3 \
  && rm -rf /var/lib/apt/lists/*
 
-# Pre-install syft so the inspector script's curl|sh step is a no-op.
+# Pre-install syft so the inspector script has nothing to download.
 # Pinning the version means probes are reproducible — bump deliberately.
+# The checksum is the release's own, from its syft_<version>_checksums.txt.
 ARG SYFT_VERSION=1.18.1
-RUN curl -sSfL https://raw.githubusercontent.com/anchore/syft/main/install.sh \
-        | sh -s -- -b /usr/local/bin v${SYFT_VERSION} \
+ARG SYFT_SHA256=066c251652221e4d44fcc4d115ce3df33a91769da38c830a8533199db2f65aab
+RUN curl -sSfL -o /tmp/syft.tar.gz \
+        https://github.com/anchore/syft/releases/download/v${SYFT_VERSION}/syft_${SYFT_VERSION}_linux_amd64.tar.gz \
+ && echo "${SYFT_SHA256}  /tmp/syft.tar.gz" | sha256sum -c - \
+ && tar -xzf /tmp/syft.tar.gz -C /usr/local/bin syft \
+ && rm /tmp/syft.tar.gz \
  && syft --version
 
 # Skaha launches headless jobs as the user (uid mapped from CADC SSO),
@@ -136,7 +142,7 @@ After pushing and tagging the image as headless on Skaha:
 
 ## 7. Update / maintenance
 
-- Bump `SYFT_VERSION` in the Dockerfile when [Anchore releases a major version](https://github.com/anchore/syft/releases). Verbinal pins to v3 of the syft JSON schema; v4+ may need an inspector script update.
+- Bump `SYFT_VERSION` with its `SYFT_SHA256`, in the Dockerfile and in `InspectorScript.swift` (the release it installs when the image has no `syft`), when [Anchore releases a major version](https://github.com/anchore/syft/releases). Verbinal pins to v3 of the syft JSON schema; v4+ may need an inspector script update.
 - Rebuild + push with a new pinned tag (`1.0.1`, `1.1.0`, etc.). Don't reuse `:latest` — Verbinal's manifest cache uses the tag for content-hash invalidation.
 - The CANFAR admin team needs to re-tag the new version as headless. The old one keeps working until its tag is removed from the catalog.
 
@@ -146,7 +152,7 @@ After pushing and tagging the image as headless on Skaha:
 | ------------------------------------------------ | --------------------------------------------------------- |
 | Probe submits, then job stays Pending 15+ min    | Image isn't tagged headless on Skaha, or the cluster is busy. Check `list_session_images` includes your tag with `headless` in `types`. |
 | Probe completes but manifest has `probeNotes: "syft scan returned no recognisable packages"` | The target image was pulled and scanned, but has no recognisable packages (rare — minimal scratch images). |
-| Probe fails with `syft missing; minimal manifest written` | `curl`/`wget` couldn't reach `raw.githubusercontent.com`. Pre-install syft (recommended in §3). |
+| Probe fails with `syft missing; minimal manifest written` | `curl`/`wget` couldn't reach `github.com`, or the download did not match the checksum in the script (`probeNotes` says which). Pre-install syft (recommended in §3). |
 | Probe fails with `python3 not found` | Image lacks python3. Add `python3` to the apt install list. |
 | Probe completes but the manifest is empty / all zero-length lists | The transformer ran but syft's JSON was empty. Check inspector image's outbound HTTPS to the *target* image's registry — corporate proxies often block by registry hostname. |
 | Recurring HTTP 400 "unknown or private image" at submit | Either (a) the inspector image isn't pullable by Skaha for your account → verify registry credentials, or (b) the inspector image isn't tagged headless → ask the admin. |

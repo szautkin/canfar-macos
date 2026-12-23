@@ -123,7 +123,9 @@ struct AnalysisFitChart: View {
         guard sorted.count >= 10, let first = sorted.first, let last = sorted.last else { return nil }
         let low = min(sorted[Int(Double(sorted.count - 1) * 0.02)], including.filter(\.isFinite).min() ?? .infinity)
         let high = max(sorted[Int(Double(sorted.count - 1) * 0.98)], including.filter(\.isFinite).max() ?? -.infinity)
-        let margin = max((high - low) * 0.15, abs(high) * 1e-6, 1e-12)
+        // Relative to the values: a calibrated flux is 1e-17 and smaller.
+        var margin = max((high - low) * 0.15, max(abs(low), abs(high)) * 1e-6)
+        if margin == 0 { margin = 1e-12 }
         let domain = (low - margin)...(high + margin)
         return domain.contains(first) && domain.contains(last) ? nil : domain
     }

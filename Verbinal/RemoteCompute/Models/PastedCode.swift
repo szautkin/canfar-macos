@@ -50,7 +50,7 @@ enum PastedCode {
     static func kinds(in code: String) -> [Kind] {
         var found: Set<Kind> = []
         for scalar in code.unicodeScalars {
-            if let kind = plain[scalar]?.kind { found.insert(kind) }
+            if let kind = plain[scalar]?.kind, found.insert(kind).inserted, found.count == Kind.allCases.count { break }
         }
         return Kind.allCases.filter(found.contains)
     }

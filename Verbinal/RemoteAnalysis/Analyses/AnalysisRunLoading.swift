@@ -17,6 +17,17 @@ enum AnalysisRunLoading {
     /// What of `run` could not come back: its sources no longer open.
     struct Loaded: Equatable {
         let missing: [String]
+
+        /// The missing ones as the person is told of them; nil with none.
+        var message: String? {
+            missing.isEmpty ? nil : String(localized: "Not open, so not in the form: \(missing.joined(separator: ", ")).")
+        }
+    }
+
+    /// `input` among the sources open: the same spectrum of its file, else the file.
+    static func source(of input: AnalysisInput, among open: [AppState.OpenSource]) -> AppState.OpenSource? {
+        open.first { $0.identity == input.identity && (input.choice == nil || $0.choice == input.choice) }
+            ?? open.first { $0.identity == input.identity }
     }
 
     /// Puts `run` in `state`'s Inspector: chosen, its values set, its sources
@@ -46,23 +57,21 @@ enum AnalysisRunLoading {
         guard let descriptor = state.analyses.runner.catalog[analysis] else { return nil }
         let viewer = state.analysisWorkspace
         let open = AppState.openSources(of: descriptor.inputs.data, in: viewer)
-        let found = inputs.compactMap { input in
-            open.first { $0.identity == input.identity && (input.choice == nil || $0.choice == input.choice) }
-                ?? open.first { $0.identity == input.identity }
-        }
+        let found = inputs.compactMap { source(of: $0, among: open) }
         let missing = inputs.filter { input in !found.contains { $0.identity == input.identity } }.map(\.name)
         let single = descriptor.inputs.data == .spectrum && descriptor.inputs.count.upperBound == 1
         if single, let source = found.first {
             viewer.selectedID = source.id
             if let choice = inputs.first?.choice { viewer.choose(choice, of: source.id) }
         }
-        // Selecting clears the band: set it after.
-        if descriptor.inputs.band != .none {
+        // Selecting clears the band: set it after. With none of its sources open, what is
+        // selected is another's, and keeps its own band and ticks.
+        if descriptor.inputs.band != .none, !found.isEmpty {
             viewer.display.band = band.flatMap { band in viewer.shownSpectralUnit.flatMap { band.range(in: $0) } }
         }
-        let kept = unit.flatMap { SpectralUnit.parse($0) ?? SpectralUnit.unit(withID: $0) }
+        let kept = unit.flatMap(SpectralUnit.written)
         let shown = AnalysisSetup.inShownUnit(changed(parameters, of: descriptor), of: descriptor, from: kept, viewer: viewer)
-        state.analyses.inspector.load(shown, ticking: single ? nil : found.map(\.id),
+        state.analyses.inspector.load(shown, ticking: single || found.isEmpty ? nil : found.map(\.id),
                                       band: descriptor.inputs.band == .optional ? band != nil : nil, in: descriptor.id,
                                       unit: viewer.shownSpectralUnit)
         return Loaded(missing: missing)
@@ -72,7 +81,7 @@ enum AnalysisRunLoading {
     /// forms are made from.
     static func setup(_ run: AnalysisRun, of descriptor: AnalysisDescriptor, in viewer: SpecViewerModel) -> AnalysisSetup {
         let open = AppState.openSources(of: descriptor.inputs.data, in: viewer)
-        let sources = run.inputs.compactMap { input in open.first { $0.identity == input.identity } }
+        let sources = run.inputs.compactMap { source(of: $0, among: open) }
         return AnalysisSetup(descriptor: descriptor, sources: sources, band: run.band,
                              parameters: changed(run.parameters, of: descriptor), parametersUnit: run.parametersUnit)
     }
@@ -87,20 +96,14 @@ enum AnalysisRunLoading {
     /// sources by identity (the one key rule takes them), its band, the
     /// values that differ from their defaults.
     static func toolCall(_ run: AnalysisRun, of descriptor: AnalysisDescriptor, in viewer: SpecViewerModel) -> AnalysisToolCall {
-        // In the unit shown, as a tool takes them (plan 68 D2).
-        let kept = run.spectralParametersUnit.flatMap { SpectralUnit.parse($0) ?? SpectralUnit.unit(withID: $0) }
-        var arguments = AnalysisSetup.inShownUnit(changed(run.parameters, of: descriptor), of: descriptor, from: kept, viewer: viewer)
-        if descriptor.inputs.data == .spectrum, descriptor.inputs.count.upperBound == 1 {
-            if let source = run.inputs.first { arguments["source"] = .string(source.identity) }
-        } else {
-            arguments["sources"] = .array(run.inputs.map { .string($0.identity) })
-        }
-        if let band = run.band { arguments["band"] = AnalysisSetup.toolBand(band, in: viewer) }
+        let arguments = AnalysisSetup.toolArguments(changed(run.parameters, of: descriptor), of: descriptor,
+                                                    from: run.spectralParametersUnit.flatMap(SpectralUnit.written),
+                                                    sources: run.inputs.map(\.identity), band: run.band, viewer: viewer)
         return AnalysisToolCall(tool: descriptor.id, arguments: arguments,
                                 unit: AnalysisToolCall.unit(of: arguments, descriptor, in: viewer))
     }
 }
 
-private extension Array {
+extension Array {
     subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }

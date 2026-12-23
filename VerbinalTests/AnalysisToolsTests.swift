@@ -126,8 +126,11 @@ final class AnalysisToolsTests: XCTestCase {
         }
 
         viewer.selectedID = co.id
-        XCTAssertEqual(AnalysisInspector.refused(redshift, state), unreached, "the form says it under Run, which waits")
-        XCTAssertNil(AnalysisInspector.refused(fit, state))
+        func refused(_ analysis: AnalysisDescriptor) -> String? {
+            AnalysisInspector.refused(AnalysisInspector.setup(analysis, state), in: state.analyses.inspector)
+        }
+        XCTAssertEqual(refused(redshift), unreached, "the form says it under Run, which waits")
+        XCTAssertNil(refused(fit))
     }
 
     /// Plan 67 D3 (the person, 2026-11-13): "enable Run button only after user

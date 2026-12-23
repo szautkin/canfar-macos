@@ -31,18 +31,19 @@ struct MatchingImagesPane: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
 
-            if model.filteredImagesByProject.isEmpty {
+            let groups = model.filteredImagesByProject
+            if groups.isEmpty {
                 emptyState
             } else {
-                imageList
+                imageList(groups)
             }
         }
     }
 
     @ViewBuilder
-    private var imageList: some View {
+    private func imageList(_ groups: [(project: String, images: [ParsedImage])]) -> some View {
         List(selection: $model.selectedImageID) {
-            ForEach(model.filteredImagesByProject, id: \.project) { group in
+            ForEach(groups, id: \.project) { group in
                 Section(group.project) {
                     ForEach(group.images, id: \.id) { image in
                         row(image)
@@ -72,7 +73,7 @@ struct MatchingImagesPane: View {
             Spacer()
             staleBadge(state: state)
             statusIndicator(state: state)
-            copyErrorButton(imageID: image.id, state: state)
+            copyErrorButton(state: state)
             viewDetailsButton(imageID: image.id, state: state)
             viewLogsButton(state: state)
             dismissErrorButton(imageID: image.id, state: state)
@@ -96,7 +97,6 @@ struct MatchingImagesPane: View {
                 .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
                 .contentTransition(.symbolEffect(.replace))
         }
-        .accessibilityLabel(Text("Select this image"))
         .buttonStyle(.borderless)
         .help(isSelected ? "Selected — click \"Use this image\" or press Return" : "Select this image")
         .accessibilityLabel(isSelected ? "Selected" : "Select \(imageID)")
@@ -178,10 +178,7 @@ struct MatchingImagesPane: View {
     /// pasteboard so the user can paste it into a CADC ticket / chat
     /// without round-tripping through the detail sheet.
     @ViewBuilder
-    private func copyErrorButton(
-        imageID: String,
-        state: ImageDiscoveryModel.RowState
-    ) -> some View {
+    private func copyErrorButton(state: ImageDiscoveryModel.RowState) -> some View {
         if case .failed(let msg, _, _) = state {
             CopyErrorButton(message: msg)
         }
@@ -303,22 +300,25 @@ struct MatchingImagesPane: View {
             // picky-astronomer user knows whether they're
             // looking at fresh data or a 3-week-old cache.
             HStack(spacing: 6) {
-                Text(manifest.osFamily == "unknown" ? "—" : "\(manifest.osFamily) \(manifest.osVersion)")
+                Text(osLine(manifest))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                 Text("•")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
-                Text("\(packageCount(manifest)) packages")
+                Text("\(manifest.totalPackageCount) packages")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                 Text("•")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
-                Text(ImageDiscoveryModel.timeAgo(manifest.capturedAt))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .help("Probed \(manifest.capturedAt.formatted(date: .abbreviated, time: .shortened))")
+                // Ticks while the sheet stays open.
+                TimelineView(.periodic(from: .now, by: 30)) { _ in
+                    Text(ImageDiscoveryModel.timeAgo(manifest.capturedAt))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                .help("Probed \(manifest.capturedAt.formatted(date: .abbreviated, time: .shortened))")
             }
             .lineLimit(1)
         case .failed(let msg, let attemptedAt, _):
@@ -327,7 +327,9 @@ struct MatchingImagesPane: View {
             // in background" at a glance), full message on
             // line 2 truncated to 2 lines max.
             VStack(alignment: .leading, spacing: 1) {
-                failureChip(imageID: image.id, attemptedAt: attemptedAt)
+                TimelineView(.periodic(from: .now, by: 30)) { _ in
+                    failureChip(imageID: image.id, attemptedAt: attemptedAt)
+                }
                 Text(msg)
                     .font(.caption2)
                     .foregroundStyle(.orange)
@@ -425,9 +427,9 @@ struct MatchingImagesPane: View {
         }
     }
 
-    private func packageCount(_ m: ImageManifest) -> Int {
-        m.dpkgPackages.count + m.rpmPackages.count + m.apkPackages.count +
-        m.pythonPackages.count + m.rPackages.count
+    private func osLine(_ manifest: ImageManifest) -> String {
+        if manifest.osFamily == "unknown" { return "—" }
+        return manifest.osVersion == "unknown" ? manifest.osFamily : "\(manifest.osFamily) \(manifest.osVersion)"
     }
 
     @ViewBuilder
@@ -440,7 +442,7 @@ struct MatchingImagesPane: View {
             Text("No images match the current filters")
                 .font(.callout)
                 .foregroundStyle(.secondary)
-            if !model.query.isEmpty {
+            if !model.query.isEmpty || model.typeFilter != nil || !model.imageSearchText.isEmpty {
                 Text("Try removing some constraints.")
                     .font(.caption)
                     .foregroundStyle(.tertiary)

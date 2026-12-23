@@ -71,7 +71,6 @@ final class ImageDiscoveryModelInFlightSubscriptionTests: XCTestCase {
             username: "testuser",
             probeJobTimeout: 5.0,
             pollInterval: 0.01,
-            maxConcurrentProbes: 5,
             imageTypesLookup: { _ in ["headless"] }
         )
         return (coord, headless, vospace)

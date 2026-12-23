@@ -1,0 +1,395 @@
+{
+ "batch": "P6-B01",
+ "findings": [
+  {
+   "id": "NR-P6-014",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/CanfarImages/ViewModels/CanfarImagesModel.swift",
+   "title": "Popular tab destroys its recency ordering via unconditional alphabetical sort",
+   "status": "fixed",
+   "note": "Popular rows are no longer re-sorted.",
+   "tests": [
+    "ImageCacheAndCardTests.testPopularKeepsRecentOrderAndAnImageListedTwiceIsFine"
+   ]
+  },
+  {
+   "id": "NR-P6-015",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/CanfarImages/ViewModels/CanfarImagesModel.swift",
+   "title": "Fatal Dictionary(uniqueKeysWithValues:) crash if catalogue contains duplicate image IDs",
+   "status": "fixed",
+   "note": "uniquingKeysWith instead of the trapping initialiser.",
+   "tests": [
+    "ImageCacheAndCardTests.testPopularKeepsRecentOrderAndAnImageListedTwiceIsFine"
+   ]
+  },
+  {
+   "id": "NR-P6-016",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/ImageDiscovery/Cache/JSONManifestStore.swift",
+   "title": "clear() swallows disk deletion errors with try? and invalidate()/clear() mutate memory before disk",
+   "status": "fixed",
+   "note": "Files are removed before memory forgets; clear() keeps what it could not delete and throws the first error.",
+   "tests": [
+    "ImageCacheAndCardTests.testARecordThatCannotBeDeletedIsStillKnown"
+   ]
+  },
+  {
+   "id": "NR-P6-017",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/ImageDiscovery/Cache/JSONManifestStore.swift",
+   "title": "searchPartial traps with precondition failure if limit < 0",
+   "status": "fixed",
+   "note": "searchPartial answers nothing for a limit of zero or less (added by the lead: the first record described another finding).",
+   "tests": [
+    "ImageCacheAndCardTests.testNoRoomForNearMissesIsNone"
+   ]
+  },
+  {
+   "id": "NR-P6-018",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/ImageDiscovery/Cache/JSONManifestStore.swift",
+   "title": "ensureHydrated() sets hydrated = true before directory creation/listing succeeds",
+   "status": "fixed",
+   "note": "hydrated is set only after the folder was made and listed.",
+   "tests": [
+    "ImageCacheAndCardTests.testAFolderThatCouldNotBeReadIsReadAgain"
+   ]
+  },
+  {
+   "id": "NR-P6-019",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/ImageDiscovery/MCP/ImageDiscoveryAgentTools.swift",
+   "title": "allDiscovered leaks failed probes and contradicts coverage.discovered contract",
+   "status": "fixed",
+   "note": "allDiscovered and coverage use images with a manifest; failed ones stay out of candidatesToProbe. One existing test was corrected: its stub answered an empty query with fewer manifests than it said were probed.",
+   "tests": [
+    "ImageCacheAndCardTests.testAFailedProbeIsNeitherDiscoveredNorACandidate"
+   ]
+  },
+  {
+   "id": "NR-P6-020",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/ImageDiscovery/MCP/ImageDiscoveryAgentTools.swift",
+   "title": "partialMatches truncates to top 5 BEFORE applying type filter, dropping valid near-misses",
+   "status": "fixed",
+   "note": "With a type filter every near miss is ranked, filtered, then cut to 5.",
+   "tests": [
+    "ImageCacheAndCardTests.testATypeFilterRanksNearMissesOfThatType"
+   ]
+  },
+  {
+   "id": "NR-P6-021",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/ImageDiscovery/Models/ImageManifest.swift",
+   "title": "Lossy ImageManifest.sanitize causes filename collisions, hidden-file skips, ENAMETOOLONG, and DRY duplication",
+   "status": "partial",
+   "note": "Local cache: a name another image holds, or over 200 bytes, gets a hash suffix (plain names unchanged, so old files and old versions still read); hidden names are prefixed. The VOSpace manifest path still uses sanitize(), shared with both probe scripts and the storage sync: changing it changes the remote layout.",
+   "tests": [
+    "ImageCacheAndCardTests.testImagesWhoseNamesSanitizeAlikeKeepBothRecords"
+   ]
+  },
+  {
+   "id": "NR-P6-115",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/CanfarImages/ViewModels/CanfarImagesModel.swift",
+   "title": "N-hop sequential actor loop, re-entrancy race, and full-manifest retention in CanfarImagesModel",
+   "status": "fixed",
+   "note": "One allOutcomes() hop instead of one per image, and an older read that lands late is dropped. Manifests are still held whole (values sharing the cache's storage)."
+  },
+  {
+   "id": "NR-P6-116",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/ImageDiscovery/MCP/ImageDiscoveryParityTools.swift",
+   "title": "TOCTOU race in ClearProbeFailuresApplier can delete a freshly succeeded manifest",
+   "status": "fixed",
+   "note": "The applier calls coordinator.clearFailure, which removes only a failure in one store turn.",
+   "tests": [
+    "ImageCacheAndCardTests.testClearFailureLeavesAListAlone"
+   ]
+  },
+  {
+   "id": "NR-P6-158",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/CanfarImages/ViewModels/CanfarImagesModel.swift",
+   "title": "Stale snapshots on MCP/launch updates and early return hides local added images on catalogue error",
+   "status": "fixed",
+   "note": "A failed fetch still merges added images and reads the cache; defaults and recents are computed from their observable stores; the card follows the coordinator's new cacheChanges() stream, so assistant clears and probes show."
+  },
+  {
+   "id": "NR-P6-159",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/ImageDiscovery/Cache/ManifestStore.swift",
+   "title": "ManifestStore lacks batch read and atomic clearFailure primitives, forcing N-hop loops and TOCTOU",
+   "status": "fixed",
+   "note": "allOutcomes() and clearFailure(imageID:) on ManifestStore and the coordinator; callers use them.",
+   "tests": [
+    "ImageCacheAndCardTests.testClearFailureLeavesAListAlone"
+   ]
+  },
+  {
+   "id": "NR-P6-160",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/ImageDiscovery/MCP/ImagePackageTools.swift",
+   "title": "Inconsistent MCP parameter naming (imageID vs image), empty-vs-nil OS field, and pre-auth misreporting",
+   "status": "partial",
+   "note": "describe_image leaves `os` out when unknown; search_packages before sign-in is authRequired. The argument stays `imageID`: tool arguments are not renamed."
+  },
+  {
+   "id": "NR-P6-161",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/ImageDiscovery/Models/ImageDiscoveryError.swift",
+   "title": "ImageDiscoveryError.displayMessage leaks MCP tool name into GUI and mishandles empty reason",
+   "status": "fixed",
+   "note": "The message points at View Logs; the discover applier adds the get_probe_logs hint; a blank reason counts as none."
+  },
+  {
+   "id": "NR-P6-172",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/CanfarImages/ViewModels/CanfarImagesModel.swift",
+   "title": "isUserDefault conflates system fallback images with user-starred defaults",
+   "status": "fixed",
+   "note": "The star is the person's own default only; the Default tab keeps the fallbacks.",
+   "tests": [
+    "ImageCacheAndCardTests.testPopularKeepsRecentOrderAndAnImageListedTwiceIsFine"
+   ]
+  },
+  {
+   "id": "NR-P6-173",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/ImageDiscovery/MCP/AppState+ImageDiscoveryTools.swift",
+   "title": "Silent swallowing of catalogueImages() failure causes misleading zero-match results",
+   "status": "fixed",
+   "note": "The catalogue closure throws; the tool answers from probed images and says so in a new optional `note`.",
+   "tests": [
+    "ImageCacheAndCardTests.testAnImageListThatCannotBeReadIsSaid"
+   ]
+  },
+  {
+   "id": "NR-P6-174",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/ImageDiscovery/MCP/AppState+ImageDiscoveryTools.swift",
+   "title": "makeGetProbeLogsTool discards Kubernetes events if container logs endpoint fails",
+   "status": "fixed",
+   "note": "GetProbeLogsTool.combine gives whichever stream came, with a note in the other; throws only when both fail (404 path unchanged).",
+   "tests": [
+    "ImageCacheAndCardTests.testOneProbeStreamIsAnsweredWhenTheOtherFails"
+   ]
+  },
+  {
+   "id": "NR-P6-175",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/ImageDiscovery/MCP/ArrivingNoteTool.swift",
+   "title": "ArrivingNoteTool re-serializes JSON without .withoutEscapingSlashes, mangling all image IDs",
+   "status": "fixed",
+   "note": "Added .withoutEscapingSlashes to the re-encoding."
+  },
+  {
+   "id": "NR-P6-176",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/ImageDiscovery/MCP/ImageDiscoveryAgentTools.swift",
+   "title": "DiscoverImagePackagesTool.plan does not trim or reject whitespace-only image IDs",
+   "status": "fixed",
+   "note": "Image is trimmed; empty is invalidArgument.",
+   "tests": [
+    "ImageCacheAndCardTests.testAnEmptyImageIsRefused"
+   ]
+  },
+  {
+   "id": "NR-P6-177",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/ImageDiscovery/MCP/ImageDiscoveryParityTools.swift",
+   "title": "Missing empty/whitespace validation and trimming in GetProbeLogsTool, GetImageManifestTool, and ClearProbeFailuresTool",
+   "status": "fixed",
+   "note": "jobID and image are trimmed and refused when empty, minLength 1 added; an empty image no longer can mean 'clear all'.",
+   "tests": [
+    "ImageCacheAndCardTests.testAnEmptyImageIsRefused"
+   ]
+  },
+  {
+   "id": "NR-P6-246",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/CanfarImages/Views/CanfarImagesView.swift",
+   "title": "Unstructured Task in .onChange allows overlapping refreshes and leaks past view teardown",
+   "status": "already-ok",
+   "note": "reload() guards on phase.isWorking, and a late cache read is now dropped (NR-P6-115). Cancelling a button's reload on disappear would lose the load; .task(id:) would also run on appear."
+  },
+  {
+   "id": "NR-P6-256",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/CanfarImages/ViewModels/CanfarImagesModel.swift",
+   "title": "Copy-pasted duplication of SessionLaunchModel.defaultImageNames",
+   "status": "fixed",
+   "note": "SessionLaunchModel.defaultImageNames is internal; the copy is gone."
+  },
+  {
+   "id": "NR-P6-268",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/CanfarImages/Models/CanfarImageRow.swift",
+   "title": "Deep O(P) equality over full ImageManifest in CanfarImageRow.==",
+   "status": "fixed",
+   "note": "== now compares label, types and project, which ParsedImage.== ignores. Manifest compare kept: the arrays share storage with the cache, so Array == returns at the identical-buffer check."
+  },
+  {
+   "id": "NR-P6-269",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/CanfarImages/ViewModels/CanfarImagesModel.swift",
+   "title": "Repeated multi-pass recomputation and O(N x R) linear contains per SwiftUI render",
+   "status": "fixed",
+   "note": "filteredRows reads the tab's images once and looks recents and default up once. Tab counts stay computed (a few thousand comparisons; no cache to go stale)."
+  },
+  {
+   "id": "NR-P6-270",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/CanfarImages/Views/CanfarImagesView.swift",
+   "title": "Eager VStack instead of LazyVStack inside bounded 220pt ScrollView",
+   "status": "by-design",
+   "note": "Rows are eager so list_ui_targets and select_ui reach every entry (AGENTS.md: 'names everything on screen, and the entries of every list'; pointableItem is an accessibility element, which a LazyVStack does not make offscreen)."
+  },
+  {
+   "id": "NR-P6-271",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/ImageDiscovery/Cache/JSONManifestStore.swift",
+   "title": "Uncached allPackages() full-corpus scan, pretty-printed cache bloat, and synchronous hydration I/O",
+   "status": "partial",
+   "note": "allPackages() is memoised until the cache changes. prettyPrinted kept (the sheet reveals the file to the person) and hydration stays on the actor."
+  },
+  {
+   "id": "NR-P6-272",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/ImageDiscovery/MCP/AppState+ImageDiscoveryTools.swift",
+   "title": "N-hop sequential outcome lookup and per-call ISO8601DateFormatter in makeListProbeFailuresTool",
+   "status": "fixed",
+   "note": "One allOutcomes() hop, sorted by id; Date.formatted(.iso8601)."
+  },
+  {
+   "id": "NR-P6-273",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/ImageDiscovery/MCP/ImageDiscoveryAgentTools.swift",
+   "title": "O(N x M) array contains and un-deduplicated catalogue IDs in candidatesToProbe",
+   "status": "fixed",
+   "note": "Candidates come from the deduplicated set, with set subtraction."
+  },
+  {
+   "id": "NR-P6-274",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/ImageDiscovery/MCP/ImageDiscoveryAgentTools.swift",
+   "title": "Repeated per-call ISO8601DateFormatter() allocations across four ImageDiscovery MCP files",
+   "status": "fixed",
+   "note": "The four ISO8601DateFormatter uses are Date.formatted(.iso8601)."
+  },
+  {
+   "id": "NR-P6-275",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/ImageDiscovery/MCP/ImagePackageTools.swift",
+   "title": "O(K log K) String allocations and nondeterministic case-tie ordering in SearchPackagesTool.matches",
+   "status": "fixed",
+   "note": "Length, then caseInsensitiveCompare, then <."
+  },
+  {
+   "id": "NR-P6-307",
+   "severity": "S4",
+   "category": "ARCH",
+   "file": "Verbinal/ImageDiscovery/Models/LastOutcome.swift",
+   "title": "LastOutcome.FailureCategory lacks forward-compatible .unknown fallback and attemptedAt is unused",
+   "status": "fixed",
+   "note": "An unknown category decodes as .unknown; unused LastOutcome.attemptedAt removed.",
+   "tests": [
+    "ImageCacheAndCardTests.testACategoryANewerVersionWroteKeepsTheRecord"
+   ]
+  },
+  {
+   "id": "NR-P6-309",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/CanfarImages/Views/CanfarImageRowCard.swift",
+   "title": "CanfarImageRowCard renders 'unknown' OS version when osFamily is known",
+   "status": "fixed",
+   "note": "An unknown or empty OS version is left out."
+  },
+  {
+   "id": "NR-P6-310",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/CanfarImages/Views/CanfarImagesView.swift",
+   "title": "Untrimmed searchText check and inconsistent localization in CanfarImagesView.emptyMessage",
+   "status": "fixed",
+   "note": "Trimmed like the filter, and all five messages are localized with French."
+  },
+  {
+   "id": "NR-P6-311",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/ImageDiscovery/Models/ManifestSections.swift",
+   "title": "Sentinel collision between empty env and literal 'system' environment in ManifestSections",
+   "status": "already-ok",
+   "note": "'system' is what the inspector probe itself writes for a python outside conda (InspectorScript.swift:263, `env or \"system\"`), so it must share the section with \"\"."
+  },
+  {
+   "id": "NR-P6-334",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/ImageDiscovery/Cache/ManifestStore.swift",
+   "title": "ManifestStore protocol doc comment is attached to PartialMatch struct",
+   "status": "fixed",
+   "note": "Doc comment moved onto the protocol."
+  },
+  {
+   "id": "NR-P6-335",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/ImageDiscovery/MCP/AppState+ImageDiscoveryTools.swift",
+   "title": "Unused AppKit import in AppState+ImageDiscoveryTools.swift",
+   "status": "fixed",
+   "note": "import AppKit removed."
+  },
+  {
+   "id": "NR-P6-336",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/ImageDiscovery/MCP/ImageDiscoveryParityTools.swift",
+   "title": "ListProbeFailuresTool description contradicts DiscoverImagePackagesTool on force flag",
+   "status": "fixed",
+   "note": "'(force)' removed from list_probe_failures' description."
+  },
+  {
+   "id": "NR-P6-337",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/ImageDiscovery/Models/ImageManifest.swift",
+   "title": "Redundant public modifiers inside internal ImageManifest.Capability and stale env doc comment",
+   "status": "fixed",
+   "note": "public removed; env doc says what each probe writes."
+  }
+ ]
+}

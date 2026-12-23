@@ -72,7 +72,7 @@ struct ComputeAnalysesSection: View {
                 .foregroundStyle(.secondary)
         }
         // Said here, not only at the next run: a check the user site has changed since no longer holds.
-        .task(id: image) {
+        .task(id: "\(appState.username)|\(image)") {
             guard !appState.username.isEmpty, config.isConfigured else { return }
             await analyses.canfar.noteUserSiteChange(on: image, as: appState.username)
         }
@@ -88,6 +88,10 @@ struct ComputeAnalysesSection: View {
         } else if !configured {
             Label("Choose a compute image above for the CANFAR analyses.", systemImage: "shippingbox")
                 .foregroundStyle(.secondary)
+        } else if appState.remoteComputeModel.runner == .silent, let said = appState.remoteComputeModel.snapshot?.runnerSaid {
+            // A session on which no runner answers runs nothing, whatever a check said of its image.
+            Label(said, systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
         } else {
             switch state {
             case .unverified:
@@ -202,11 +206,7 @@ struct ComputeAnalysesSection: View {
         let attempt = verifying.begin()
         let canfar = appState.analyses.canfar
         Task {
-            let result: Result<ComputeEnvReport, any Error>
-            do { result = .success(try await canfar.verify()) } catch let failure as AnalysisFailure {
-                result = .failure(Problem(.other, failure.english, retry: failure.code != "signedOut"))
-            } catch { result = .failure(error) }
-            _ = verifying.finish(attempt, with: result)
+            _ = verifying.finish(attempt, with: await canfar.verified())
         }
     }
 }

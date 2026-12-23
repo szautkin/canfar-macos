@@ -12,9 +12,9 @@ import Foundation
 /// doesn't include `"headless"` and so can't host the in-target
 /// probe (notebook / desktop / carta / firefly / contributed).
 ///
-/// Approach: install `syft` at runtime via its official curl|sh
-/// installer (puts a static binary in `~/.local/bin`), point it at
-/// the target image, parse its JSON SBOM, transform into the same
+/// Approach: when the image has no `syft`, install one release of it,
+/// checked against its checksum (a static binary, in `~/.local/bin`);
+/// point it at the target image, parse its JSON SBOM, transform into the same
 /// `ImageManifest` schema the in-target probe writes. Output lands
 /// at `$HOME/.verbinal/manifests/<sanitized-target-id>.json` —
 /// identical path so the coordinator's existing recovery + cache
@@ -28,14 +28,9 @@ import Foundation
 /// image (syft is deterministic for a given image digest).
 enum InspectorScript {
 
-    // Schema bumped to 2 to match the in-target probe. Inspector-
-    // path manifests emit an empty `capabilities` array — true
-    // behavioural detection (does fitsio import? is photutils
-    // 1.13+?) requires actually running inside the target image,
-    // which the inspector path explicitly doesn't do. Agents
-    // can still see "capabilities: []" and decide whether to
-    // schedule an in-target probe for the capabilities they
-    // care about.
+    // Inspector-path `capabilities` are read from the package list
+    // alone: behaviour (does fitsio import? is there a GPU?) needs the
+    // in-target probe, which runs inside the image.
     static let schemaVersion: Int = 3
 
     /// The content hash every syft manifest carries — how its manifests
@@ -45,13 +40,9 @@ enum InspectorScript {
     /// 12-hex-char identity for the inspector script body. Used to
     /// derive the upload filename — bumping the body auto-busts
     /// any prior upload in VOSpace.
-    static var scriptHash: String {
-        ImageProbeScriptHash.sha256Hex(of: body).prefix(12).lowercased()
-    }
+    static let scriptHash = String(ImageProbeScriptHash.sha256Hex(of: body).prefix(12))
 
-    static var uploadFilename: String {
-        "inspector-\(scriptHash).sh"
-    }
+    static let uploadFilename = "inspector-\(scriptHash).sh"
 
     /// User-overridable default for the headless image that hosts
     /// inspections. UserDefaults key allows the user (or a future
@@ -67,9 +58,10 @@ enum InspectorScript {
 
     /// Resolved inspector image id: UserDefaults override falls
     /// through to the builtin.
-    static func resolvedInspectorImageID() -> String {
-        UserDefaults.standard.string(forKey: inspectorImageDefaultsKey)
-            ?? builtinInspectorImageID
+    static func resolvedInspectorImageID(defaults: UserDefaults = .standard) -> String {
+        let override = defaults.string(forKey: inspectorImageDefaultsKey)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return override.isEmpty ? builtinInspectorImageID : override
     }
 
     /// Inspector script body. Single bash file. Reads target image
@@ -141,6 +133,13 @@ enum InspectorScript {
     }
     trap cleanup EXIT
 
+    json_text() {
+        local text
+        text="$(printf '%s' "$1" | LC_ALL=C tr -cd '\040-\176')"
+        text="${text//\\/\\\\}"
+        printf '%s' "${text//\"/\\\"}"
+    }
+
     # Helper: write a minimal manifest with a `probeNotes` field set
     # to the supplied reason and atomically swap into place. Used by
     # every error branch so the caller always sees structured data.
@@ -148,11 +147,13 @@ enum InspectorScript {
         local reason="$1"
         local now
         now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-        # Escape backslashes and double-quotes for JSON safety.
-        reason="${reason//\\/\\\\}"
-        reason="${reason//\"/\\\"}"
+        # Printable ASCII only (syft colours its errors, and a cut can
+        # split a character), then escape for JSON.
+        reason="$(json_text "$reason")"
+        local image
+        image="$(json_text "$TARGET_IMAGE")"
         cat > "$TMP" <<MINIMAL
-    {"schemaVersion":3,"imageID":"$TARGET_IMAGE","contentHash":"sha256:syft","capturedAt":"$now","osFamily":"unknown","osVersion":"unknown","osRelease":"unknown","kernel":"unknown","dpkgPackages":[],"rpmPackages":[],"apkPackages":[],"pythonPackages":[],"rPackages":[],"condaEnvs":[],"capabilities":[],"pythonVersion":"unknown","shells":[],"probeNotes":"$reason"}
+    {"schemaVersion":3,"imageID":"$image","contentHash":"sha256:syft","capturedAt":"$now","osFamily":"unknown","osVersion":"unknown","osRelease":"unknown","kernel":"unknown","dpkgPackages":[],"rpmPackages":[],"apkPackages":[],"pythonPackages":[],"rPackages":[],"condaEnvs":[],"capabilities":[],"pythonVersion":"unknown","shells":[],"probeNotes":"$reason"}
     MINIMAL
         mv "$TMP" "$OUT"
     }
@@ -163,21 +164,46 @@ enum InspectorScript {
         exit 0
     fi
 
-    # ---- Install syft (binary, ~80MB) into ~/.local/bin if missing.
+    # ---- Install syft (binary, ~90MB) into ~/.local/bin if missing: this
+    # release, its archive checked before anything of it is unpacked. This
+    # container has the person's home, so nothing fetched runs unchecked.
+    # Change the two together (docs/inspector-image.md, 7).
+    SYFT_VERSION="1.58.0"
+    SYFT_SHA256="8bf6b1b9f1cd0b9eaca595f8f4b45f5d2815850a5b0f78d31fac0023772d24e8"
+    SYFT_PROBLEM="inspector image lacks curl/wget or has no network egress"
     SYFT="$(command -v syft || true)"
+    KEPT="$USER_HOME/.local/bin/syft"
+    # An earlier probe's install serves again, when it still runs.
+    if [ -z "$SYFT" ] && [ -x "$KEPT" ] && "$KEPT" version >/dev/null 2>&1; then
+        SYFT="$KEPT"
+    fi
     if [ -z "$SYFT" ]; then
         mkdir -p "$USER_HOME/.local/bin"
-        if command -v curl >/dev/null 2>&1; then
-            curl -sSfL https://raw.githubusercontent.com/anchore/syft/main/install.sh \
-              | sh -s -- -b "$USER_HOME/.local/bin" >&2 2>&1 || true
-        elif command -v wget >/dev/null 2>&1; then
-            wget -qO- https://raw.githubusercontent.com/anchore/syft/main/install.sh \
-              | sh -s -- -b "$USER_HOME/.local/bin" >&2 2>&1 || true
+        # Installed aside, then moved in: probes running together must
+        # never run a half-written binary.
+        STAGING="$(mktemp -d "$USER_HOME/.local/bin/.syft-XXXXXX" 2>/dev/null)"
+        if [ -n "$STAGING" ]; then
+            ARCHIVE="$STAGING/syft.tar.gz"
+            URL="https://github.com/anchore/syft/releases/download/v${SYFT_VERSION}/syft_${SYFT_VERSION}_linux_amd64.tar.gz"
+            if command -v curl >/dev/null 2>&1; then
+                curl -sSfL -o "$ARCHIVE" "$URL" >&2 || rm -f "$ARCHIVE"
+            elif command -v wget >/dev/null 2>&1; then
+                wget -qO "$ARCHIVE" "$URL" >&2 || rm -f "$ARCHIVE"
+            fi
+            if [ -s "$ARCHIVE" ]; then
+                if [ "$(sha256sum "$ARCHIVE" | cut -d' ' -f1)" = "$SYFT_SHA256" ]; then
+                    tar -xzf "$ARCHIVE" -C "$STAGING" syft >&2
+                    [ -x "$STAGING/syft" ] && mv -f "$STAGING/syft" "$KEPT"
+                else
+                    SYFT_PROBLEM="the download is not the release Verbinal knows (its checksum differs)"
+                fi
+            fi
+            rm -rf "$STAGING"
         fi
-        SYFT="$USER_HOME/.local/bin/syft"
+        SYFT="$KEPT"
     fi
     if [ ! -x "$SYFT" ]; then
-        write_minimal "syft installation failed; inspector image lacks curl/wget or has no network egress"
+        write_minimal "syft installation failed; $SYFT_PROBLEM"
         echo "syft missing; minimal manifest written"
         exit 0
     fi
@@ -192,7 +218,7 @@ enum InspectorScript {
     # `python3 - <<'PYEOF'` + pipe collision that fed python its own
     # source as stdin (and silently 0-byte'd every manifest).
     cat > "$TRANSFORMER" <<'PYEOF'
-    import json, sys, os, time
+    import json, sys, os, time, re
 
     target = os.environ["TARGET_IMAGE"]
 
@@ -234,14 +260,22 @@ enum InspectorScript {
     dpkg, rpm_pkgs, apk_pkgs, py_pkgs, r_pkgs = [], [], [], [], []
     conda_env_packages = {}
 
+    # The env a package is in, and that env's prefix; ("", "") outside conda.
     def env_for(locations):
         for loc in locations:
             path = loc.get("path", "") or ""
-            if "/conda/envs/" in path:
-                return path.split("/conda/envs/")[1].split("/")[0]
-            if path.startswith("/opt/conda/") or "/conda-meta/" in path:
-                return "base"
-        return ""
+            if "/envs/" in path:
+                root, rest = path.split("/envs/", 1)
+                env = rest.split("/")[0]
+                if "conda" in root or "mamba" in root or "forge" in root:
+                    return env, f"{root}/envs/{env}"
+            if path.startswith("/opt/conda/"):
+                return "base", "/opt/conda"
+            if "/conda-meta/" in path:
+                return "base", path.split("/conda-meta/")[0]
+        return "", ""
+
+    conda_prefixes = {}
 
     for a in artifacts:
         name = a.get("name") or ""
@@ -256,11 +290,13 @@ enum InspectorScript {
         elif typ in ("apk", "alpine-apk"):
             apk_pkgs.append({"name": name, "version": version})
         elif typ in ("python", "wheel", "egg-info", "python-package"):
-            env = env_for(a.get("locations", []) or [])
+            env, prefix = env_for(a.get("locations", []) or [])
+            if env:
+                conda_prefixes.setdefault(env, prefix)
             py_pkgs.append({
                 "name": name, "version": version,
                 "source": "conda" if env else "pip",
-                "env": env or "system"
+                "env": env
             })
             if env:
                 conda_env_packages.setdefault(env, []).append({
@@ -271,7 +307,7 @@ enum InspectorScript {
             r_pkgs.append({"name": name, "version": version})
 
     conda_envs = [
-        {"name": env, "prefix": "/opt/conda" if env == "base" else f"/opt/conda/envs/{env}",
+        {"name": env, "prefix": conda_prefixes[env],
          "packages": pkgs}
         for env, pkgs in sorted(conda_env_packages.items())
     ]
@@ -294,15 +330,12 @@ enum InspectorScript {
     py_names = {p["name"].lower() for p in py_pkgs}
     if "fitsio" in py_names:
         capabilities.append("fitsio")
-    if "photutils" in py_names:
-        ver = next((p["version"] for p in py_pkgs
-                    if p["name"].lower() == "photutils"), "")
-        try:
-            major, minor, *_ = (int(x) for x in ver.split(".")[:2])
-            if (major, minor) >= (1, 13):
-                capabilities.append("photutils-iterative-psf")
-        except Exception:
-            pass
+    # Any env's photutils will do; "1.13rc1" is 1.13 too.
+    for p in py_pkgs:
+        found = re.match(r"(\d+)\.(\d+)", p["version"]) if p["name"].lower() == "photutils" else None
+        if found and (int(found.group(1)), int(found.group(2))) >= (1, 13):
+            capabilities.append("photutils-iterative-psf")
+            break
     if py_pkgs:
         capabilities.append("python3")
     if conda_envs:

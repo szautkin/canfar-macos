@@ -97,9 +97,16 @@ enum ComputeEnvTools {
                          note: name == "checking" ? "A check is running."
                              : "Not checked yet: verify_compute_env checks it, and the first CANFAR analysis checks it in its own request.")
         }
-        let wrong = report.knownAnswers.filter { $0.status == .wrong || $0.status == .error }.map(\.name)
+        let wrong = report.knownAnswers.filter(\.isWrong).map(\.name)
+        let note = if name == "checking" {
+            "A check is running: what is here is from the one before."
+        } else if let stale {
+            "Checked, but it may no longer hold (\(stale)): the next CANFAR analysis checks again, or verify_compute_env now."
+        } else {
+            "Checked on the session: each package's status, where it came from (image, verbinal or userSite), and the known answers."
+        }
         return Output(
-            image: image, state: name, stale: stale, verifiedAt: ISO8601DateFormatter().string(from: report.verifiedAt),
+            image: image, state: name, stale: stale, verifiedAt: report.verifiedAt.formatted(.iso8601),
             source: report.source.rawValue, package: report.package, python: report.python,
             requirements: report.requirements.map {
                 .init(name: $0.name, minimum: $0.minimum, status: $0.status.rawValue, version: $0.version,
@@ -109,12 +116,10 @@ enum ComputeEnvTools {
             linearAlgebra: report.linearAlgebra, projectWritable: report.projectWritable,
             proxyCertificate: report.proxyCertificate, dataReachable: report.dataReachable,
             cores: report.cores, memoryGB: report.memoryBytes.map { Double($0) / 1_073_741_824 },
-            analyses: rows,
-            note: stale.map { "Checked, but it may no longer hold (\($0)): the next CANFAR analysis checks again, or verify_compute_env now." }
-                ?? "Checked on the session: each package's status, where it came from (image, verbinal or userSite), and the known answers.")
+            analyses: rows, note: note)
     }
 
-    private static func empty(_ state: String, image: String?, analyses: [Output.Analysis], note: String) -> Output {
+    static func empty(_ state: String, image: String?, analyses: [Output.Analysis], note: String) -> Output {
         Output(image: image, state: state, stale: nil, verifiedAt: nil, source: nil, package: nil, python: nil,
                requirements: nil, knownAnswers: nil, linearAlgebra: nil, projectWritable: nil, proxyCertificate: nil,
                dataReachable: nil, cores: nil, memoryGB: nil, analyses: analyses, note: note)
@@ -176,7 +181,7 @@ struct VerifyComputeEnvTool: JSONWriteTool {
 extension AppState {
     func makeComputeEnvTools() -> [any AITool] {
         makeAnalysisPackageTools() + [makeSuggestAnalysisImagesTool(), GetComputeEnvTool { [weak self] in
-            guard let self else { return ComputeEnvTools.Output(image: nil, state: "signedOut", stale: nil, verifiedAt: nil, source: nil, package: nil, python: nil, requirements: nil, knownAnswers: nil, linearAlgebra: nil, projectWritable: nil, proxyCertificate: nil, dataReachable: nil, cores: nil, memoryGB: nil, analyses: [], note: "") }
+            guard let self else { return ComputeEnvTools.empty("signedOut", image: nil, analyses: [], note: "") }
             return await self.computeEnvOutput()
         },
          VerifyComputeEnvTool { [weak self] in
@@ -241,10 +246,11 @@ extension AppState {
         case .stale(_, let why):
             return "unverified: checked, but it may no longer hold (\(why.rawValue)); the next CANFAR analysis checks again"
         case .verified(let report):
+            // The one rule of what blocks an analysis, as the chip and the other tools read it.
             let blocked = analyses.runner.catalog.all.compactMap { descriptor -> String? in
-                guard descriptor.engine.kind == .canfar else { return nil }
-                let unusable = report.unusable(descriptor.engine.needs)
-                return unusable.isEmpty ? nil : "\(descriptor.id) needs \(unusable.joined(separator: ", "))"
+                guard descriptor.engine.kind == .canfar, let block = report.block(of: descriptor) else { return nil }
+                if case .needs(let names) = block { return "\(descriptor.id) needs \(names.joined(separator: ", "))" }
+                return "\(descriptor.id): \(block.english)"
             }
             return blocked.isEmpty ? "ready" : "blocked: " + blocked.joined(separator: "; ")
         }

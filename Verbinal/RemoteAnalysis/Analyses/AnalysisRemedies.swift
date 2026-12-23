@@ -50,8 +50,11 @@ enum AnalysisRemedies {
             // The whole spectrum by the band row's choice; the band stays selected on the plot (plan 59 2.8).
             model.setUsesBand(false, in: descriptor.id)
         case .band(let band):
-            if let unit = viewer.shownSpectralUnit, let range = band.range(in: unit) { viewer.display.band = range }
-            model.setUsesBand(true, in: descriptor.id)
+            // One that cannot be shown is not run on whatever band is selected instead.
+            if let unit = viewer.shownSpectralUnit, let range = band.range(in: unit) {
+                viewer.display.band = range
+                model.setUsesBand(true, in: descriptor.id)
+            }
         }
         for change in remedy.facts ?? [] {
             if let id = viewer.sourceID(identity: change.source) { viewer.say(change.facts, of: id) }
@@ -59,8 +62,9 @@ enum AnalysisRemedies {
         if let left = remedy.leaveOut, !left.isEmpty {
             let open = AppState.openSources(of: descriptor.inputs.data, in: viewer)
             let most = descriptor.inputs.count.upperBound
+            let defaults = AnalysisInspector.defaultSources(for: descriptor, in: viewer)
             for source in open where left.contains(source.identity) {
-                model.tick(source.id, false, in: descriptor.id, among: open.map(\.id), upTo: most)
+                model.tick(source.id, false, in: descriptor.id, among: open.map(\.id), upTo: most, defaults: defaults)
             }
         }
         model.chosen = descriptor.id
@@ -91,9 +95,15 @@ enum AnalysisRemedies {
             let kept = setup.sources.filter { !left.contains($0.identity) }.map { JSONValue.string($0.id.uuidString) }
             arguments["sources"] = .array(kept)
         }
-        calls.append(AnalysisToolCall(tool: setup.descriptor.id, arguments: arguments))
+        calls.append(AnalysisToolCall(tool: setup.descriptor.id, arguments: arguments,
+                                      unit: AnalysisToolCall.unit(of: arguments, setup.descriptor, in: viewer)))
         return calls
     }
+}
+
+extension SpectralUnit {
+    /// A unit as a run keeps it: by its name, or by its id.
+    static func written(_ text: String) -> SpectralUnit? { parse(text) ?? unit(withID: text) }
 }
 
 extension AnalysisSetup {
@@ -102,15 +112,23 @@ extension AnalysisSetup {
     /// was set — "Change and run again" and every remedy's tool form.
     @MainActor
     func toolArguments(in viewer: SpecViewerModel) -> [String: JSONValue] {
+        Self.toolArguments(parameters, of: descriptor, from: parametersSpectralUnit ?? viewer.runSpectralUnit,
+                           sources: sources.map(\.id.uuidString), band: band, viewer: viewer)
+    }
+
+    /// A tool's arguments: `values`, on the spectral axis in `unit`, the sources by their keys and the band.
+    @MainActor
+    static func toolArguments(_ values: [String: JSONValue], of descriptor: AnalysisDescriptor, from unit: SpectralUnit?,
+                              sources: [String], band: AnalysisBand?, viewer: SpecViewerModel) -> [String: JSONValue] {
         // A tool takes its spectral values in the unit shown, as the form does (plan 68 D2).
-        var arguments = Self.inShownUnit(parameters, of: descriptor, from: parametersSpectralUnit ?? viewer.runSpectralUnit, viewer: viewer)
+        var arguments = inShownUnit(values, of: descriptor, from: unit, viewer: viewer)
         let inputs = descriptor.inputs
         if inputs.data == .spectrum, inputs.count.upperBound == 1 {
-            if let source = sources.first { arguments["source"] = .string(source.id.uuidString) }
+            if let source = sources.first { arguments["source"] = .string(source) }
         } else {
-            arguments["sources"] = .array(sources.map { .string($0.id.uuidString) })
+            arguments["sources"] = .array(sources.map { .string($0) })
         }
-        if let band { arguments["band"] = Self.toolBand(band, in: viewer) }
+        if let band { arguments["band"] = toolBand(band, in: viewer) }
         return arguments
     }
 
@@ -118,7 +136,7 @@ extension AnalysisSetup {
     @MainActor
     static func toolBand(_ band: AnalysisBand, in viewer: SpecViewerModel) -> JSONValue {
         let shown = viewer.shownSpectralUnit
-        let from = SpectralUnit.parse(band.unit) ?? SpectralUnit.unit(withID: band.unit)
+        let from = SpectralUnit.written(band.unit)
         if let shown, let from, shown != from,
            let a = SpectralUnit.convert(band.lower, from: from, to: shown), let b = SpectralUnit.convert(band.upper, from: from, to: shown) {
             return .array([.double(min(a, b)), .double(max(a, b))])

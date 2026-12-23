@@ -5,6 +5,7 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import Foundation
+import os
 import VerbinalKit
 
 /// What Remote Analysis's projects need of the app (plan 55 tier 1.3): the
@@ -19,7 +20,6 @@ extension AppState {
         projectSession.projects.signedIn(remote: remote, account: username, hasStorage: { [weak self] in self?.storageSync.hasStorage })
     }
 
-    /// Where `source` is on this Mac now; nil when it cannot be had here.
     /// Research, with the record `key` selected: its file is deleted there,
     /// by Research's rules (plan 67 D2).
     func showResearchRecord(_ key: String) {
@@ -28,6 +28,7 @@ extension AppState {
         navigateTo(.research)
     }
 
+    /// Where `source` is on this Mac now; nil when it cannot be had here.
     func locate(_ source: SpecProject.Source) async -> URL? {
         let identity = source.identity
         if let path = FileOrigins.storagePath(identity) { return await storageCopy(path) }
@@ -45,15 +46,39 @@ extension AppState {
     /// a copy here that is known by where it is there (`vos:`); nil when it
     /// cannot be read.
     func storageCopy(_ path: String) async -> URL? {
-        guard let remote = projectSession.projects.remote, let data = try? await remote.read(path) else { return nil }
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("verbinal-project-\(UUID().uuidString)")
-        let url = folder.appendingPathComponent((path as NSString).lastPathComponent)
+        let name = (path as NSString).lastPathComponent
+        guard let remote = projectSession.projects.remote, !["", ".", "..", "/"].contains(name) else { return nil }
+        _ = StorageCopies.swept
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("\(StorageCopies.prefix)\(UUID().uuidString)")
+        let url = folder.appendingPathComponent(name)
         do {
+            let data = try await remote.read(path)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try data.write(to: url)
-        } catch { return nil }
+        } catch {
+            try? FileManager.default.removeItem(at: folder)
+            Logger(subsystem: "com.codebg.Verbinal", category: "SpecProjects")
+                .error("No copy of a storage file: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
         FileOrigins.shared.noteFromStorage(url, path: path)
         return url
+    }
+}
+
+/// The temporary copies of storage's files. Each opening makes one, so those
+/// of days past are removed, once a launch: nothing open now reads them.
+enum StorageCopies {
+    static let prefix = "verbinal-project-"
+    static let swept: Void = sweep(FileManager.default.temporaryDirectory, before: Date(timeIntervalSinceNow: -7 * 86400))
+
+    static func sweep(_ directory: URL, before limit: Date) {
+        let folders = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        for folder in folders where folder.lastPathComponent.hasPrefix(prefix) {
+            guard let made = try? folder.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+                  made < limit else { continue }
+            try? FileManager.default.removeItem(at: folder)
+        }
     }
 }
 

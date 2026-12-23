@@ -62,11 +62,31 @@ enum SpecProjectTools {
     struct NameArgs: Decodable, Sendable { let name: String }
     struct NameRequest: Codable, Sendable, Equatable { let name: String }
 
-    /// Whether the project `name` is the one `asked` for: as it is, in any
-    /// case, or as it is kept — "NGC 6720 North" asks for "NGC_6720_North".
-    static func names(_ name: String, _ asked: String) -> Bool {
-        name.caseInsensitiveCompare(asked) == .orderedSame
-            || name.caseInsensitiveCompare(SpecProjectStore.keptName(asked)) == .orderedSame
+    /// The projects of `entries` that `asked` names: as it is; else in any
+    /// case; else as it is kept — "NGC 6720 North" asks for "NGC_6720_North".
+    /// The closest way that finds any, so a project named exactly is never
+    /// taken with one that only reads like it.
+    static func matching(_ asked: String, in entries: [SpecProjectStore.Entry]) -> [SpecProjectStore.Entry] {
+        let kept = SpecProjectStore.keptName(asked)
+        let ways: [(String) -> Bool] = [
+            { $0 == asked },
+            { $0.caseInsensitiveCompare(asked) == .orderedSame },
+            { $0.caseInsensitiveCompare(kept) == .orderedSame },
+        ]
+        for way in ways {
+            let found = entries.filter { way($0.name) }
+            if !found.isEmpty { return found }
+        }
+        return []
+    }
+
+    /// Why `found`, more than one, are not one project.
+    static func several(_ found: [SpecProjectStore.Entry], asked: String) -> String {
+        if Set(found.map(\.place)).count == found.count {
+            return "Two projects are named “\(found[0].name)”: give place \"storage\" or \"mac\""
+        }
+        let names = found.map { "\($0.name) (\($0.place.rawValue))" }.joined(separator: ", ")
+        return "“\(asked)” reads like several projects: \(names). Give one's `name` as list_projects says it"
     }
 
     /// Where projects can go now — the default place, and why not storage —
@@ -78,6 +98,14 @@ enum SpecProjectTools {
 
         func has(_ name: String, _ place: SpecProjectPlace) -> Bool {
             entries.contains { $0.name == name && $0.place == place }
+        }
+
+        /// The one project on this Mac `asked` names; refused when none or several.
+        func onThisMac(_ asked: String) throws(ToolFailureReason) -> String {
+            let found = SpecProjectTools.matching(asked, in: entries.filter { $0.place == .mac })
+            guard let first = found.first else { throw .unknownTarget("No project “\(asked)” on this Mac (list_projects)") }
+            guard found.count == 1 else { throw .invalidArgument(SpecProjectTools.several(found, asked: asked)) }
+            return first.name
         }
 
         static let none = Places(preferred: .mac, storageNote: nil)
@@ -125,7 +153,7 @@ struct ListSpecProjectsTool: JSONReadTool {
     typealias Output = SpecProjectTools.Listing
     let definition = AIToolDefinition.withStaticSchema(
         name: "list_projects",
-        description: "Remote Analysis's projects — spectra worked on together, with their units, line lists and z — and where each is kept: `storage` (the person's CANFAR storage, Verbinal-Analysis/<name>/project.json) or `mac` (this Mac). `title` is the project's own, as the person reads it; `name` is its folder's, which stays as made when the title changes. `storage` says whether a project can go to storage now: `available`; or `signedOut`, `none` (an account without CANFAR storage) or `checking`, and then projects are kept on this Mac and `storageNote` says why. `open` is the project open: where its file is, its revision, whether it is saved, its spectra, those this Mac could not open (`missing`, kept in it), and, while it opens, those still being read (`opening`: call again once it is empty). `open` also gives its `notes`, when it was `created`, and how many analysis `runs` it keeps. Projects are Spec Viewer's for now: what it shows while one is open is what the project holds. add_to_project and remove_from_project change what it holds — a file is referred to where it is, never moved, copied or deleted — and update_project its title and notes. A project saves itself as the viewer changes; marks stay with each file. Read-only.",
+        description: "Remote Analysis's projects — spectra worked on together, with their units, line lists and z — and where each is kept: `storage` (the person's CANFAR storage, Verbinal-Analysis/<name>/project.json) or `mac` (this Mac). `title` is the project's own, as the person reads it; `name` is its folder's, which stays as made when the title changes. `storage` says whether a project can go to storage now: `available`; or `signedOut`, `none` (an account without CANFAR storage) or `checking`, and then projects are kept on this Mac and `storageNote` says why. `open` is the project open: where its file is, its revision, whether it is saved, its spectra, those this Mac could not open (`missing`, kept in it), and, while it opens, those still being read (`opening`: call again once it is empty). `open` also gives its `notes`, when it was `created`, and how many analysis `runs` it keeps. Projects are Remote Analysis's, not Spec Viewer's: what it shows while one is open (get_analysis_view) is what the project holds. add_to_project and remove_from_project change what it holds — a file is referred to where it is, never moved, copied or deleted — and update_project its title and notes. A project saves itself as the viewer changes; marks stay with each file. Read-only.",
         schema: #"{"type":"object","properties":{},"additionalProperties":false}"#)
     let read: @Sendable () async -> Output
     func handle(_ args: EmptyArgs, context: AIToolContext) async throws -> Output { await read() }
@@ -153,11 +181,13 @@ struct CreateSpecProjectTool: JSONWriteTool {
         }
         """#)
 
-    let places: @Sendable () async -> SpecProjectTools.Places
+    let places: @Sendable () async throws -> SpecProjectTools.Places
+    /// Why another project has this title already; nil when none does.
+    var titleTaken: @Sendable (String, SpecProjectPlace) async -> String? = { _, _ in nil }
 
     func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
         if let why = SpecProjectStore.problem(with: args.name) { throw ToolFailureReason.invalidArgument(why) }
-        let now = await places()
+        let now = try await places()
         let place: SpecProjectPlace
         switch args.place {
         case nil: place = now.preferred
@@ -169,6 +199,8 @@ struct CreateSpecProjectTool: JSONWriteTool {
         }
         // The title as typed (plan 67): its folder is the title as storage takes a name, made by the store.
         let title = args.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Refused before the person is asked: the same check that would refuse it once allowed.
+        if let why = await titleTaken(title, place) { throw ToolFailureReason.invalidArgument(why) }
         let where_ = place == .storage ? "in your CANFAR storage" : "on this Mac"
         let adding = args.addOpen == true
         return try ProposalPlan.encoding(
@@ -197,15 +229,15 @@ struct CopySpecProjectToStorageTool: JSONWriteTool {
         }
         """#)
 
-    let places: @Sendable () async -> SpecProjectTools.Places
+    let places: @Sendable () async throws -> SpecProjectTools.Places
 
     func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
-        let now = await places()
+        let now = try await places()
         if let why = now.storageNote { throw ToolFailureReason.invalidArgument(why) }
-        guard let name = now.entries.first(where: { $0.place == .mac && SpecProjectTools.names($0.name, args.name) })?.name else {
-            throw ToolFailureReason.unknownTarget("No project “\(args.name)” on this Mac (list_projects)")
-        }
-        guard !now.has(name, .storage) else { throw ToolFailureReason.invalidArgument("The person's storage has a project “\(name)” already") }
+        let name = try now.onThisMac(args.name)
+        // It goes to storage under its kept name.
+        let stored = SpecProjectStore.keptName(name)
+        guard !now.has(stored, .storage) else { throw ToolFailureReason.invalidArgument("The person's storage has a project “\(stored)” already") }
         return try ProposalPlan.encoding(kind: "copy_project_to_storage",
                                          summary: "Copy the project “\(name)” to your CANFAR storage",
                                          payload: SpecProjectTools.NameRequest(name: name))
@@ -231,13 +263,11 @@ struct RemoveSpecProjectFromMacTool: JSONWriteTool {
         }
         """#)
 
-    let places: @Sendable () async -> SpecProjectTools.Places
+    let places: @Sendable () async throws -> SpecProjectTools.Places
 
     func plan(_ args: Args, context: AIToolContext) async throws -> ProposalPlan {
-        let now = await places()
-        guard let name = now.entries.first(where: { $0.place == .mac && SpecProjectTools.names($0.name, args.name) })?.name else {
-            throw ToolFailureReason.unknownTarget("No project “\(args.name)” on this Mac (list_projects)")
-        }
+        let now = try await places()
+        let name = try now.onThisMac(args.name)
         guard now.has(name, .storage) || now.has(SpecProjectStore.keptName(name), .storage) else {
             throw ToolFailureReason.invalidArgument("“\(name)” is only on this Mac: copy_project_to_storage first")
         }
@@ -249,8 +279,8 @@ struct RemoveSpecProjectFromMacTool: JSONWriteTool {
 
 extension AppState {
     func makeSpecProjectTools() -> [any AITool] {
-        let places: @Sendable () async -> SpecProjectTools.Places = { [weak self] in
-            guard let self else { return .none }
+        let places: @Sendable () async throws -> SpecProjectTools.Places = { [weak self] in
+            guard let self else { throw ToolFailureReason.backendError("App state unavailable") }
             return await SpecProjectTools.places(self.projectSession.projects)
         }
         return [ListSpecProjectsTool { [weak self] in
@@ -258,7 +288,9 @@ extension AppState {
             await self.projectSession.projects.refresh()
             return await SpecProjectTools.listing(self.projectSession)
         },
-                CreateSpecProjectTool(places: places), CopySpecProjectToStorageTool(places: places),
+                CreateSpecProjectTool(places: places, titleTaken: { [weak self] title, place in
+                    await self?.projectSession.projects.titleTaken(title, in: place)
+                }), CopySpecProjectToStorageTool(places: places),
                 RemoveSpecProjectFromMacTool(places: places), makeOpenSpecProjectTool(), makeCloseSpecProjectTool()]
     }
 
@@ -287,7 +319,8 @@ extension AppState {
             result: { [weak self] request in
                 guard let self else { throw ProposalApplyError.backendError("app state gone") }
                 try await self.projectSession.copyProjectToStorage(request.name)
-                return AutoAppliedAck.Extra(note: "Copied to your CANFAR storage at \(StorageProjectPlace.path(request.name)); the copy on this Mac stays")
+                let path = StorageProjectPlace.path(SpecProjectStore.keptName(request.name))
+                return AutoAppliedAck.Extra(note: "Copied to your CANFAR storage at \(path); the copy on this Mac stays")
             },
             activity: activity),
          ResultApplier<SpecProjectTools.NameRequest>(
@@ -295,7 +328,8 @@ extension AppState {
             result: { [weak self] request in
                 guard let self else { throw ProposalApplyError.backendError("app state gone") }
                 try await self.projectSession.projects.removeFromMac(request.name)
-                return AutoAppliedAck.Extra(note: "Removed from this Mac; it stays in your CANFAR storage at \(StorageProjectPlace.path(request.name))")
+                let path = StorageProjectPlace.path(SpecProjectStore.keptName(request.name))
+                return AutoAppliedAck.Extra(note: "Removed from this Mac; it stays in your CANFAR storage at \(path)")
             },
             activity: activity)]
     }
@@ -309,7 +343,7 @@ extension AppState {
               "type": "object",
               "required": ["name"],
               "properties": {
-                "name": { "type": "string" },
+                "name": { "type": "string", "minLength": 1 },
                 "place": { "type": "string", "enum": ["storage", "mac"] }
               },
               "additionalProperties": false
@@ -319,14 +353,13 @@ extension AppState {
             let session = await MainActor.run { self.projectSession }
             await session.projects.refresh()
             let entries = await MainActor.run { session.projects.entries }
-            let matching = entries.filter { SpecProjectTools.names($0.name, args.name)
-                && (args.place == nil || $0.place.rawValue == args.place) }
+            let matching = SpecProjectTools.matching(args.name, in: entries.filter { args.place == nil || $0.place.rawValue == args.place })
             guard let entry = matching.first else {
                 let names = entries.map { "\($0.name) (\($0.place.rawValue))" }
                 return .failure(.unknownTarget("No project “\(args.name)”\(args.place.map { " in \($0)" } ?? ""). There are: \(names.isEmpty ? "none" : names.joined(separator: ", "))"))
             }
             guard matching.count == 1 else {
-                return .failure(.invalidArgument("Two projects are named “\(entry.name)”: give place \"storage\" or \"mac\""))
+                return .failure(.invalidArgument(SpecProjectTools.several(matching, asked: args.name)))
             }
             do {
                 try await session.openProject(entry) { [weak self] in await self?.locate($0) }

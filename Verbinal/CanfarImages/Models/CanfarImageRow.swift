@@ -51,7 +51,11 @@ struct CanfarImageRow: Identifiable, Equatable, Sendable {
     }
 
     static func == (lhs: CanfarImageRow, rhs: CanfarImageRow) -> Bool {
+        // `ParsedImage` compares ids alone; the card draws the rest too.
         lhs.image.id == rhs.image.id &&
+        lhs.image.label == rhs.image.label &&
+        lhs.image.types == rhs.image.types &&
+        lhs.image.project == rhs.image.project &&
         lhs.manifest == rhs.manifest &&
         lhs.failureMessage == rhs.failureMessage &&
         lhs.isUserDefault == rhs.isUserDefault &&

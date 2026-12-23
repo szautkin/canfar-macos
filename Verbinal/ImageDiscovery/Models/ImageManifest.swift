@@ -126,8 +126,10 @@ struct ImageManifest: Codable, Equatable, Sendable {
         /// distinguish `pip install astropy` from
         /// `apt-get install python3-astropy`.
         let source: String
-        /// Conda env name (`""` for the system python, `"base"` for
-        /// the conda root, anything else for named envs).
+        /// Where it is installed. The in-image probe: `""` for the
+        /// python3 on PATH, else the interpreter's path. The inspector:
+        /// the conda env's name, `"base"` for the root, `""` outside conda
+        /// (`"system"` in lists it made earlier).
         let env: String
     }
 
@@ -231,30 +233,30 @@ extension ImageManifest {
         /// the image can read CFHT / Megacam tile-compressed
         /// FITS without the astropy ≥5 `Invalid TFORM2: 1PE(0)`
         /// failure.
-        public static let fitsio = "fitsio"
+        static let fitsio = "fitsio"
         /// `photutils.psf.IterativePSFPhotometry` is reachable —
         /// i.e. photutils 1.13+ is the installed major.
-        public static let photutilsIterativePSF = "photutils-iterative-psf"
+        static let photutilsIterativePSF = "photutils-iterative-psf"
         /// `nvidia-smi --version` succeeds inside the container,
         /// indicating a usable GPU runtime is wired up.
-        public static let gpu = "gpu"
+        static let gpu = "gpu"
         /// `python3` is on PATH and importable. Useful for agents
         /// deciding whether `cmd: "python3"` is even a viable
         /// launch shape for this image.
-        public static let python3 = "python3"
+        static let python3 = "python3"
         /// `conda` is on PATH. Indicates the image manages
         /// multiple Python envs, so `find_images_with_packages`
         /// can produce env-scoped hits.
-        public static let conda = "conda"
+        static let conda = "conda"
         /// `Rscript` is on PATH. R-language workloads are
         /// viable. Detected because R isn't always installed
         /// even in "data-science" images.
-        public static let rscript = "rscript"
+        static let rscript = "rscript"
 
         /// Every capability the canonical probe knows how to
         /// detect. Tests use this to verify probe / parser
         /// coverage stays aligned with the vocabulary.
-        public static let all: [String] = [
+        static let all: [String] = [
             fitsio, photutilsIterativePSF, gpu, python3, conda, rscript,
         ]
     }
@@ -268,17 +270,7 @@ extension ImageManifest {
     /// `images.canfar.net_skaha_astroml_24.07`. Used to derive both
     /// the on-disk cache filename and the in-container manifest path.
     static func sanitize(imageID: String) -> String {
-        var out = ""
-        out.reserveCapacity(imageID.count)
-        for ch in imageID {
-            switch ch {
-            case "/", ":", "\\", "?", "*", "<", ">", "|", "\"":
-                out.append("_")
-            default:
-                out.append(ch)
-            }
-        }
-        return out
+        RunCodeContract.sanitize(imageID)
     }
 }
 
@@ -305,4 +297,15 @@ extension ImageManifest {
 extension ImageManifest {
     /// Said of a list an older Verbinal's probe made (plan 40).
     static let olderProbeNote = "From an older probe: packages it did not look for are missing. discover_image_packages probes it again for the full list."
+}
+
+extension ImageManifest: Identifiable {
+    var id: String { imageID }
+}
+
+extension ImageManifest {
+    /// Installed packages of every kind; a conda env's are among the Python ones.
+    var totalPackageCount: Int {
+        dpkgPackages.count + rpmPackages.count + apkPackages.count + pythonPackages.count + rPackages.count
+    }
 }

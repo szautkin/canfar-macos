@@ -1,0 +1,363 @@
+{
+ "batch": "P6-B04",
+ "findings": [
+  {
+   "id": "NR-P6-003",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisFigure.swift",
+   "title": "Hardcoded 1e-12 margin floor in AnalysisFitChart.bulk flattens calibrated astronomical flux spectra",
+   "status": "fixed",
+   "note": "The 1e-12 floor swamped calibrated fluxes; the margin is now relative to the values, 1e-12 only when all are zero.",
+   "tests": [
+    "AnalysisChartTests.testACalibratedFluxIsScaledToItsBulk"
+   ]
+  },
+  {
+   "id": "NR-P6-008",
+   "severity": "S1",
+   "category": "CONC",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisInspectorModel.swift",
+   "title": "Run lifecycle races: misattributed failures, stale progress corruption, unpropagated assistant cancellation, and retained task handles",
+   "status": "fixed",
+   "note": "The analysis and project are captured at begin; a late step is dropped by attempt; a cancelled assistant call cancels the wait; task and activity are released.",
+   "tests": [
+    "AnalysisInspectorTests.testARunsEndIsItsOwnAnalysisAndProjects",
+    "AnalysisInspectorTests.testAnAssistantsCallGivenUpStopsItsRun"
+   ]
+  },
+  {
+   "id": "NR-P6-033",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RegistryImages/Services/RegistrySearch.swift",
+   "title": "Inconsistent host/port URL construction and missing empty-segment guard in Harbor URLs",
+   "status": "fixed",
+   "note": "A host with a port gave no search URL ('no registry host'); the URL is now parsed from https://host. An empty project/name has no URL and is skipped like a gone repository.",
+   "tests": [
+    "RegistryImageTests.testARegistryOnItsOwnPortIsSearched"
+   ]
+  },
+  {
+   "id": "NR-P6-034",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RegistryImages/Services/UserImageStore.swift",
+   "title": "Trimming mismatch between add(_:) and index(of:) causes unremovable/duplicate images",
+   "status": "already-ok",
+   "note": "Every add path already strips whitespace: AddRegistryImageTool.plan normalizes, and search results are built from a normalized host and Harbor's names; so no stored id can have it."
+  },
+  {
+   "id": "NR-P6-035",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisCode.swift",
+   "title": "AnalysisCode.recipe falls back to unrelated files and slices paths without prefix check",
+   "status": "fixed",
+   "note": "recipe is now the file at the recipe's path, never files.first. Prefix slicing is already safe: every manifest key is built with the package name."
+  },
+  {
+   "id": "NR-P6-036",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisCodeSheet.swift",
+   "title": "AnalysisCodeSheet spins forever with no Close button if analysisCode(...) returns nil",
+   "status": "fixed",
+   "note": "Reachable: open_ui 'Analysis Code' with a native analysis chosen spun forever. Says there is no code, with Done."
+  },
+  {
+   "id": "NR-P6-037",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisCodeSheet.swift",
+   "title": "Tab state mismatch between page, Copy, and Show in Storage plus trailing-slash storage folder path",
+   "status": "fixed",
+   "note": "Page, Copy and Show in Storage all use one shown tab (the recipe without a run). The trailing slash cannot happen: file is always a package path with a folder."
+  },
+  {
+   "id": "NR-P6-038",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisExport.swift",
+   "title": "Silent format fallback in AnalysisExport.data can write mismatched bytes under wrong file extension",
+   "status": "already-ok",
+   "note": "format and scale are refused in ExportAnalysisRunTool.plan (formats per what, 1...4), and the sheet only offers valid ones; no other source of a request."
+  },
+  {
+   "id": "NR-P6-039",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisFigure.swift",
+   "title": "Unguarded parallel-array indexing and NaN/Inf coordinates in AnalysisFitChart can crash rendering",
+   "status": "already-ok",
+   "note": "AnalysisEnvelope.problems(for:) refuses unequal x/y and non-finite series before a run is shown or kept (AnalysisRunner), and JSON decoding of run.json refuses NaN/Inf."
+  },
+  {
+   "id": "NR-P6-040",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisInspector+Suggestions.swift",
+   "title": "Unchecked Int(measured.value.rounded()) traps on NaN, Inf, or overflow values",
+   "status": "fixed",
+   "note": "Int(exactly:) instead of a trapping conversion."
+  },
+  {
+   "id": "NR-P6-041",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisInspector+Suggestions.swift",
+   "title": "SuggestionKey keys on SpectralUnit.label instead of id, missing velocity rest/frame/convention changes",
+   "status": "fixed",
+   "note": "The suggestion key holds the unit's id, which carries rest, frame and convention."
+  },
+  {
+   "id": "NR-P6-042",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisInspector.swift",
+   "title": "\"New Project…\" button is hidden for image and photometry analyses when no spectrum is selected",
+   "status": "fixed",
+   "note": "New Project… shows whenever the chosen analysis has an open source of its kind."
+  },
+  {
+   "id": "NR-P6-043",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisInspectorModel.swift",
+   "title": "CautionKey omits spectralParametersUnit, serving stale memoized refusals when band is nil",
+   "status": "fixed",
+   "note": "A run started before the project changed is finished without being shown or recorded as the last failure. It is not cancelled: the session's work is still wanted.",
+   "tests": [
+    "AnalysisInspectorTests.testARunsEndIsItsOwnAnalysisAndProjects"
+   ]
+  },
+  {
+   "id": "NR-P6-044",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisInspectorModel.swift",
+   "title": "projectChanged() does not cancel in-flight runs, leaking results/failures across projects",
+   "status": "fixed",
+   "note": "The unit is part of the caution key."
+  },
+  {
+   "id": "NR-P6-123",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/RegistryImages/Services/RegistrySearch.swift",
+   "title": "Registry search ignores Task cancellation and converts CancellationError to .unreachable",
+   "status": "fixed",
+   "note": "No new request is started once the task is cancelled, and the model treats a cancelled search as neither result nor failure.",
+   "tests": [
+    "RegistryImageTests.testAStoppedSearchIsNeitherAResultNorAFailure"
+   ]
+  },
+  {
+   "id": "NR-P6-124",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/RegistryImages/ViewModels/RegistrySearchModel.swift",
+   "title": "Registry search spawns uncancelled unstructured Tasks with no cancellation on dismiss or retry",
+   "status": "fixed",
+   "note": "The model owns the search task; the sheet cancels it on disappear.",
+   "tests": [
+    "RegistryImageTests.testAStoppedSearchIsNeitherAResultNorAFailure"
+   ]
+  },
+  {
+   "id": "NR-P6-125",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisInspector+Suggestions.swift",
+   "title": "Missing Task.isCancelled guards in suggestFromRuns allow cancelled lookups to overwrite or clear suggestions",
+   "status": "fixed",
+   "note": "suggestFromRuns applies nothing once cancelled."
+  },
+  {
+   "id": "NR-P6-164",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisInspectorModel.swift",
+   "title": "Direct AnalysisCatalog.standard singleton lookups bypass injected runner catalog",
+   "status": "fixed",
+   "note": "The inspector uses the runner's catalogue."
+  },
+  {
+   "id": "NR-P6-188",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RegistryImages/Services/RegistrySearch.swift",
+   "title": "Artifact fetch swallows all network, auth, and decode errors into empty search results",
+   "status": "fixed",
+   "note": "When no repository could be read and a failure was not 404, that error is thrown; one unreadable among readable ones is still skipped.",
+   "tests": [
+    "RegistryImageTests.testASearchThatCanReadNoRepositorySaysWhy"
+   ]
+  },
+  {
+   "id": "NR-P6-189",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RegistryImages/Services/UserImageStore.swift",
+   "title": "UserImageStore.keep(_:) asymmetrically triggers local-add side effects and skips validation on update",
+   "status": "fixed",
+   "note": "An image kept from another device is now placed by addedAt. onAdded firing is its documented contract ('whoever adds it'); an update matches the same id, so there is nothing new to validate.",
+   "tests": [
+    "RegistryImageTests.testAnImageKeptFromAnotherDeviceTakesItsPlaceByDate"
+   ]
+  },
+  {
+   "id": "NR-P6-190",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisExport.swift",
+   "title": "Wrong read-vs-write error copy and stale pre-deduplication filename in keepInProject ChangeLog",
+   "status": "fixed",
+   "note": "Signed out says 'save to', and the change log names the file actually written."
+  },
+  {
+   "id": "NR-P6-191",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisExportView.swift",
+   "title": "Implicit trailing-newline off-by-one in AnalysisExportView table preview truncation",
+   "status": "already-ok",
+   "note": "AnalysisResultTable.values ends every row with a newline in all three formats, so the count test is exact."
+  },
+  {
+   "id": "NR-P6-192",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisExportView.swift",
+   "title": "\"Nothing to draw.\" empty state is unreachable because FigurePlate always renders a non-nil image",
+   "status": "by-design",
+   "note": "A run without series still has a figure worth saving: the plate carries what made it and every value found (plan 55 2.9.3b). 'Nothing to draw.' is for a render that fails."
+  },
+  {
+   "id": "NR-P6-193",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisInspector+Suggestions.swift",
+   "title": "suggestingRun skips project runs on derived products when provenance is from a different analysis",
+   "status": "fixed",
+   "note": "A product of another analysis now looks for runs on itself, as plan 68 T5 says."
+  },
+  {
+   "id": "NR-P6-194",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisInspector+Suggestions.swift",
+   "title": "defaultSources mixes incompatible velocity/wavelength axes and includes unloaded spectra",
+   "status": "fixed",
+   "note": "Unloaded sources are not ticked, and fewer compatible than the minimum ticks only those (never mixed axes)."
+  },
+  {
+   "id": "NR-P6-195",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisInspector.swift",
+   "title": "Footer progress spinner shows active run under unrelated analyses and duplicates assistant banner",
+   "status": "fixed",
+   "note": "A run of another analysis is named beside its step; the progress and Cancel stay."
+  },
+  {
+   "id": "NR-P6-196",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisInspector.swift",
+   "title": "Optional band picker stays enabled when band is cleared and silently re-engages on next band selection",
+   "status": "fixed",
+   "note": "The picker is disabled without a band. The person's 'This band' choice is kept and shows again with a band."
+  },
+  {
+   "id": "NR-P6-249",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisCode.swift",
+   "title": "AppState.analysisCode reads and hashes bundled package files synchronously on @MainActor",
+   "status": "by-design",
+   "note": "AnalysisPackage: 'Made from the bundle each time, so it can never drift'; the package is a few dozen small files, read once per Show Code."
+  },
+  {
+   "id": "NR-P6-250",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisExportView.swift",
+   "title": "Unchecked re-entry, unstored save Task, and stale filename confirmation in AnalysisExportView.save",
+   "status": "fixed",
+   "note": "The confirmation names the file written. Re-entry cannot happen: both save buttons are disabled while saving, set before the Task starts."
+  },
+  {
+   "id": "NR-P6-260",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisCode.swift",
+   "title": "AnalysisCode duplicates CANFAR workdir and request path construction from AnalysisRunFolder/CanfarEngine",
+   "status": "fixed",
+   "note": "Request path and run folder come from AnalysisRunFolder; the scratch workdir has one function used by CanfarEngine too."
+  },
+  {
+   "id": "NR-P6-261",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisExport.swift",
+   "title": "Duplicated local export write, ChangeLog, and ResultDestination logic between AnalysisExport and AnalysisExportView",
+   "status": "fixed",
+   "note": "AnalysisExport.writeToMac is shared by the tool and the sheet."
+  },
+  {
+   "id": "NR-P6-280",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/RegistryImages/Views/RegistrySearchSheet.swift",
+   "title": "Keystroke invalidation triggers O(R × U) linear lowercased scans in RegistrySearchSheet",
+   "status": "fixed",
+   "note": "The added ids are read into a set once per body."
+  },
+  {
+   "id": "NR-P6-281",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisCodeSheet.swift",
+   "title": "Rendering full run.json in SwiftUI Text with .fixedSize() risks main-thread hitches on large series",
+   "status": "fixed",
+   "note": "CodeText is a read-only NSTextView, unwrapped, instead of one SwiftUI Text of the whole run.json."
+  },
+  {
+   "id": "NR-P6-282",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisFigure.swift",
+   "title": "Per-render O(N log N) chart calculations and unbounded mark counts in AnalysisFitChart/AnalysisFigure",
+   "status": "by-design",
+   "note": "The chart views take values only, so SwiftUI runs their bodies when a run or style changes, not per keystroke; decimating would change what is drawn."
+  },
+  {
+   "id": "NR-P6-283",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisInspector.swift",
+   "title": "Redundant setup(), missing(), and problems() recomputations on every AnalysisInspector render",
+   "status": "fixed",
+   "note": "Setup and what is lacking are worked out once in the foot."
+  },
+  {
+   "id": "NR-P6-331",
+   "severity": "S4",
+   "category": "OPT",
+   "file": "Verbinal/RegistryImages/Services/RegistrySearch.swift",
+   "title": "Chunk-barrier task group and per-response JSONDecoder allocation in RegistrySearch",
+   "status": "fixed",
+   "note": "Sliding window of 4 instead of batches. JSONDecoder per response left: 25 allocations per click cost nothing."
+  },
+  {
+   "id": "NR-P6-339",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisInspector.swift",
+   "title": "Unused @Environment(\\.accessibilityReduceMotion) property in AnalysisInspector",
+   "status": "fixed",
+   "note": "Removed."
+  }
+ ]
+}

@@ -21,12 +21,14 @@ struct AnalysisRunsSection: View {
 
     var body: some View {
         let projects = appState.projectSession.projects
-        VStack(alignment: .leading, spacing: 6) {
+        // Once a pass, not once a row.
+        let sources = Self.openSources(in: appState.analysisWorkspace)
+        return VStack(alignment: .leading, spacing: 6) {
             if let open = projects.open {
                 HStack {
                     Text(String(localized: "Runs in “\(open.entry.name)”")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     Spacer()
-                    if !open.project.runs.isEmpty {
+                    if open.project.runs.contains(where: { $0.failure == nil }) {
                         Button("Export All Runs…") { exportingAll = true }
                             .controlSize(.small)
                             .help("Every finished run of an analysis side by side, one row each: to compare lines or epochs")
@@ -38,7 +40,7 @@ struct AnalysisRunsSection: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
-                    ForEach(open.project.runs.reversed()) { entry in row(entry) }
+                    ForEach(open.project.runs.reversed()) { entry in row(entry, sources) }
                 }
                 if let problem {
                     Text(problem).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
@@ -78,20 +80,22 @@ struct AnalysisRunsSection: View {
     }
 
     @ViewBuilder
-    private func row(_ entry: SpecProject.Run) -> some View {
-        if entry.failure != nil { failedRow(entry) } else { finishedRow(entry) }
+    private func row(_ entry: SpecProject.Run, _ sources: [AppState.OpenSource]) -> some View {
+        if entry.failure != nil { failedRow(entry, sources) } else { finishedRow(entry, sources) }
     }
+
+    private var catalog: AnalysisCatalog { appState.analyses.runner.catalog }
 
     /// A run that gave no result, marked, its request a press away from the
     /// form (plan 59 2.6, U7).
-    private func failedRow(_ entry: SpecProject.Run) -> some View {
+    private func failedRow(_ entry: SpecProject.Run, _ sources: [AppState.OpenSource]) -> some View {
         HStack(spacing: 6) {
             Button {
                 problem = Self.loaded(AnalysisRunLoading.load(entry, into: appState))
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
-                        Label(AnalysisCatalog.standard[entry.analysis].map { Analyses.said($0.title) } ?? entry.analysis,
+                        Label(catalog[entry.analysis].map { Analyses.said($0.title) } ?? entry.analysis,
                               systemImage: "exclamationmark.octagon")
                             .foregroundStyle(.orange)
                         Self.author(entry)
@@ -99,7 +103,7 @@ struct AnalysisRunsSection: View {
                         Text(entry.finishedAt.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary)
                     }
                     .font(.callout)
-                    Text(Self.told(entry, in: appState.analysisWorkspace)).font(.caption).foregroundStyle(.secondary).lineLimit(3)
+                    Text(Self.told(entry, among: sources, catalog: catalog)).font(.caption).foregroundStyle(.secondary).lineLimit(3)
                 }
                 .contentShape(Rectangle())
             }
@@ -120,20 +124,17 @@ struct AnalysisRunsSection: View {
     }
 
     /// What loading said, for the list: the sources it could not put back.
-    static func loaded(_ loaded: AnalysisRunLoading.Loaded?) -> String? {
-        guard let loaded, !loaded.missing.isEmpty else { return nil }
-        return String(localized: "Not open, so not in the form: \(loaded.missing.joined(separator: ", ")).")
-    }
+    static func loaded(_ loaded: AnalysisRunLoading.Loaded?) -> String? { loaded?.message }
 
-    private func finishedRow(_ entry: SpecProject.Run) -> some View {
+    private func finishedRow(_ entry: SpecProject.Run, _ sources: [AppState.OpenSource]) -> some View {
         let projects = appState.projectSession.projects
         return HStack(spacing: 6) {
             Button {
-                Task { if let run = await projects.run(id: entry.id) { model.show(run) } }
+                withRun(entry) { model.show($0) }
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
-                        Text(AnalysisCatalog.standard[entry.analysis].map { Analyses.said($0.title) } ?? entry.analysis)
+                        Text(catalog[entry.analysis].map { Analyses.said($0.title) } ?? entry.analysis)
                             .fontWeight(model.shown?.id == entry.id ? .semibold : .regular)
                         Self.author(entry)
                         Spacer()
@@ -141,7 +142,7 @@ struct AnalysisRunsSection: View {
                     }
                     .font(.callout)
                     // What tells it from the others: its sources and one value (plan 59 2.9, U9).
-                    let told = Self.told(entry, in: appState.analysisWorkspace)
+                    let told = Self.told(entry, among: sources, catalog: catalog)
                     if !told.isEmpty {
                         Text(told).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                     }
@@ -150,12 +151,12 @@ struct AnalysisRunsSection: View {
             }
             .buttonStyle(ChoiceRowStyle(chosen: model.shown?.id == entry.id))
             .accessibilityAddTraits(model.shown?.id == entry.id ? .isSelected : [])
-            .pointableItem(entry.id, whole: true) {
-                Task { if let run = await projects.run(id: entry.id) { model.show(run) } }
-            }
+            .pointableItem(entry.id, whole: true) { withRun(entry) { model.show($0) } }
             Menu {
                 Button("Show Result") { withRun(entry) { model.show($0) } }
-                Button("Show Code") { withRun(entry) { model.showCode($0.analysis, run: $0, at: .python) } }
+                if catalog[entry.analysis]?.engine.kind == .canfar {
+                    Button("Show Code") { withRun(entry) { model.showCode($0.analysis, run: $0, at: .python) } }
+                }
                 Button("Copy Values") { withRun(entry) { appState.copyValues(of: $0) } }
                 Button("Export…") { withRun(entry) { model.exporting = $0 } }
                 Button(projects.open?.entry.place == .storage ? LocalizedStringKey("Show in Storage") : LocalizedStringKey("Show in Finder")) {
@@ -182,7 +183,17 @@ struct AnalysisRunsSection: View {
     /// plan 59 by its sources alone.
     @MainActor
     static func told(_ entry: SpecProject.Run, in viewer: SpecViewerModel) -> String {
-        let open = AnalysisDescriptor.DataKind.allCases.flatMap { AppState.openSources(of: $0, in: viewer) }
+        told(entry, among: openSources(in: viewer))
+    }
+
+    @MainActor
+    private static func openSources(in viewer: SpecViewerModel) -> [AppState.OpenSource] {
+        AnalysisDescriptor.DataKind.allCases.flatMap { AppState.openSources(of: $0, in: viewer) }
+    }
+
+    @MainActor
+    private static func told(_ entry: SpecProject.Run, among open: [AppState.OpenSource],
+                             catalog: AnalysisCatalog = .standard) -> String {
         let names = entry.sources.enumerated().map { index, identity in
             open.first { $0.identity == identity }?.said ?? entry.names?[safe: index] ?? (identity as NSString).lastPathComponent
         }
@@ -190,7 +201,7 @@ struct AnalysisRunsSection: View {
         if let failure = entry.failure {
             return told + " — " + String(localized: "failed: \(failure.text)")
         }
-        if let telling = entry.telling, let descriptor = AnalysisCatalog.standard[entry.analysis],
+        if let telling = entry.telling, let descriptor = catalog[entry.analysis],
            let output = descriptor.tellingOutput {
             let unit = MeasuredText.unit(telling.measured.unit)
             told += " — \(Analyses.said(output.title)) \(MeasuredText.said(telling.measured.value, sigma: telling.measured.sigma, redshift: output.kind == .value(.redshift)))"
@@ -231,14 +242,14 @@ struct AnalysisRunsExportView: View {
     @State private var analysis = ""
     @AppStorage("analysisRunsExport.format") private var formatRaw = "ecsv"
     @State private var destination = AnalysisExportRequest.Destination.project
-    @State private var preview = ""
-    @State private var count = 0
+    @State private var runs: [AnalysisRun] = []
     @State private var message: String?
     @State private var saving = false
 
     private var analyses: [String] {
         var seen: [String] = []
-        for entry in appState.projectSession.projects.open?.project.runs ?? [] where !seen.contains(entry.analysis) {
+        for entry in appState.projectSession.projects.open?.project.runs ?? []
+        where entry.failure == nil && !seen.contains(entry.analysis) {
             seen.append(entry.analysis)
         }
         return seen
@@ -254,7 +265,7 @@ struct AnalysisRunsExportView: View {
             if analyses.count > 1 {
                 Picker("Analysis", selection: $analysis) {
                     ForEach(analyses, id: \.self) { id in
-                        Text(AnalysisCatalog.standard[id].map { Analyses.said($0.title) } ?? id).tag(id)
+                        Text(appState.analyses.runner.catalog[id].map { Analyses.said($0.title) } ?? id).tag(id)
                     }
                 }
                 .pointable("analysisRunsExport.analysis")
@@ -271,7 +282,7 @@ struct AnalysisRunsExportView: View {
                 Text("Downloads, on this Mac").tag(AnalysisExportRequest.Destination.mac)
             }
             .pointable("analysisRunsExport.destination")
-            Text(String(localized: "\(count) runs, one row each")).font(.caption).foregroundStyle(.secondary)
+            Text(String(localized: "\(runs.count) runs, one row each")).font(.caption).foregroundStyle(.secondary)
             ScrollView([.vertical, .horizontal]) {
                 Text(preview.isEmpty ? " " : preview)
                     .font(.caption.monospaced())
@@ -285,7 +296,7 @@ struct AnalysisRunsExportView: View {
             HStack {
                 Button("Save") { save() }
                     .buttonStyle(.borderedProminent)
-                    .disabled(count == 0 || saving)
+                    .disabled(runs.isEmpty || saving)
                     .pointable("analysisRunsExport.save")
                 Spacer()
             }
@@ -296,17 +307,19 @@ struct AnalysisRunsExportView: View {
         }
         .padding(20)
         .frame(width: 600)
-        .task(id: "\(analysis)/\(formatRaw)") { await refresh() }
+        .task(id: analysis) {
+            let found = await appState.analysisRuns(of: analysis)
+            if !Task.isCancelled { runs = found }
+        }
         .onAppear { if analysis.isEmpty { analysis = analyses.first ?? "" } }
     }
 
-    private func refresh() async {
-        guard let descriptor = appState.analyses.runner.catalog[analysis] else { return }
-        let runs = await appState.analysisRuns(of: analysis)
-        count = runs.count
+    /// The first lines of the table, in the format chosen.
+    private var preview: String {
+        guard let descriptor = appState.analyses.runner.catalog[analysis], !runs.isEmpty else { return "" }
         let text = AnalysisResultTable.runs(runs, descriptor, format: AnalysisResultTable.Format(rawValue: formatRaw) ?? .ecsv)
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
-        preview = lines.prefix(30).joined(separator: "\n") + (lines.count > 31 ? "\n…" : "")
+        return lines.prefix(30).joined(separator: "\n") + (lines.count > 31 ? "\n…" : "")
     }
 
     private func save() {
@@ -323,8 +336,4 @@ struct AnalysisRunsExportView: View {
             }
         }
     }
-}
-
-private extension Array {
-    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }

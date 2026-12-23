@@ -65,15 +65,32 @@ final class CanfarImagesModel: PhaseOwner {
     private(set) var manifestsByID: [String: ImageManifest] = [:]
     private(set) var failureMessagesByID: [String: String] = [:]
 
-    /// Image ids the user has marked as their default for some
-    /// session type, plus the system fallbacks. Drives the Default
-    /// tab.
-    private(set) var defaultImageIDs: Set<String> = []
+    /// The image the person marked as their default, if they have one.
+    var userDefaultImageID: String? {
+        portalSettingsService.settings(for: username)?.defaultContainerImageID
+    }
+
+    /// The Default tab: the person's default, plus the system fallbacks —
+    /// the curated "starter" image of each session type.
+    var defaultImageIDs: Set<String> {
+        let fallbackNames = Set(SessionLaunchModel.defaultImageNames.values)
+        var ids = Set(allImages.filter { fallbackNames.contains($0.label) }.map(\.id))
+        if let userDefaultImageID { ids.insert(userDefaultImageID) }
+        return ids
+    }
 
     /// Image ids that appear in `RecentLaunchStore` (most recent
     /// first). Drives the Popular tab + the row's "recently used"
-    /// affordance.
-    private(set) var recentImageIDsInOrder: [String] = []
+    /// affordance. Ids are kept verbatim, so launches from the form,
+    /// MCP and headless jobs all match the catalogue's.
+    var recentImageIDsInOrder: [String] {
+        var seen: Set<String> = []
+        return recentLaunchStore.launches.map(\.image).filter { seen.insert($0).inserted }
+    }
+
+    /// Which read of the cache is the newest: an older one that lands
+    /// late is dropped.
+    private var cacheReads = 0
 
     init(
         imageService: ImageService,
@@ -97,19 +114,14 @@ final class CanfarImagesModel: PhaseOwner {
     func reload() async {
         guard !phase.isWorking else { return }
 
-        // 1. Catalogue.
-        guard await run(\.phase, { try await imageService.getImages() }), phase.problem == nil else { return }
+        // A failed fetch keeps the last list: the added images and what is
+        // cached still show over it.
+        _ = await run(\.phase, { try await imageService.getImages() })
         mergeAddedImages()
 
-        // 2. Discovery cache (best effort — coordinator is auth-
-        // scoped; nil before login).
-        if let coordinator {
-            await refreshDiscoveryStateFromCache(coordinator)
-        }
-
-        // 3. Defaults + recent launches.
-        refreshDefaultIDs()
-        refreshRecentIDs()
+        // Discovery cache (best effort — coordinator is auth-scoped; nil
+        // before login).
+        await refreshFromCache()
     }
 
     /// Pull the latest discovery outcomes from the coordinator —
@@ -119,6 +131,15 @@ final class CanfarImagesModel: PhaseOwner {
     func refreshFromCache() async {
         guard let coordinator else { return }
         await refreshDiscoveryStateFromCache(coordinator)
+    }
+
+    /// Keep up with the cache while the card is shown: probes, imports and
+    /// clears, an assistant's too.
+    func followCache() async {
+        guard let coordinator else { return }
+        for await _ in coordinator.cacheChanges() {
+            await refreshDiscoveryStateFromCache(coordinator)
+        }
     }
 
     /// The added images, by reference — what the card watches to catch up
@@ -140,10 +161,14 @@ final class CanfarImagesModel: PhaseOwner {
     private func refreshDiscoveryStateFromCache(
         _ coordinator: ImageDiscoveryCoordinator
     ) async {
+        cacheReads += 1
+        let read = cacheReads
+        let outcomes = await coordinator.allOutcomes()
+        guard read == cacheReads else { return }
         var manifests: [String: ImageManifest] = [:]
         var failures: [String: String] = [:]
         for image in allImages {
-            switch await coordinator.outcome(for: image.id) {
+            switch outcomes[image.id] {
             case .success(let m)?:
                 manifests[image.id] = m
             case .failure(_, _, let msg, _, _)?:
@@ -156,42 +181,12 @@ final class CanfarImagesModel: PhaseOwner {
         failureMessagesByID = failures
     }
 
-    private func refreshDefaultIDs() {
-        // Per-user default image, if set.
-        let userDefault = portalSettingsService
-            .settings(for: username)?
-            .defaultContainerImageID
-        // System fallback per session type — picks up the curated
-        // "starter" image when the user hasn't marked their own.
-        let fallbackNames = SessionLaunchModel.fallbackDefaultImageNames
-
-        var ids: Set<String> = []
-        if let userDefault { ids.insert(userDefault) }
-        for image in allImages where fallbackNames.values.contains(image.label) {
-            ids.insert(image.id)
-        }
-        defaultImageIDs = ids
-    }
-
-    private func refreshRecentIDs() {
-        // Recent-launch store stores image ids verbatim (matches
-        // catalogue ids when launches came from the in-app form;
-        // also captures MCP-driven and headless-derived launches).
-        var seen: Set<String> = []
-        var ordered: [String] = []
-        for launch in recentLaunchStore.launches {
-            if seen.insert(launch.image).inserted {
-                ordered.append(launch.image)
-            }
-        }
-        recentImageIDsInOrder = ordered
-    }
-
     // MARK: - Filtered output
 
     /// Rows the widget renders for the active tab and search text.
     /// Sorted to put discovered rows first within each tab so the
-    /// user's eye lands on actionable content, then by label A→Z.
+    /// user's eye lands on actionable content, then by label A→Z —
+    /// Popular excepted, which stays most recent first.
     /// One project to show; nil — or one the chosen type has none of — for all.
     var selectedProject: String?
 
@@ -207,28 +202,34 @@ final class CanfarImagesModel: PhaseOwner {
     }
 
     /// The project shown: the one chosen, while the chosen type has it.
-    var effectiveProject: String? {
-        selectedProject.flatMap { chosen in projects.contains { $0.name == chosen } ? chosen : nil }
+    var effectiveProject: String? { shownProject(in: imagesForActiveTab()) }
+
+    private func shownProject(in images: [ParsedImage]) -> String? {
+        selectedProject.flatMap { chosen in images.contains { $0.project == chosen } ? chosen : nil }
     }
 
     var filteredRows: [CanfarImageRow] {
-        let project = effectiveProject
-        let scoped = imagesForActiveTab().filter { project == nil || $0.project == project }
+        let tabImages = imagesForActiveTab()
+        let project = shownProject(in: tabImages)
+        let scoped = tabImages.filter { project == nil || $0.project == project }
         let needle = searchText.trimmingCharacters(in: .whitespaces).lowercased()
         let hits = needle.isEmpty
             ? scoped
             : scoped.filter { matches(needle, $0) }
 
+        let userDefault = userDefaultImageID
+        let recent = Set(recentImageIDsInOrder)
         let rows = hits.map { image in
             CanfarImageRow(
                 image: image,
                 manifest: manifestsByID[image.id],
                 failureMessage: failureMessagesByID[image.id],
-                isUserDefault: defaultImageIDs.contains(image.id),
-                isRecentlyLaunched: recentImageIDsInOrder.contains(image.id)
+                isUserDefault: image.id == userDefault,
+                isRecentlyLaunched: recent.contains(image.id)
             )
         }
 
+        if selectedTab == .popular { return rows }
         return rows.sorted { lhs, rhs in
             // Discovered first, then failed, then unknown.
             if lhs.status != rhs.status {
@@ -241,11 +242,13 @@ final class CanfarImagesModel: PhaseOwner {
     private func imagesForActiveTab() -> [ParsedImage] {
         switch selectedTab {
         case .default:
-            return allImages.filter { defaultImageIDs.contains($0.id) }
+            let ids = defaultImageIDs
+            return allImages.filter { ids.contains($0.id) }
         case .popular:
             // Preserve recent-order, intersect with current
             // catalogue to drop ids the user has lost access to.
-            let knownByID = Dictionary(uniqueKeysWithValues: allImages.map { ($0.id, $0) })
+            // The platform may list an image twice.
+            let knownByID = Dictionary(allImages.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             return recentImageIDsInOrder.compactMap { knownByID[$0] }
         case .mine:
             return allImages.filter(isAdded)
@@ -277,7 +280,8 @@ final class CanfarImagesModel: PhaseOwner {
     func count(for tab: CanfarImagesTab) -> Int {
         switch tab {
         case .default:
-            return allImages.lazy.filter { self.defaultImageIDs.contains($0.id) }.count
+            let ids = defaultImageIDs
+            return allImages.lazy.filter { ids.contains($0.id) }.count
         case .popular:
             let known = Set(allImages.map(\.id))
             return recentImageIDsInOrder.lazy.filter { known.contains($0) }.count
@@ -291,24 +295,4 @@ final class CanfarImagesModel: PhaseOwner {
 
     var totalCatalogueCount: Int { allImages.count }
     var discoveredCount: Int { manifestsByID.count }
-}
-
-// MARK: - SessionLaunchModel default-image bridge
-
-extension SessionLaunchModel {
-    /// Re-export of the private `defaultImageNames` keyed by session
-    /// type, so the Canfar Images widget can include curated
-    /// fallbacks on the Default tab when the user hasn't picked
-    /// their own. Match-by-label is intentional — the curated names
-    /// are tag-stripped (`astroml:latest`), and the catalogue's
-    /// `label` is the same shape.
-    static var fallbackDefaultImageNames: [String: String] {
-        [
-            "notebook": "astroml:latest",
-            "desktop": "desktop:latest",
-            "carta": "carta:latest",
-            "contributed": "astroml-vscode:latest",
-            "firefly": "firefly:2025.2"
-        ]
-    }
 }

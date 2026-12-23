@@ -139,7 +139,7 @@ struct AnalysisExportView: View {
                 if destination == .project {
                     let data = try AnalysisExport.data(run, descriptor, what: what, format: format, scale: scale, style: style)
                     let at = try await appState.keepInProject(data, named: name, of: run)
-                    message = String(localized: "Saved \(name), at \(at)")
+                    message = String(localized: "Saved \((at as NSString).lastPathComponent), at \(at)")
                 } else {
                     try await saveValues(format, name: name)
                 }
@@ -155,15 +155,7 @@ struct AnalysisExportView: View {
         panel.nameFieldStringValue = name
         guard await UIPresentations.shared.runModal(panel, "Save Values") == .OK, let url = panel.url else { return }
         let data = try AnalysisExport.data(run, descriptor, what: .values, format: format, scale: 1, style: style)
-        let what = "\(name) of the run \(run.id) to \(url.lastPathComponent)"
-        do {
-            try data.write(to: url, options: .atomic)
-            ChangeLog.shared.done("export_analysis_run", what)
-            ResultDestination.shared.kept(url, area: .spectra)
-        } catch {
-            ChangeLog.shared.failed("export_analysis_run", what, because: error.localizedDescription)
-            throw error
-        }
+        try AnalysisExport.writeToMac(data, to: url, named: name, of: run, what: .values)
         message = String(localized: "Saved \(url.lastPathComponent)")
     }
 

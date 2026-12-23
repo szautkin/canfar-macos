@@ -175,7 +175,8 @@ struct GetReadySheet: View {
         guard let report = checked ?? suggestion.report else {
             return String(localized: "Not looked inside yet: Image Discovery can list its packages")
         }
-        if report.lacking == 0 {
+        let wrong = report.knownAnswers.filter(\.isWrong).map(\.name)
+        if report.lacking == 0, wrong.isEmpty {
             if checked != nil { return String(localized: "Checked on the session · has everything") }
             return suggestion.isRecommended ? String(localized: "Recommended · has everything") : String(localized: "Has everything")
         }
@@ -184,6 +185,9 @@ struct GetReadySheet: View {
         var parts: [String] = []
         if !missing.isEmpty { parts.append(String(localized: "missing \(missing.joined(separator: ", "))")) }
         if !old.isEmpty { parts.append(String(localized: "too old: \(old.joined(separator: ", "))")) }
+        let broken = report.requirements.filter { $0.status == .broken }.map(\.name)
+        if !broken.isEmpty { parts.append(String(localized: "does not import: \(broken.joined(separator: ", "))")) }
+        if !wrong.isEmpty { parts.append(String(localized: "known answer wrong: \(wrong.joined(separator: ", "))")) }
         return parts.joined(separator: " · ")
     }
 
@@ -209,6 +213,11 @@ struct GetReadySheet: View {
                          : String(localized: "From the image's package list"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                if checked, let why = staleness(of: image) {
+                    Text(String(localized: "Checked \(ComputeAnalysesSection.when(report.verifiedAt)), but \(ComputeAnalysesSection.said(why)): Check Again, or the next analysis checks it."))
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
                 FlowLayout(spacing: 10) {
                     ForEach(report.requirements, id: \.name) { requirement in
                         Label("\(requirement.name) \(requirement.version ?? "")", systemImage: requirement.isUsable ? "checkmark" : "xmark")
@@ -233,10 +242,12 @@ struct GetReadySheet: View {
     private func analysesLine(_ report: ComputeEnvReport) -> some View {
         let canfar = appState.analyses.runner.catalog.analyses(.canfar)
         let blocked = canfar.compactMap { descriptor -> String? in
-            let lacking = report.unusable(descriptor.engine.needs)
-            guard !lacking.isEmpty else { return nil }
-            let title = Bundle.main.localizedString(forKey: descriptor.title, value: descriptor.title, table: nil)
-            return String(localized: "\(title) needs \(lacking.joined(separator: ", "))")
+            let title = Analyses.said(descriptor.title)
+            switch report.block(of: descriptor) {
+            case .needs(let lacking): return String(localized: "\(title) needs \(lacking.joined(separator: ", "))")
+            case .knownAnswerWrong: return String(localized: "known answer wrong: \(title)")
+            default: return nil
+            }
         }
         Text(String(localized: "Analyses: \(canfar.count - blocked.count) of \(canfar.count) ready."))
         ForEach(blocked, id: \.self) { Text($0).font(.callout).foregroundStyle(.secondary) }
@@ -271,16 +282,18 @@ struct GetReadySheet: View {
     private func getReadyStep(_ config: RemoteComputeService.Configuration) -> some View {
         let analyses = appState.analyses
         let live = appState.remoteComputeModel.liveImage
-        let state = analyses.environment.state(of: live ?? config.image, manifest: analyses.canfar.deployer?.manifestHash)
-        let ready = Self.readyAnalyses(state, catalog: analyses.runner.catalog)
+        let state = analyses.environment.state(of: appState.analysisImageNow, manifest: analyses.canfar.deployer?.manifestHash)
+        // With no runner answering nothing is ready, whatever the check said.
+        let silent = appState.remoteComputeModel.runner == .silent ? appState.remoteComputeModel.snapshot?.runnerSaid : nil
+        let ready = silent == nil ? Self.readyAnalyses(state, catalog: analyses.runner.catalog) : []
         HStack(spacing: 12) {
             if ready.isEmpty {
-                getReadyButton(config, title: "Get Ready").buttonStyle(.borderedProminent)
+                getReadyButton(config, state, title: "Get Ready").buttonStyle(.borderedProminent)
             } else {
                 Button("Go to Analyses") { goToAnalyses(ready) }
                     .buttonStyle(.borderedProminent)
                     .pointable("getReady.goToAnalyses")
-                getReadyButton(config, title: "Check Again")
+                getReadyButton(config, state, title: "Check Again")
             }
             if let live {
                 Text(String(localized: "Checks on your compute session, which runs \(Self.shortName(live)) now."))
@@ -304,13 +317,20 @@ struct GetReadySheet: View {
         case .failed(let problem, _):
             InlineErrorLabel(message: problem.message, retry: problem.retry ? { getReady() } : nil)
         default:
-            standing(state, ready: ready)
+            if let silent {
+                Label(silent, systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout)
+                    .foregroundStyle(.orange)
+            } else {
+                standing(state, ready: ready)
+            }
         }
     }
 
-    private func getReadyButton(_ config: RemoteComputeService.Configuration, title: LocalizedStringKey) -> some View {
+    private func getReadyButton(_ config: RemoteComputeService.Configuration, _ state: ComputeEnvironment.State,
+                                title: LocalizedStringKey) -> some View {
         Button(title) { getReady() }
-            .disabled(!config.isConfigured || appState.username.isEmpty || gettingReady.isWorking)
+            .disabled(!config.isConfigured || appState.username.isEmpty || gettingReady.isWorking || state == .checking)
             .pointable("getReady.go")
     }
 
@@ -369,11 +389,12 @@ struct GetReadySheet: View {
     }
 
     static func nextStep(_ viewer: SpecViewerModel, ready: [AnalysisDescriptor]) -> NextStep {
-        guard viewer.selected != nil else { return .openSpectrum }
+        // An image or a photometry table is selected without being `selected`: what is open can still feed one.
+        let fed = ready.filter { AppState.openSources(of: $0.inputs.data, in: viewer).count >= $0.inputs.count.lowerBound }
+        guard viewer.selected != nil || !fed.isEmpty else { return .openSpectrum }
         let banded = viewer.display.band != nil
         // One that what is open can feed — Stack epochs takes two spectra or
         // more — and, with no band, one that needs none can run now.
-        let fed = ready.filter { AppState.openSources(of: $0.inputs.data, in: viewer).count >= $0.inputs.count.lowerBound }
         let candidates = fed.isEmpty ? ready : fed
         let analysis = banded ? candidates.first : (candidates.first { $0.inputs.band != .required } ?? candidates.first)
         if analysis?.inputs.band == .required, !banded { return .selectBand }
@@ -409,7 +430,7 @@ struct GetReadySheet: View {
     private func loadSuggestions() async {
         let attempt = suggestions.begin()
         let found: [AnalysisImageSuggestion]
-        if let suggest { found = await suggest() } else { found = await appState.analysisImageSuggestions() }
+        if let suggest { found = await suggest() } else { found = await appState.analysisImageSuggestions().images }
         _ = suggestions.finish(attempt, with: .success(found))
     }
 
@@ -417,11 +438,7 @@ struct GetReadySheet: View {
         let attempt = gettingReady.begin()
         let canfar = appState.analyses.canfar
         Task {
-            let result: Result<ComputeEnvReport, any Error>
-            do { result = .success(try await canfar.verify()) } catch let failure as AnalysisFailure {
-                result = .failure(Problem(.other, failure.english, retry: failure.code != "signedOut"))
-            } catch { result = .failure(error) }
-            _ = gettingReady.finish(attempt, with: result)
+            _ = gettingReady.finish(attempt, with: await canfar.verified())
         }
     }
 }

@@ -44,7 +44,8 @@ final class ComputeImageHistory {
          seed: () -> [(image: String, at: Date)] = { [] }) {
         self.persistence = persistence
         if case .value(let stored) = persistence?.readResult() {
-            entries = stored
+            // Through `record`: one entry an image, the newest first, no more than `most`.
+            for entry in stored { record(entry.image, at: entry.lastUsed) }
         } else {
             for (image, at) in seed() { record(image, at: at) }
             if !entries.isEmpty { save() }
@@ -73,7 +74,8 @@ final class ComputeImageHistory {
     /// are one, or no session runs.
     nonisolated static func drift(running: String?, chosen: String) -> String? {
         let chosen = chosen.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let running, !running.isEmpty, !chosen.isEmpty, running != chosen else { return nil }
+        let running = running?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !running.isEmpty, !chosen.isEmpty, !same(running, chosen) else { return nil }
         let name = shortName(running)
         return String(localized: "Your compute session runs \(name) now and keeps it until it is stopped; the next one starts on this image.")
     }
@@ -83,18 +85,22 @@ final class ComputeImageHistory {
         let chosen = chosen.trimmingCharacters(in: .whitespacesAndNewlines)
         var listed: [Listed] = []
         if !chosen.isEmpty {
-            listed.append(Listed(image: chosen, lastUsed: entries.first { $0.image == chosen }?.lastUsed, isDefault: true))
+            listed.append(Listed(image: chosen, lastUsed: entries.first { Self.same($0.image, chosen) }?.lastUsed, isDefault: true))
         }
-        listed += entries.filter { $0.image != chosen }.map { Listed(image: $0.image, lastUsed: $0.lastUsed, isDefault: false) }
+        listed += entries.filter { !Self.same($0.image, chosen) }.map { Listed(image: $0.image, lastUsed: $0.lastUsed, isDefault: false) }
         return listed
+    }
+
+    nonisolated private static func same(_ a: String, _ b: String) -> Bool {
+        SessionService.imageReference(a) == SessionService.imageReference(b)
     }
 
     private func record(_ image: String, at date: Date) {
         let image = image.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !image.isEmpty else { return }
         // A use from before the one kept — a run read late — does not move it back.
-        let latest = max(date, entries.first { $0.image == image }?.lastUsed ?? date)
-        entries.removeAll { $0.image == image }
+        let latest = max(date, entries.first { Self.same($0.image, image) }?.lastUsed ?? date)
+        entries.removeAll { Self.same($0.image, image) }
         entries.append(Entry(image: image, lastUsed: latest))
         entries.sort { $0.lastUsed > $1.lastUsed }
         entries = Array(entries.prefix(Self.most))

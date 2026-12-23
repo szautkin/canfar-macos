@@ -50,13 +50,15 @@ struct AnalysisCode: Equatable, Sendable {
         let environment: [String: String]
     }
 
-    var recipe: File? { files.first }
+    var recipe: File? { files.first { $0.path == Self.recipePath(of: analysis) } }
+
+    private static func recipePath(of analysis: String) -> String { "\(AnalysisPackage.name)/recipes/\(analysis).py" }
 
     /// The code of `descriptor` from `package`, and of `run` when there is
     /// one, kept in `project` (nil: in none).
     static func make(_ descriptor: AnalysisDescriptor, package: AnalysisPackage, run: AnalysisRun?,
                      project: SpecProjectStore.Entry?) -> AnalysisCode {
-        let recipePath = "\(AnalysisPackage.name)/recipes/\(descriptor.id).py"
+        let recipePath = recipePath(of: descriptor.id)
         let paths = [recipePath] + package.files.keys.filter { $0 != recipePath && !$0.hasSuffix("/") }.sorted()
         let files = paths.compactMap { path -> File? in
             guard let sha = package.files[path] else { return nil }
@@ -82,19 +84,21 @@ struct AnalysisCode: Equatable, Sendable {
         case .storage?:
             let projectFolder = "\(StorageProjectPlace.folder)/\(project?.name ?? "")"
             workdir = projectFolder
-            folder = "\(projectFolder)/runs/\(run.id)"
+            let kept = AnalysisRunFolder(workdir: projectFolder, runID: run.id)
+            folder = kept.home(kept.run)
             recordAt = String(localized: "In your CANFAR storage, \(projectFolder)/runs/\(run.id)/run.json")
             input = .kept(project: projectFolder)
         case .mac?:
-            workdir = "\(AnalysisRunFolder.scratch)/\(run.id)"
+            workdir = AnalysisRunFolder.scratchWorkdir(of: run.id)
             recordAt = String(localized: "On this Mac, in the project “\(project?.name ?? "")”, runs/\(run.id)/run.json")
             input = .notKept
         case nil:
-            workdir = "\(AnalysisRunFolder.scratch)/\(run.id)"
+            workdir = AnalysisRunFolder.scratchWorkdir(of: run.id)
             recordAt = String(localized: "Not kept: no project was open")
             input = .notKept
         }
-        let started = AnalysisRunRequest.stub(package: ranWith, request: "\(workdir)/runs/\(run.id)/request.json")
+        let place = AnalysisRunFolder(workdir: workdir, runID: run.id)
+        let started = AnalysisRunRequest.stub(package: ranWith, request: place.home(place.request))
         return Run(id: run.id, recordAt: recordAt, record: record, started: started,
                    python: AnalysisPython.script(descriptor, run: run, package: ranWith, input: input),
                    folder: folder, environment: run.envelope.env)

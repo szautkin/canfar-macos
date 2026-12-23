@@ -26,6 +26,8 @@ struct ProbeLogsSheet: View {
     /// so one tab's failure is not the other's.
     @State private var logs: Phase<String> = .idle
     @State private var events: Phase<String> = .idle
+    /// The Refresh or Retry under way, stopped with the sheet.
+    @State private var reload: Task<Void, Never>?
 
     private var current: Phase<String> { tab == .logs ? logs : events }
 
@@ -46,9 +48,6 @@ struct ProbeLogsSheet: View {
             .labelsHidden()
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
-            .onChange(of: tab) { _, _ in
-                Task { await loadCurrentTabIfNeeded() }
-            }
 
             Divider()
 
@@ -63,8 +62,11 @@ struct ProbeLogsSheet: View {
             Divider()
             footer
         }
+        #if os(macOS)
         .frame(minWidth: 720, idealWidth: 880, minHeight: 420, idealHeight: 540)
-        .task { await loadCurrentTabIfNeeded() }
+        #endif
+        .task(id: tab) { await loadCurrentTabIfNeeded() }
+        .onDisappear { reload?.cancel() }
     }
 
     @ViewBuilder
@@ -91,7 +93,7 @@ struct ProbeLogsSheet: View {
 
     @ViewBuilder
     private var content: some View {
-        PhaseView(phase: current, isEmpty: \.isEmpty, retry: { Task { await load(tab) } }) {
+        PhaseView(phase: current, isEmpty: \.isEmpty, retry: { loadAgain() }) {
             monospaced(tab == .logs ? "(no log output)" : "(no events)")
         } content: { text in
             monospaced(text)
@@ -109,7 +111,7 @@ struct ProbeLogsSheet: View {
     @ViewBuilder
     private var footer: some View {
         HStack(spacing: 12) {
-            Button("Refresh") { Task { await load(tab) } }
+            Button("Refresh") { loadAgain() }
             .keyboardShortcut("r", modifiers: .command)
             .disabled(current.isWorking)
             .help("Re-fetch the current tab from Skaha (⌘R)")
@@ -131,6 +133,11 @@ struct ProbeLogsSheet: View {
         if current == .idle { await load(tab) }
     }
 
+    private func loadAgain() {
+        reload?.cancel()
+        reload = Task { await load(tab) }
+    }
+
     /// Fetches `which` tab's text, keeping what it showed until it lands.
     private func load(_ which: Tab) async {
         switch which {
@@ -139,15 +146,21 @@ struct ProbeLogsSheet: View {
             do {
                 logs.finish(attempt, with: .success(try await model.fetchLogs(jobID: jobID)))
             } catch {
-                logs.finish(attempt, with: .failure(Problem(.other, String(localized: "Couldn't fetch logs: \(error.localizedDescription)"))))
+                logs.finish(attempt, with: .failure(failure(error, String(localized: "Couldn't fetch logs: \(error.localizedDescription)"))))
             }
         case .events:
             let attempt = events.begin()
             do {
                 events.finish(attempt, with: .success(try await model.fetchEvents(jobID: jobID)))
             } catch {
-                events.finish(attempt, with: .failure(Problem(.other, String(localized: "Couldn't fetch events: \(error.localizedDescription)"))))
+                events.finish(attempt, with: .failure(failure(error, String(localized: "Couldn't fetch events: \(error.localizedDescription)"))))
             }
         }
+    }
+
+    /// A load stopped by a tab change or a close is no failure: the tab
+    /// loads again when it is next shown.
+    private func failure(_ error: any Error, _ message: String) -> any Error {
+        Task.isCancelled || error is CancellationError ? CancellationError() : Problem(.other, message)
     }
 }

@@ -4,7 +4,6 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
-import AppKit
 import Foundation
 import VerbinalKit
 
@@ -25,20 +24,7 @@ extension AppState {
             },
             catalogue: { [weak self] in
                 guard let self else { return [] }
-                do {
-                    let raw = try await self.catalogueImages()
-                    return raw.map { (id: $0.id, types: $0.types) }
-                } catch {
-                    // Catalogue endpoint flaky: derive a
-                    // synthetic catalogue from the cached
-                    // manifests. Loses the `types` info (we
-                    // don't store image type per manifest), so
-                    // type-filtered queries silently match
-                    // nothing — acceptable degraded mode, the
-                    // alternative is failing the whole call.
-                    let ids = await self.imageDiscoveryCoordinator?.knownImages() ?? []
-                    return ids.map { (id: $0, types: []) }
-                }
+                return try await self.catalogueImages().map { (id: $0.id, types: $0.types) }
             },
             discoveredIDs: { [weak self] in
                 await self?.imageDiscoveryCoordinator?.knownImages() ?? []
@@ -53,16 +39,14 @@ extension AppState {
     func makeListProbeFailuresTool() -> ListProbeFailuresTool {
         ListProbeFailuresTool(snapshot: { [weak self] in
             guard let coordinator = await self?.imageDiscoveryCoordinator else { return [] }
-            let iso = ISO8601DateFormatter()
             var failures: [ListProbeFailuresTool.Output.Failure] = []
-            for id in await coordinator.knownImages() {
-                if case .failure(let imageID, let category, let message, let attemptedAt, let jobID)
-                    = await coordinator.outcome(for: id) {
+            for (_, outcome) in await coordinator.allOutcomes().sorted(by: { $0.key < $1.key }) {
+                if case .failure(let imageID, let category, let message, let attemptedAt, let jobID) = outcome {
                     failures.append(.init(
                         imageID: imageID,
                         category: category.rawValue,
                         message: message,
-                        attemptedAtISO: iso.string(from: attemptedAt),
+                        attemptedAtISO: attemptedAt.formatted(.iso8601),
                         jobID: jobID))
                 }
             }
@@ -78,7 +62,11 @@ extension AppState {
             // Logs and events are independent fetches; run them together.
             async let logs = coordinator.fetchLogs(jobID: jobID)
             async let events = coordinator.fetchEvents(jobID: jobID)
-            return (logs: try await logs, events: try await events)
+            let logText: Result<String, Error>
+            let eventText: Result<String, Error>
+            do { logText = .success(try await logs) } catch { logText = .failure(error) }
+            do { eventText = .success(try await events) } catch { eventText = .failure(error) }
+            return try GetProbeLogsTool.combine(logs: logText, events: eventText)
         })
     }
 
@@ -95,7 +83,7 @@ extension AppState {
 
     func makeSearchPackagesTool() -> SearchPackagesTool {
         SearchPackagesTool(vocabulary: { [weak self] in
-            await self?.imageDiscoveryCoordinator?.allPackages() ?? AllPackages()
+            await self?.imageDiscoveryCoordinator?.allPackages()
         })
     }
 

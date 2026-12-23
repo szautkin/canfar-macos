@@ -78,7 +78,7 @@ struct AnalysisSetup: Equatable {
 
     /// The unit its spectral parameters are in: its band's, else the one it says.
     var parametersSpectralUnit: SpectralUnit? {
-        (band?.unit ?? parametersUnit).flatMap { SpectralUnit.parse($0) ?? SpectralUnit.unit(withID: $0) }
+        (band?.unit ?? parametersUnit).flatMap(SpectralUnit.written)
     }
 
     /// `given`, typed in the unit shown — the form's and the tools' (plan 68
@@ -148,12 +148,10 @@ extension AppState {
     /// Run and every analysis tool: it speaks neither's vocabulary, and
     /// throws only `AnalysisFailure`, which each says its own way.
     func analysisRequest(_ setup: AnalysisSetup) async throws(AnalysisFailure) -> AnalysisRequest {
-        var inputs: [AnalysisInput] = []
-        for source in setup.sources {
-            inputs.append(AnalysisInput(identity: source.identity, name: source.url.lastPathComponent, choice: source.choice,
-                                        checksum: await Self.checksum(of: source.url), facts: source.facts))
+        var inputs = setup.sources.map {
+            AnalysisInput(identity: $0.identity, name: $0.url.lastPathComponent, choice: $0.choice, facts: $0.facts)
         }
-        let request = AnalysisRequest(analysis: setup.descriptor.id, inputs: inputs, band: setup.band, parameters: setup.parameters,
+        var request = AnalysisRequest(analysis: setup.descriptor.id, inputs: inputs, band: setup.band, parameters: setup.parameters,
                                       parametersUnit: setup.spectralParametersUnit)
         let runner = analyses.runner
         _ = try runner.call(for: request)
@@ -164,6 +162,9 @@ extension AppState {
         // A run is kept in the open project, and none is made for it (plan 67 D3).
         if projectSession.projects.open == nil { throw .invalidInput(input: "project", why: await noProjectSaid(setup)) }
         if case .blocked(let block) = await runner.availability(of: setup.descriptor) { throw .blocked(block) }
+        // Last: it reads each file whole, for a run that can go.
+        for (index, source) in setup.sources.enumerated() { inputs[index].checksum = await Self.checksum(of: source.url) }
+        request.inputs = inputs
         return request
     }
 
@@ -185,9 +186,26 @@ extension AppState {
     /// The SHA-256 of a source's file, read off the main actor: what makes
     /// an earlier run with the same data reusable.
     static func checksum(of url: URL) async -> String? {
-        await Task.detached(priority: .utility) {
-            guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return nil }
-            return "sha256:" + SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-        }.value
+        let reading = Task.detached(priority: .utility) { () -> String? in
+            guard let file = try? FileHandle(forReadingFrom: url) else { return nil }
+            defer { try? file.close() }
+            // In pieces: an image is up to 2 GB, and a run given up stops reading it.
+            var hash = SHA256()
+            var more = true
+            while more {
+                if Task.isCancelled { return nil }
+                do {
+                    more = try autoreleasepool {
+                        guard let piece = try file.read(upToCount: 1 << 20), !piece.isEmpty else { return false }
+                        hash.update(data: piece)
+                        return true
+                    }
+                } catch {
+                    return nil
+                }
+            }
+            return "sha256:" + hash.finalize().map { String(format: "%02x", $0) }.joined()
+        }
+        return await withTaskCancellationHandler { await reading.value } onCancel: { reading.cancel() }
     }
 }

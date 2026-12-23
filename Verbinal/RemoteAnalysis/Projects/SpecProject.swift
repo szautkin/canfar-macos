@@ -214,6 +214,7 @@ extension SpecProject: Codable {
         let c = try decoder.container(keyedBy: Key.self)
         let format = try c.decodeIfPresent(Int.self, forKey: Key("format")) ?? 1
         guard format <= Self.format else { throw SpecProjectFile.Newer(format: format) }
+        guard format >= 1 else { throw CocoaError(.fileReadCorruptFile) }
         created = try c.decode(Date.self, forKey: Key("created"))
         func unknown(_ known: Set<String>) throws -> [String: JSONValue] {
             var out: [String: JSONValue] = [:]
@@ -226,14 +227,15 @@ extension SpecProject: Codable {
             sources = try c.decodeIfPresent([Source].self, forKey: Key("sources")) ?? []
             view = try c.decodeIfPresent(View.self, forKey: Key("view")) ?? View()
             runs = try c.decodeIfPresent([Run].self, forKey: Key("runs")) ?? []
-            kept.file = try unknown(Self.format1)
+            // Format 2's own keys are not carried: written back beside what this Verbinal writes under them.
+            kept.file = try unknown(Self.format1.union(Self.format2))
             return
         }
         id = try c.decode(String.self, forKey: Key("id"))
         title = try c.decode(String.self, forKey: Key("title"))
         notes = try c.decodeIfPresent(String.self, forKey: Key("notes")) ?? ""
         for item in try c.decodeIfPresent([JSONValue].self, forKey: Key("items")) ?? [] {
-            if case .object(let object) = item, object["app"] == .string("spec") {
+            if case .object(let object) = item, object["app"] == .string("spec"), Source.knowsKind(of: object) {
                 sources.append(try Source(item: object))
             } else {
                 kept.items.append(item)
@@ -282,6 +284,13 @@ extension SpecProject: Codable {
 
 extension SpecProject.Source {
     private static let itemKeys: Set<String> = ["id", "app", "kind", "name", "identity", "choice", "facts", "factsBy"]
+
+    /// Whether this Verbinal knows what kind of source the item is: a newer one's kind is kept as
+    /// it was, and the rest of the project opens.
+    static func knowsKind(of object: [String: JSONValue]) -> Bool {
+        guard case .string(let kind)? = object["kind"] else { return true }
+        return AnalysisDescriptor.DataKind(rawValue: kind) != nil
+    }
 
     /// An item of the file (plan 67 3.3) as Spec Viewer's source.
     init(item object: [String: JSONValue]) throws {
@@ -334,6 +343,8 @@ struct SpecProjectFile: Equatable, Sendable {
 
     init(data: Data) throws {
         let object = try JSONDecoder().decode([String: JSONValue].self, from: data)
+        // The format first: a newer one may keep its revision another way.
+        if case .int(let format)? = object["format"], format > SpecProject.format { throw Newer(format: format) }
         guard case .int(let rev)? = object["rev"] else { throw CocoaError(.fileReadCorruptFile) }
         self.rev = rev
         if case .string(let device)? = object["device"] { self.device = device }
@@ -372,22 +383,31 @@ struct SpecProjectFile: Equatable, Sendable {
     /// both, and one removing one keeps it removed. Items go in this
     /// device's order, then theirs; runs by when they finished.
     static func merge(base: SpecProject?, mine: SpecProject, theirs: SpecProject) throws -> SpecProject {
-        func keyed(_ project: SpecProject?) throws -> [String: JSONValue]? {
+        /// The project's content with its items and runs keyed, and the items' keys in their order.
+        func keyed(_ project: SpecProject?) throws -> (fields: [String: JSONValue], items: [String])? {
             guard let project else { return nil }
             var object = try Self.content(of: project)
-            if case .array(let items)? = object["items"] { object["items"] = .object(Self.byKey(items)) }
-            if case .object(var apps)? = object["apps"], case .object(var spec)? = apps["spec"] {
-                spec["runs"] = try Self.byID(project.runs)
+            var order: [String] = []
+            if case .array(let items)? = object["items"] {
+                let byKey = Self.byKey(items)
+                order = byKey.order
+                object["items"] = .object(byKey.items)
+            }
+            if case .object(var apps)? = object["apps"], case .object(var spec)? = apps["spec"],
+               case .array(let runs)? = spec["runs"] {
+                spec["runs"] = .object(Self.byKey(runs).items)
                 apps["spec"] = .object(spec)
                 object["apps"] = .object(apps)
             }
-            return object
+            return (object, order)
         }
-        var fields = SyncMerge.merge(base: try keyed(base), mine: try keyed(mine) ?? [:], theirs: try keyed(theirs) ?? [:]).merged
+        let ours = try keyed(mine), other = try keyed(theirs)
+        var fields = SyncMerge.merge(base: try keyed(base)?.fields, mine: ours?.fields ?? [:], theirs: other?.fields ?? [:]).merged
         // Back to lists: items in this device's order, then theirs; runs by when they finished.
-        let mineKeys = Self.keys(try Self.content(of: mine)["items"]), theirKeys = Self.keys(try Self.content(of: theirs)["items"])
+        let mineKeys = ours?.items ?? [], theirKeys = other?.items ?? []
         if case .object(let items)? = fields["items"] {
-            let order = mineKeys + theirKeys.filter { !mineKeys.contains($0) } + items.keys.sorted()
+            let here = Set(mineKeys)
+            let order = mineKeys + theirKeys.filter { !here.contains($0) } + items.keys.sorted()
             var seen: Set<String> = []
             fields["items"] = .array(order.compactMap { key in seen.insert(key).inserted ? items[key] : nil })
         }
@@ -397,36 +417,32 @@ struct SpecProjectFile: Equatable, Sendable {
             fields["apps"] = .object(apps)
         }
         var made = try Self.project(from: fields)
-        var seen: Set<String> = []
-        made.runs = made.runs.filter { seen.insert($0.id).inserted }.sorted { $0.finishedAt < $1.finishedAt }
+        made.runs.sort { $0.finishedAt < $1.finishedAt }
         return made
     }
 
-    /// Items keyed by their `id`; one without, by its place.
-    private static func byKey(_ items: [JSONValue]) -> [String: JSONValue] {
+    /// `items` keyed by their `id`, the first of two with one; one without, by what it holds, so
+    /// an item added or removed before it leaves it the same item. With the keys in their order.
+    private static func byKey(_ items: [JSONValue]) -> (items: [String: JSONValue], order: [String]) {
         var out: [String: JSONValue] = [:]
-        for (index, item) in items.enumerated() { out[key(item, index)] = item }
-        return out
-    }
-
-    private static func key(_ item: JSONValue, _ index: Int) -> String {
-        if case .object(let object) = item, case .string(let id)? = object["id"] { return id }
-        return "#\(index)"
-    }
-
-    private static func keys(_ value: JSONValue?) -> [String] {
-        guard case .array(let items)? = value else { return [] }
-        return items.enumerated().map { key($0.element, $0.offset) }
-    }
-
-    private static func byID<Item: Encodable & Identifiable>(_ items: [Item]) throws -> JSONValue where Item.ID == String {
-        .object(try Dictionary(items.map { ($0.id, try Self.json($0)) }, uniquingKeysWith: { first, _ in first }))
-    }
-
-    private static func json<Item: Encodable>(_ item: Item) throws -> JSONValue {
+        var order: [String] = []
+        var alike: [String: Int] = [:]
         let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        return try JSONDecoder().decode(JSONValue.self, from: encoder.encode(item))
+        encoder.outputFormatting = [.sortedKeys]
+        for item in items {
+            let key: String
+            if case .object(let object) = item, case .string(let id)? = object["id"] {
+                key = id
+            } else {
+                let holds = "#" + ((try? encoder.encode(item)).map { String(decoding: $0, as: UTF8.self) } ?? "")
+                alike[holds, default: 0] += 1
+                key = "\(holds)#\(alike[holds, default: 0])"
+            }
+            if out[key] == nil {
+                out[key] = item
+                order.append(key)
+            }
+        }
+        return (out, order)
     }
-
 }

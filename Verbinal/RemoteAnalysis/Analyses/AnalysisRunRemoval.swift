@@ -35,18 +35,32 @@ extension AppState {
         guard let open = projectSession.projects.open, open.project.runs.contains(where: { $0.id == id }) else {
             throw Problem(.notFound, "No run \(id) in the open project", retry: false)
         }
+        // Its folder is removed with all it holds: an id from the project's file must name one folder.
+        guard !id.contains("/"), AnalysisEnvelope.isProductPath("products/\(id)") else {
+            throw Problem(.refused, String(localized: "“\(id)” is not a run's id, so its files are not deleted"), retry: false)
+        }
         let prefix = "\(id)_"
         switch open.entry.place {
         case .storage:
             let project = "\(StorageProjectPlace.folder)/\(open.entry.name)"
-            let items = (try? await projectSession.projects.remote?.list("\(project)/products")) ?? nil
+            // A list that could not be read is not a run without products: they would stay for good.
+            guard let remote = projectSession.projects.remote else {
+                throw Problem(.signInRequired, String(localized: "Sign in to read your CANFAR storage"), retry: false)
+            }
+            let items = try await remote.list("\(project)/products")
             let products = (items ?? []).filter { !$0.isFolder && $0.name.hasPrefix(prefix) }.map { "\(project)/products/\($0.name)" }
-            return AnalysisRunRemoval(run: id, place: "storage", folder: "\(project)/runs/\(id)", products: products.sorted())
+            return AnalysisRunRemoval(run: id, place: "storage", folder: AnalysisRunPlace.storage(project: project).runFolder(id),
+                                      products: products.sorted())
         case .mac:
             let folder = URL(fileURLWithPath: projectSession.projects.location(of: open.entry)).deletingLastPathComponent()
-            let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.appendingPathComponent("products").path)) ?? []
+            let names: [String]
+            do {
+                names = try FileManager.default.contentsOfDirectory(atPath: folder.appendingPathComponent("products").path)
+            } catch CocoaError.fileReadNoSuchFile {
+                names = []
+            }
             let products = names.filter { $0.hasPrefix(prefix) }.map { folder.appendingPathComponent("products/\($0)").path }
-            return AnalysisRunRemoval(run: id, place: "mac", folder: folder.appendingPathComponent("runs/\(id)").path,
+            return AnalysisRunRemoval(run: id, place: "mac", folder: AnalysisRunPlace.mac(folder: folder).runFolder(id),
                                       products: products.sorted())
         }
     }
@@ -58,15 +72,13 @@ extension AppState {
     func deleteAnalysisRun(_ id: String) async throws -> AnalysisRunRemoval {
         let removal = try await removal(ofRun: id)
         if removal.place == "storage" {
-            guard !username.isEmpty else { throw Problem(.signInRequired, String(localized: "Sign in to read your CANFAR storage"), retry: false) }
-            let storage = VOSpaceBrowserService(network: network, endpoints: liveEndpoints)
-            for product in removal.products {
-                try await storage.deleteNode(username: username, path: product)
+            guard let remote = projectSession.projects.remote else {
+                throw Problem(.signInRequired, String(localized: "Sign in to read your CANFAR storage"), retry: false)
             }
-            // A run whose folder never reached storage is deleted all the same: "Not found" kept it
-            // listed, and nothing could take it out (QA 79, 79-P-8).
-            if try await storage.node(username: username, path: removal.folder) != nil {
-                try await storage.deleteNode(username: username, path: removal.folder, recursive: true)
+            // Removing what is not there is nothing to do: a run whose folder never reached storage is
+            // deleted all the same — "Not found" kept it listed, and nothing could take it out (QA 79, 79-P-8).
+            for path in removal.products + [removal.folder] {
+                try await remote.delete(path)
             }
         } else {
             let what = "the run \(id) and its products, on this Mac"
@@ -90,7 +102,8 @@ extension AppState {
     func analysisRuns(of analysis: String) async -> [AnalysisRun] {
         guard let open = projectSession.projects.open else { return [] }
         var runs: [AnalysisRun] = []
-        for entry in open.project.runs where entry.analysis == analysis {
+        // A failed run has no record to read.
+        for entry in open.project.runs where entry.analysis == analysis && entry.failure == nil {
             if let run = await projectSession.projects.run(id: entry.id) { runs.append(run) }
         }
         return runs

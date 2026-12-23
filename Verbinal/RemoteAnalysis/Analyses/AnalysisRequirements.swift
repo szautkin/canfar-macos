@@ -50,7 +50,7 @@ struct AnalysisRequirements: Decodable, Equatable, Sendable {
 
     /// A package name as Python's packaging compares them: `Foo_Bar` is `foo-bar`.
     static func normalized(_ name: String) -> String {
-        name.lowercased().replacingOccurrences(of: "_", with: "-").replacingOccurrences(of: ".", with: "-")
+        name.lowercased().replacingOccurrences(of: "[-_.]+", with: "-", options: .regularExpression)
     }
 }
 
@@ -68,6 +68,7 @@ extension ComputeEnvReport {
         package = ""
         packageManifest = nil
         python = manifest.pythonVersion == "unknown" ? nil : manifest.pythonVersion
+        pythonTooOld = python.map { !AnalysisRequirements.atLeast($0, requirements.python) }
         let installed = Dictionary(manifest.pythonPackages.map { (AnalysisRequirements.normalized($0.name), $0.version) },
                                    uniquingKeysWith: { a, b in AnalysisRequirements.atLeast(a, b) ? a : b })
         self.requirements = requirements.packages.map { wanted in
@@ -116,23 +117,27 @@ struct AnalysisImageSuggestion: Equatable, Sendable {
     /// always there to go back to.
     static func ranked(_ reports: [ComputeEnvReport], current: String?, used: Set<String>,
                        history: [String] = []) -> [AnalysisImageSuggestion] {
-        let sorted = reports.sorted { a, b in
+        // Each report's measures once, not at every comparison. A Python too old runs none of them.
+        let measured = reports.map { (report: $0, old: $0.pythonTooOld == true, lacking: $0.lacking, versions: Self.versions($0)) }
+        let sorted = measured.sorted { a, b in
+            if a.old != b.old { return b.old }
             if a.lacking != b.lacking { return a.lacking < b.lacking }
-            let newer = Self.versions(a), older = Self.versions(b)
-            if newer != older { return older.lexicographicallyPrecedes(newer) }
-            let aUsed = used.contains(a.image), bUsed = used.contains(b.image)
+            if a.versions != b.versions { return b.versions.lexicographicallyPrecedes(a.versions) }
+            let aUsed = used.contains(a.report.image), bUsed = used.contains(b.report.image)
             if aUsed != bUsed { return aUsed }
-            return a.image < b.image
-        }
+            return a.report.image < b.report.image
+        }.map(\.report)
         var listed = sorted.map { AnalysisImageSuggestion(image: $0.image, report: $0, isCurrent: $0.image == current) }
-        if let first = listed.first, first.report?.lacking == 0 { listed[0].isRecommended = true }
+        if let first = listed.first?.report, first.lacking == 0, first.pythonTooOld != true { listed[0].isRecommended = true }
         if let current, !current.isEmpty, !listed.contains(where: { $0.image == current }) {
             listed.append(AnalysisImageSuggestion(image: current, report: nil, isCurrent: true))
         }
-        for image in history where !listed.contains(where: { $0.image == image }) {
+        var seen = Set(listed.map(\.image))
+        for image in history where seen.insert(image).inserted {
             listed.append(AnalysisImageSuggestion(image: image, report: nil, isCurrent: false))
         }
-        for index in listed.indices { listed[index].usedRank = history.firstIndex(of: listed[index].image) }
+        let ranks = Dictionary(history.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { first, _ in first })
+        for index in listed.indices { listed[index].usedRank = ranks[listed[index].image] }
         return listed
     }
 

@@ -231,6 +231,53 @@ final class CanfarEngineTests: XCTestCase {
         XCTAssertEqual(outcome.run.envelope.status, .ok)
     }
 
+    func testAResultFileIsReadWhenTheLastLinePrintedIsNotTheAnswer() async throws {
+        arc.answer = { request, store in
+            store("\(request.workdirFromHome)/\(request.result)", FakeArc.envelope(for: request))
+            return .init(stdout: "UserWarning: deprecated\n")
+        }
+        let outcome = try await runner(engine()).run(request())
+        XCTAssertEqual(outcome.run.envelope.status, .ok)
+    }
+
+    func testARunGoneFromTheListIsNotWaitedFor() async {
+        do {
+            _ = try await engine().finished("analysis-nowhere")
+            XCTFail("there is no such run")
+        } catch {
+            XCTAssertEqual((error as? AnalysisFailure)?.code, "noResult")
+        }
+    }
+
+    func testARunGivenUpStillTakesItsScratchAway() async throws {
+        workplace = .mac
+        var running: Task<Void, Never>?
+        arc.answer = { request, _ in
+            running?.cancel()
+            return .printing(FakeArc.envelope(for: request))
+        }
+        let engine = engine()
+        running = Task { _ = try? await self.runner(engine).run(self.request()) }
+        await running?.value
+        XCTAssertEqual(arc.removed, [".verbinal/exec/scratch/20261109-104233-0001"])
+    }
+
+    func testAProductTooLargeToBringBackStaysInStorage() async throws {
+        workplace = .mac
+        arc.answer = { request, _ in
+            self.arc.put("\(request.workdirFromHome)/products/x.ecsv", Data(count: CanfarEngine.maxProductBytes + 1))
+            return .printing(FakeArc.envelope(for: request))
+        }
+        do {
+            _ = try await runner(engine()).run(request())
+            XCTFail("it does not fit")
+        } catch {
+            XCTAssertEqual(error.code, "productNotKept")
+        }
+        XCTAssertTrue(arc.removed.isEmpty)
+        XCTAssertTrue(brought.isEmpty)
+    }
+
     func testAPackageChangedInTheHomeIsDeployedAgainAndRunOnce() async throws {
         var attempts = 0
         arc.answer = { request, _ in
@@ -243,6 +290,8 @@ final class CanfarEngineTests: XCTestCase {
         XCTAssertEqual(outcome.run.envelope.status, .ok)
         XCTAssertNotNil(compute.runs.find("analysis-20261109-104233-0001-2"), "the second attempt is its own compute run")
         XCTAssertEqual(arc.uploadOrder.filter { $0.hasSuffix("/manifest.json") }.count, 2, "deployed, then deployed again")
+        XCTAssertEqual(arc.removed.filter { $0.hasPrefix(".verbinal/analysis/") }.count, 1,
+                       "its folder goes first: a file written over is still an extra one")
     }
 
     func testAFailedRecipeSaysItsSentenceWithItsLogBehindDetails() async {
@@ -598,6 +647,17 @@ final class CanfarEngineTests: XCTestCase {
         XCTAssertNil(AnalysisPackage.version(in: "__version__ = version()"))
     }
 
+    func testAPackageReachedThroughALinkNamesItsFilesFromItsOwnFolder() throws {
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("package-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let real = temp.appendingPathComponent("real/verbinal_analysis")
+        try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+        try Data("x = 1\n".utf8).write(to: real.appendingPathComponent("a.py"))
+        let link = temp.appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: temp.appendingPathComponent("real"))
+        XCTAssertEqual(try AnalysisPackage.paths(in: link.appendingPathComponent("verbinal_analysis")), ["a.py"])
+    }
+
     func testTheStubQuotesItsPathsAsPythonReadsThem() {
         let stub = AnalysisRunRequest.stub(package: ".verbinal/analysis/1.0.0", request: #"Verbinal-Analysis/M "31"/runs/r/request.json"#)
         XCTAssertTrue(stub.contains(#"os.path.expanduser("~/Verbinal-Analysis/M \"31\"/runs/r/request.json")"#), stub)
@@ -645,7 +705,11 @@ final class FakeArc: ComputeFiles, @unchecked Sendable {
     func ensureFolder(username: String, path: String) async throws {}
 
     private(set) var removed: [String] = []
+    func put(_ path: String, _ data: Data) { lock.withLock { stored[path] = data } }
+
     func removeFolder(username: String, path: String) async throws {
+        // As the network does: a cancelled task's request is not sent.
+        try Task.checkCancellation()
         lock.withLock {
             removed.append(path)
             stored = stored.filter { !$0.key.hasPrefix(path + "/") }

@@ -1,0 +1,314 @@
+{
+ "batch": "P6-B07",
+ "findings": [
+  {
+   "id": "NR-P6-067",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/MCP/AppState+AnalysisTools.swift",
+   "title": "Unchecked NaN/non-finite/zero-width/null band values in analysisSetup",
+   "status": "fixed",
+   "note": "Null band is not given; non-finite and zero-width bands refused. (NaN cannot arrive over JSON; guarded anyway.)",
+   "tests": [
+    "AnalysisProjectFindingsTests.testABandOrSourcesThatAreNotAsSaidAreRefusedAndNullIsNotGiven"
+   ]
+  },
+  {
+   "id": "NR-P6-068",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/MCP/AppState+AnalysisTools.swift",
+   "title": "analysisSources silently ignores empty or malformed source/sources arguments",
+   "status": "fixed",
+   "note": "Empty, non-array or non-string sources/source are refused, null is not given.",
+   "tests": [
+    "AnalysisProjectFindingsTests.testABandOrSourcesThatAreNotAsSaidAreRefusedAndNullIsNotGiven"
+   ]
+  },
+  {
+   "id": "NR-P6-069",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/MCP/AppState+AnalysisTools.swift",
+   "title": "check_analysis reports ready even when no project is open",
+   "status": "fixed",
+   "note": "check_analysis with no project is blocked (blockedBy noProject), as the call goes; said in availability, not problems, so existing problem lists are unchanged.",
+   "tests": [
+    "AnalysisProjectFindingsTests.testACheckWithNoProjectOpenIsNotReady"
+   ]
+  },
+  {
+   "id": "NR-P6-070",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/MCP/ComputeEnvTools.swift",
+   "title": "computeAnalysesSummary ignores knownAnswerWrong and falsely reports ready",
+   "status": "fixed",
+   "note": "computeAnalysesSummary uses report.block(of:), so a wrong known answer blocks."
+  },
+  {
+   "id": "NR-P6-071",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/MCP/ProjectMemberTools.swift",
+   "title": "add_to_project switches app navigation before validating or opening the source",
+   "status": "fixed",
+   "note": "The app goes to Remote Analysis only after the add/locate/open succeeded."
+  },
+  {
+   "id": "NR-P6-072",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/MCP/ProjectMemberTools.swift",
+   "title": "runProduct gives misleading instructions on non-spectrum products and uses fragile double-optional map",
+   "status": "fixed",
+   "note": "Unknown product named; a run with no spectrum says so; only spectra offered when several."
+  },
+  {
+   "id": "NR-P6-073",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/MCP/SpecProjectTools.swift",
+   "title": "CreateSpecProjectTool.plan fails to check titleTaken before proposing",
+   "status": "fixed",
+   "note": "create_project checks titleTaken in plan.",
+   "tests": [
+    "AnalysisProjectFindingsTests.testATitleTakenIsRefusedBeforeThePersonIsAsked"
+   ]
+  },
+  {
+   "id": "NR-P6-074",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/MCP/SpecProjectTools.swift",
+   "title": "copy_project_to_storage and remove_project_from_mac omit keptName conversion",
+   "status": "fixed",
+   "note": "Copy checks the kept name in storage; both ack notes give the kept path.",
+   "tests": [
+    "AnalysisProjectFindingsTests.testAProjectNamedExactlyIsNeverTakenWithOneThatReadsLikeIt"
+   ]
+  },
+  {
+   "id": "NR-P6-075",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/MCP/SpecProjectTools.swift",
+   "title": "Ambiguous project name matching can pick wrong Mac project or block exact-name open/delete",
+   "status": "fixed",
+   "note": "One lookup (SpecProjectTools.matching): exact, then any case, then kept name; true ambiguity refused in all four tools.",
+   "tests": [
+    "AnalysisProjectFindingsTests.testAProjectNamedExactlyIsNeverTakenWithOneThatReadsLikeIt"
+   ]
+  },
+  {
+   "id": "NR-P6-076",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Projects/SpecProject.swift",
+   "title": "SpecProjectFile.merge keys ID-less items by array index, corrupting kept.items on concurrent edits",
+   "status": "fixed",
+   "note": "Items without an id are keyed by what they hold.",
+   "tests": [
+    "AnalysisProjectFindingsTests.testAnItemWithNoIdKeepsItsPlaceWhenASourceIsAddedBeforeIt"
+   ]
+  },
+  {
+   "id": "NR-P6-129",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/RemoteAnalysis/MCP/SuggestAnalysisImagesTool.swift",
+   "title": "analysisImageSuggestions blocks MainActor with full-bundle SHA-256 disk hashing and sequential actor hops",
+   "status": "fixed",
+   "note": "Requirements read once (static), lists read and compared off the main actor."
+  },
+  {
+   "id": "NR-P6-144",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/RemoteAnalysis/Projects/AppState+SpecProjects.swift",
+   "title": "storageCopy leaks temporary directories and downloaded files on every project/product open",
+   "status": "fixed",
+   "note": "A failed write removes its folder; copies older than 7 days are swept once a launch. Not removed on project close: an open viewer or recents may hold one.",
+   "tests": [
+    "AnalysisProjectFindingsTests.testOnlyOldStorageCopiesAreSwept"
+   ]
+  },
+  {
+   "id": "NR-P6-145",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/RemoteAnalysis/Projects/SpecProject.swift",
+   "title": "Cascading full JSON encode/decode round-trips and duplicate work in SpecProjectFile",
+   "status": "partial",
+   "note": "Merge no longer encodes each side twice or re-encodes runs, and orders with a Set. The per-source JSON round trip stays: a hand decoder would be a second definition of the file format, for tens of sources."
+  },
+  {
+   "id": "NR-P6-150",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "Verbinal/RemoteAnalysis/Projects/ProjectPlace.swift",
+   "title": "ProjectPlace lacks path traversal validation on project and file paths, including recursive remove",
+   "status": "fixed",
+   "note": "Project names and file paths are checked in both places.",
+   "tests": [
+    "AnalysisProjectFindingsTests.testAnEmptyOrClimbingProjectNameRemovesNothing"
+   ]
+  },
+  {
+   "id": "NR-P6-206",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/MCP/ComputeEnvTools.swift",
+   "title": "get_compute_env emits completed-check note while state is checking with a prior report",
+   "status": "fixed",
+   "note": "Checking with an earlier report says the fields are from the check before."
+  },
+  {
+   "id": "NR-P6-207",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/MCP/DeleteProjectTool.swift",
+   "title": "DeleteProjectTool misclassifies network and backend errors as invalidArgument",
+   "status": "fixed",
+   "note": "Sign-in, not found and storage failures are no longer invalidArgument."
+  },
+  {
+   "id": "NR-P6-208",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/MCP/ProjectMemberTools.swift",
+   "title": "update_project applier double-saves and omits notes update from ack when both title and notes change",
+   "status": "fixed",
+   "note": "retitleProject takes notes: one save; the ack says both."
+  },
+  {
+   "id": "NR-P6-209",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/MCP/SpecProjectTools.swift",
+   "title": "places closure returns fake .mac fallback instead of throwing when AppState is nil",
+   "status": "fixed",
+   "note": "places throws when the app state is gone."
+  },
+  {
+   "id": "NR-P6-210",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/MCP/SuggestAnalysisImagesTool.swift",
+   "title": "SuggestAnalysisImagesTool emits false note when bundled package missing and double-reads current image",
+   "status": "fixed",
+   "note": "Suggestions and current image returned together; a missing package list has its own note."
+  },
+  {
+   "id": "NR-P6-211",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Projects/AppState+SpecProjects.swift",
+   "title": "storageCopy swallows all transport/disk errors and does not validate filename component",
+   "status": "fixed",
+   "note": "Name validated, failures logged, folder removed on failure. Callers still get nil."
+  },
+  {
+   "id": "NR-P6-212",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Projects/ProjectPlace.swift",
+   "title": "MacProjectPlace.projects swallows all errors and read/readFile have TOCTOU fileExists checks",
+   "status": "fixed",
+   "note": "Only a missing folder/file reads as empty/nil; other errors are thrown (and logged for the listing, which the store still shows as none from this Mac)."
+  },
+  {
+   "id": "NR-P6-213",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Projects/SpecProject.swift",
+   "title": "Format version, forward-compatibility, and duplicate-key edge cases in SpecProject decoding",
+   "status": "fixed",
+   "note": "Format checked before rev; format < 1 is corrupt; format 2 keys are not carried from format 1; unknown source kinds are kept as items; first of duplicate keys wins everywhere.",
+   "tests": [
+    "AnalysisProjectFindingsTests.testAKindThisVerbinalDoesNotKnowIsKeptAndTheProjectOpens"
+   ]
+  },
+  {
+   "id": "NR-P6-252",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/RemoteAnalysis/MCP/ProjectMemberTools.swift",
+   "title": "TOCTOU and stale project title across async suspension in add_to_project missing path",
+   "status": "fixed",
+   "note": "The open entry is held and re-checked after the file is located/read, before anything changes."
+  },
+  {
+   "id": "NR-P6-289",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/RemoteAnalysis/MCP/AnalysisTools.swift",
+   "title": "Per-call ISO8601DateFormatter allocations across analysis and compute-env tools",
+   "status": "fixed",
+   "note": "Date.formatted(.iso8601) in the three places."
+  },
+  {
+   "id": "NR-P6-290",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/RemoteAnalysis/Projects/ProjectPlace.swift",
+   "title": "StorageProjectPlace performs a full folder list round-trip before every file read",
+   "status": "fixed",
+   "note": "Reads go through readIfThere: no listing first."
+  },
+  {
+   "id": "NR-P6-302",
+   "severity": "S3",
+   "category": "REDUND",
+   "file": "Verbinal/RemoteAnalysis/MCP/SpecProjectTools.swift",
+   "title": "Stale Spec Viewer description in list_projects misleads assistants; missing minLength on open_project",
+   "status": "fixed",
+   "note": "list_projects says projects are Remote Analysis's; open_project name has minLength."
+  },
+  {
+   "id": "NR-P6-303",
+   "severity": "S3",
+   "category": "REDUND",
+   "file": "Verbinal/RemoteAnalysis/Projects/ProjectPlace.swift",
+   "title": "LocalProjectPlace sub-protocol redundantly re-declares ProjectPlace.remove",
+   "status": "fixed",
+   "note": "LocalProjectPlace removed."
+  },
+  {
+   "id": "NR-P6-323",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "Verbinal/RemoteAnalysis/MCP/AnalysisTools.swift",
+   "title": "Duplicated Remedy mapping and spectrum-hardcoded CANFAR tool description in AnalysisTools",
+   "status": "fixed",
+   "note": "One Remedy initializer for warnings and cautions; the tool description says image/photometry go as read and cuts to the band only for a spectrum with a band."
+  },
+  {
+   "id": "NR-P6-324",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "Verbinal/RemoteAnalysis/MCP/ComputeEnvTools.swift",
+   "title": "Inline 17-argument Output construction and duplicated isWrong filter in ComputeEnvTools",
+   "status": "fixed",
+   "note": "isWrong and empty() reused."
+  },
+  {
+   "id": "NR-P6-342",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/RemoteAnalysis/MCP/AppState+AnalysisTools.swift",
+   "title": "Internal plan reference leaked into list_analyses runtime output string",
+   "status": "fixed",
+   "note": "Plan number removed from the reply."
+  },
+  {
+   "id": "NR-P6-343",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/RemoteAnalysis/Projects/AppState+SpecProjects.swift",
+   "title": "Misplaced doc comment on showResearchRecord and duplicated caom: identity parsing",
+   "status": "fixed",
+   "note": "Doc comment moved; the caom: parsing was already shared in locate, archiveFileURL now uses it too."
+  }
+ ]
+}

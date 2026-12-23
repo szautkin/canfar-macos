@@ -6,14 +6,6 @@
 
 import Foundation
 
-/// Persistence + query surface for image manifests. Behind a
-/// protocol so the v1 file-per-image JSON store can be swapped for
-/// a SQLite/GRDB-backed implementation later without touching the
-/// coordinator or the UI.
-///
-/// All methods are async — the v1 conformance is an actor and
-/// serializes filesystem IO behind it. The protocol documents the
-/// contract; `JSONManifestStore` is the conformance.
 /// One row of partial-match scoring output. `imageID` names the
 /// image, `score` is the fraction of constraints satisfied
 /// (0.0–1.0), `missing` lists the constraint identifiers the
@@ -28,6 +20,14 @@ struct PartialMatch: Sendable, Equatable {
     let missing: [String]
 }
 
+/// Persistence + query surface for image manifests. Behind a
+/// protocol so the v1 file-per-image JSON store can be swapped for
+/// a SQLite/GRDB-backed implementation later without touching the
+/// coordinator or the UI.
+///
+/// All methods are async — the v1 conformance is an actor and
+/// serializes filesystem IO behind it. The protocol documents the
+/// contract; `JSONManifestStore` is the conformance.
 protocol ManifestStore: Sendable {
 
     /// What does the cache currently know about this image? `nil`
@@ -55,6 +55,13 @@ protocol ManifestStore: Sendable {
     /// Drop a single image's record. Used by per-image "Rediscover"
     /// (Phase 5).
     func invalidate(imageID: String) async throws
+
+    /// Every record, by image id, as of one moment.
+    func allOutcomes() async -> [String: LastOutcome]
+
+    /// Drop an image's record only while it is a failure — a list that
+    /// arrived meanwhile stays. True when one was dropped.
+    func clearFailure(imageID: String) async throws -> Bool
 
     /// Drop everything. Used by Settings ▸ "Clear discovery cache".
     func clear() async throws

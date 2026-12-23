@@ -47,6 +47,7 @@ struct RegistrySearchSheet: View {
             .padding(12)
         }
         .frame(minWidth: 560, idealWidth: 640, minHeight: 420, idealHeight: 520)
+        .onDisappear { model.cancel() }
     }
 
     private var header: some View {
@@ -60,9 +61,9 @@ struct RegistrySearchSheet: View {
             HStack {
                 TextField("Repository name or part of it", text: $model.query)
                     .textFieldStyle(.roundedBorder)
-                    .onSubmit { Task { await model.run() } }
+                    .onSubmit { model.start() }
                     .pointable("registry.query")
-                Button("Search") { Task { await model.run() } }
+                Button("Search") { model.start() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(!model.canSearch)
                     .pointable("registry.search")
@@ -91,9 +92,11 @@ struct RegistrySearchSheet: View {
         case .found where model.results.isEmpty:
             Text("Nothing in the registry matched that.").foregroundStyle(.secondary)
         case .found:
+            // Read once: the body runs on every keystroke in the field.
+            let mine = Set(model.store.images.map { $0.id.lowercased() })
             ForEach(model.results) { image in
                 row(image) {
-                    if model.isAdded(image) {
+                    if mine.contains(image.id.lowercased()) {
                         Label("In your images", systemImage: "checkmark").foregroundStyle(.secondary)
                     } else {
                         Button("Add") { model.add(image) }

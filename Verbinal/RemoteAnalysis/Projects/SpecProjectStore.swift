@@ -93,7 +93,7 @@ final class SpecProjectStore {
     /// The person's storage, for a project's files kept there (`vos:`).
     @ObservationIgnored private(set) var remote: (any StorageRemote)?
     @ObservationIgnored private var hasStorage: () -> Bool? = { nil }
-    @ObservationIgnored let macPlace: any LocalProjectPlace
+    @ObservationIgnored let macPlace: any ProjectPlace
     @ObservationIgnored private let persistence: DiskPersistence<DeviceState>?
     @ObservationIgnored let changes: ChangeLog
     @ObservationIgnored private(set) var device: DeviceState
@@ -123,7 +123,7 @@ final class SpecProjectStore {
         }
     }
 
-    init(mac: (any LocalProjectPlace)? = nil, persistence: DiskPersistence<DeviceState>? = SpecProjectStore.productionPersistence,
+    init(mac: (any ProjectPlace)? = nil, persistence: DiskPersistence<DeviceState>? = SpecProjectStore.productionPersistence,
          changes: ChangeLog = .shared) {
         macPlace = mac ?? MacProjectPlace.standard
         self.persistence = persistence

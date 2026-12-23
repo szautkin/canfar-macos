@@ -1,0 +1,275 @@
+{
+ "batch": "P6-B02",
+ "findings": [
+  {
+   "id": "NR-P6-001",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/ImageDiscovery/Services/ImageDiscoveryCoordinator.swift",
+   "title": "runDiscovery caches exit-0 stub failure manifests as permanent successes",
+   "status": "fixed",
+   "note": "A probe that wrote a list with no packages and notes (or for another image) is a cached failure carrying the notes. A stub an earlier version already cached as success is still answered from the cache (re-probing it on its own would launch more); Rediscover/force replaces it.",
+   "tests": [
+    "ProbePipelineEdgeTests.testAScriptsOwnFailureIsNotKeptAsTheImagesList"
+   ]
+  },
+  {
+   "id": "NR-P6-002",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/ImageDiscovery/Services/ProbeScript.swift",
+   "title": "Conda discovery always fails silently because STAGE and CONDA are exported after they are read",
+   "status": "fixed",
+   "note": "STAGE and CONDA are exported before the python that reads them; its stderr is no longer hidden. An env conda cannot list is left to its interpreter.",
+   "tests": [
+    "ProbePipelineEdgeTests.testTheProbeListsCondaEnvironments"
+   ]
+  },
+  {
+   "id": "NR-P6-011",
+   "severity": "S1",
+   "category": "SEC",
+   "file": "Verbinal/ImageDiscovery/Services/InspectorScript.swift",
+   "title": "Unverified curl|sh from mutable main branch inside containers with persistent VOSpace home mount",
+   "status": "fixed",
+   "note": "The inspector downloads one syft release and unpacks it only when its SHA-256 is the one in the script; no install script is fetched and run. The image recipe in docs/inspector-image.md does the same. Not run on CANFAR.",
+   "tests": [
+    "ProbePipelineEdgeTests.testTheInspectorInstallsOnlyTheSyftItsChecksumNames"
+   ]
+  },
+  {
+   "id": "NR-P6-022",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/ImageDiscovery/Services/ImageDiscoveryCoordinator.swift",
+   "title": "Poll-error fallback and grace-poll recovery return stale pre-existing VOSpace manifests as fresh successes",
+   "status": "fixed",
+   "note": "The stored list is read first (a forced probe too); the fallback after polling runs only for a timeout or poll error, and takes only a current list newer than the stored one, recording the job. Grace watch the same; reopen recovery refuses a list from long before the failed attempt.",
+   "tests": [
+    "ProbePipelineEdgeTests.testAFailedForcedProbeDoesNotHandTheOldListBack"
+   ]
+  },
+  {
+   "id": "NR-P6-023",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/ImageDiscovery/Services/InspectorScript.swift",
+   "title": "Hand-rolled JSON escaping in write_minimal emits invalid JSON on control/ANSI chars or split UTF-8",
+   "status": "fixed",
+   "note": "Printable ASCII only, then JSON escaping, for reason and image id in the inspector; the probe's minimal list escapes its id.",
+   "tests": [
+    "ProbePipelineEdgeTests.testTheInspectorsFailureNoteIsValidJSONWhateverSyftPrinted"
+   ]
+  },
+  {
+   "id": "NR-P6-024",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/ImageDiscovery/Services/InspectorScript.swift",
+   "title": "InspectorScript never checks ~/.local/bin/syft before reinstalling, re-downloading 80MB on every probe",
+   "status": "fixed",
+   "note": "A working ~/.local/bin/syft is reused; a new one is installed aside and moved in."
+  },
+  {
+   "id": "NR-P6-025",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/ImageDiscovery/Services/ProbeScript.swift",
+   "title": "ProbeScript unconditionally publishes 0-byte/partial manifest on Python aggregator failure and leaks .partial temp files",
+   "status": "fixed",
+   "note": "A failed or empty aggregate exits 1 without publishing; .partial is removed; files are read as UTF-8 with replacement."
+  },
+  {
+   "id": "NR-P6-117",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/ImageDiscovery/Services/ImageDiscoveryCoordinator.swift",
+   "title": "Unordered register/unregister Tasks in manifestChanges() and inFlightCountChanges() leak terminated continuations",
+   "status": "fixed",
+   "note": "DiscoveryBroadcast registers and removes under a lock, with no tasks.",
+   "tests": [
+    "ProbePipelineEdgeTests.testAListenerThatLeavesAtOnceIsNotKept"
+   ]
+  },
+  {
+   "id": "NR-P6-118",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/ImageDiscovery/Services/ImageDiscoveryCoordinator.swift",
+   "title": "Deferred sibling-task cleanup of inFlight creates a stale-coalescing race on immediate retry/rediscover",
+   "status": "fixed",
+   "note": "inFlight is cleared inside the detached task before anyone hears the result."
+  },
+  {
+   "id": "NR-P6-119",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/ImageDiscovery/Services/ImageDiscoveryCoordinator.swift",
+   "title": "discoverAll ignores AsyncStream termination and continues launching Skaha probe jobs after cancellation",
+   "status": "fixed",
+   "note": "discoverAll had no caller but one test once runDiscovery went (grep): it, its file (+Batch), DiscoveryEvent.swift, maxConcurrentProbes and that test are removed, so there is no batch left to cancel."
+  },
+  {
+   "id": "NR-P6-120",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/ImageDiscovery/Services/ImageDiscoveryCoordinator.swift",
+   "title": "Actor re-entrancy TOCTOU in ensureProbeScript/ensureInspectorScript causes concurrent VOSpace PUT races",
+   "status": "fixed",
+   "note": "One upload task per script, shared by probes that start together."
+  },
+  {
+   "id": "NR-P6-121",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/ImageDiscovery/Services/ImageDiscoveryCoordinator.swift",
+   "title": "Actor re-entrancy bug in launch-slot semaphore allows exceeding maxConcurrentLaunches",
+   "status": "fixed",
+   "note": "A released slot passes to the waiter without being freed."
+  },
+  {
+   "id": "NR-P6-137",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/ImageDiscovery/ViewModels/ImageDiscoveryModel+Filtering.swift",
+   "title": "O(N²) linear lookups and inverted predicate order in filteredImageIDs / filteredImagesByProject",
+   "status": "fixed",
+   "note": "One filteredImages pass, cheapest test first; ids and project groups come from it."
+  },
+  {
+   "id": "NR-P6-138",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/ImageDiscovery/ViewModels/ImageDiscoveryModel+Filtering.swift",
+   "title": "availableValues(for:) rebuilds manifest arrays and package sets synchronously on MainActor on every filter keystroke",
+   "status": "fixed",
+   "note": "No intermediate arrays, and the answer is cached per category until rows or query change (typing in the package search reads the cache)."
+  },
+  {
+   "id": "NR-P6-162",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/ImageDiscovery/Services/ImageDiscoveryCoordinator.swift",
+   "title": "1,194-line God actor with leaky concrete coupling to VOSpaceBrowserService.discard",
+   "status": "partial",
+   "note": "Split into +Cache, +Launch and DiscoveryBroadcast; main file 1194 → under 600 and off the guardrail list. VOSpaceBrowserService.discard kept: it removes the download's own folder."
+  },
+  {
+   "id": "NR-P6-178",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/ImageDiscovery/Services/ImageDiscoveryCoordinator+Naming.swift",
+   "title": "makeJobName permits non-ASCII Unicode letters/digits in Kubernetes DNS-1123 labels",
+   "status": "fixed",
+   "note": "ASCII only. The prefix is one of two constants ('vp', 'vi'), so no bound added for it.",
+   "tests": [
+    "ProbePipelineEdgeTests.testAJobNameIsASCII"
+   ]
+  },
+  {
+   "id": "NR-P6-179",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/ImageDiscovery/Services/ImageDiscoveryCoordinator.swift",
+   "title": "Retry backoff swallows cancellation, pollUntilTerminal fails on single transient error, and grace polls are untracked",
+   "status": "fixed",
+   "note": "Retry sleeps throw on cancel; five failed listings in a row end a wait; intervals are clamped Durations; one grace watch per image, cancelled by a new probe."
+  },
+  {
+   "id": "NR-P6-180",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/ImageDiscovery/Services/InspectorScript.swift",
+   "title": "InspectorScript Python transformer violates PythonPackage.env contract, hardcodes /opt/conda prefix, and checks only first photutils entry",
+   "status": "fixed",
+   "note": "Non-conda packages get env \"\" (old lists saying 'system' still group the same); prefix comes from the matched path; photutils checks every entry, rc versions too.",
+   "tests": [
+    "ProbePipelineEdgeTests.testTheInspectorReadsEveryEnvironmentFromSyftsList"
+   ]
+  },
+  {
+   "id": "NR-P6-181",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/ImageDiscovery/Services/InspectorScript.swift",
+   "title": "resolvedInspectorImageID accepts empty UserDefaults string, scriptHash re-hashes on every access, and comments contradict schema v3 capabilities",
+   "status": "fixed",
+   "note": "Blank override is the built-in; hashes are static let; stale comments rewritten.",
+   "tests": [
+    "ProbePipelineEdgeTests.testAnEmptyInspectorOverrideIsTheBuiltIn"
+   ]
+  },
+  {
+   "id": "NR-P6-182",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/ImageDiscovery/Services/ManifestParser.swift",
+   "title": "ManifestParser checks schemaVersion only after full decode, turning incompatible future schemas into .malformed",
+   "status": "fixed",
+   "note": "schemaVersion is read first and must be 1...max of the two scripts'.",
+   "tests": [
+    "ProbePipelineEdgeTests.testALaterSchemaIsSaidToBeUnknownEvenWhenItDoesNotDecode"
+   ]
+  },
+  {
+   "id": "NR-P6-183",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/ImageDiscovery/Services/ProbeScript.swift",
+   "title": "ProbeScript drops editable/direct-URL pip packages, misnames non-/opt/conda roots, and parses system package files twice",
+   "status": "fixed",
+   "note": "Root env found by condabin, duplicate names numbered; pip's editable and URL lines keep their names; dpkg/rpm/apk/r parsed once and r counts against emptiness."
+  },
+  {
+   "id": "NR-P6-257",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/ImageDiscovery/Services/ImageDiscoveryCoordinator.swift",
+   "title": "Four parallel pairs of duplicated script-upload, job-launch, retry, and multicast-stream methods in ImageDiscoveryCoordinator",
+   "status": "fixed",
+   "note": "One script upload and one broadcaster; the two launch paths stay, their parameters differ."
+  },
+  {
+   "id": "NR-P6-276",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/ImageDiscovery/Models/PackageQuery.swift",
+   "title": "PackageQuery.score(_:) unconditionally allocates Sets for all unqueried package categories and emits non-deterministic missing order",
+   "status": "fixed",
+   "note": "Unasked categories are not read; requested names are scored in order.",
+   "tests": [
+    "ProbePipelineEdgeTests.testMissingConstraintsAreInNameOrder"
+   ]
+  },
+  {
+   "id": "NR-P6-277",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/ImageDiscovery/Models/RollingTagPolicy.swift",
+   "title": "Per-call DateComponentsFormatter allocation in RollingTagPolicy.staleAgeLabel",
+   "status": "fixed",
+   "note": "Duration's units format replaces the per-call DateComponentsFormatter."
+  },
+  {
+   "id": "NR-P6-312",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/ImageDiscovery/Services/ProbeFailureReason.swift",
+   "title": "Unbounded substring match for \"oom\" false-matches normal log words like \"room\" or \"zoom\"",
+   "status": "fixed",
+   "note": "'oom' matches as a word.",
+   "tests": [
+    "ProbePipelineEdgeTests.testOomIsAWordNotALetterRun"
+   ]
+  },
+  {
+   "id": "NR-P6-338",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/ImageDiscovery/Services/ImageDiscoveryCoordinator.swift",
+   "title": "Misplaced doc comments and stale backoff duration comment in ImageDiscoveryCoordinator",
+   "status": "fixed",
+   "note": "Doc comments are above their methods; 25s."
+  }
+ ]
+}

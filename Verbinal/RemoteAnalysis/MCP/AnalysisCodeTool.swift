@@ -83,8 +83,11 @@ extension AppState {
             guard projectSession.projects.open != nil else {
                 throw ToolFailureReason.notOpen("No project is open: a run is read from the open one (list_projects).")
             }
-            guard projectSession.projects.open?.project.runs.contains(where: { $0.id == runID && $0.analysis == args.analysis }) == true else {
+            guard let entry = projectSession.projects.open?.project.runs.first(where: { $0.id == runID && $0.analysis == args.analysis }) else {
                 throw ToolFailureReason.invalidArgument("No run \(runID) of \(args.analysis) in the open project: list_analysis_runs lists them.")
+            }
+            guard entry.failure == nil else {
+                throw ToolFailureReason.invalidArgument("The run \(runID) failed and has no record: ask without `run` for the recipe.")
             }
         }
         guard let code = await analysisCode(args.analysis, runID: args.run) else {

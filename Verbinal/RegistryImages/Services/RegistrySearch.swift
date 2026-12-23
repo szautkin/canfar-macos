@@ -68,24 +68,46 @@ struct RegistrySearch: Sendable {
         let found: SearchResponse = try await json(Self.searchURL(host: host, query: query), basic: basic)
         let repositories = Array((found.repository ?? []).prefix(Self.maxRepositories))
 
+        // A sliding window: one slow repository holds up only its own slot.
         var images: [RegistryImage] = []
-        for start in stride(from: 0, to: repositories.count, by: Self.concurrentReads) {
-            let chunk = repositories[start..<min(start + Self.concurrentReads, repositories.count)]
-            images += await withTaskGroup(of: [RegistryImage].self) { group in
-                for repository in chunk {
-                    group.addTask {
-                        let project = repository.project ?? ""
-                        let name = repository.name ?? ""
-                        // One the person cannot see is skipped, not fatal: a search
-                        // across projects routinely includes one.
-                        guard let url = Self.artifactsURL(host: host, project: project, repository: name),
-                              let artifacts: [Artifact] = try? await json(url, basic: basic) else { return [] }
-                        return Self.images(host: host, repository: name, artifacts: artifacts)
+        var anyRead = false
+        var failure: RegistrySearchError?
+        await withTaskGroup(of: Result<[RegistryImage], RegistrySearchError>.self) { group in
+            var waiting = repositories.makeIterator()
+            func readNext() {
+                guard !Task.isCancelled, let repository = waiting.next() else { return }
+                group.addTask {
+                    let project = repository.project ?? ""
+                    let name = repository.name ?? ""
+                    // One with no address is as good as gone.
+                    guard let url = Self.artifactsURL(host: host, project: project, repository: name) else {
+                        return .failure(.status(404))
+                    }
+                    do throws(RegistrySearchError) {
+                        let artifacts: [Artifact] = try await json(url, basic: basic)
+                        return .success(Self.images(host: host, repository: name, artifacts: artifacts))
+                    } catch {
+                        return .failure(error)
                     }
                 }
-                return await group.reduce(into: []) { $0 += $1 }
+            }
+            for _ in 0..<Self.concurrentReads { readNext() }
+            for await read in group {
+                switch read {
+                case .success(let found):
+                    images += found
+                    anyRead = true
+                // Gone since the search listed it: nothing to say about it.
+                case .failure(.status(404)): break
+                case .failure(let error): failure = failure ?? error
+                }
+                readNext()
             }
         }
+        // One the person cannot see is skipped, not fatal: a search across
+        // projects routinely includes one. When none could be read at all,
+        // "nothing matched" would be untrue.
+        if !anyRead, let failure { throw failure }
         var seen = Set<String>()
         return images.filter { seen.insert($0.id).inserted }.sorted { $0.id < $1.id }
     }
@@ -93,9 +115,8 @@ struct RegistrySearch: Sendable {
     // MARK: - Harbor's addresses and answers
 
     static func searchURL(host: String, query: String) -> URL? {
-        var parts = URLComponents()
-        parts.scheme = "https"
-        parts.host = host
+        // Parsed rather than assigned to `.host`, which refuses `host:port`.
+        guard var parts = URLComponents(string: "https://\(host)") else { return nil }
         parts.path = "/api/v2.0/search"
         parts.queryItems = [URLQueryItem(name: "q", value: query)]
         return parts.url
@@ -106,6 +127,7 @@ struct RegistrySearch: Sendable {
     /// its `/` must survive the proxy's decode still encoded.
     static func artifactsURL(host: String, project: String, repository: String) -> URL? {
         let bare = repository.hasPrefix(project + "/") ? String(repository.dropFirst(project.count + 1)) : repository
+        guard !project.isEmpty, !bare.isEmpty else { return nil }
         let unreserved = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
         guard let once = bare.addingPercentEncoding(withAllowedCharacters: unreserved),
               let twice = once.addingPercentEncoding(withAllowedCharacters: unreserved),

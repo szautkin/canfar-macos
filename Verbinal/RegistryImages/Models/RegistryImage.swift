@@ -23,7 +23,8 @@ struct RegistryImage: Codable, Equatable, Hashable, Identifiable, Sendable {
 
     /// The labels that name a session type — all that mean anything to a
     /// launch, and what the images card and the launch form filter by.
-    static let sessionTypeLabels = ["notebook", "desktop", "desktop-app", "carta", "firefly", "headless", "contributed"]
+    /// In the order the app lists them.
+    static let sessionTypeLabels = ["notebook", "desktop", "carta", "headless", "contributed", "firefly", "desktop-app"]
 
     init(id: String, types: [String], addedAt: Date? = nil) {
         self.id = id
@@ -68,7 +69,11 @@ struct RegistryImage: Codable, Equatable, Hashable, Identifiable, Sendable {
     /// refused by the platform at launch.
     static func problem(with reference: String) -> String? {
         if reference.isEmpty { return "an image reference is required" }
-        let name = reference.split(separator: "/").last.map(String.init) ?? reference
-        return name.contains(":") ? nil : "'\(reference)' has no tag — an image reference is host/project/name:tag"
+        let parts = reference.split(separator: "/", omittingEmptySubsequences: false)
+        let name = parts.last ?? ""
+        guard name.contains(":") else { return "'\(reference)' has no tag — an image reference is host/project/name:tag" }
+        // A registry host and a repository at least, a name and a tag, none empty.
+        let whole = parts.count > 1 && !parts.contains("") && !name.hasPrefix(":") && !name.hasSuffix(":")
+        return whole ? nil : "'\(reference)' is incomplete — an image reference is host/project/name:tag"
     }
 }

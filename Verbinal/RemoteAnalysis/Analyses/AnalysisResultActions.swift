@@ -46,12 +46,22 @@ extension AppState {
         return PlatformClipboard.copy(AnalysisResultTable.values(run, descriptor, format: .tsv))
     }
 
+    /// A product's path as a run's record has it, only inside `products/`:
+    /// a record read from a shared or edited project is not taken at its word.
+    private func checkProduct(_ path: String) throws {
+        guard AnalysisEnvelope.isProductPath(path) else {
+            throw Problem(.refused, String(localized: "“\(path)” is not a product of this run"), retry: false)
+        }
+    }
+
     /// Shows `path` of `run`'s project (its folder when nil): in Storage,
     /// or selected in the Finder for a project on this Mac.
     func show(_ path: String? = nil, of run: AnalysisRun) {
+        if let path, !AnalysisEnvelope.isProductPath(path) { return }
         switch place(of: run) {
         case .storage(let project)?:
-            showStorageFolder(path.map { "\(project)/\(($0 as NSString).deletingLastPathComponent)" } ?? "\(project)/runs/\(run.id)")
+            showStorageFolder(path.map { "\(project)/\(($0 as NSString).deletingLastPathComponent)" }
+                              ?? AnalysisRunPlace.storage(project: project).runFolder(run.id))
         case .mac(let folder)?:
             let file = folder.appendingPathComponent(path ?? "runs/\(run.id)/run.json")
             NSWorkspace.shared.activateFileViewerSelecting([file])
@@ -63,15 +73,18 @@ extension AppState {
     /// Asks where on this Mac to save a copy of `run`'s product at `path`
     /// (`products/…`), then saves it there. Nil when the person cancelled.
     func saveCopy(of path: String, of run: AnalysisRun) async throws -> URL? {
-        let data: Data
+        try checkProduct(path)
+        // What would stop the read is said before a place is asked for; the
+        // product is read only once there is one.
+        let read: () async throws -> Data
         switch place(of: run) {
         case .storage(let project)?:
             guard let remote = projectSession.projects.remote else {
                 throw Problem(.signInRequired, String(localized: "Sign in to read your CANFAR storage"), retry: false)
             }
-            data = try await remote.read("\(project)/\(path)")
+            read = { try await remote.read("\(project)/\(path)") }
         case .mac(let folder)?:
-            data = try Data(contentsOf: folder.appendingPathComponent(path))
+            read = { try Data(contentsOf: folder.appendingPathComponent(path), options: .mappedIfSafe) }
         case nil:
             throw Problem(.refused, String(localized: "Open the run's project to save its products"), retry: false)
         }
@@ -80,6 +93,7 @@ extension AppState {
         panel.allowedContentTypes = [UTType(filenameExtension: (name as NSString).pathExtension) ?? .data]
         panel.nameFieldStringValue = name
         guard await UIPresentations.shared.runModal(panel, "Save a Copy") == .OK, let url = panel.url else { return nil }
+        let data = try await read()
         let what = "\(name) of the run \(run.id) to \(url.lastPathComponent)"
         do {
             try data.write(to: url, options: .atomic)
@@ -102,6 +116,7 @@ extension AppState {
     /// `run`'s product at `path` as a file here: the project's own file, for
     /// a project on this Mac; read from storage, known by where it is there.
     func productFile(_ path: String, of run: AnalysisRun) async throws -> URL {
+        try checkProduct(path)
         switch place(of: run) {
         case .mac(let folder)?:
             let url = folder.appendingPathComponent(path)
@@ -125,7 +140,8 @@ extension AppState {
     /// Where `run`'s product at `path` is, by the identity its file has here
     /// once read; nil when its project is not open.
     func productIdentity(_ path: String, of run: AnalysisRun) -> String? {
-        switch place(of: run) {
+        guard AnalysisEnvelope.isProductPath(path) else { return nil }
+        return switch place(of: run) {
         case .storage(let project)?: FileOrigins.storageIdentity("\(project)/\(path)")
         case .mac(let folder)?: FileOrigins.shared.identity(of: folder.appendingPathComponent(path))
         case nil: nil

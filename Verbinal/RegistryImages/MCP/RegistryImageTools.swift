@@ -29,7 +29,7 @@ struct RegistryImageEntry: Encodable, Sendable, Equatable {
         id = image.id
         types = image.types
         project = image.project
-        addedAt = image.addedAt.map { ISO8601DateFormatter().string(from: $0) }
+        addedAt = image.addedAt.map { $0.formatted(.iso8601) }
         launchableFromStandard = image.isOfferedOnStandard
         note = image.isOfferedOnStandard ? nil
             : "No session type in its labels, so the Standard launch tab cannot offer it: launch it with launch_session and a type you choose (the Advanced tab)."
@@ -178,7 +178,7 @@ struct AddRegistryImageApplier: ResultReportingApplier {
         await MainActor.run { activity.append(.applied(proposal: proposal, kind: kind)) }
         let extra = added ? AutoAppliedAck.Extra(id: payload.imageID)
             : .unchanged(id: payload.imageID, found: [payload.imageID], "already in the user's images — left as it was")
-        return (try? JSONEncoder().encode(extra)) ?? Data()
+        return try JSONEncoder().encode(extra)
     }
 }
 

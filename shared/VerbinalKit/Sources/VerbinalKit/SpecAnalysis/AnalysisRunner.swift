@@ -99,10 +99,15 @@ public struct AnalysisRunner: Sendable {
         return try Self.call(for: request, of: descriptor, runID: newRunID())
     }
 
+    /// An id for a run to come, when its caller keeps one that fails.
+    public func nextRunID() -> String { newRunID() }
+
     /// Runs `request`, or answers an earlier identical run's result unless
-    /// `rerun`.
-    public func run(_ request: AnalysisRequest, rerun: Bool = false) async throws(AnalysisFailure) -> AnalysisOutcome {
-        let call = try self.call(for: request)
+    /// `rerun`; a run sent is `runID`, else a new one.
+    public func run(_ request: AnalysisRequest, rerun: Bool = false,
+                    runID: String? = nil) async throws(AnalysisFailure) -> AnalysisOutcome {
+        var call = try self.call(for: request)
+        if let runID { call = try Self.call(for: request, of: call.descriptor, runID: runID) }
         let descriptor = call.descriptor
         guard let engine = engines[descriptor.engine.kind] else { throw .blocked(.noEngine(descriptor.engine.kind)) }
         if case .blocked(let block) = await engine.availability(of: descriptor) { throw .blocked(block) }

@@ -46,6 +46,14 @@ final class AnalysisChartTests: XCTestCase {
         XCTAssertEqual(drawn.data?.y.count, 50, "the data is the model plus the residuals")
     }
 
+    /// A calibrated flux is far below 1e-12: its scale comes from the values.
+    func testACalibratedFluxIsScaledToItsBulk() throws {
+        var flux = (0..<100).map { 1e-17 * (1 + Double($0) * 1e-3) }
+        flux[50] = 1e-14
+        let domain = try XCTUnwrap(AnalysisFitChart.bulk(flux, including: []))
+        XCTAssertTrue(domain.contains(1.05e-17) && domain.upperBound < 2e-17, "\(domain)")
+    }
+
     func testValuesAllWithinTheirBulkNeedNoScale() {
         XCTAssertNil(AnalysisFitChart.bulk((0..<100).map { 1 + Double($0) * 1e-3 }, including: [1]))
         XCTAssertNil(AnalysisFitChart.bulk([1, 2, 3], including: [1]), "too few to say")

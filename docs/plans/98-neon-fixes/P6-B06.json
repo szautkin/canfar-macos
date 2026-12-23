@@ -1,0 +1,257 @@
+{
+ "batch": "P6-B06",
+ "findings": [
+  {
+   "id": "NR-P6-012",
+   "severity": "S1",
+   "category": "SEC",
+   "file": "Verbinal/RemoteAnalysis/Analyses/CanfarEngine.swift",
+   "title": "Path traversal via untrusted remote envelope.products paths allows arbitrary file read and macOS file write",
+   "status": "fixed",
+   "note": "bringBack refuses any product path AnalysisEnvelope.isProductPath rejects before it reads or writes one."
+  },
+  {
+   "id": "NR-P6-055",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AppState+Analyses.swift",
+   "title": "Failed runs are saved with a newly minted runID, severing correlation and orphaning storage folders on deletion",
+   "status": "fixed",
+   "note": "The run id is taken before the run (AnalysisRunner.run(runID:)) and the failed run is kept under it."
+  },
+  {
+   "id": "NR-P6-056",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/CanfarEngine+Session.swift",
+   "title": "CanfarEngine.ask skips result.json fallback when stdout ends with non-JSON text and swallows readFile errors",
+   "status": "fixed",
+   "note": "result.json is read unless the last printed line is a JSON object, and a failed read is thrown.",
+   "tests": [
+    "CanfarEngineTests.testAResultFileIsReadWhenTheLastLinePrintedIsNotTheAnswer"
+   ]
+  },
+  {
+   "id": "NR-P6-057",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/CanfarEngine+Session.swift",
+   "title": "Unbounded polling loop in CanfarEngine.finished hangs forever if run is cleared or evicted from ComputeRunStore",
+   "status": "fixed",
+   "note": "A run gone from the list ends the wait with noResult. No wall-clock limit added: the run's watcher settles runs.",
+   "tests": [
+    "CanfarEngineTests.testARunGoneFromTheListIsNotWaitedFor"
+   ]
+  },
+  {
+   "id": "NR-P6-058",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/CanfarEngine.swift",
+   "title": "CanfarEngine.run records piggybacked environment checks and staleness under pre-run image instead of answer.run.image",
+   "status": "fixed",
+   "note": "The check is kept and staleness marked under the image the run says it went to."
+  },
+  {
+   "id": "NR-P6-059",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/CanfarEngine.swift",
+   "title": "Products exceeding 64 MiB are silently truncated and their remote original is permanently deleted",
+   "status": "fixed",
+   "note": "One byte over the limit is read, and a product that large fails as productNotKept with scratch kept.",
+   "tests": [
+    "CanfarEngineTests.testAProductTooLargeToBringBackStaysInStorage"
+   ]
+  },
+  {
+   "id": "NR-P6-060",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/CanfarEngine.swift",
+   "title": "Cancelled Mac runs abort scratch cleanup and permanently leak up to 2 GB on CANFAR storage",
+   "status": "fixed",
+   "note": "Scratch is removed in a task of its own, which cancellation does not reach.",
+   "tests": [
+    "CanfarEngineTests.testARunGivenUpStillTakesItsScratchAway"
+   ]
+  },
+  {
+   "id": "NR-P6-061",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/ComputeAnalysesSection.swift",
+   "title": "ComputeAnalysesSection and GetReadySheet Step 3 ignore silent compute runner state and falsely report 'Ready'",
+   "status": "fixed",
+   "note": "Settings and Get Ready say the silent runner and offer no 'ready'; the button is disabled while checking."
+  },
+  {
+   "id": "NR-P6-062",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/GetReadySheet.swift",
+   "title": "GetReadySheet.said returns an empty string for broken packages and misreports 'has everything' on wrong known answers",
+   "status": "fixed",
+   "note": "The image's line names broken packages and wrong known answers."
+  },
+  {
+   "id": "NR-P6-063",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/GetReadySheet.swift",
+   "title": "GetReadySheet Step 2 bypasses ComputeEnvReport.block(of:), contradicting Step 3 on known-answer failures and hiding staleness",
+   "status": "fixed",
+   "note": "Readiness uses block(of:), Analyses.said, and says when the check no longer holds."
+  },
+  {
+   "id": "NR-P6-064",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/MCP/AnalysisExportTool.swift",
+   "title": "ExportAnalysisRunTool and ExportAnalysisTableTool accept failed runs during planning, producing proposals guaranteed to fail on apply",
+   "status": "fixed",
+   "note": "Failed runs are refused at planning for export and table; deletion still takes them.",
+   "tests": [
+    "AnalysisRunsActionsTests.testAFailedRunIsRefusedForExportAndCanStillBeDeleted"
+   ]
+  },
+  {
+   "id": "NR-P6-065",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/MCP/AnalysisFormTool.swift",
+   "title": "setAnalysisForm mutates Inspector UI state eagerly before validating arguments, leaving half-applied state on error",
+   "status": "fixed",
+   "note": "Every argument is checked before the form is touched; analysis that disagrees with fromRun is refused; no open project is notOpen."
+  },
+  {
+   "id": "NR-P6-066",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/MCP/AnalysisFormTool.swift",
+   "title": "SetAnalysisFormTool.typed stores string integers as .double (breaking Stepper/suggestions) and fails to parse string flags",
+   "status": "fixed",
+   "note": "Integer text and whole doubles become .int; 'true'/'false' text becomes a flag."
+  },
+  {
+   "id": "NR-P6-127",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/RemoteAnalysis/Analyses/CanfarChip.swift",
+   "title": "CanfarChip swallows Task.sleep CancellationError, triggering spurious tick() on teardown, and couples polling to a button view",
+   "status": "partial",
+   "note": "The sleep's cancellation now ends the loop. Polling stays the chip's: it only matters while the chip is shown, and tools refresh the model themselves."
+  },
+  {
+   "id": "NR-P6-128",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/RemoteAnalysis/Analyses/ComputeEnvironment.swift",
+   "title": "ComputeEnvironment.checking Set causes premature state transition and duplicate remote checks under concurrency",
+   "status": "fixed",
+   "note": "Checks are counted per image. Two runs may still each carry a check: it rides in the run's own request.",
+   "tests": [
+    "ComputeEnvironmentTests.testAnImageIsStillBeingCheckedUntilItsLastCheckEnds"
+   ]
+  },
+  {
+   "id": "NR-P6-168",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/RemoteAnalysis/Analyses/ComputeEnvReport.swift",
+   "title": "ComputeEnvReport.recipesWrong hardcodes AnalysisCatalog.standard singleton and blocked(_:) recomputes sets per descriptor",
+   "status": "fixed",
+   "note": "block(of:) matches the recipe's own case by name instead of through the standard catalogue. The redundant set building is left: a handful of rows."
+  },
+  {
+   "id": "NR-P6-169",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/RemoteAnalysis/MCP/AnalysisExportTool.swift",
+   "title": "Stringly-typed 'storage'/'mac' place checks duplicated across analysis export and delete tools",
+   "status": "already-ok",
+   "note": "The strings are SpecProjectPlace raw values, taken from open.entry.place.rawValue (AnalysisExportTool.swift analysisRunPlace/analysisTablePlace), in a Codable proposal payload."
+  },
+  {
+   "id": "NR-P6-201",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AppState+Analyses.swift",
+   "title": "analysisSpectrum silently falls back to source.asRead when an explicit input.choice is missing",
+   "status": "fixed",
+   "note": "A named spectrum that is not offered gives nil, not the one shown."
+  },
+  {
+   "id": "NR-P6-202",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/CanfarEngine+Session.swift",
+   "title": "verify() schedules remote delete before folder creation and keepCheck silently swallows decode/read errors",
+   "status": "fixed",
+   "note": "The scratch removal is scheduled after the folder exists; a check that cannot be read is logged."
+  },
+  {
+   "id": "NR-P6-203",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/GetReadySheet.swift",
+   "title": "GetReadySheet.nextStep tells user to open a spectrum when an image or photometry table is selected",
+   "status": "fixed",
+   "note": "An image or table that can feed a ready analysis no longer says 'open a spectrum'."
+  },
+  {
+   "id": "NR-P6-204",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/MCP/AnalysisCodeTool.swift",
+   "title": "GetAnalysisCodeTool silently returns run: nil when given a failed run ID",
+   "status": "fixed",
+   "note": "A failed run's id is refused with what to ask instead."
+  },
+  {
+   "id": "NR-P6-205",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/MCP/AnalysisPackageTools.swift",
+   "title": "RemoveAnalysisPackageTool applier reports 'Sign in to CANFAR first.' when deployer is nil",
+   "status": "fixed",
+   "note": "Signed out and no package are said apart."
+  },
+  {
+   "id": "NR-P6-263",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/RemoteAnalysis/Analyses/ComputeAnalysesSection.swift",
+   "title": "Duplicated verify/getReady Phase-driving logic and missing username key in ComputeAnalysesSection .task(id:)",
+   "status": "fixed",
+   "note": "One CanfarEngine.verified(); the staleness task is keyed on the user and the image."
+  },
+  {
+   "id": "NR-P6-288",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/RemoteAnalysis/Analyses/CanfarEngine+Session.swift",
+   "title": "Synchronous temp-file I/O and ECSV serialization on @MainActor, plus silent 0-byte fallback bypassing 2 GB image guard",
+   "status": "partial",
+   "note": "The temp file is written off the main actor and an unreadable image size is refused. ECSV text is still built on the main actor."
+  },
+  {
+   "id": "NR-P6-314",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/ProjectRunLog.swift",
+   "title": "ProjectRunLog.keep silently swallows pre-ChangeLog persistence errors via try?",
+   "status": "fixed",
+   "note": "A failed keep is logged."
+  },
+  {
+   "id": "NR-P6-341",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/RemoteAnalysis/Analyses/GetReadySheet.swift",
+   "title": "Unreachable .failed branch for suggestions and redundant imageNow computation in GetReadySheet",
+   "status": "partial",
+   "note": "Get Ready uses analysisImageNow. The .failed arm stays: the switch over Phase must be exhaustive."
+  }
+ ]
+}

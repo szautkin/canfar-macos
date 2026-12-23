@@ -36,7 +36,9 @@ struct RemoteComputeView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .task { await model.refresh() }
         // Started or stopped — by the person or an assistant: seen at once.
-        .onChange(of: model.service.sessionChanges) { _, _ in Task { await model.sessionChanged() } }
+        .task(id: model.service.sessionChanges) {
+            if model.service.sessionChanges > 0 { await model.sessionChanged() }
+        }
         // While on screen, and only while something is changing.
         .task {
             while !Task.isCancelled {
@@ -44,7 +46,7 @@ struct RemoteComputeView: View {
                 await model.tick()
             }
         }
-        .task(id: model.selectedRun?.state) { await model.loadOutput() }
+        .task(id: model.outputKey) { await model.loadOutput() }
         .uiPresented("Stop the Compute Session?", .confirmation, isPresented: $confirmStop)
         .confirmationDialog("Stop the compute session?", isPresented: $confirmStop) {
             Button("Stop", role: .destructive) { Task { await model.stop() } }
@@ -91,11 +93,10 @@ struct RemoteComputeView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Stop") { confirmStop = true }
-                .disabled(model.change.isWorking)
+                .disabled(!model.canStop)
                 .pointable("compute.notReady.stop")
         }
-        .padding(10)
-        .background(Color.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+        .bannerBox(Color.red.opacity(0.12))
         .pointableArea("compute.notReady", label: problem)
     }
 
@@ -104,15 +105,14 @@ struct RemoteComputeView: View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: "exclamationmark.arrow.triangle.2.circlepath")
                 .foregroundStyle(.orange)
-            Text(String(localized: "The session differs from Settings: \(drift.differences.joined(separator: "; ")). Code goes to it as it is until it is restarted."))
+            Text(String(localized: "The session differs from Settings: \(drift.shown.joined(separator: "; ")). Code goes to it as it is until it is restarted."))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Restart with New Settings") { confirmRestart = true }
-                .disabled(model.change.isWorking)
+                .disabled(!model.canStop || !model.isConfigured)
                 .pointable("compute.restart")
         }
-        .padding(10)
-        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+        .bannerBox(Color.orange.opacity(0.12))
     }
 
     /// Pasted characters Python and Bash stop at, named, and the way to make
@@ -128,8 +128,7 @@ struct RemoteComputeView: View {
                 .help("Straight quotes, plain dashes and spaces, no invisible characters. ⌘Z undoes it.")
                 .pointable("compute.fixCharacters")
         }
-        .padding(10)
-        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+        .bannerBox(Color.orange.opacity(0.12))
     }
 
     private var statusLine: String { Self.statusLine(model.state, model.snapshot) }
@@ -144,7 +143,7 @@ struct RemoteComputeView: View {
         let session = snapshot?.session
         let cores = session.flatMap { ComputeDrift.cores($0.cpuAllocated) }.map(ComputeDrift.number) ?? "\(config.cores)"
         let ram = session.flatMap { PlatformMemory.gigabytes($0.memoryAllocated) }.map(ComputeDrift.number) ?? "\(config.ram)"
-        parts.append(String(localized: "\(cores) cores · \(ram) GB"))
+        parts.append(cores == "1" ? String(localized: "\(cores) core · \(ram) GB") : String(localized: "\(cores) cores · \(ram) GB"))
         if let up = ComputeState.uptime(startedAt: session?.startedTime, now: now) {
             let minutes = Int(up / 60)
             parts.append(minutes < 60
@@ -169,8 +168,7 @@ struct RemoteComputeView: View {
                 .disabled(!model.canStop)
                 .pointable("compute.noRunner.stop")
         }
-        .padding(10)
-        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+        .bannerBox(Color.orange.opacity(0.12))
         .pointableArea("compute.noRunner", label: said)
     }
 
@@ -205,16 +203,15 @@ struct RemoteComputeView: View {
 
     private func banner(_ message: RemoteComputeModel.Message, dismiss: @escaping () -> Void) -> some View {
         HStack(alignment: .top, spacing: 8) {
-            Image(systemName: message.kind == .error ? "exclamationmark.triangle.fill" : "info.circle")
-                .foregroundStyle(message.kind == .error ? .orange : .secondary)
+            Image(systemName: message.kind == .info ? "info.circle" : "exclamationmark.triangle.fill")
+                .foregroundStyle(message.kind == .info ? Color.secondary : .orange)
             Text(message.text).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
             if message.kind == .error { CopyErrorButton(message: message.text) }
             Button(action: dismiss) { Image(systemName: "xmark") }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(Text("Dismiss"))
         }
-        .padding(10)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+        .bannerBox(.quaternary.opacity(0.5))
     }
 
     // MARK: - Not set up
@@ -303,7 +300,7 @@ struct RemoteComputeView: View {
                     .disabled(!model.canRun || run.purpose != nil)
                     .help(run.purpose == nil ? Text("Send this code again") : Text("Run an analysis again from Remote Analysis, which keeps each run"))
             }
-            labelled("Code") { Text(run.code) }
+            labelled("Code", run.code)
             switch model.output {
             case .none, .loading:
                 ProgressView().controlSize(.small)
@@ -312,23 +309,33 @@ struct RemoteComputeView: View {
             case .unavailable(let why):
                 Text(why).foregroundStyle(.secondary).textSelection(.enabled)
             case .text(let stdout, let stderr, _):
-                labelled("Output") { Text(stdout.isEmpty ? String(localized: "(none)") : stdout) }
-                if !stderr.isEmpty { labelled("Errors") { Text(stderr).foregroundStyle(.orange) } }
+                labelled("Output", stdout.isEmpty ? String(localized: "(none)") : stdout)
+                if !stderr.isEmpty { labelled("Errors", stderr, tint: .orange) }
             }
         } else {
             Text("Choose a run to see its code and what came back.").foregroundStyle(.secondary)
         }
     }
 
-    private func labelled(_ title: LocalizedStringKey, @ViewBuilder _ content: () -> some View) -> some View {
+    /// Above this, a `Text` in a scroll view both ways stalls the window while it is laid out.
+    private static let longText = 20_000
+
+    private func labelled(_ title: LocalizedStringKey, _ text: String, tint: Color? = nil) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.caption).foregroundStyle(.secondary)
-            ScrollView([.vertical, .horizontal]) {
-                content()
-                    .font(.caption.monospaced())
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
-                    .padding(8)
+            Group {
+                if text.utf8.count > Self.longText {
+                    CodeEditor(text: .constant(text), label: "", editable: false)
+                } else {
+                    ScrollView([.vertical, .horizontal]) {
+                        Text(text)
+                            .foregroundStyle(tint ?? .primary)
+                            .font(.caption.monospaced())
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .topLeading)
+                            .padding(8)
+                    }
+                }
             }
             .frame(minHeight: 60, maxHeight: 260)
             .background(Color.textFieldBackground, in: RoundedRectangle(cornerRadius: 6))
@@ -350,7 +357,7 @@ struct RemoteComputeView: View {
                 Button("Run") { Task { await model.runSnippet() } }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.return, modifiers: .command)
-                    .disabled(!model.canRun || model.code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(!model.canRun || !model.hasCode)
                     .pointable("compute.run")
             }
             CodeEditor(text: $model.code, label: String(localized: "Code to run"), pointable: "compute.snippet")
@@ -368,17 +375,15 @@ struct RemoteComputeView: View {
 
     static func title(of run: ComputeRun) -> String {
         let who = run.author == .agent ? String(localized: "Assistant") : String(localized: "You")
-        // An analysis by its name, as the person knows it, not by its stub's language.
-        let what = run.purpose.map { Bundle.main.localizedString(forKey: $0.title, value: $0.title, table: nil) } ?? run.language
-        return "\(who) · \(what) · \(stateTitle(run.state))"
+        return "\(who) · \(run.subject) · \(stateTitle(run.state))"
     }
 
     static func stateTitle(_ state: String) -> String {
         switch state {
         case ComputeRun.running: return String(localized: "running")
-        case "ok": return String(localized: "ok")
-        case "error": return String(localized: "error")
-        case "timeout": return String(localized: "timed out")
+        case ComputeRun.succeeded: return String(localized: "ok")
+        case ComputeRun.failed: return String(localized: "error")
+        case ComputeRun.timedOut: return String(localized: "timed out")
         case ComputeRun.noResult: return String(localized: "no result")
         case ComputeRun.notSent: return String(localized: "not sent")
         default: return state
@@ -396,8 +401,15 @@ struct RemoteComputeView: View {
         if let code = run.exitCode { parts.append(String(localized: "exit \(code)")) }
         if let ms = run.durationMs { parts.append(String(localized: "\((Double(ms) / 1000).formatted(.number.precision(.fractionLength(0...1)))) s")) }
         if truncated { parts.append(String(localized: "output cut short")) }
-        if let image = run.image { parts.append(image.split(separator: "/").last.map(String.init) ?? image) }
+        if let image = run.image { parts.append(ComputeImageHistory.shortName(image)) }
         return parts.joined(separator: " · ")
+    }
+}
+
+private extension View {
+    /// A banner's box: its padding and its tinted ground.
+    func bannerBox(_ ground: some ShapeStyle) -> some View {
+        padding(10).background(ground, in: RoundedRectangle(cornerRadius: 8))
     }
 }
 

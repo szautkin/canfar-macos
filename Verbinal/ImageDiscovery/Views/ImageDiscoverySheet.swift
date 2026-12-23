@@ -33,7 +33,6 @@ struct ImageDiscoverySheet: View {
     /// preview or a test that gives none.
     @Environment(AppState.self) private var appState: AppState?
     #endif
-    @State private var didLoad = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -55,43 +54,34 @@ struct ImageDiscoverySheet: View {
             Divider()
             footer
         }
+        #if os(macOS)
         .frame(minWidth: 720, idealWidth: 900, minHeight: 480, idealHeight: 600)
-        .task {
-            // Single-shot load: the sheet might be re-presented; the
-            // model lives across showings so cached state survives.
-            guard !didLoad else { return }
-            didLoad = true
-            await model.onAppear(catalogue: catalogue)
-        }
+        #endif
+        // Again on each appearance and each new catalogue: listening stops
+        // on disappear, and the catalogue may arrive after the sheet.
+        .task(id: catalogue.map(\.id)) { await model.onAppear(catalogue: catalogue) }
         .onDisappear { model.onDisappear() }
         .uiPresented("Probe Logs", .sheet, item: Bindable(model).jobIDForLogsSheet)
-        .sheet(isPresented: Binding(
-            get: { model.jobIDForLogsSheet != nil },
-            set: { if !$0 { model.jobIDForLogsSheet = nil } }
-        )) {
-            if let jobID = model.jobIDForLogsSheet {
-                ProbeLogsSheet(model: model, jobID: jobID)
-            }
+        .sheet(item: Binding(
+            get: { model.jobIDForLogsSheet.map(LogsSheetJob.init) },
+            set: { model.jobIDForLogsSheet = $0?.id }
+        )) { job in
+            ProbeLogsSheet(model: model, jobID: job.id)
         }
         .uiPresented("Probe Failure", .sheet, item: $model.failureDetailForSheet)
         .sheet(item: $model.failureDetailForSheet) { detail in
             FailureDetailSheet(detail: detail)
         }
-        // Manifest-detail sheet for a `.discovered` row — Phase 3
-        // of the 2026-05-20 UX audit. `Optional<ImageManifest>`
-        // isn't `Identifiable` natively; wrap via the model's
-        // optional binding so SwiftUI presents iff non-nil.
+        // Manifest-detail sheet for a `.discovered` row.
         .uiPresented("Image Manifest", .sheet, item: Bindable(model).manifestDetailForSheet)
-        .sheet(
-            isPresented: Binding(
-                get: { model.manifestDetailForSheet != nil },
-                set: { if !$0 { model.manifestDetailForSheet = nil } }
-            )
-        ) {
-            if let manifest = model.manifestDetailForSheet {
-                ManifestDetailSheet(manifest: manifest)
-            }
+        .sheet(item: Bindable(model).manifestDetailForSheet) { manifest in
+            ManifestDetailSheet(manifest: manifest)
         }
+    }
+
+    /// The probe job whose logs are open, as `.sheet(item:)` takes it.
+    private struct LogsSheetJob: Identifiable {
+        let id: String
     }
 
     // MARK: - Header
@@ -128,21 +118,13 @@ struct ImageDiscoverySheet: View {
                 .controlSize(.small)
                 .help("Drop every cached failure outcome (does not re-run probes)")
             }
-            if model.isDiscoveryRunning {
-                HStack(spacing: 4) {
-                    ProgressView().controlSize(.small)
-                    Text("Discovering…")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
     }
 
     private var headerSubtitle: String {
-        let total = catalogue.count
+        let total = model.allKnownImages.count
         let known = model.rowStates.values.filter {
             if case .discovered = $0 { return true }; return false
         }.count

@@ -17,6 +17,8 @@ struct CodeEditor: NSViewRepresentable {
     let label: String
     /// Its hand-tagged id (plan 27), on the text view itself.
     var pointable: String? = nil
+    /// False to show text only: selected and copied, never typed in.
+    var editable = true
 
     func makeNSView(context: Context) -> NSScrollView {
         let scrollView = NSTextView.scrollableTextView()
@@ -40,13 +42,23 @@ struct CodeEditor: NSViewRepresentable {
         textView.usesFindBar = true
         textView.textContainerInset = NSSize(width: 4, height: 6)
 
+        textView.isEditable = editable
         textView.delegate = context.coordinator
         textView.string = text
         return scrollView
     }
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
-        guard let textView = scrollView.documentView as? NSTextView, textView.string != text else { return }
+        context.coordinator.text = $text
+        guard let textView = scrollView.documentView as? NSTextView else { return }
+        textView.setAccessibilityLabel(label)
+        if let pointable { textView.setAccessibilityIdentifier(PointableID.encode(pointable)) }
+        guard textView.string != text else { return }
+        // Read-only text takes no edit: replaced as it is, with nothing to undo.
+        guard textView.isEditable else {
+            textView.string = text
+            return
+        }
         context.coordinator.isSetting = true
         defer { context.coordinator.isSetting = false }
         Self.replaceAll(in: textView, with: text)

@@ -1,0 +1,251 @@
+{
+ "batch": "P6-B03",
+ "findings": [
+  {
+   "id": "NR-P6-007",
+   "severity": "S1",
+   "category": "CONC",
+   "file": "Verbinal/ImageDiscovery/ViewModels/ImageDiscoveryModel.swift",
+   "title": "Lost updates and re-entrancy overwrite in `showArrivedRows()` across `await` suspension points",
+   "status": "fixed",
+   "note": "Arrived lists are read first, then applied onto the current rows with no await between.",
+   "tests": [
+    "ImageDiscoverySheetStateTests.testAnArrivalDoesNotUndoAChangeMadeWhileItWasRead"
+   ]
+  },
+  {
+   "id": "NR-P6-026",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/ImageDiscovery/ViewModels/ImageDiscoveryModel.swift",
+   "title": "Stale `failureCategories` retained after `discover`, `rediscover`, and `recoverTimedOutEntries` succeed",
+   "status": "fixed",
+   "note": "One markDiscovered clears the category and merges packages; rediscover reports both kinds of error.",
+   "tests": [
+    "ImageDiscoverySheetStateTests.testASuccessfulRediscoverLeavesNoFailureCategory"
+   ]
+  },
+  {
+   "id": "NR-P6-027",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/ImageDiscovery/Views/ImageDiscoverySheet.swift",
+   "title": "`headerSubtitle` uses `catalogue.count` instead of `model.allKnownImages.count`, showing `\"Discovered N of 0 images\"` in cache-only mode",
+   "status": "fixed",
+   "note": "Total is the listed images."
+  },
+  {
+   "id": "NR-P6-028",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/ImageDiscovery/Views/ImageDiscoverySheet.swift",
+   "title": "`didLoad` latch breaks arrival listening on reappear and ignores late-arriving `catalogue` updates",
+   "status": "fixed",
+   "note": "didLoad removed; .task(id:) on the catalogue ids. Each appearance re-reads the cache and may re-read VOSpace for timed-out rows; it launches nothing."
+  },
+  {
+   "id": "NR-P6-029",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/ImageDiscovery/Views/ImageDiscoverySheet.swift",
+   "title": "Hardcoded `minWidth: 640–720` sheet frames applied unconditionally on cross-platform iOS/macOS sheets",
+   "status": "fixed",
+   "note": "The four fixed frames are macOS only."
+  },
+  {
+   "id": "NR-P6-030",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/ImageDiscovery/Views/ManifestDetailSheet.swift",
+   "title": "Duplicate `ForEach` IDs (`\\.name`) and eager `VStack` UI freeze for large package lists in `ManifestDetailSheet`",
+   "status": "fixed",
+   "note": "LazyVStack; rows and conda envs keyed by position."
+  },
+  {
+   "id": "NR-P6-031",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/ImageDiscovery/Views/PackageFilterPane.swift",
+   "title": "Unsorted `osVersionEntries` (nondeterministic UI order) and cross-family version checkbox collision",
+   "status": "fixed",
+   "note": "Sorted by family then version; a version shared by families is one row naming both.",
+   "tests": [
+    "ImageDiscoverySheetStateTests.testAVersionTwoFamiliesShareIsOneOrderedChoice"
+   ]
+  },
+  {
+   "id": "NR-P6-032",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RegistryImages/Models/RegistryImage.swift",
+   "title": "`RegistryImage.problem(with:)` accepts malformed references (`\"foo:\"`, `\":latest\"`, `\":\"`, `\"host:5000/\"`)",
+   "status": "fixed",
+   "note": "Needs a host and a repository, a name and a tag, none empty.",
+   "tests": [
+    "ImageDiscoverySheetStateTests.testAHalfWrittenImageReferenceIsRefused"
+   ]
+  },
+  {
+   "id": "NR-P6-122",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/ImageDiscovery/ViewModels/ImageDiscoveryModel.swift",
+   "title": "`onDisappear()` leaks uncancelled `rowsDue`/`settling` tasks and `rowsDue` ignores cancellation",
+   "status": "fixed",
+   "note": "onDisappear cancels rowsDue and settling and drops pending arrivals; rowsDue checks cancellation."
+  },
+  {
+   "id": "NR-P6-139",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/ImageDiscovery/Views/MatchingImagesPane.swift",
+   "title": "`model.filteredImagesByProject` (uncached O(N²) filter/group/sort) computed twice per `MatchingImagesPane` render",
+   "status": "fixed",
+   "note": "Groups computed once per body."
+  },
+  {
+   "id": "NR-P6-140",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/ImageDiscovery/Views/PackageFilterPane.swift",
+   "title": "Per-keystroke O(M·P) `availableValues` recomputation and redundant `Array`→`Set`→`Sort` work in `PackageFilterPane`",
+   "status": "fixed",
+   "note": "Sorted names cached per category until allPackages changes; availableValues cached (P6-137/138 work); filtering no longer lowercases each name."
+  },
+  {
+   "id": "NR-P6-163",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/ImageDiscovery/Views/ManifestDetailSheet.swift",
+   "title": "`ManifestDetailSheet` couples directly to `JSONManifestStore` path internals and leaks copy-reset `Task`",
+   "status": "fixed",
+   "note": "Reveal uses the store's existingFile (finds suffixed names) and is disabled without a file; the copy reset task is restarted and cancelled."
+  },
+  {
+   "id": "NR-P6-184",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/ImageDiscovery/Views/ImageDiscoverySheet.swift",
+   "title": "`.sheet(isPresented:)` with `if let` causes blank dismissal flashes and stale child state in `ProbeLogsSheet`/`ManifestDetailSheet`",
+   "status": "fixed",
+   "note": "Both sheets use .sheet(item:)."
+  },
+  {
+   "id": "NR-P6-185",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/ImageDiscovery/Views/ManifestDetailSheet.swift",
+   "title": "`FlowTagList` uses a non-wrapping `HStack` despite claiming multi-line wrap and ignoring existing `FlowLayout`",
+   "status": "fixed",
+   "note": "FlowLayout; FlowTagList removed."
+  },
+  {
+   "id": "NR-P6-186",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/ImageDiscovery/Views/MatchingImagesPane.swift",
+   "title": "Duplicate accessibility label, `\"<os> unknown\"` rendering, stale relative timestamps, and incomplete `emptyState` check in `MatchingImagesPane`",
+   "status": "fixed",
+   "note": "One accessibility label, no 'ubuntu unknown', the hint follows every filter, unused parameter gone, relative times tick every 30 s."
+  },
+  {
+   "id": "NR-P6-187",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RegistryImages/MCP/RegistryImageTools.swift",
+   "title": "Lossy `RegistrySearchError` mapping and swallowed `try?` encode in `RegistryImageTools`",
+   "status": "partial",
+   "note": "try replaces the swallowed encode. .rejected left as backendError: authRequired carries no words and means the CADC sign-in, while the registry message says to use the Harbor CLI secret. An empty query is already refused as invalidArgument."
+  },
+  {
+   "id": "NR-P6-247",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/ImageDiscovery/ViewModels/ImageDiscoveryModel.swift",
+   "title": "`InFlightSubscription` `@unchecked Sendable` invariant violated by repeated `arrivals.task` mutations",
+   "status": "fixed",
+   "note": "The task is held under OSAllocatedUnfairLock; no @unchecked."
+  },
+  {
+   "id": "NR-P6-248",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/ImageDiscovery/Views/ProbeLogsSheet.swift",
+   "title": "Uncancelled unstructured `Task`s on tab/refresh/retry and `CancellationError` mapped to UI failure in `ProbeLogsSheet`",
+   "status": "fixed",
+   "note": "task(id: tab); Refresh/Retry task cancelled with the sheet; a cancelled load is not a failure."
+  },
+  {
+   "id": "NR-P6-258",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/ImageDiscovery/ViewModels/ImageDiscoveryModel.swift",
+   "title": "Duplicated `AllPackages` merge logic and ad-hoc static `DateFormatter` in `ImageDiscoveryModel`",
+   "status": "fixed",
+   "note": "AllPackages.add shared with the store; date style replaces the frozen DateFormatter."
+  },
+  {
+   "id": "NR-P6-259",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/ImageDiscovery/Views/ManifestDetailSheet.swift",
+   "title": "Duplicated package counting across views and duplicated unsorted package sections in `ManifestDetailSheet`",
+   "status": "fixed",
+   "note": "totalPackageCount on ImageManifest; package sections come from manifest.sections, so lists are now sorted by name."
+  },
+  {
+   "id": "NR-P6-278",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/ImageDiscovery/ViewModels/ImageDiscoveryModel.swift",
+   "title": "N+1 sequential actor hops in `refreshFromCache()`/`recoverTimedOutEntries()` and duplicate cache refresh in `onAppear`",
+   "status": "fixed",
+   "note": "One allOutcomes read; no double refresh without a catalogue; timed-out rows picked from memory and checked four at a time."
+  },
+  {
+   "id": "NR-P6-279",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/RegistryImages/MCP/RegistryImageTools.swift",
+   "title": "Per-item `ISO8601DateFormatter()` allocation in `RegistryImageEntry.init`",
+   "status": "fixed",
+   "note": "Date.formatted(.iso8601), the same text."
+  },
+  {
+   "id": "NR-P6-301",
+   "severity": "S3",
+   "category": "REDUND",
+   "file": "Verbinal/ImageDiscovery/ViewModels/ImageDiscoveryModel.swift",
+   "title": "Dead `runDiscovery()`/`apply(event:)`/`searchText` code in `ImageDiscoveryModel` and unreachable spinner in `ImageDiscoverySheet`",
+   "status": "fixed",
+   "note": "searchText, runDiscovery, apply(event:), the discovery phase and the never-shown spinner removed. Model under 600, off the guardrail list."
+  },
+  {
+   "id": "NR-P6-317",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "Verbinal/ImageDiscovery/Views/ActiveFiltersBar.swift",
+   "title": "Seven duplicated filter-chip loops in `ActiveFiltersBar.makeChips()`",
+   "status": "fixed",
+   "note": "The seven loops are a table."
+  },
+  {
+   "id": "NR-P6-318",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "Verbinal/ImageDiscovery/Views/PackageFilterPane.swift",
+   "title": "Redundant binding closures, empty filtered section headers, and stale doc comment in `PackageFilterPane`",
+   "status": "fixed",
+   "note": "Key paths instead of five closures; empty sections hidden; doc comment."
+  },
+  {
+   "id": "NR-P6-319",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "Verbinal/RegistryImages/Models/RegistryImage.swift",
+   "title": "Duplicated CANFAR session-type label list in `RegistryImage.sessionTypeLabels`",
+   "status": "fixed",
+   "note": "RegistryImage.sessionTypeLabels is the one list (card order); the filter menu and the events' words use it, so the event enum's order changed (headless earlier), not its words."
+  }
+ ]
+}

@@ -58,12 +58,20 @@ extension AppState {
             let store = await MainActor.run { self.projectSession.projects }
             await store.refresh()
             let entries = await MainActor.run { store.entries }
-            let matching = entries.filter { SpecProjectTools.names($0.name, args.name) && (args.place == nil || $0.place.rawValue == args.place) }
+            let matching = SpecProjectTools.matching(args.name, in: entries.filter { args.place == nil || $0.place.rawValue == args.place })
             guard let entry = matching.first else {
                 throw ToolFailureReason.unknownTarget("No project “\(args.name)”\(args.place.map { " in \($0)" } ?? "") (list_projects)")
             }
-            guard matching.count == 1 else { throw ToolFailureReason.invalidArgument("Two projects are named “\(entry.name)”: give place \"storage\" or \"mac\"") }
-            do { return try await store.deletion(of: entry) } catch { throw ToolFailureReason.invalidArgument(Problem(error).message) }
+            guard matching.count == 1 else { throw ToolFailureReason.invalidArgument(SpecProjectTools.several(matching, asked: args.name)) }
+            do { return try await store.deletion(of: entry) } catch {
+                // Storage out of reach is not the call's argument at fault.
+                let problem = Problem(error)
+                switch problem.kind {
+                case .signInRequired: throw ToolFailureReason.authRequired
+                case .notFound: throw ToolFailureReason.unknownTarget(problem.message)
+                default: throw ToolFailureReason.backendError(problem.message)
+                }
+            }
         }
     }
 

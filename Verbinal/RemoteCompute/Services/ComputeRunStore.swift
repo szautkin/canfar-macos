@@ -51,7 +51,7 @@ final class ComputeRunStore {
     func complete(_ id: String, with result: RunCodeContract.ResultFile) {
         update(id) { run in
             let status = result.status?.trimmingCharacters(in: .whitespaces).lowercased()
-            run.status = status?.isEmpty == false ? status : "error"
+            run.status = status?.isEmpty == false ? status : ComputeRun.failed
             run.exitCode = result.exit_code
             run.durationMs = result.duration_ms
             run.finishedAt = result.finished_at.flatMap(SharedFormatters.isoDate) ?? run.finishedAt ?? Date()
@@ -76,12 +76,14 @@ final class ComputeRunStore {
 
     /// Keeps `run` as another device has it, in its place by when it was sent.
     func keep(_ run: ComputeRun) {
+        guard !runs.contains(run) else { return }
         runs.removeAll { Self.same($0.id, run.id) }
         runs = Array((runs + [run]).sorted { $0.submittedAt > $1.submittedAt }.prefix(Self.maxRuns))
         save()
     }
 
     func remove(id: String) {
+        guard find(id) != nil else { return }
         runs.removeAll { Self.same($0.id, id) }
         save()
     }

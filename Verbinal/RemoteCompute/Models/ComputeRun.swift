@@ -50,6 +50,9 @@ struct ComputeRun: Codable, Equatable, Identifiable, Sendable {
     /// What it is for when it is not code someone wrote: one of Verbinal's
     /// analyses (plan 55 2.3), so the list names the analysis, not its stub.
     var purpose: Purpose?
+    /// Whose session it went to: its result is in that account's storage.
+    /// Nil for runs from before, which every account sees as they did.
+    var account: String?
 
     /// One of Verbinal's analyses, sent as a stub that calls its package.
     struct Purpose: Codable, Equatable, Sendable {
@@ -71,6 +74,11 @@ struct ComputeRun: Codable, Equatable, Identifiable, Sendable {
         timeoutSeconds = request.timeout_seconds
         self.purpose = purpose
         self.submittedAt = submittedAt
+    }
+
+    /// What it ran, as the person knows it: an analysis by its name, not its stub's language.
+    var subject: String {
+        purpose.map { Bundle.main.localizedString(forKey: $0.title, value: $0.title, table: nil) } ?? language
     }
 
     /// Whether anything more is going to happen to it.

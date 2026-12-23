@@ -146,7 +146,8 @@ extension SpecProjectSession {
     /// Gives the open project a new title — refused when another project
     /// has it (D6); its folder stays as made (D1). With `entry`, only when
     /// it is still the one open: a title typed for one is never another's.
-    func retitleProject(_ title: String, of entry: SpecProjectStore.Entry? = nil) async throws {
+    /// `notes` given with it are kept in the same save.
+    func retitleProject(_ title: String, notes: String? = nil, of entry: SpecProjectStore.Entry? = nil) async throws {
         guard let open = projects.open else { throw Problem(.refused, String(localized: "No project is open"), retry: false) }
         if let entry, open.entry != entry { return }
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -156,6 +157,7 @@ extension SpecProjectSession {
         guard let now = projects.open, now.entry == open.entry else { return }
         var project = current(now)
         project.title = title
+        if let notes { project.notes = notes }
         await projects.save(project)
     }
 

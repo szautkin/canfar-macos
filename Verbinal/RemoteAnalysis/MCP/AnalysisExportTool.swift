@@ -72,13 +72,17 @@ struct ExportAnalysisRunTool: JSONWriteTool {
 }
 
 extension AppState {
-    /// Where the open project's run `id` is kept, for a proposal's kind.
-    func analysisRunPlace(_ id: String) throws -> String {
+    /// Where the open project's run `id` is kept, for a proposal's kind; a failed
+    /// run has nothing to export, and can still be deleted.
+    func analysisRunPlace(_ id: String, toExport: Bool = true) throws -> String {
         guard let open = projectSession.projects.open else {
             throw ToolFailureReason.notOpen("No project is open: a run is exported from the open one (list_projects).")
         }
-        guard open.project.runs.contains(where: { $0.id == id }) else {
+        guard let entry = open.project.runs.first(where: { $0.id == id }) else {
             throw ToolFailureReason.invalidArgument("No run \(id) in the open project: list_analysis_runs lists them.")
+        }
+        if toExport, entry.failure != nil {
+            throw ToolFailureReason.invalidArgument("The run \(id) failed: it has no values or figure to export.")
         }
         return open.entry.place.rawValue
     }
@@ -169,7 +173,7 @@ extension AppState {
         guard let open = projectSession.projects.open else {
             throw ToolFailureReason.notOpen("No project is open: runs are exported from the open one (list_projects).")
         }
-        guard open.project.runs.contains(where: { $0.analysis == analysis }) else {
+        guard open.project.runs.contains(where: { $0.analysis == analysis && $0.failure == nil }) else {
             throw ToolFailureReason.invalidArgument("No runs of \(analysis) in the open project: list_analysis_runs lists them.")
         }
         return open.entry.place.rawValue
@@ -177,7 +181,7 @@ extension AppState {
 
     /// What deleting run `id` would remove, for its proposal.
     func analysisRunRemoval(_ id: String) async throws -> AnalysisRunRemoval {
-        _ = try analysisRunPlace(id)
+        _ = try analysisRunPlace(id, toExport: false)
         do { return try await removal(ofRun: id) } catch { throw ToolFailureReason.backendError(Problem(error).message) }
     }
 }

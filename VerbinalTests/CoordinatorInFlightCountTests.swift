@@ -57,7 +57,6 @@ final class CoordinatorInFlightCountTests: XCTestCase {
             username: "testuser",
             probeJobTimeout: 5.0,
             pollInterval: 0.01,
-            maxConcurrentProbes: 3,
             imageTypesLookup: { _ in ["headless"] }
         )
         return (coord, headless, vospace)

@@ -199,7 +199,6 @@ final class ImageDiscoveryCoordinatorTests: XCTestCase {
             username: "testuser",
             probeJobTimeout: timeout,
             pollInterval: 0.01,         // fast polling for tests
-            maxConcurrentProbes: 3,
             imageTypesLookup: imageTypesLookup,
             tasks: tasks,
             recordJob: recordJob
@@ -498,48 +497,6 @@ final class ImageDiscoveryCoordinatorTests: XCTestCase {
 
     // MARK: - Streaming batch
 
-    func testDiscoverAllStreamsCompletionEventsInOrderOfFinish() async throws {
-        let store = makeStore()
-        // Pre-cache two images so they yield .completed instantly.
-        let cachedA = ImageManifest(schemaVersion: ProbeScript.schemaVersion, imageID: "a:1",
-                                     contentHash: "x", capturedAt: Date(),
-                                     osFamily: "ubuntu", osVersion: "22.04", kernel: "Linux")
-        let cachedB = ImageManifest(schemaVersion: ProbeScript.schemaVersion, imageID: "b:1",
-                                     contentHash: "x", capturedAt: Date(),
-                                     osFamily: "ubuntu", osVersion: "22.04", kernel: "Linux")
-        try await store.setManifest(cachedA)
-        try await store.setManifest(cachedB)
-
-        let h = MockHeadless()
-        let v = MockVOSpace()
-        // Probe writes the manifest for the uncached image c:1.
-        wireLaunchToWriteManifest(v, h)
-
-        let coord = makeCoord(store: store, headless: h, vospace: v)
-
-        var events: [DiscoveryEvent] = []
-        for await e in coord.discoverAll(["a:1", "b:1", "c:1"]) {
-            events.append(e)
-        }
-
-        // Three .completed events; cache hits don't yield .started.
-        let completedIDs = events.compactMap { e -> String? in
-            if case .completed(let id, _) = e { return id } else { return nil }
-        }
-        XCTAssertEqual(Set(completedIDs), Set(["a:1", "b:1", "c:1"]))
-
-        // c:1 should have a .started before its .completed (it's a miss).
-        let cStart = events.firstIndex { e in
-            if case .started("c:1") = e { return true } else { return false }
-        }
-        let cComplete = events.firstIndex { e in
-            if case .completed(let id, _) = e { return id == "c:1" } else { return false }
-        }
-        XCTAssertNotNil(cStart)
-        XCTAssertNotNil(cComplete)
-        XCTAssertLessThan(cStart!, cComplete!)
-    }
-
     // MARK: - Failures persist + propagate
 
     func testJobLaunchFailurePersistsCacheEntry() async throws {
@@ -665,7 +622,6 @@ final class ImageDiscoveryCoordinatorTests: XCTestCase {
             username: "testuser",
             probeJobTimeout: 5.0,
             pollInterval: 0.01,
-            maxConcurrentProbes: 3,
             imageTypesLookup: { id in
                 id == nonHeadlessImage ? ["notebook"] : nil
             },
@@ -699,8 +655,7 @@ final class ImageDiscoveryCoordinatorTests: XCTestCase {
         let headlessImage = "images.canfar.net/skaha/terminal:1.1.2"
         let coord = ImageDiscoveryCoordinator(
             store: store, headless: h, vospace: v, username: "testuser",
-            probeJobTimeout: 5.0, pollInterval: 0.01, maxConcurrentProbes: 3,
-            imageTypesLookup: { _ in ["headless"] }
+            probeJobTimeout: 5.0, pollInterval: 0.01,            imageTypesLookup: { _ in ["headless"] }
         )
 
         _ = try await coord.discover(headlessImage)
@@ -904,8 +859,7 @@ final class ImageDiscoveryCoordinatorTests: XCTestCase {
 
         let coord = ImageDiscoveryCoordinator(
             store: store, headless: h, vospace: v, username: "testuser",
-            probeJobTimeout: 5.0, pollInterval: 0.01, maxConcurrentProbes: 3,
-            imageTypesLookup: { _ in ["notebook"] }     // forces inspector strategy
+            probeJobTimeout: 5.0, pollInterval: 0.01,            imageTypesLookup: { _ in ["notebook"] }     // forces inspector strategy
         )
 
         _ = try await coord.discover("images.canfar.net/cirada/notebook:1")

@@ -56,7 +56,8 @@ struct SearchPackagesTool: JSONReadTool {
         """#
     )
 
-    let vocabulary: @Sendable () async -> AllPackages
+    /// nil before sign-in: what was probed is kept per account.
+    let vocabulary: @Sendable () async -> AllPackages?
 
     func handle(_ args: Args, context: AIToolContext) async throws -> Output {
         let query = args.query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -65,7 +66,7 @@ struct SearchPackagesTool: JSONReadTool {
         guard ecosystem == "any" || Self.ecosystems.contains(ecosystem) else {
             throw ToolFailureReason.invalidArgument("ecosystem must be one of any, \(Self.ecosystems.joined(separator: ", ")) — got '\(args.ecosystem ?? "")'")
         }
-        let all = await vocabulary()
+        guard let all = await vocabulary() else { throw ToolFailureReason.authRequired }
         if all.isEmpty {
             return Output(query: query, count: 0, matches: [],
                           message: "no images have been probed yet — run discover_image_packages on an image first")
@@ -81,7 +82,11 @@ struct SearchPackagesTool: JSONReadTool {
         return ecosystems.compactMap { ecosystem in
             let found = (names[ecosystem] ?? [])
                 .filter { $0.range(of: query, options: .caseInsensitive) != nil }
-                .sorted { ($0.count, $0.lowercased()) < ($1.count, $1.lowercased()) }
+                .sorted {
+                    if $0.count != $1.count { return $0.count < $1.count }
+                    let order = $0.caseInsensitiveCompare($1)
+                    return order == .orderedSame ? $0 < $1 : order == .orderedAscending
+                }
             return found.isEmpty ? nil : Output.Matches(ecosystem: ecosystem, count: found.count, names: Array(found.prefix(maxPerEcosystem)))
         }
     }
@@ -103,7 +108,8 @@ struct DescribeImageTool: JSONReadTool {
 
     struct Output: Encodable, Sendable {
         let imageID: String
-        let os: String
+        /// Left out when the probe knew neither family nor version.
+        let os: String?
         let kernel: String?
         let pythonVersion: String?
         let capabilities: [String]
@@ -166,15 +172,16 @@ struct DescribeImageTool: JSONReadTool {
                                   packages: kept.prefix(maxPerSection).map { Output.Package(name: $0.name, version: $0.version) })
         }
         func known(_ text: String) -> String? { text.isEmpty || text == "unknown" ? nil : text }
+        let os = [manifest.osFamily, manifest.osVersion].compactMap(known).joined(separator: " ")
         var output = Output(
             imageID: manifest.imageID,
-            os: [manifest.osFamily, manifest.osVersion].compactMap(known).joined(separator: " "),
+            os: os.isEmpty ? nil : os,
             kernel: known(manifest.kernel),
             pythonVersion: known(manifest.pythonVersion),
             capabilities: manifest.capabilities,
             sections: sections,
             probeNotes: manifest.probeNotes.flatMap { $0.isEmpty ? nil : $0 },
-            capturedAt: ISO8601DateFormatter().string(from: manifest.capturedAt),
+            capturedAt: manifest.capturedAt.formatted(.iso8601),
             message: !filter.isEmpty && sections.isEmpty ? "nothing in this image matches '\(filter)'" : nil)
         if !ImageDiscoveryCoordinator.isCurrent(manifest) {
             output.outdated = true

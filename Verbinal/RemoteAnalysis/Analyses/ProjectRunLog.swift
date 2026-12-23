@@ -5,6 +5,7 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import Foundation
+import os
 import VerbinalKit
 
 /// Where the runner keeps finished runs (plan 55 2.3): in the open project
@@ -15,6 +16,7 @@ import VerbinalKit
 final class ProjectRunLog: AnalysisCache {
     private let projects: SpecProjectStore
     private let memory = AnalysisMemoryCache()
+    private static let logger = Logger(subsystem: "com.codebg.Verbinal", category: "ProjectRunLog")
 
     init(projects: SpecProjectStore) {
         self.projects = projects
@@ -31,6 +33,8 @@ final class ProjectRunLog: AnalysisCache {
     /// store records its write); the run's result is still the person's.
     func keep(_ run: AnalysisRun) async {
         guard projects.open != nil else { return await memory.keep(run) }
-        try? await projects.keep(run)
+        do { try await projects.keep(run) } catch {
+            Self.logger.error("A run could not be kept in the project: \(error.localizedDescription, privacy: .public)")
+        }
     }
 }

@@ -1,0 +1,341 @@
+{
+ "batch": "P6-B05",
+ "findings": [
+  {
+   "id": "NR-P6-004",
+   "severity": "S1",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisRunRemoval.swift",
+   "title": "removal(ofRun:) swallows VOSpace listing errors via try?, causing deleteAnalysisRun to silently orphan remote products",
+   "status": "fixed",
+   "note": "removal(ofRun:) throws when products cannot be listed; only a folder that is not there counts as no products."
+  },
+  {
+   "id": "NR-P6-045",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisInspectorParts.swift",
+   "title": "AnalysisParameterField wipes invalid input on revision bumps and stays stale on programmatic model.set updates",
+   "status": "fixed",
+   "note": "The text field now shows a .string value and follows a value set from elsewhere (remedy, set_analysis_form).",
+   "tests": [
+    "AnalysisInspectorTests.testTheFieldsReadNothingThatCannotBeKeptOrThatCouldMeanTwoThings"
+   ]
+  },
+  {
+   "id": "NR-P6-046",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisInspectorParts.swift",
+   "title": "Parameter text parsers accept NaN/Inf, corrupt \"1,000\" to 1.0, and store optional integers as Double",
+   "status": "fixed",
+   "note": "Non-finite numbers and '1,000' (where the point is the decimal) stay as typed text and are flagged; whole numbers for integer fields are .int.",
+   "tests": [
+    "AnalysisInspectorTests.testTheFieldsReadNothingThatCannotBeKeptOrThatCouldMeanTwoThings"
+   ]
+  },
+  {
+   "id": "NR-P6-047",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisPackage.swift",
+   "title": "AnalysisDeployer.redeploy never deletes extra remote files, causing permanent packageChanged failures",
+   "status": "fixed",
+   "note": "redeploy removes the package folder before uploading, so an extra file cannot stay.",
+   "tests": [
+    "CanfarEngineTests.testAPackageChangedInTheHomeIsDeployedAgainAndRunOnce"
+   ]
+  },
+  {
+   "id": "NR-P6-048",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisPackage.swift",
+   "title": "AnalysisPackage.paths(in:) corrupts relative paths when folder traverses a symlink",
+   "status": "fixed",
+   "note": "The package folder's links are resolved before relative paths are cut.",
+   "tests": [
+    "CanfarEngineTests.testAPackageReachedThroughALinkNamesItsFilesFromItsOwnFolder"
+   ]
+  },
+  {
+   "id": "NR-P6-049",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisRemedies.swift",
+   "title": "AnalysisRemedies.calls omits unit on returned AnalysisToolCall despite QA 79-P-5 contract",
+   "status": "fixed",
+   "note": "A remedy's tool call carries the unit its spectral arguments are in."
+  },
+  {
+   "id": "NR-P6-050",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisRemedies.swift",
+   "title": "AnalysisRemedies.apply ignores defaultSources on leaveOut and sets usesBand even if band conversion fails",
+   "status": "fixed",
+   "note": "A remedy unticks among the form's default sources and only sets 'uses band' when the band can be shown."
+  },
+  {
+   "id": "NR-P6-051",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisRequirements.swift",
+   "title": "ComputeEnvReport(manifest:requirements:) ignores minimum Python version requirement",
+   "status": "fixed",
+   "note": "A report now records whether the image's Python is older than requirements.python (pythonTooOld); such an image ranks last and is not recommended."
+  },
+  {
+   "id": "NR-P6-052",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisRequirements.swift",
+   "title": "AnalysisRequirements.normalized fails to collapse repeated separators per PEP 503 and environment.py",
+   "status": "fixed",
+   "note": "Package names are normalized as PEP 503 (runs of - _ .), as environment.py does."
+  },
+  {
+   "id": "NR-P6-053",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisRunsSection.swift",
+   "title": "AnalysisRunsSection swallows row-tap load failures, shows Show Code for non-CANFAR runs, and bypasses runner.catalog",
+   "status": "fixed",
+   "note": "Row tap goes through withRun; Show Code only for CANFAR recipes; rows use the runner's catalog."
+  },
+  {
+   "id": "NR-P6-054",
+   "severity": "S2",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisWarnings.swift",
+   "title": "AnalysisWarnings.said uses trapping Int(Double) on unvalidated warning args",
+   "status": "fixed",
+   "note": "count() uses Int(exactly:), so a huge or non-finite number falls back to the recipe's English.",
+   "tests": [
+    "AnalysisInspectorTests.testAWarningWithAHugeNumberIsSaidInItsOwnWords"
+   ]
+  },
+  {
+   "id": "NR-P6-126",
+   "severity": "S2",
+   "category": "CONC",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisPackageRows.swift",
+   "title": "AnalysisPackageRows leaks unstructured tasks, keeps stale state on sign-out, and allows concurrent removals",
+   "status": "fixed",
+   "note": "Survey is cleared when the account changes, actions are disabled while removing, and a late answer for another account is dropped."
+  },
+  {
+   "id": "NR-P6-141",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisResultActions.swift",
+   "title": "saveCopy downloads/reads full product on @MainActor before showing NSSavePanel and writes synchronously on @MainActor",
+   "status": "fixed",
+   "note": "The save panel is asked before the product is read; signed-out is still said first."
+  },
+  {
+   "id": "NR-P6-142",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisRunsSection.swift",
+   "title": "AnalysisRunsSection.told rebuilds all open sources per row in ForEach (O(R*S) per render)",
+   "status": "fixed",
+   "note": "Open sources are collected once per pass of the runs list."
+  },
+  {
+   "id": "NR-P6-143",
+   "severity": "S2",
+   "category": "OPT",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisSetup.swift",
+   "title": "analysisRequest hashes entire source files (up to 2 GB via Data(contentsOf:)) before fast validation checks",
+   "status": "fixed",
+   "note": "Checksums are read last, after every check that can refuse the run, in 1 MB pieces that stop on cancel. The hex line is still written in two places."
+  },
+  {
+   "id": "NR-P6-148",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisResultActions.swift",
+   "title": "Product file actions accept unvalidated paths without checking for path traversal outside products/",
+   "status": "fixed",
+   "note": "show, productFile, productIdentity and saveCopy accept only AnalysisEnvelope.isProductPath paths.",
+   "tests": [
+    "AnalysisRunsActionsTests.testARunsIdOrProductThatLeavesItsFolderIsRefused"
+   ]
+  },
+  {
+   "id": "NR-P6-149",
+   "severity": "S2",
+   "category": "SEC",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisRunRemoval.swift",
+   "title": "deleteAnalysisRun performs recursive delete on unvalidated run ID path segment",
+   "status": "fixed",
+   "note": "A run id that is not one path component is refused before anything is deleted.",
+   "tests": [
+    "AnalysisRunsActionsTests.testARunsIdOrProductThatLeavesItsFolderIsRefused"
+   ]
+  },
+  {
+   "id": "NR-P6-165",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisRunRemoval.swift",
+   "title": "deleteAnalysisRun bypasses injected remote abstraction and uses stringly-typed place with inconsistent ChangeLog entries",
+   "status": "partial",
+   "note": "Deletion now goes through projects.remote, not a VOSpaceBrowserService of its own. The place strings and per-node change-log entries stay: the strings are a Codable proposal payload, the entries are what storage removals record."
+  },
+  {
+   "id": "NR-P6-166",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisSetup.swift",
+   "title": "noProjectSaid leaks unlocalized MCP tool names and assistant prose into shared AnalysisFailure.invalidInput",
+   "status": "by-design",
+   "note": "The person cannot reach it: Run is disabled with its own localized sentence when no project is open (AnalysisInspector+Suggestions.swift:184). The text is for the tool caller (AnalysisSetup.swift noProjectSaid doc comment, plan 67 D3)."
+  },
+  {
+   "id": "NR-P6-167",
+   "severity": "S3",
+   "category": "ARCH",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisWarnings.swift",
+   "title": "Monolithic AnalysisWarnings switch duplicates recipe wordings and mixes incompatible number formatters",
+   "status": "by-design",
+   "note": "The words must be String(localized:) in the app target, keyed by analysis and code (AnalysisWarnings.swift doc comment, plan 55); a table move is a refactor with no defect behind it."
+  },
+  {
+   "id": "NR-P6-197",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisInspectorParts.swift",
+   "title": "Stale async errors from product open/save can overwrite problem banner after switching runs",
+   "status": "fixed",
+   "note": "A product action's error is kept with its run's id and shown only under that run."
+  },
+  {
+   "id": "NR-P6-198",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisInspectorParts.swift",
+   "title": "Velocity rows omit source choice check and format empty flux units with a leading space",
+   "status": "fixed",
+   "note": "Velocity rows need the spectrum chosen as well as the file (AnalysisRun.isOfSpectrum); no unit ' km/s' with a leading space."
+  },
+  {
+   "id": "NR-P6-199",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisResultOverlay.swift",
+   "title": "SpecPlotOverlay.make matches only identity and draws overlays across different choices of the same file",
+   "status": "fixed",
+   "note": "The plot overlay checks the chosen spectrum as well as the file (same helper as 198)."
+  },
+  {
+   "id": "NR-P6-200",
+   "severity": "S3",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisRunLoading.swift",
+   "title": "AnalysisRunLoading.load clobbers band on unrelated spectrum when source is missing, and setup ignores choice",
+   "status": "fixed",
+   "note": "Loading a run with none of its sources open leaves band and ticks alone; a run's tool call matches identity and choice as loading does."
+  },
+  {
+   "id": "NR-P6-251",
+   "severity": "S3",
+   "category": "CONC",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisPackage.swift",
+   "title": "AnalysisDeployer.ensureDeployed does not coalesce concurrent deployments for the same user",
+   "status": "fixed",
+   "note": "Uploads of the package are coalesced per user; a second run waits for the one under way."
+  },
+  {
+   "id": "NR-P6-262",
+   "severity": "S3",
+   "category": "DRY",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisRemedies.swift",
+   "title": "Duplicated tool-call argument assembly and spectral unit parsing across Remedies, RunLoading, and Setup",
+   "status": "fixed",
+   "note": "One AnalysisSetup.toolArguments for the form's and a kept run's tool call, and SpectralUnit.written for a unit by name or id."
+  },
+  {
+   "id": "NR-P6-284",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisInspectorParts.swift",
+   "title": "AnalysisResultView recomputes open-source names per warning and labelled rows twice per render",
+   "status": "fixed",
+   "note": "Source names are computed once per body pass."
+  },
+  {
+   "id": "NR-P6-285",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisRequirements.swift",
+   "title": "AnalysisImageSuggestion.ranked re-parses versions per sort comparison and uses O(N*H) linear scans",
+   "status": "fixed",
+   "note": "Ranking measures each report once and uses a set and a dictionary for the history."
+  },
+  {
+   "id": "NR-P6-286",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisRunRemoval.swift",
+   "title": "analysisRuns(of:) loads runs sequentially including failed runs, and exportAnalysisTable writes synchronously on @MainActor",
+   "status": "fixed",
+   "note": "Failed runs are no longer read for the table. Reads stay sequential: a bounded-concurrency rewrite is not needed for correctness."
+  },
+  {
+   "id": "NR-P6-287",
+   "severity": "S3",
+   "category": "OPT",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisRunsSection.swift",
+   "title": "AnalysisRunsExportView includes failed runs and re-fetches all remote runs on every format toggle",
+   "status": "fixed",
+   "note": "Only analyses with a finished run are offered; runs are loaded once per analysis and reformatted locally; no stale count without a descriptor."
+  },
+  {
+   "id": "NR-P6-313",
+   "severity": "S4",
+   "category": "BUG",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisResultOf.swift",
+   "title": "AnalysisResultOf.set drops fixed physical units from non-default parameters",
+   "status": "fixed",
+   "note": "A parameter with a fixed unit is said with it."
+  },
+  {
+   "id": "NR-P6-320",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisRunFolder.swift",
+   "title": "AnalysisRunRequest.literal duplicates AnalysisPython.literal(.string) from VerbinalKit",
+   "status": "fixed",
+   "note": "Already in the tree from another batch: AnalysisRunRequest.literal calls AnalysisPython.literal."
+  },
+  {
+   "id": "NR-P6-321",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisRunLoading.swift",
+   "title": "Duplicated private Array safe-subscript extension in AnalysisRunLoading and AnalysisRunsSection",
+   "status": "fixed",
+   "note": "One Array safe subscript and one Loaded.message."
+  },
+  {
+   "id": "NR-P6-322",
+   "severity": "S4",
+   "category": "DRY",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisRunsSection.swift",
+   "title": "Duplicated missing-sources message formatting and safe array subscript in AnalysisRunsSection",
+   "status": "fixed",
+   "note": "The duplicate subscript and missing-sources sentence are gone (with 321)."
+  },
+  {
+   "id": "NR-P6-340",
+   "severity": "S4",
+   "category": "REDUND",
+   "file": "Verbinal/RemoteAnalysis/Analyses/AnalysisResultActions.swift",
+   "title": "AnalysisRunPlace.runFolder is unused in production while callers hardcode run folder paths inline",
+   "status": "fixed",
+   "note": "The storage run folder path comes from AnalysisRunPlace.runFolder."
+  }
+ ]
+}

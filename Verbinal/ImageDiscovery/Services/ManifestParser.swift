@@ -35,7 +35,12 @@ enum ManifestParser {
     /// Maximum schemaVersion this build understands. Bumped together
     /// with `ProbeScript.schemaVersion` whenever the probe's JSON
     /// contract changes incompatibly.
-    static let maxSupportedSchemaVersion: Int = 4
+    static let maxSupportedSchemaVersion: Int = max(ProbeScript.schemaVersion, InspectorScript.schemaVersion)
+
+    /// Read on its own first: a later schema may not decode as this one.
+    private struct Header: Decodable {
+        let schemaVersion: Int?
+    }
 
     /// Parse raw probe output (UTF-8 JSON bytes) into a manifest.
     /// Throws `ParseError` on failure; never crashes on malformed
@@ -47,11 +52,11 @@ enum ManifestParser {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         do {
-            let manifest = try decoder.decode(ImageManifest.self, from: data)
-            guard manifest.schemaVersion <= Self.maxSupportedSchemaVersion else {
-                throw ParseError.unknownSchema(manifest.schemaVersion)
+            let version = try decoder.decode(Header.self, from: data).schemaVersion ?? 1
+            guard (1...Self.maxSupportedSchemaVersion).contains(version) else {
+                throw ParseError.unknownSchema(version)
             }
-            return manifest
+            return try decoder.decode(ImageManifest.self, from: data)
         } catch let pe as ParseError {
             throw pe
         } catch let DecodingError.dataCorrupted(ctx) {

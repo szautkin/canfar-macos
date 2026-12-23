@@ -4,6 +4,7 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
+import CryptoKit
 import Foundation
 import os.log
 import VerbinalKit
@@ -39,8 +40,13 @@ actor JSONManifestStore: ManifestStore {
     private let directory: URL
 
     /// In-memory mirror, keyed by image id. Hydrated lazily.
-    private var loaded: [String: LastOutcome] = [:]
+    private var loaded: [String: LastOutcome] = [:] {
+        didSet { packagesCache = nil }
+    }
     private var hydrated: Bool = false
+    /// The file each record is in.
+    private var files: [String: URL] = [:]
+    private var packagesCache: AllPackages?
 
     private let encoder: JSONEncoder = {
         let e = JSONEncoder()
@@ -70,7 +76,6 @@ actor JSONManifestStore: ManifestStore {
 
     private func ensureHydrated() {
         guard !hydrated else { return }
-        hydrated = true
 
         let fm = FileManager.default
         do {
@@ -91,6 +96,8 @@ actor JSONManifestStore: ManifestStore {
             Self.logger.error("list cache dir failed: \(error.localizedDescription, privacy: .public)")
             return
         }
+        // Set only now: a folder that could not be read is tried again.
+        hydrated = true
 
         for url in contents where url.pathExtension == "json" {
             do {
@@ -100,6 +107,7 @@ actor JSONManifestStore: ManifestStore {
                 // as the cache key directly (don't reverse-engineer
                 // from the sanitized filename).
                 loaded[outcome.imageID] = outcome
+                files[outcome.imageID] = url
             } catch {
                 Self.logger.warning("skip unreadable cache file \(url.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)")
             }
@@ -141,28 +149,52 @@ actor JSONManifestStore: ManifestStore {
         loaded[imageID] = outcome
     }
 
+    func allOutcomes() -> [String: LastOutcome] {
+        ensureHydrated()
+        return loaded
+    }
+
     func invalidate(imageID: String) throws {
         ensureHydrated()
-        loaded.removeValue(forKey: imageID)
+        // The file first: memory forgets only what is gone from disk.
         let url = fileURL(for: imageID)
         let fm = FileManager.default
         if fm.fileExists(atPath: url.path) {
             try fm.removeItem(at: url)
         }
+        loaded.removeValue(forKey: imageID)
+        files.removeValue(forKey: imageID)
+    }
+
+    func clearFailure(imageID: String) throws -> Bool {
+        ensureHydrated()
+        guard case .failure? = loaded[imageID] else { return false }
+        try invalidate(imageID: imageID)
+        return true
     }
 
     func clear() throws {
         ensureHydrated()
-        loaded.removeAll()
         let fm = FileManager.default
-        guard fm.fileExists(atPath: directory.path) else { return }
-        let contents = try fm.contentsOfDirectory(
-            at: directory,
-            includingPropertiesForKeys: nil
-        )
-        for url in contents where url.pathExtension == "json" {
-            try? fm.removeItem(at: url)
+        var firstError: Error?
+        if fm.fileExists(atPath: directory.path) {
+            let contents = try fm.contentsOfDirectory(
+                at: directory,
+                includingPropertiesForKeys: nil
+            )
+            for url in contents where url.pathExtension == "json" {
+                do {
+                    try fm.removeItem(at: url)
+                } catch {
+                    firstError = firstError ?? error
+                }
+            }
         }
+        // What could not be deleted is still a record.
+        let kept = loaded.filter { fm.fileExists(atPath: fileURL(for: $0.key).path) }
+        loaded = kept
+        files = files.filter { kept[$0.key] != nil }
+        if let firstError { throw firstError }
     }
 
     func search(_ query: PackageQuery) -> [String] {
@@ -188,7 +220,7 @@ actor JSONManifestStore: ManifestStore {
         // purpose. Returning [] here matches the convention that
         // partial-match results are only meaningful when the
         // strict match is empty AND the user supplied filters.
-        if query.isEmpty { return [] }
+        guard !query.isEmpty, limit > 0 else { return [] }
         var results: [PartialMatch] = []
         for (id, outcome) in loaded {
             guard case .success(let manifest) = outcome else { continue }
@@ -218,21 +250,13 @@ actor JSONManifestStore: ManifestStore {
 
     func allPackages() -> AllPackages {
         ensureHydrated()
+        if let packagesCache { return packagesCache }
         var result = AllPackages()
         for (_, outcome) in loaded {
             guard case .success(let m) = outcome else { continue }
-            if m.osFamily != "unknown" {
-                result.osFamilies.insert(m.osFamily)
-                if m.osVersion != "unknown" {
-                    result.osVersionsByFamily[m.osFamily, default: []].insert(m.osVersion)
-                }
-            }
-            for p in m.dpkgPackages   { result.dpkg.insert(p.name) }
-            for p in m.rpmPackages    { result.rpm.insert(p.name) }
-            for p in m.apkPackages    { result.apk.insert(p.name) }
-            for p in m.pythonPackages { result.python.insert(p.name) }
-            for p in m.rPackages      { result.r.insert(p.name) }
+            result.add(m)
         }
+        packagesCache = result
         return result
     }
 
@@ -243,9 +267,38 @@ actor JSONManifestStore: ManifestStore {
 
     // MARK: - File IO
 
+    /// The file the record is in; for a new one, its plain name, unless
+    /// another image's record already has it — `a/b_c:1` and `a/b:c_1`
+    /// sanitize alike, and the disk ignores case.
     private func fileURL(for imageID: String) -> URL {
+        if let url = files[imageID] { return url }
+        let plain = Self.plainFileName(for: imageID)
+        let taken = files.values.contains { $0.lastPathComponent.caseInsensitiveCompare(plain) == .orderedSame }
+        return directory.appendingPathComponent(taken ? Self.hashedFileName(for: imageID) : plain)
+    }
+
+    /// The image's file in `directory`, for a reader outside the store.
+    static func existingFile(for imageID: String, in directory: URL) -> URL {
+        let hashed = directory.appendingPathComponent(hashedFileName(for: imageID))
+        return FileManager.default.fileExists(atPath: hashed.path)
+            ? hashed
+            : directory.appendingPathComponent(plainFileName(for: imageID))
+    }
+
+    /// A name the disk takes: not hidden (hydration skips those), and
+    /// within the 255 bytes a file name may have.
+    static func plainFileName(for imageID: String) -> String {
         let safe = ImageManifest.sanitize(imageID: imageID)
-        return directory.appendingPathComponent(safe + ".json")
+        if safe.utf8.count > 200 { return hashedFileName(for: imageID) }
+        return (safe.isEmpty || safe.hasPrefix(".") ? "_" + safe : safe) + ".json"
+    }
+
+    private static func hashedFileName(for imageID: String) -> String {
+        var stem = String(ImageManifest.sanitize(imageID: imageID).drop { $0 == "." })
+        while stem.utf8.count > 180 { stem.removeLast() }
+        let hash = SHA256.hash(data: Data(imageID.utf8)).prefix(6)
+            .map { String(format: "%02x", $0) }.joined()
+        return "\(stem)~\(hash).json"
     }
 
     private func persist(outcome: LastOutcome, imageID: String) throws {
@@ -259,6 +312,7 @@ actor JSONManifestStore: ManifestStore {
         // mid-write; concurrent writers on the SAME image id are
         // serialized by the actor.
         try data.write(to: url, options: .atomic)
+        files[imageID] = url
     }
 }
 

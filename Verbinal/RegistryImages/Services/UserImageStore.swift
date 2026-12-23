@@ -51,7 +51,9 @@ final class UserImageStore {
         guard RegistryImage.problem(with: image.id) == nil, !contains(image.id) else { return false }
         var added = image
         added.addedAt = image.addedAt ?? Date()
-        images.insert(added, at: 0)
+        // By date, not on top: one synced from another device keeps its place.
+        let place = images.firstIndex { ($0.addedAt ?? .distantPast) <= (added.addedAt ?? .distantPast) }
+        images.insert(added, at: place ?? images.endIndex)
         images = Array(images.prefix(Self.maxImages))
         save()
         changes.done("add_registry_image", "the image \(image.id) to the launch list")

@@ -97,8 +97,8 @@ struct CanfarImageRowCard: View {
         switch row.status {
         case .discovered:
             HStack(spacing: 6) {
-                if let manifest = row.manifest, manifest.osFamily != "unknown" {
-                    Text("\(manifest.osFamily) \(manifest.osVersion)")
+                if let os = row.manifest.flatMap(Self.osName) {
+                    Text(os)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                     Text("•")
@@ -123,6 +123,13 @@ struct CanfarImageRowCard: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
         }
+    }
+
+    /// "ubuntu 22.04", or the family alone; nil when the probe knew neither.
+    static func osName(_ manifest: ImageManifest) -> String? {
+        guard !manifest.osFamily.isEmpty, manifest.osFamily != "unknown" else { return nil }
+        let version = manifest.osVersion == "unknown" ? "" : manifest.osVersion
+        return version.isEmpty ? manifest.osFamily : "\(manifest.osFamily) \(version)"
     }
 
     /// Single `Image` whose symbol + tint vary by status, so a probe

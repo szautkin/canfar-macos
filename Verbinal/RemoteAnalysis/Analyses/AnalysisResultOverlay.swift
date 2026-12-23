@@ -18,7 +18,7 @@ extension SpecPlotOverlay {
     @MainActor
     static func make(_ run: AnalysisRun, _ descriptor: AnalysisDescriptor, on source: SpecSource,
                      spectral: SpectralUnit, flux: FluxUnit) -> SpecPlotOverlay? {
-        guard run.inputs.first?.identity == source.identity, let spectrum = source.spectrum else { return nil }
+        guard run.isOfSpectrum(source), let spectrum = source.spectrum else { return nil }
         let units = Self.units(run, descriptor, spectrum)
         var x: [Double] = [], y: [Double] = []
         if let name = descriptor.overlay, let series = run.envelope.series[name] {
@@ -50,6 +50,15 @@ extension SpecPlotOverlay {
         let spectral = unit(of: .spectral).flatMap(SpectralUnit.parse) ?? spectrum.spectralUnit
         let flux = unit(of: .flux).flatMap(FluxUnit.parse) ?? spectrum.fluxUnit
         return (spectral, flux)
+    }
+}
+
+extension AnalysisRun {
+    /// Whether it was run on `source` as shown: the file, and the spectrum of it.
+    @MainActor
+    func isOfSpectrum(_ source: SpecSource) -> Bool {
+        guard let first = inputs.first, first.identity == source.identity else { return false }
+        return first.choice == nil || first.choice == source.chosen
     }
 }
 

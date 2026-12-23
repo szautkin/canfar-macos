@@ -135,6 +135,7 @@ final class CanfarEngine: AnalysisEngine {
         if withCheck { environment.begin(image) }
         defer { if withCheck { environment.end(image) } }
         var envelope: AnalysisEnvelope
+        var ranOn = image
         do {
             await AnalysisProgress.say(.sending)
             let inputs = try await send(call, to: folder, as: user)
@@ -144,15 +145,18 @@ final class CanfarEngine: AnalysisEngine {
                 check: withCheck, dataURL: withCheck ? await dataURL() : nil)
             try await upload(try request.data(), to: folder.home(folder.request), as: user)
             await AnalysisProgress.say(withCheck ? .checking : (sessionUp() ? .running : .starting))
-            envelope = try await submit(call, folder, attempt: 1)
+            var answered = try await submit(call, folder, attempt: 1)
+            (envelope, ranOn) = (answered.envelope, answered.image ?? image)
             await AnalysisProgress.say(.reading)
             if envelope.status == .packageChanged {
                 // A file in the person's home was not as deployed: deploy again, once.
                 try await deployer.redeploy(user)
-                envelope = try await submit(call, folder, attempt: 2)
+                answered = try await submit(call, folder, attempt: 2)
+                (envelope, ranOn) = (answered.envelope, answered.image ?? image)
             }
-            if withCheck { await keepCheck(at: folder.home(folder.check), image: image, as: user) }
-            try settle(envelope, image: image)
+            // Kept as the image the run went to, which may have changed since it was asked.
+            if withCheck { await keepCheck(at: folder.home(folder.check), image: ranOn, as: user) }
+            try settle(envelope, image: ranOn)
             if place == .mac, envelope.status == .ok { try await bringBack(envelope, from: folder, as: user) }
         } catch let failure as AnalysisFailure where failure.code == Self.productNotKept {
             throw failure // its scratch stays: the product is there
@@ -190,9 +194,11 @@ final class CanfarEngine: AnalysisEngine {
                 throw AnalysisFailure.badResult(["a product is not inside products/: \(path)"])
             }
             do {
-                guard let data = try await files.readFile(username: user, path: folder.home(path), maxBytes: Self.maxProductBytes) else {
+                // One byte over tells a product too large from one that fits: a read is cut short, not refused.
+                guard let data = try await files.readFile(username: user, path: folder.home(path), maxBytes: Self.maxProductBytes + 1) else {
                     throw CocoaError(.fileNoSuchFile)
                 }
+                guard data.count <= Self.maxProductBytes else { throw CocoaError(.fileReadTooLarge) }
                 try await products(path, data)
             } catch {
                 throw AnalysisFailure.failed(
@@ -205,7 +211,9 @@ final class CanfarEngine: AnalysisEngine {
 
     /// Removes the run's scratch folder: Verbinal's own, made for this run.
     private func clearScratch(_ folder: AnalysisRunFolder, as user: String) async {
-        try? await files.removeFolder(username: user, path: folder.workdir)
+        // In a task of its own: a run given up is cancelled, and its removal would be too.
+        let files = files
+        await Task { try? await files.removeFolder(username: user, path: folder.workdir) }.value
     }
 
     // MARK: - Sources
@@ -248,7 +256,9 @@ final class CanfarEngine: AnalysisEngine {
                 } else if let archiveURL {
                     sent.append(.image(input, file: nil, url: archiveURL))
                 } else {
-                    let size = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
+                    guard let size = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) else {
+                        throw AnalysisFailure.invalidInput(input: "sources", why: "\(input.name) could not be read on this Mac.")
+                    }
                     guard size <= Self.largestImageSent else {
                         throw AnalysisFailure.invalidInput(input: "sources", why: "\(input.name) is only on this Mac and larger than 2 GB: put it in your CANFAR storage, and it is read there.")
                     }

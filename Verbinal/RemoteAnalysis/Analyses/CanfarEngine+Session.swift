@@ -5,12 +5,24 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import Foundation
+import os
 import VerbinalKit
 
 /// The CANFAR engine's way to the session — a request in a folder, a stub
 /// through Remote Compute, the answer read back — and the environment check
 /// on its own (plan 55 2.4: Verify now, `verify_compute_env`).
 extension CanfarEngine {
+    private static let logger = Logger(subsystem: "com.codebg.Verbinal", category: "CanfarEngine")
+
+    /// The check on its own, its failure said as a screen says it.
+    func verified() async -> Result<ComputeEnvReport, any Error> {
+        do { return .success(try await verify()) } catch let failure as AnalysisFailure {
+            return .failure(Problem(.other, failure.english, retry: failure.code != "signedOut"))
+        } catch {
+            return .failure(error)
+        }
+    }
+
     /// What the package answered: its JSON, from the output or, when the
     /// output was cut short, from the result file; its log; the run.
     struct Answer {
@@ -38,10 +50,15 @@ extension CanfarEngine {
         if case .done(let done) = try await compute.fetchOut(id) { file = done } else { file = nil }
         var data = Self.lastLine(file?.decodedStdout, truncated: file?.truncated == true)
         let user = username()
-        if data == nil, !user.isEmpty {
-            data = try? await files.readFile(username: user, path: result, maxBytes: RunCodeContract.maxResultBytes)
+        // A last line that is not the answer — a library's warning — leaves it in the result file.
+        if !Self.isObject(data), !user.isEmpty {
+            data = try await files.readFile(username: user, path: result, maxBytes: RunCodeContract.maxResultBytes) ?? data
         }
         return Answer(data: data, log: file?.decodedStderr.map(Self.tail), run: run)
+    }
+
+    private static func isObject(_ data: Data?) -> Bool {
+        data.flatMap { try? JSONSerialization.jsonObject(with: $0) } is [String: Any]
     }
 
     /// Why an answer has nothing in it.
@@ -56,8 +73,9 @@ extension CanfarEngine {
         }
     }
 
-    /// Sends an analysis's stub and reads its envelope.
-    func submit(_ call: AnalysisCall, _ folder: AnalysisRunFolder, attempt: Int) async throws -> AnalysisEnvelope {
+    /// Sends an analysis's stub and reads its envelope, with the image its run says it went to.
+    func submit(_ call: AnalysisCall, _ folder: AnalysisRunFolder,
+                attempt: Int) async throws -> (envelope: AnalysisEnvelope, image: String?) {
         let descriptor = call.descriptor
         let answer = try await ask(
             id: attempt == 1 ? "analysis-\(call.runID)" : "analysis-\(call.runID)-\(attempt)",
@@ -68,7 +86,7 @@ extension CanfarEngine {
             throw Self.silence(of: answer)
         }
         envelope.details = answer.log
-        return envelope
+        return (envelope, answer.run.image)
     }
 
     /// How long a run may take on the session: ten times its usual, at
@@ -82,7 +100,11 @@ extension CanfarEngine {
     func finished(_ id: String) async throws -> ComputeRun {
         while true {
             try Task.checkCancellation()
-            if let run = compute.runs.find(id), run.isFinished { return run }
+            // Cleared, or pushed out of the list by later runs: its result will not be said here.
+            guard let run = compute.runs.find(id) else {
+                throw AnalysisFailure.failed(code: "noResult", text: "No result came back from the compute session.", details: nil)
+            }
+            if run.isFinished { return run }
             try await Task.sleep(for: waitStep)
         }
     }
@@ -106,10 +128,10 @@ extension CanfarEngine {
         try await deployer.ensureDeployed(user)
         let id = AnalysisRunner.runID()
         let folder = "\(AnalysisRunFolder.scratch)/check-\(id)"
-        defer { Task { try? await files.removeFolder(username: user, path: folder) } }
         let request: [String: String?] = ["command": "check", "workdir": "~/\(folder)", "result": "result.json",
                                           "dataURL": await dataURL()]
         try await files.ensureFolder(username: user, path: folder)
+        defer { Task { try? await files.removeFolder(username: user, path: folder) } }
         try await upload(try JSONEncoder().encode(request.compactMapValues { $0 }), to: "\(folder)/request.json", as: user)
         let purpose = ComputeRun.Purpose(analysis: "verify_compute_env", title: Self.checkTitle, runID: id, workdir: folder)
         var answer = try await ask(id: "check-\(id)", request: "\(folder)/request.json", result: "\(folder)/result.json",
@@ -134,10 +156,15 @@ extension CanfarEngine {
 
     /// Keeps the report a run's check left beside it, if it left one.
     func keepCheck(at path: String, image: String, as user: String) async {
-        guard let data = try? await files.readFile(username: user, path: path, maxBytes: RunCodeContract.maxResultBytes),
-              var report = try? ComputeEnvReport(check: data, image: image) else { return }
-        report.userSite = await userSiteFingerprint(of: report, as: user)
-        environment.record(report)
+        do {
+            guard let data = try await files.readFile(username: user, path: path, maxBytes: RunCodeContract.maxResultBytes) else { return }
+            var report = try ComputeEnvReport(check: data, image: image)
+            report.userSite = await userSiteFingerprint(of: report, as: user)
+            environment.record(report)
+        } catch {
+            // The run is not failed for its check; the next one checks again.
+            Self.logger.error("A run's environment check could not be read: \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     // MARK: - The user site (plan 55: a stale trigger)
@@ -188,7 +215,8 @@ extension CanfarEngine {
 
     func upload(_ data: Data, to path: String, as user: String) async throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("verbinal-analysis-\(UUID().uuidString)")
-        try data.write(to: file)
+        // Off the main actor: a spectrum's table is large.
+        try await Task.detached(priority: .userInitiated) { try data.write(to: file) }.value
         defer { try? FileManager.default.removeItem(at: file) }
         try await files.uploadFile(username: user, remotePath: path, fileURL: file)
     }

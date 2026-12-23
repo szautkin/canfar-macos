@@ -37,7 +37,9 @@ enum ImageDiscoveryError: Error, Equatable, Sendable, LocalizedError {
         case .jobSubmitFailed(let m): return "Probe submit failed: \(m)"
         case .jobTimedOut: return "Probe timed out"
         case .jobFailed(let status, let reason):
-            return "Probe job ended \(status.lowercased()) on CANFAR" + (reason.map { ": \($0)" } ?? " — neither its log nor its events said why; get_probe_logs has both while CANFAR still lists the job")
+            let why = reason?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return "Probe job ended \(status.lowercased()) on CANFAR"
+                + (why.isEmpty ? " — neither its log nor its events said why; View Logs has both while CANFAR still lists the job" : ": \(why)")
         case .manifestFetchFailed(let m): return "Manifest fetch failed: \(m)"
         case .manifestParseFailed(let d): return "Manifest parse failed: \(d)"
         case .cancelled: return "Discovery cancelled"
