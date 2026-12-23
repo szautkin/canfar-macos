@@ -67,8 +67,8 @@ final class AIComputeSettingsServiceTests: XCTestCase {
     func testRegistryHostAndUsernamePersist() {
         let d = freshDefaults()
         let svc = AIComputeSettingsService(userDefaults: d)
-        svc.setRegistryHost("harbor.example.org")
-        svc.setUsername("alice")
+        svc.credentials.setRegistryHost("harbor.example.org")
+        svc.credentials.setUsername("alice")
         XCTAssertEqual(svc.settings.registryHost, "harbor.example.org")
         XCTAssertEqual(svc.settings.username, "alice")
         XCTAssertFalse(svc.settings.isAllDefaults)
@@ -81,16 +81,16 @@ final class AIComputeSettingsServiceTests: XCTestCase {
     func testEmptyHostRevertsToCanfarDefault() {
         let d = freshDefaults()
         let svc = AIComputeSettingsService(userDefaults: d)
-        svc.setRegistryHost("harbor.example.org")
-        svc.setRegistryHost("   ")
+        svc.credentials.setRegistryHost("harbor.example.org")
+        svc.credentials.setRegistryHost("   ")
         XCTAssertEqual(svc.settings.registryHost, "images.canfar.net")
     }
 
     @MainActor
     func testRegistryCredentialsNilWithoutSecret() {
         let svc = AIComputeSettingsService(userDefaults: freshDefaults())
-        svc.setUsername("alice")
-        XCTAssertNil(svc.registryCredentials(),
+        svc.credentials.setUsername("alice")
+        XCTAssertNil(svc.credentials.login(),
                      "no stored secret → run_code launches the image without registry auth (public-image path)")
     }
 
@@ -99,8 +99,8 @@ final class AIComputeSettingsServiceTests: XCTestCase {
         let d = freshDefaults()
         let svc = AIComputeSettingsService(userDefaults: d)
         svc.setImage(sample)
-        svc.setRegistryHost("x.org")
-        svc.setUsername("alice")
+        svc.credentials.setRegistryHost("x.org")
+        svc.credentials.setUsername("alice")
         try svc.resetToDefaults()
         XCTAssertEqual(svc.settings.image, "")
         XCTAssertEqual(svc.settings.registryHost, "images.canfar.net")
@@ -111,7 +111,7 @@ final class AIComputeSettingsServiceTests: XCTestCase {
     @MainActor
     func testAPastedRegistryAddressIsKeptAsItsHost() {
         let svc = AIComputeSettingsService(userDefaults: freshDefaults(), changes: ChangeLog())
-        svc.setRegistryHost(" https://harbor.example.org/ ")
+        svc.credentials.setRegistryHost(" https://harbor.example.org/ ")
         XCTAssertEqual(svc.settings.registryHost, "harbor.example.org")
     }
 
@@ -121,7 +121,7 @@ final class AIComputeSettingsServiceTests: XCTestCase {
         let said = OSAllocatedUnfairLock<[String]>(initialState: [])
         changes.observe { change in said.withLock { $0.append(change.kind) } }
         let svc = AIComputeSettingsService(userDefaults: freshDefaults(), changes: changes)
-        try svc.setSecret("")
+        try svc.credentials.setSecret("")
         XCTAssertEqual(said.withLock { $0 }, [], "there is no account to remove a secret of")
         svc.setImage(sample)
         try svc.resetToDefaults()

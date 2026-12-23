@@ -230,9 +230,7 @@ struct iOSAIComputeSettingsView: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var image = ""
-    @State private var registryUser = ""
-    @State private var secret = ""
-    @State private var problem: String?
+    @State private var registry = RegistryCredentialsForm()
 
     /// The image of the compute session running now, when settings have none.
     private var runningImage: String? {
@@ -268,34 +266,18 @@ struct iOSAIComputeSettingsView: View {
             }
 
             Section {
-                TextField("Username", text: $registryUser)
+                TextField("Username", text: $registry.username)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
-                    .onSubmit { settings.setUsername(registryUser) }
-                SecureField(settings.settings.hasSecret ? String(localized: "Secret saved") : String(localized: "Secret"),
-                            text: $secret)
-                Button("Save Secret") {
-                    settings.setUsername(registryUser)
-                    do {
-                        try settings.setSecret(secret)
-                        secret = ""
-                        problem = nil
-                    } catch {
-                        problem = error.localizedDescription
-                    }
+                    .onSubmit { registry.saveUsername(in: settings.credentials) }
+                SecureField(settings.credentials.hasSecret ? String(localized: "Secret saved") : String(localized: "Secret"),
+                            text: $registry.secret)
+                Button("Save Secret") { registry.saveSecret(in: settings.credentials) }
+                    .disabled(!registry.canSaveSecret)
+                if settings.credentials.hasSecret {
+                    Button("Remove Secret", role: .destructive) { registry.removeSecret(from: settings.credentials) }
                 }
-                .disabled(secret.isEmpty)
-                if settings.settings.hasSecret {
-                    Button("Remove Secret", role: .destructive) {
-                        do {
-                            try settings.clearSecret()
-                            problem = nil
-                        } catch {
-                            problem = error.localizedDescription
-                        }
-                    }
-                }
-                if let problem {
+                if let problem = registry.problem {
                     Text(problem).font(.caption).foregroundStyle(.red)
                 }
             } header: {
@@ -311,12 +293,12 @@ struct iOSAIComputeSettingsView: View {
         }
         .onAppear {
             image = settings.settings.image
-            registryUser = settings.settings.username
+            registry.show(settings.credentials)
         }
         // Done, or a swipe down: what was typed is kept without Return or Save.
         .onDisappear {
             settings.setImage(image)
-            settings.setUsername(registryUser)
+            registry.saveUsername(in: settings.credentials)
         }
     }
 }

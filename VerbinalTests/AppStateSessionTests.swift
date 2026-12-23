@@ -70,12 +70,6 @@ final class AppStateSessionTests: XCTestCase {
         XCTAssertEqual(preferences.persistentDomain(forName: suite)?["AppleLanguages"] as? [String], ["en"])
     }
 
-    func testASecretOfSpacesCannotBeSaved() {
-        XCTAssertFalse(RegistryCredentialsSection.canSaveSecret("   \n", username: "me"))
-        XCTAssertFalse(RegistryCredentialsSection.canSaveSecret("s3cret", username: "  "))
-        XCTAssertTrue(RegistryCredentialsSection.canSaveSecret("s3cret", username: "me"))
-    }
-
     func testTheWizardWaitsForAServerThatListens() {
         XCTAssertFalse(MCPSetupWizard.canAdvance(from: .enable, enabled: true, running: false))
         XCTAssertFalse(MCPSetupWizard.canAdvance(from: .enable, enabled: false, running: false))

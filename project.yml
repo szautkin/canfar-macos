@@ -179,9 +179,8 @@ targets:
           - "SpecWorkspace/Views/SpecWorkspacePanes.swift"
           - "SpecWorkspace/Views/SpecMarksSection.swift"
           # What only those use: cutouts (of Research's records), the image
-          # catalogue (over Image Discovery), its Settings tab (its service
-          # stays: AI Compute tests a registry login with it), and the facts
-          # of a search result.
+          # catalogue (over Image Discovery), its Settings tab (the
+          # app holds its service), and the facts of a search result.
           - "Cutouts/**"
           - "CanfarImages/**"
           - "Settings/ImageDiscovery/Views/**"

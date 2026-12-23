@@ -11,7 +11,7 @@ import VerbinalKit
 /// Coverage for the "Test Connection" feature in
 /// Settings → Discovery. Validates the Docker Registry V2
 /// token-auth dance against canned `MockURLProtocol` responses
-/// so we exercise every `RegistryTestResult` branch without
+/// so we exercise every `Outcome` without
 /// touching the real Keychain or hitting Harbor.
 ///
 /// 2026-05-20 addition: closes the K8s `ImagePullBackOff`
@@ -27,7 +27,7 @@ final class RegistryCredentialTestTests: XCTestCase {
     // MARK: - parseBearerChallenge
 
     func testParseBearerChallengeStandardForm() {
-        let parsed = ImageDiscoverySettingsService.parseBearerChallenge(
+        let parsed = OCIRegistryAuthProbe.parseBearerChallenge(
             #"Bearer realm="https://harbor.example/service/token",service="harbor-registry""#
         )
         XCTAssertEqual(parsed?.realm, "https://harbor.example/service/token")
@@ -35,7 +35,7 @@ final class RegistryCredentialTestTests: XCTestCase {
     }
 
     func testParseBearerChallengeIgnoresUnknownKeys() {
-        let parsed = ImageDiscoverySettingsService.parseBearerChallenge(
+        let parsed = OCIRegistryAuthProbe.parseBearerChallenge(
             #"Bearer realm="https://x/y",service="s",scope="repository:foo:pull",error="invalid_token""#
         )
         XCTAssertEqual(parsed?.realm, "https://x/y")
@@ -44,7 +44,7 @@ final class RegistryCredentialTestTests: XCTestCase {
 
     func testParseBearerChallengeAcceptsLowercaseScheme() {
         // RFC 7235 says the scheme name is case-insensitive.
-        let parsed = ImageDiscoverySettingsService.parseBearerChallenge(
+        let parsed = OCIRegistryAuthProbe.parseBearerChallenge(
             #"bearer realm="https://x/y", service="s""#
         )
         XCTAssertEqual(parsed?.realm, "https://x/y")
@@ -55,7 +55,7 @@ final class RegistryCredentialTestTests: XCTestCase {
         // Single quotes shouldn't be standard but accept them
         // defensively — some registries emit non-conformant
         // challenges.
-        let parsed = ImageDiscoverySettingsService.parseBearerChallenge(
+        let parsed = OCIRegistryAuthProbe.parseBearerChallenge(
             #"Bearer realm='https://x/y', service='s'"#
         )
         XCTAssertEqual(parsed?.realm, "https://x/y")
@@ -63,17 +63,17 @@ final class RegistryCredentialTestTests: XCTestCase {
     }
 
     func testParseBearerChallengeRejectsNonBearerScheme() {
-        XCTAssertNil(ImageDiscoverySettingsService.parseBearerChallenge(
+        XCTAssertNil(OCIRegistryAuthProbe.parseBearerChallenge(
             #"Basic realm="x""#
         ))
     }
 
     func testParseBearerChallengeEmptyReturnsNil() {
-        XCTAssertNil(ImageDiscoverySettingsService.parseBearerChallenge(""))
+        XCTAssertNil(OCIRegistryAuthProbe.parseBearerChallenge(""))
     }
 
     func testParseBearerChallengeAmongOthersWithCommasInQuotes() {
-        let parsed = ImageDiscoverySettingsService.parseBearerChallenge(
+        let parsed = OCIRegistryAuthProbe.parseBearerChallenge(
             #"Basic realm="legacy", Bearer scope="repository:a/b:pull,push", realm="https://x/y",service="s""#
         )
         XCTAssertEqual(parsed?.realm, "https://x/y")
@@ -91,7 +91,7 @@ final class RegistryCredentialTestTests: XCTestCase {
                                            headerFields: ["WWW-Authenticate": #"Bearer realm="http://x/token",service="x""#])!
             return (response, Data())
         }
-        let result = await ImageDiscoverySettingsService.performCredentialTest(
+        let result = await OCIRegistryAuthProbe.test(
             host: "images.canfar.net", user: "alice", secret: "s", session: MockURLProtocol.mockSession())
         guard case .invalidChallenge = result else { return XCTFail("expected invalidChallenge, got \(result)") }
         XCTAssertEqual(authorized, [])
@@ -104,7 +104,7 @@ final class RegistryCredentialTestTests: XCTestCase {
             return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data())
         }
         for host in ["user@evil.example", "images.canfar.net/x", "a.example?x=1", "a.example#x"] {
-            let result = await ImageDiscoverySettingsService.performCredentialTest(
+            let result = await OCIRegistryAuthProbe.test(
                 host: host, user: "alice", secret: "s", session: MockURLProtocol.mockSession())
             guard case .networkError = result else { return XCTFail("\(host): \(result)") }
         }
@@ -115,14 +115,14 @@ final class RegistryCredentialTestTests: XCTestCase {
     func testAPastedRegistryAddressIsKeptAsItsHost() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "test.discovery.\(UUID().uuidString)"))
         let service = ImageDiscoverySettingsService(userDefaults: defaults, changes: ChangeLog())
-        service.setRegistryHost(" https://harbor.example.org/ ")
+        service.credentials.setRegistryHost(" https://harbor.example.org/ ")
         XCTAssertEqual(service.settings.registryHost, "harbor.example.org")
     }
 
-    // MARK: - performCredentialTest — missing configuration
+    // MARK: - The test — missing configuration
 
     func testMissingHostReturnsMissingConfiguration() async {
-        let result = await ImageDiscoverySettingsService.performCredentialTest(
+        let result = await OCIRegistryAuthProbe.test(
             host: "", user: "alice", secret: "s",
             session: MockURLProtocol.mockSession()
         )
@@ -130,7 +130,7 @@ final class RegistryCredentialTestTests: XCTestCase {
     }
 
     func testMissingUsernameReturnsMissingConfiguration() async {
-        let result = await ImageDiscoverySettingsService.performCredentialTest(
+        let result = await OCIRegistryAuthProbe.test(
             host: "images.canfar.net", user: "", secret: "s",
             session: MockURLProtocol.mockSession()
         )
@@ -138,7 +138,7 @@ final class RegistryCredentialTestTests: XCTestCase {
     }
 
     func testMissingSecretReturnsMissingConfiguration() async {
-        let result = await ImageDiscoverySettingsService.performCredentialTest(
+        let result = await OCIRegistryAuthProbe.test(
             host: "images.canfar.net", user: "alice", secret: "",
             session: MockURLProtocol.mockSession()
         )
@@ -148,7 +148,7 @@ final class RegistryCredentialTestTests: XCTestCase {
         }
     }
 
-    // MARK: - performCredentialTest — V2 token dance
+    // MARK: - The test — V2 token dance
 
     /// Standard Harbor flow: /v2/ → 401 with challenge → token
     /// endpoint with Basic auth → 200 → `.success`.
@@ -175,7 +175,7 @@ final class RegistryCredentialTestTests: XCTestCase {
             }
             return (HTTPURLResponse(url: url, statusCode: 500, httpVersion: nil, headerFields: nil)!, Data())
         }
-        let result = await ImageDiscoverySettingsService.performCredentialTest(
+        let result = await OCIRegistryAuthProbe.test(
             host: "images.canfar.net", user: "alice", secret: "supersecret",
             session: MockURLProtocol.mockSession()
         )
@@ -204,7 +204,7 @@ final class RegistryCredentialTestTests: XCTestCase {
             let resp = HTTPURLResponse(url: url, statusCode: 401, httpVersion: nil, headerFields: nil)!
             return (resp, Data())
         }
-        let result = await ImageDiscoverySettingsService.performCredentialTest(
+        let result = await OCIRegistryAuthProbe.test(
             host: "x.example", user: "alice", secret: "wrong",
             session: MockURLProtocol.mockSession()
         )
@@ -229,7 +229,7 @@ final class RegistryCredentialTestTests: XCTestCase {
             let resp = HTTPURLResponse(url: url, statusCode: 403, httpVersion: nil, headerFields: nil)!
             return (resp, Data())
         }
-        let result = await ImageDiscoverySettingsService.performCredentialTest(
+        let result = await OCIRegistryAuthProbe.test(
             host: "x.example", user: "alice", secret: "s",
             session: MockURLProtocol.mockSession()
         )
@@ -245,7 +245,7 @@ final class RegistryCredentialTestTests: XCTestCase {
             let resp = HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
             return (resp, Data())
         }
-        let result = await ImageDiscoverySettingsService.performCredentialTest(
+        let result = await OCIRegistryAuthProbe.test(
             host: "public.example", user: "alice", secret: "s",
             session: MockURLProtocol.mockSession()
         )
@@ -268,7 +268,7 @@ final class RegistryCredentialTestTests: XCTestCase {
             )!
             return (resp, Data())
         }
-        let result = await ImageDiscoverySettingsService.performCredentialTest(
+        let result = await OCIRegistryAuthProbe.test(
             host: "weird.example", user: "alice", secret: "s",
             session: MockURLProtocol.mockSession()
         )
@@ -285,7 +285,7 @@ final class RegistryCredentialTestTests: XCTestCase {
             let resp = HTTPURLResponse(url: req.url!, statusCode: 401, httpVersion: nil, headerFields: nil)!
             return (resp, Data())
         }
-        let result = await ImageDiscoverySettingsService.performCredentialTest(
+        let result = await OCIRegistryAuthProbe.test(
             host: "rude.example", user: "alice", secret: "s",
             session: MockURLProtocol.mockSession()
         )
@@ -303,7 +303,7 @@ final class RegistryCredentialTestTests: XCTestCase {
             let resp = HTTPURLResponse(url: req.url!, statusCode: 502, httpVersion: nil, headerFields: nil)!
             return (resp, Data())
         }
-        let result = await ImageDiscoverySettingsService.performCredentialTest(
+        let result = await OCIRegistryAuthProbe.test(
             host: "down.example", user: "alice", secret: "s",
             session: MockURLProtocol.mockSession()
         )
@@ -321,7 +321,7 @@ final class RegistryCredentialTestTests: XCTestCase {
         MockURLProtocol.requestHandler = { _ in
             throw URLError(.cannotFindHost)
         }
-        let result = await ImageDiscoverySettingsService.performCredentialTest(
+        let result = await OCIRegistryAuthProbe.test(
             host: "nope.example", user: "alice", secret: "s",
             session: MockURLProtocol.mockSession()
         )

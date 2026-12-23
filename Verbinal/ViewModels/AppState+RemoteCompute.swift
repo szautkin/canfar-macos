@@ -28,7 +28,7 @@ extension AppState {
                     image: settings?.image ?? "",
                     cores: settings?.cores ?? RunCodeContract.defaultCores, ram: settings?.ram ?? RunCodeContract.defaultRam)
             },
-            registryAuth: { [weak self] in self?.aiComputeSettings.registryCredentials() })
+            registryAuth: { [weak self] in self?.aiComputeSettings.credentials.login() })
     }
 
     /// A client of the person's VOSpace, at the services as they are now.

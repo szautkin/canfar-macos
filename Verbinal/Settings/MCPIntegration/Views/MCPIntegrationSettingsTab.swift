@@ -110,20 +110,7 @@ struct MCPIntegrationSettingsTab: View {
 
     private var selfTestSection: some View {
         Section {
-            if let test = model?.selfTest {
-                MCPDiagnosticRow(check: test) { model?.applyFix($0) }
-            }
-            Button {
-                Task { await model?.runSelfTest() }
-            } label: {
-                if model?.isRunningSelfTest == true {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Text("Run MCP Server Check")
-                }
-            }
-            .controlSize(.small)
-            .disabled(model?.isRunningSelfTest == true)
+            MCPSelfTestView(title: "Run MCP Server Check", model: model)
         } header: {
             Text("MCP Server Self-Test")
         } footer: {
@@ -145,19 +132,7 @@ struct MCPIntegrationSettingsTab: View {
                     .controlSize(.small)
                     .disabled(!settings.hasConfigAccess)
             }
-            HStack {
-                Button("Copy Snippet") { settings.copyConfigSnippet() }
-                    .controlSize(.small)
-                Button("Reveal Config") { settings.revealConfigInFinder() }
-                    .controlSize(.small)
-                Button("Open Claude") { settings.openClaude() }
-                    .controlSize(.small)
-            }
-            if model?.didUpdateConfig == true {
-                Label("Config updated — restart Claude Desktop to apply.", systemImage: "arrow.clockwise.circle")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            ClaudeDesktopConfigActions(settings: settings, didUpdate: model?.didUpdateConfig == true)
         } header: {
             Text("Claude Desktop Configuration")
         } footer: {
@@ -200,20 +175,8 @@ struct MCPIntegrationSettingsTab: View {
                 }
                 Spacer()
             }
-            Text(settings.claudeCodeAddCommand())
-                .font(.caption2.monospaced())
-                .textSelection(.enabled)
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-                .truncationMode(.middle)
-            HStack {
-                Button("Copy Command") { settings.copyClaudeCodeAddCommand() }
-                    .controlSize(.small)
-                Button("Copy JSON Snippet") { settings.copyClaudeCodeSnippet() }
-                    .controlSize(.small)
-                Button("Reveal Config") { settings.revealClaudeCodeConfig() }
-                    .controlSize(.small)
-            }
+            ClaudeCodeCommand(settings: settings)
+            ClaudeCodeConfigActions(settings: settings)
         } header: {
             Text("Claude Code")
         } footer: {

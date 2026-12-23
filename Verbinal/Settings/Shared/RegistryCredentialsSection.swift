@@ -13,53 +13,22 @@ import SwiftUI
 /// Both tabs authenticate a Harbor/OCI host with the same one-way
 /// secret model (SecureField + explicit Save/Remove, never read back)
 /// and the same Docker Registry V2 token-auth "Test Connection" flow.
-/// This view owns only that *UI*; the two features keep their own
-/// services and — critically — their own SEPARATE Keychain keystores.
-/// The host view passes per-feature behaviour via closures so nothing
-/// about where the secret lives is unified here.
-///
-/// `RegistryTestResult` is the already-shared
-/// `ImageDiscoverySettingsService.RegistryTestResult` (AI Compute
-/// reuses it), so the inline result label is genuinely common.
+/// Each tab gives its own feature's `store`, which keeps its secret in a
+/// Keychain service of its own.
 struct RegistryCredentialsSection: View {
-    /// Edit buffers + transient UI state live in the host view (so it
-    /// can hydrate / reset them); we bind to them here.
-    @Binding var registryHost: String
-    @Binding var username: String
-    @Binding var secret: String
-    @Binding var saveError: String?
-    @Binding var saveSuccess: Bool
-    @Binding var isTestingCredentials: Bool
-    @Binding var testResult: ImageDiscoverySettingsService.RegistryTestResult?
-
-    /// The host the persisted secret authenticates against. The Save
-    /// buttons compare the buffer against these to disable when clean.
-    let savedRegistryHost: String
-    let savedUsername: String
-    let hasSecret: Bool
-
-    /// Per-feature persistence — closures so the two SEPARATE services
-    /// (and their two SEPARATE keystores) stay fully intact behind a
-    /// shared UI.
-    let onSaveRegistryHost: () -> Void
-    let onSaveUsername: () -> Void
-    let onSaveSecret: () -> Void
-    let onClearSecret: () -> Void
-    let onTestConnection: () -> Void
+    @Bindable var form: RegistryCredentialsForm
+    let store: RegistryCredentialsStore
 
     /// Optional footer appended after the shared credentials footer —
     /// AI Compute uses it to note its credentials are stored separately
     /// from Image Discovery.
     var credentialsFooterNote: String? = nil
 
-    /// A secret of spaces is no secret — the services take it as "remove it" — and one needs a username.
-    static func canSaveSecret(_ secret: String, username: String) -> Bool {
-        !secret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && !username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
     var body: some View {
         registrySection
+            // Changed elsewhere: a field follows unless it is being edited.
+            .onChange(of: store.registryHost) { old, new in if form.host == old { form.host = new } }
+            .onChange(of: store.username) { old, new in if form.username == old { form.username = new } }
         credentialsSection
     }
 
@@ -68,13 +37,13 @@ struct RegistryCredentialsSection: View {
     private var registrySection: some View {
         Section {
             HStack {
-                TextField("Registry host", text: $registryHost, prompt: Text("images.canfar.net"))
+                TextField("Registry host", text: $form.host, prompt: Text("images.canfar.net"))
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
-                    .onSubmit { if registryHost != savedRegistryHost { onSaveRegistryHost() } }
-                Button("Save") { onSaveRegistryHost() }
+                    .onSubmit { form.saveHost(in: store) }
+                Button("Save") { form.saveHost(in: store) }
                     .controlSize(.small)
-                    .disabled(registryHost == savedRegistryHost)
+                    .disabled(form.host == store.registryHost)
             }
         } header: {
             Text("Registry")
@@ -88,30 +57,30 @@ struct RegistryCredentialsSection: View {
     private var credentialsSection: some View {
         Section {
             HStack {
-                TextField("Username", text: $username, prompt: Text("CADC username"))
+                TextField("Username", text: $form.username, prompt: Text("CADC username"))
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
-                    .onSubmit { if username != savedUsername { onSaveUsername() } }
-                Button("Save") { onSaveUsername() }
+                    .onSubmit { form.saveUsername(in: store) }
+                Button("Save") { form.saveUsername(in: store) }
                     .controlSize(.small)
-                    .disabled(username == savedUsername)
+                    .disabled(form.username == store.username)
             }
 
-            SecureField("Secret", text: $secret, prompt: Text(hasSecret ? "•••••••• (set)" : "Harbor CLI secret"))
+            SecureField("Secret", text: $form.secret, prompt: Text(store.hasSecret ? "•••••••• (set)" : "Harbor CLI secret"))
                 .textFieldStyle(.roundedBorder)
-                .onSubmit { if Self.canSaveSecret(secret, username: username) { onSaveSecret() } }
+                .onSubmit { form.saveSecret(in: store) }
 
             HStack {
                 Spacer()
-                if hasSecret {
-                    Button("Remove Secret", role: .destructive) { onClearSecret() }
+                if store.hasSecret {
+                    Button("Remove Secret", role: .destructive) { form.removeSecret(from: store) }
                         .controlSize(.small)
                 }
-                Button("Save Secret") { onSaveSecret() }
+                Button("Save Secret") { form.saveSecret(in: store) }
                     .controlSize(.small)
-                    .disabled(!Self.canSaveSecret(secret, username: username))
-                Button(action: onTestConnection) {
-                    if isTestingCredentials {
+                    .disabled(!form.canSaveSecret)
+                Button { form.test(store) } label: {
+                    if form.isTesting {
                         HStack(spacing: 4) {
                             ProgressView().controlSize(.mini).scaleEffect(0.7)
                             Text("Testing…")
@@ -121,25 +90,22 @@ struct RegistryCredentialsSection: View {
                     }
                 }
                 .controlSize(.small)
-                .disabled(isTestingCredentials
-                          || registryHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                          || username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                          || !hasSecret)
+                .disabled(!form.canTest(store))
                 .help("Verify the stored credentials by performing the Docker Registry V2 token-auth flow against the configured host.")
             }
 
-            if let saveError {
-                Label(saveError, systemImage: "exclamationmark.triangle")
+            if let problem = form.problem {
+                Label(problem, systemImage: "exclamationmark.triangle")
                     .font(.caption)
                     .foregroundStyle(.red)
-            } else if saveSuccess {
+            } else if form.savedSecret {
                 Label("Secret saved to Keychain.", systemImage: "checkmark.seal")
                     .font(.caption)
                     .foregroundStyle(.green)
             }
 
-            if let testResult {
-                testResultLabel(testResult)
+            if let outcome = form.outcome {
+                outcomeLabel(outcome)
             }
         } header: {
             Text("Credentials")
@@ -161,8 +127,8 @@ struct RegistryCredentialsSection: View {
     /// bug report. `.accessibilityLabel` surfaces the outcome to
     /// VoiceOver, not just the colour.
     @ViewBuilder
-    private func testResultLabel(_ result: ImageDiscoverySettingsService.RegistryTestResult) -> some View {
-        switch result {
+    private func outcomeLabel(_ outcome: OCIRegistryAuthProbe.Outcome) -> some View {
+        switch outcome {
         case .success(let message):
             Label {
                 Text(message).textSelection(.enabled)

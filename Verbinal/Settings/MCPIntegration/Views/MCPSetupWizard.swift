@@ -123,7 +123,7 @@ struct MCPSetupWizard: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Connect your AI agent")
                         .font(.headline)
-                    Text("Let Claude drive Verbinal — search the archive, manage sessions, and more.")
+                    Text("Let your assistant drive Verbinal — search the archive, manage sessions, and more.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -171,7 +171,7 @@ struct MCPSetupWizard: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Allow external AI agents")
                 .font(.title3.bold())
-            Text("Verbinal stays private until you opt in. Turning this on starts a local MCP server that Claude connects to — nothing is exposed to the network.")
+            Text("Verbinal stays private until you opt in. Turning this on starts a local MCP server that your assistant connects to — nothing is exposed to the network.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
 
@@ -203,12 +203,12 @@ struct MCPSetupWizard: View {
         }
     }
 
-    /// Step 2 — choose Claude Desktop vs Claude Code.
+    /// Step 2 — choose the client.
     private var pickClientStep: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Which client are you connecting?")
                 .font(.title3.bold())
-            Text("Pick the app you'll talk to Claude in. You can run the wizard again for the other one.")
+            Text("Pick the app you'll talk to your assistant in. You can run the wizard again for another.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
 
@@ -292,20 +292,7 @@ struct MCPSetupWizard: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
 
-            HStack {
-                Button("Copy Snippet") { settings.copyConfigSnippet() }
-                    .controlSize(.small)
-                Button("Reveal Config") { settings.revealConfigInFinder() }
-                    .controlSize(.small)
-                Button("Open Claude") { settings.openClaude() }
-                    .controlSize(.small)
-            }
-
-            if model?.didUpdateConfig == true {
-                Label("Config updated — restart Claude Desktop to apply.", systemImage: "arrow.clockwise.circle")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
+            ClaudeDesktopConfigActions(settings: settings, didUpdate: model?.didUpdateConfig == true)
             if let err = model?.actionError {
                 Label(err, systemImage: "exclamationmark.triangle")
                     .font(.caption)
@@ -323,16 +310,8 @@ struct MCPSetupWizard: View {
                 .foregroundStyle(.secondary)
 
             GroupBox {
-                HStack(alignment: .top) {
-                    Text(settings.claudeCodeAddCommand())
-                        .font(.caption.monospaced())
-                        .textSelection(.enabled)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Button("Copy") { settings.copyClaudeCodeAddCommand() }
-                        .controlSize(.small)
-                }
-                .padding(6)
+                ClaudeCodeCommand(settings: settings)
+                    .padding(6)
             }
 
             DisclosureGroup("Prefer to hand-edit ~/.claude.json?") {
@@ -345,12 +324,7 @@ struct MCPSetupWizard: View {
                         .textSelection(.enabled)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    HStack {
-                        Button("Copy JSON Snippet") { settings.copyClaudeCodeSnippet() }
-                            .controlSize(.small)
-                        Button("Reveal Config") { settings.revealClaudeCodeConfig() }
-                            .controlSize(.small)
-                    }
+                    ClaudeCodeConfigActions(settings: settings)
                 }
                 .padding(.top, 4)
             }
@@ -367,27 +341,7 @@ struct MCPSetupWizard: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
 
-            Button {
-                Task { await model?.runSelfTest() }
-            } label: {
-                if model?.isRunningSelfTest == true {
-                    HStack(spacing: 8) {
-                        ProgressView().controlSize(.small)
-                        Text("Running self-test…")
-                    }
-                } else {
-                    Label("Run self-test", systemImage: "stethoscope")
-                }
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .disabled(model?.isRunningSelfTest == true)
-
-            if let test = model?.selfTest {
-                GroupBox {
-                    MCPDiagnosticRow(check: test) { model?.applyFix($0) }
-                }
-            }
+            MCPSelfTestView(title: "Run self-test", model: model, isMain: true)
 
             GroupBox {
                 Label(client.relaunch, systemImage: "arrow.clockwise")

@@ -299,8 +299,11 @@
    "category": "DRY",
    "file": "Verbinal/Settings/AICompute/Services/AIComputeSettingsService.swift",
    "title": "Registry credential persistence and Keychain plumbing copy-pasted from ImageDiscoverySettingsService",
-   "status": "needs-lead",
-   "note": "Real duplication across AIComputeSettingsService and ImageDiscoverySettingsService. Proposal: Settings/Shared/RegistryCredentialsStore(keyPrefix, keychainServiceID, label, userDefaults, changes) holding host/username/secret/test, composed by both; keys and Keychain services unchanged; do it with NR-P2-269 and NR-P2-270."
+   "status": "fixed",
+   "note": "RegistryCredentialsStore holds host, username and secret for both services, each with its own keys and Keychain service: what was kept is read as before.",
+   "tests": [
+    "RegistryCredentialsStoreTests"
+   ]
   },
   {
    "id": "NR-P2-269",
@@ -308,8 +311,11 @@
    "category": "DRY",
    "file": "Verbinal/Settings/AICompute/Views/AIComputeSettingsTab.swift",
    "title": "Credential state, RegistryCredentialsSection wiring, and action handlers duplicated with ImageDiscoverySettingsTab",
-   "status": "needs-lead",
-   "note": "Both tabs share the buffers and handlers. Proposal: once the shared store exists (NR-P2-268), RegistryCredentialsSection takes it and owns buffers, test task and handlers."
+   "status": "fixed",
+   "note": "Both tabs show RegistryCredentialsSection with one form; their own buffers and handlers are gone.",
+   "tests": [
+    "RegistryCredentialsStoreTests"
+   ]
   },
   {
    "id": "NR-P2-289",

@@ -891,6 +891,16 @@
         }
       }
     },
+    "Let your assistant drive Verbinal — search the archive, manage sessions, and more." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laissez votre assistant piloter Verbinal — interroger l'archive, gérer les sessions, et plus encore."
+          }
+        }
+      }
+    },
     "Line Lists" : {
       "localizations" : {
         "fr" : {
@@ -1032,6 +1042,16 @@
         }
       }
     },
+    "Pick the app you'll talk to your assistant in. You can run the wizard again for another." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez l'application dans laquelle vous parlerez à votre assistant. Vous pouvez relancer cette configuration pour une autre."
+          }
+        }
+      }
+    },
     "Platform load: %@" : {
       "localizations" : {
         "fr" : {
@@ -1120,6 +1140,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sélectionner des données en ADQL, traiter chaque cible en tâches en lot à côté des données, et garder les candidats avec les preuves de chacun."
+          }
+        }
+      }
+    },
+    "Set a registry username before storing a secret." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Indiquez un nom d'utilisateur du registre avant d'enregistrer un secret."
           }
         }
       }
@@ -1423,6 +1453,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Verbinal n’a pas pu ouvrir « %@ » à cet emplacement."
+          }
+        }
+      }
+    },
+    "Verbinal stays private until you opt in. Turning this on starts a local MCP server that your assistant connects to — nothing is exposed to the network." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbinal reste privé tant que vous n'activez pas cette option. L'activer démarre un serveur MCP local auquel votre assistant se connecte — rien n'est exposé au réseau."
           }
         }
       }
@@ -18685,16 +18725,6 @@
         }
       }
     },
-    "Let Claude drive Verbinal — search the archive, manage sessions, and more." : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Laissez Claude piloter Verbinal — interroger l'archive, gérer les sessions, et plus encore."
-          }
-        }
-      }
-    },
     "Let the agent run code on a contributed session via the run_code tool. Configure the compute image in Settings. macOS only." : {
       "localizations" : {
         "fr" : {
@@ -24712,16 +24742,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Resp. : %@"
-          }
-        }
-      }
-    },
-    "Pick the app you'll talk to Claude in. You can run the wizard again for the other one." : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choisissez l'application dans laquelle vous parlerez à Claude. Vous pouvez relancer l'assistant pour l'autre."
           }
         }
       }
@@ -37089,16 +37109,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Verbinal reste privé tant que vous n'y consentez pas. L'activation démarre un assistant local auquel Claude se connecte — rien n'est exposé au réseau."
-          }
-        }
-      }
-    },
-    "Verbinal stays private until you opt in. Turning this on starts a local MCP server that Claude connects to — nothing is exposed to the network." : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verbinal reste privé tant que vous n'activez pas cette option. L'activer démarre un serveur MCP local auquel Claude se connecte — rien n'est exposé au réseau."
           }
         }
       }

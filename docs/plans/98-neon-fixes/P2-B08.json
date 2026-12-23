@@ -154,8 +154,11 @@
    "category": "ARCH",
    "file": "Verbinal/Settings/Shared/RegistryCredentialsSection.swift",
    "title": "RegistryCredentialsSection's 16-parameter binding surface forces callers to duplicate credential state and orchestration",
-   "status": "needs-lead",
-   "note": "Give RegistryCredentialsSection ownership of its draft state through a protocol both services conform to; touches both Settings tabs."
+   "status": "fixed",
+   "note": "RegistryCredentialsForm owns the typed fields and the test under way; the section takes the form and the store, for both tabs and the iPhone.",
+   "tests": [
+    "RegistryCredentialsStoreTests"
+   ]
   },
   {
    "id": "NR-P2-158",
@@ -223,8 +226,8 @@
    "category": "DRY",
    "file": "Verbinal/Settings/MCPIntegration/Views/MCPSetupWizard.swift",
    "title": "MCPSetupWizard duplicates client configuration and self-test UI with MCPIntegrationSettingsTab",
-   "status": "needs-lead",
-   "note": "Share Claude Desktop, Claude Code and self-test subviews between MCPSetupWizard and MCPIntegrationSettingsTab and generalize the 'Claude' header copy (another batch's file, wording change)."
+   "status": "fixed",
+   "note": "MCPClientSetupParts holds the Claude Desktop, Claude Code and self-test pieces both screens show; the header copy speaks of the person's assistant."
   },
   {
    "id": "NR-P2-272",

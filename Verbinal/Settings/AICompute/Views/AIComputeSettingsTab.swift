@@ -15,18 +15,11 @@ import SwiftUI
 struct AIComputeSettingsTab: View {
     @Environment(AppState.self) private var appState
 
-    @State private var registryHost: String = ""
-    @State private var username: String = ""
-    @State private var secret: String = ""
+    @State private var credentials = RegistryCredentialsForm()
     @State private var image: String = ""
     @State private var cores: Int = AIComputeSettings.defaultCores
     @State private var ram: Int = AIComputeSettings.defaultRam
-    @State private var saveError: String?
-    @State private var saveSuccess: Bool = false
     @State private var resetConfirmShown: Bool = false
-    @State private var isTestingCredentials: Bool = false
-    @State private var testResult: ImageDiscoverySettingsService.RegistryTestResult?
-    @State private var credentialTest: Task<Void, Never>?
 
     private var service: AIComputeSettingsService { appState.aiComputeSettings }
 
@@ -39,37 +32,20 @@ struct AIComputeSettingsTab: View {
             resourcesSection
             // Whether the image is ready for Spec Viewer's analyses (plan 55 2.4).
             ComputeAnalysesSection()
-            // Shared registry + credentials UI (see RegistryCredentialsSection).
-            // Only the UI is shared — AI Compute keeps its own service and its
-            // own SEPARATE Keychain keystore from Image Discovery, hence the
-            // footer note below.
+            // AI Compute's credentials are its own, apart from Image Discovery's:
+            // hence the footer note.
             RegistryCredentialsSection(
-                registryHost: $registryHost,
-                username: $username,
-                secret: $secret,
-                saveError: $saveError,
-                saveSuccess: $saveSuccess,
-                isTestingCredentials: $isTestingCredentials,
-                testResult: $testResult,
-                savedRegistryHost: service.settings.registryHost,
-                savedUsername: service.settings.username,
-                hasSecret: service.settings.hasSecret,
-                onSaveRegistryHost: saveRegistryHost,
-                onSaveUsername: saveUsername,
-                onSaveSecret: saveSecret,
-                onClearSecret: clearSecret,
-                onTestConnection: testCredentials,
+                form: credentials,
+                store: service.credentials,
                 credentialsFooterNote: String(localized: "These credentials are stored separately from the Image Discovery tab's — setting one does not fill in the other.")
             )
             footerSection
         }
         .formStyle(.grouped)
         .onAppear { hydrateFromService() }
-        .onDisappear { dropCredentialTest() }
+        .onDisappear { credentials.dropTest() }
         // Changed elsewhere (Get Ready, start_compute): a field follows unless it is being edited.
         .onChange(of: service.settings) { old, new in
-            if registryHost == old.registryHost { registryHost = new.registryHost }
-            if username == old.username { username = new.username }
             if image == old.image { image = new.image }
             cores = new.cores
             ram = new.ram
@@ -186,15 +162,10 @@ struct AIComputeSettingsTab: View {
 
     private func hydrateFromService() {
         let s = service.settings
-        registryHost = s.registryHost
-        username = s.username
         image = s.image
         cores = s.cores
         ram = s.ram
-        secret = ""
-        saveError = nil
-        saveSuccess = false
-        dropCredentialTest()
+        credentials.show(service.credentials)
     }
 
     private func saveImage() {
@@ -202,79 +173,12 @@ struct AIComputeSettingsTab: View {
         image = service.settings.image
     }
 
-    private func saveRegistryHost() {
-        service.setRegistryHost(registryHost)
-        registryHost = service.settings.registryHost
-        dropCredentialTest()
-    }
-
-    private func saveUsername() {
-        service.setUsername(username)
-        username = service.settings.username
-        dropCredentialTest()
-    }
-
-    private func testCredentials() {
-        if registryHost != service.settings.registryHost { saveRegistryHost() }
-        if username != service.settings.username { saveUsername() }
-        dropCredentialTest()
-        isTestingCredentials = true
-        credentialTest = Task {
-            let result = await service.testRegistryCredentials()
-            // Dropped since: it speaks of credentials no longer there.
-            guard !Task.isCancelled else { return }
-            self.testResult = result
-            self.isTestingCredentials = false
-        }
-    }
-
-    /// Forgets the last test, and one under way.
-    private func dropCredentialTest() {
-        credentialTest?.cancel()
-        credentialTest = nil
-        isTestingCredentials = false
-        testResult = nil
-    }
-
-    private func saveSecret() {
-        if registryHost != service.settings.registryHost { saveRegistryHost() }
-        if username != service.settings.username { saveUsername() }
-        // Blanks are no secret, and would remove the stored one: that is Remove Secret's.
-        guard !secret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            secret = ""
-            return
-        }
-        do {
-            try service.setSecret(secret)
-            secret = ""
-            saveError = nil
-            saveSuccess = true
-            dropCredentialTest()
-        } catch {
-            saveError = error.localizedDescription
-            saveSuccess = false
-        }
-    }
-
-    private func clearSecret() {
-        do {
-            try service.clearSecret()
-            saveError = nil
-            saveSuccess = false
-            dropCredentialTest()
-        } catch {
-            saveError = error.localizedDescription
-        }
-    }
-
     private func resetAll() {
         do {
             try service.resetToDefaults()
             hydrateFromService()
-            saveError = nil
-            saveSuccess = false
         } catch {
-            saveError = error.localizedDescription
+            credentials.problem = error.localizedDescription
         }
     }
 }

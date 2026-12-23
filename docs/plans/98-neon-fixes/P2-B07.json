@@ -172,8 +172,11 @@
    "category": "DRY",
    "file": "Verbinal/Settings/ImageDiscovery/Services/ImageDiscoverySettingsService.swift",
    "title": "Generic OCI auth probe misplaced in ImageDiscoverySettingsService and ~100 lines of credential store duplicated with AIComputeSettingsService",
-   "status": "needs-lead",
-   "note": "Proposal: move RegistryTestResult, performCredentialTest and parseBearerChallenge to Settings/Shared/OCIRegistryAuthProbe.swift (callers: both services, RegistryCredentialsSection, RegistryCredentialTestTests), then RegistryCredentialsStore as in P2-B06 NR-P2-268."
+   "status": "fixed",
+   "note": "The probe, its outcome and the challenge parser are OCIRegistryAuthProbe in Settings/Shared; both features use it.",
+   "tests": [
+    "RegistryCredentialTestTests"
+   ]
   },
   {
    "id": "NR-P2-292",

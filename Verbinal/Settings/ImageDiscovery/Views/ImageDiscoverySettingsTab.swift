@@ -18,30 +18,10 @@ import SwiftUI
 struct ImageDiscoverySettingsTab: View {
     @Environment(AppState.self) private var appState
 
-    /// Local edit buffers. We don't bind directly to the service
-    /// because the service publishes only AFTER persistence — a
-    /// raw two-way binding would write on every keystroke. Local
-    /// buffers, kept by Save or Return.
-    @State private var registryHost: String = ""
-    @State private var username: String = ""
-    @State private var secret: String = ""
+    /// What is typed, kept by Save or Return, not by each keystroke.
+    @State private var credentials = RegistryCredentialsForm()
     @State private var inspectorImage: String = ""
-    @State private var saveError: String?
-    @State private var saveSuccess: Bool = false
     @State private var resetConfirmShown: Bool = false
-
-    /// Live state for the "Test Connection" affordance. The test
-    /// runs the Docker Registry V2 token-auth dance against the
-    /// configured Harbor host; the result renders inline beneath
-    /// the credentials section so the user gets immediate
-    /// feedback before submitting a real probe job.
-    /// 2026-05-20 addition: catches the K8s ImagePullBackOff
-    /// case (wrong CLI secret, wrong username) at credential
-    /// entry time instead of five minutes later in the Pending
-    /// queue.
-    @State private var isTestingCredentials: Bool = false
-    @State private var testResult: ImageDiscoverySettingsService.RegistryTestResult?
-    @State private var credentialTest: Task<Void, Never>?
 
     private var service: ImageDiscoverySettingsService {
         appState.imageDiscoverySettings
@@ -49,33 +29,14 @@ struct ImageDiscoverySettingsTab: View {
 
     var body: some View {
         Form {
-            // Shared registry + credentials UI (see RegistryCredentialsSection).
-            // Only the UI is shared — this tab keeps its own service and its
-            // own SEPARATE Keychain keystore.
-            RegistryCredentialsSection(
-                registryHost: $registryHost,
-                username: $username,
-                secret: $secret,
-                saveError: $saveError,
-                saveSuccess: $saveSuccess,
-                isTestingCredentials: $isTestingCredentials,
-                testResult: $testResult,
-                savedRegistryHost: service.settings.registryHost,
-                savedUsername: service.settings.username,
-                hasSecret: service.settings.hasSecret,
-                onSaveRegistryHost: saveRegistryHost,
-                onSaveUsername: saveUsername,
-                onSaveSecret: saveSecret,
-                onClearSecret: clearSecret,
-                onTestConnection: testCredentials
-            )
+            RegistryCredentialsSection(form: credentials, store: service.credentials)
             inspectorSection
             cacheSection
             footerSection
         }
         .formStyle(.grouped)
         .onAppear { hydrateFromService() }
-        .onDisappear { dropCredentialTest() }
+        .onDisappear { credentials.dropTest() }
         .uiPresented("Reset Image Discovery Settings?", .alert, isPresented: $resetConfirmShown)
         .alert("Reset Image Discovery settings?", isPresented: $resetConfirmShown) {
             Button("Reset", role: .destructive) { resetAll() }
@@ -149,30 +110,8 @@ struct ImageDiscoverySettingsTab: View {
     // MARK: - Actions
 
     private func hydrateFromService() {
-        let s = service.settings
-        registryHost = s.registryHost
-        username = s.username
-        inspectorImage = s.inspectorImage
-        secret = ""
-        saveError = nil
-        saveSuccess = false
-        // Stale test results would be misleading on re-open — if
-        // the user came back to the tab, they get a fresh slate.
-        dropCredentialTest()
-    }
-
-    private func saveRegistryHost() {
-        service.setRegistryHost(registryHost)
-        registryHost = service.settings.registryHost
-        // Any change invalidates the prior test result (creds
-        // could now be authenticating against a different host).
-        dropCredentialTest()
-    }
-
-    private func saveUsername() {
-        service.setUsername(username)
-        username = service.settings.username
-        dropCredentialTest()
+        credentials.show(service.credentials)
+        inspectorImage = service.settings.inspectorImage
     }
 
     private func saveInspectorImage() {
@@ -180,74 +119,12 @@ struct ImageDiscoverySettingsTab: View {
         inspectorImage = service.settings.inspectorImage
     }
 
-    /// Run the registry credential test against the configured
-    /// host. Persist any unsaved field edits first so the test
-    /// uses the same `(host, username)` pair that the Keychain
-    /// secret is filed under.
-    private func testCredentials() {
-        if registryHost != service.settings.registryHost { saveRegistryHost() }
-        if username != service.settings.username { saveUsername() }
-        dropCredentialTest()
-        isTestingCredentials = true
-        credentialTest = Task {
-            let result = await service.testRegistryCredentials()
-            // Dropped since: it speaks of credentials no longer there.
-            guard !Task.isCancelled else { return }
-            self.testResult = result
-            self.isTestingCredentials = false
-        }
-    }
-
-    /// Forgets the last test, and one under way.
-    private func dropCredentialTest() {
-        credentialTest?.cancel()
-        credentialTest = nil
-        isTestingCredentials = false
-        testResult = nil
-    }
-
-    private func saveSecret() {
-        // Make sure the username + host on screen are persisted
-        // before we attempt the Keychain write — Keychain account
-        // is built from the current service state, not the field.
-        if registryHost != service.settings.registryHost { saveRegistryHost() }
-        if username != service.settings.username { saveUsername() }
-        // Blanks are no secret, and would remove the stored one: that is Remove Secret's.
-        guard !secret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            secret = ""
-            return
-        }
-        do {
-            try service.setSecret(secret)
-            secret = ""
-            saveError = nil
-            saveSuccess = true
-            dropCredentialTest()
-        } catch {
-            saveError = error.localizedDescription
-            saveSuccess = false
-        }
-    }
-
-    private func clearSecret() {
-        do {
-            try service.clearSecret()
-            saveError = nil
-            saveSuccess = false
-            dropCredentialTest()
-        } catch {
-            saveError = error.localizedDescription
-        }
-    }
-
     private func resetAll() {
         do {
             try service.resetToDefaults()
             hydrateFromService()
-            saveError = nil
-            saveSuccess = false
         } catch {
-            saveError = error.localizedDescription
+            credentials.problem = error.localizedDescription
         }
     }
 }
