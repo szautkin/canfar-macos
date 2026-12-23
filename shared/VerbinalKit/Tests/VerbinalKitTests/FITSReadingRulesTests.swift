@@ -123,5 +123,9 @@ final class FITSReadingRulesTests: XCTestCase {
         let sip = SIPDistortion(a: [.init(p: 2, q: 0, coefficient: 1)], b: [])
         XCTAssertNil(sip.distortedOffsets(U: -100, V: 0))
         XCTAssertEqual(sip.distortedOffsets(U: 6, V: 3)?.u ?? 0, 2, accuracy: 1e-9)
+        // And along the other axis.
+        let other = SIPDistortion(a: [], b: [.init(p: 0, q: 2, coefficient: 1)])
+        XCTAssertNil(other.distortedOffsets(U: 0, V: -100))
+        XCTAssertEqual(other.distortedOffsets(U: 3, V: 6)?.v ?? 0, 2, accuracy: 1e-9)
     }
 }

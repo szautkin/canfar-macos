@@ -77,6 +77,16 @@ final class SexagesimalTests: XCTestCase {
         XCTAssertNil(Sexagesimal.parseDMS("M31"))
     }
 
+    /// Degrees are not hours, and a first number marked as minutes is neither.
+    func testStrictParsersRefuseMarksOfAnotherUnit() {
+        for text in ["10d30m00s", "10°30'00\"", "10° 30'", "10m30s", "10 m 30 s"] {
+            XCTAssertNil(Sexagesimal.parseHMS(text), text)
+        }
+        for text in ["10h30m00s", "10m30s", "10'30\"", "10 ' 30 \""] {
+            XCTAssertNil(Sexagesimal.parseDMS(text), text)
+        }
+    }
+
     /// Decimal degrees with a point or a comma — a French Mac types 10,68.
     func testLenientParsersTakeDecimalDegreesOrSexagesimal() throws {
         XCTAssertEqual(Sexagesimal.rightAscension("10.684708"), 10.684708)

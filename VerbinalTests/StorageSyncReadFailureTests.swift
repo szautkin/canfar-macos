@@ -296,6 +296,13 @@ final class StorageSyncRefusedItemTests: XCTestCase {
         await mine.sync(.asked)
         let taken = await arrived(mine)
         XCTAssertEqual(taken, 1)
+
+        // A removal made there is one too.
+        await other.drop("one")
+        await there.sync(.asked)
+        await mine.sync(.asked)
+        let removed = await arrived(mine)
+        XCTAssertEqual(removed, 1)
     }
 
     /// Changed here, and changed then removed there: this device's change goes
