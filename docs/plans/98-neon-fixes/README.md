@@ -56,6 +56,7 @@ For the change log of the release that carries it.
   the record with what is left.
 - Exports leave out bookmarks and include every kept file. An export no longer writes over what cannot be read.
 - Each download in the detail view says its own outcome.
+- Downloads that end at the same moment under one name are all kept. One could replace another, with no error.
 
 **Storage and the sync**
 - An item a store refuses, or fails to remove, keeps its place in the sync: no removal and no older copy is
@@ -155,8 +156,9 @@ On 2026-12-23, on macOS 27.2.1 with the screen unlocked:
 - `testS3NoFalseConflict` passes since D29 (a), with all seven laws of the sync.
 - The Release build worked for Apple silicon and Intel, with Xcode 27.3, before the audit's four fixes. CI builds with 16.4: it has not run on this
   branch, which is not pushed.
-- Two errors older than this plan were fixed on the way, Copy to Storage and Claude Desktop's configuration, and
-  one in the order of what an assistant reads (above), each with a test that failed before.
+- Errors older than this plan were fixed on the way, each with a test that failed before: Copy to Storage, Claude
+  Desktop's configuration, the order of what an assistant reads, and downloads of one name (above). The gap check
+  found the last one.
 
 ## Not checked here
 

@@ -106,12 +106,27 @@ enum DownloadsFolder {
                 target = unused(dir.appendingPathComponent(ext.isEmpty ? "\(stem)-\(stamp)" : "\(stem)-\(stamp).\(ext)"))
             }
             do {
-                try FileManager.default.moveItem(at: file, to: target)
+                try rename(file, to: target)
                 return target
             } catch CocoaError.fileWriteFileExists where tries < 5 {
                 // Another download took the name in between: the next one.
                 tries += 1
             }
         }
+    }
+
+    /// Moves `file` to `target`, a name nothing may have. `moveItem` looks for one first and then
+    /// renames, over whatever another download put there in between: here the two are one step.
+    private static func rename(_ file: URL, to target: URL) throws {
+        let failure = file.withUnsafeFileSystemRepresentation { from in
+            target.withUnsafeFileSystemRepresentation { to -> Int32 in
+                guard let from, let to else { return EINVAL }
+                return renamex_np(from, to, UInt32(RENAME_EXCL)) == 0 ? 0 : errno
+            }
+        }
+        if failure == 0 { return }
+        if failure == EEXIST { throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: target.path]) }
+        // Another volume, or one without such a rename: copied there, or the error in the system's words.
+        try FileManager.default.moveItem(at: file, to: target)
     }
 }

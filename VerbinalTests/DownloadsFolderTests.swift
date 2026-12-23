@@ -4,6 +4,7 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
+import os
 import XCTest
 @testable import Verbinal
 
@@ -69,6 +70,51 @@ final class DownloadsFolderTests: XCTestCase {
         XCTAssertTrue(landed.lastPathComponent.hasPrefix("results-") && landed.pathExtension == "csv", landed.lastPathComponent)
         XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent("results.csv"), encoding: .utf8), "theirs")
         XCTAssertEqual(try String(contentsOf: landed, encoding: .utf8), "new")
+    }
+
+    /// Downloads that end together under one name are all kept, each under a name of its own.
+    func testDownloadsOfOneNameAtOnceAreAllKept() throws {
+        let racers = 4
+        for round in 0..<60 {
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            let arriving = folder.appendingPathComponent("arriving"), landing = folder.appendingPathComponent("landing")
+            for each in [arriving, landing] { try FileManager.default.createDirectory(at: each, withIntermediateDirectories: true) }
+            defer { try? FileManager.default.removeItem(at: folder) }
+            for n in 0..<racers { try Data("\(n)".utf8).write(to: arriving.appendingPathComponent("\(n)")) }
+            let failures = OSAllocatedUnfairLock(initialState: [String]())
+            DispatchQueue.concurrentPerform(iterations: racers) { n in
+                do {
+                    _ = try DownloadsFolder.move(arriving.appendingPathComponent("\(n)"), named: "m31.fits", into: landing)
+                } catch {
+                    failures.withLock { $0.append("\(error)") }
+                }
+            }
+            XCTAssertEqual(failures.withLock { $0 }, [], "round \(round)")
+            let kept = try FileManager.default.contentsOfDirectory(at: landing, includingPropertiesForKeys: nil)
+                .map { try String(contentsOf: $0, encoding: .utf8) }
+            XCTAssertEqual(kept.sorted(), (0..<racers).map(String.init), "round \(round)")
+            // Once is enough to say so.
+            if kept.count < racers { return }
+        }
+    }
+
+    /// A name that can never be had, a link to nothing, ends in an error and not in trying for ever.
+    func testANameThatCannotBeHadIsAnError() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let incoming = folder.appendingPathComponent("incoming")
+        try Data("x".utf8).write(to: incoming)
+        try FileManager.default.createSymbolicLink(atPath: folder.appendingPathComponent("m31.fits").path,
+                                                   withDestinationPath: "nothing")
+        XCTAssertThrowsError(try DownloadsFolder.move(incoming, named: "m31.fits", into: folder))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: incoming.path), "the download is still there")
+    }
+
+    /// A download no longer there is an error, not a file said to have landed.
+    func testAFileThatIsGoneIsAnError() {
+        let gone = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        XCTAssertThrowsError(try DownloadsFolder.move(gone, named: gone.lastPathComponent, into: FileManager.default.temporaryDirectory))
     }
 
     /// A number goes before both extensions of a compressed file.
