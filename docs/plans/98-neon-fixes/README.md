@@ -151,12 +151,12 @@ On 2026-12-23, on macOS 27.2.1, on the last code of this branch:
 | Tests | Passed | Skipped | Failed |
 |---|---:|---:|---:|
 | Kit (three targets) | 1,056 | 1 | 0 |
-| Mac app, screen locked | 3,461 | 96 | 0 |
+| Mac app | 3,556 | 1 | 0 |
 | iPhone and iPad | 79 | 0 | 0 |
 | Recipes, Python | 64 | 156 | 0 |
 
-- 95 of the Mac app's skipped tests need a window on an unlocked screen. They last passed with the screen unlocked
-  before the audit's fixes, in a complete run of 3,537, and are still to run on the last code.
+- The Mac app's complete run was with the screen locked, which skips the 95 tests that need a window; those ran after it,
+  with the screen unlocked, and pass.
 - In the Mac app's complete run one test failed: compiled Python files, left in this folder by a check of this work,
   had gone into the app. They are deleted; the test passes, and the Release build has none.
 - `testS3NoFalseConflict` passes since D29 (a), with all seven laws of the sync.
