@@ -121,7 +121,7 @@ final class EveryScreenNamedTests: XCTestCase {
         let persistence = DiskPersistence<PortalImageCache>(subdirectory: "Verbinal", fileName: "portal_image_cache.json",
                                                             logger: Logger(subsystem: "tests", category: "launch"))
         let sizes = ResourceOptions(default: 2, options: [1, 2, 4])
-        XCTAssertNil(persistence.write(PortalImageCache(
+        XCTAssertTrue(persistence.write(PortalImageCache(
             username: username,
             images: [RawImage(id: "images.canfar.net/skaha/astroml:latest", types: ["notebook"])],
             context: SessionContext(cores: sizes, memoryGB: sizes, gpus: nil),

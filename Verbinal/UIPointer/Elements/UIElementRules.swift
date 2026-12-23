@@ -133,8 +133,8 @@ enum UIElementRules {
         }
 
         // In sight first, so their ids are the same whatever is scrolled away.
-        let ordered = drafts.filter(\.inSight).sorted(by: readingOrder)
-            + drafts.filter { !$0.inSight }.sorted(by: readingOrder).prefix(maxOutOfSight)
+        let ordered = inReadingOrder(drafts.filter(\.inSight))
+            + inReadingOrder(drafts.filter { !$0.inSight }).prefix(maxOutOfSight)
         var counts: [String: Int] = [:]
         let all = ordered.map { draft -> UIElement in
             let id: String
@@ -357,13 +357,21 @@ enum UIElementRules {
 
     // MARK: - Order and ids
 
-    /// Top to bottom, then left to right; a row is anything within 6 pt.
-    private static func readingOrder(_ a: Draft, _ b: Draft) -> Bool {
-        let fa = a.inSight ? a.visible : a.frame, fb = b.inSight ? b.visible : b.frame
-        let rowA = (fa.minY / 6).rounded(.down), rowB = (fb.minY / 6).rounded(.down)
-        if rowA != rowB { return rowA < rowB }
-        if fa.minX != fb.minX { return fa.minX < fb.minX }
-        return a.handle < b.handle
+    /// Top to bottom, then left to right; a row is what starts within 6 pt
+    /// of its topmost, so the order, and the numbers of names alike, are the
+    /// same wherever the window is.
+    private static func inReadingOrder(_ drafts: [Draft]) -> [Draft] {
+        func at(_ draft: Draft) -> CGPoint { (draft.inSight ? draft.visible : draft.frame).origin }
+        var rows: [[Draft]] = []
+        var top = CGFloat.zero
+        for draft in drafts.sorted(by: { (at($0).y, $0.handle) < (at($1).y, $1.handle) }) {
+            if rows.isEmpty || at(draft).y - top >= 6 {
+                rows.append([])
+                top = at(draft).y
+            }
+            rows[rows.count - 1].append(draft)
+        }
+        return rows.flatMap { $0.sorted { (at($0).x, $0.handle) < (at($1).x, $1.handle) } }
     }
 
     /// `screen/kind/name` — what it is and what it says, where it is.

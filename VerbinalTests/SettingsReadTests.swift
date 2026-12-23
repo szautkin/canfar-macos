@@ -92,9 +92,10 @@ final class SettingsReadTests: XCTestCase {
         await source.ready()
         let snapshot = source.snapshot()
         let prompt = AssistantRecipes.prompt(executable: "/Applications/Verbinal.app/Contents/MacOS/Verbinal")
-        // The whole of it, however the lines are broken on screen.
-        func words(_ text: String) -> String { text.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
-        XCTAssertTrue(snapshot.elements.contains { words($0.name ?? "").contains(words(prompt)) },
-                      "the prompt is read whole: \(snapshot.elements.compactMap(\.name))")
+        // A target's name is cut at its limit; the text it is on is whole.
+        let shown = try XCTUnwrap(snapshot.elements.first { $0.name == UIElementRules.clean(prompt) },
+                                  "\(snapshot.elements.compactMap(\.name))")
+        let text = try XCTUnwrap(source.element(shown.handle))
+        XCTAssertEqual(AXElementSource.value(text, kAXValueAttribute) as? String, prompt)
     }
 }

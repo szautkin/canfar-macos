@@ -87,7 +87,8 @@ final class AXElementSourceTests: XCTestCase {
         XCTAssertEqual(named("Run Search")?.kind, .button)
         XCTAssertEqual(named("Trash")?.help, "Delete the file", "an icon is called by its symbol, with its tooltip")
         XCTAssertEqual(named("Auto-apply")?.kind, .toggle)
-        XCTAssertEqual(named("Target")?.kind, .textField, "a field called by the caption before it")
+        XCTAssertEqual(elements.filter { $0.name == "Target" }.map(\.kind), [.text, .textField],
+                       "a field called by the caption before it")
         XCTAssertEqual(named("Password")?.kind, .secureField)
         XCTAssertEqual(named("Advanced")?.closed, true)
         XCTAssertNil(named("Inside"), "nothing behind a closed section")

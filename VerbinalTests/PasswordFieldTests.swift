@@ -50,26 +50,24 @@ final class PasswordFieldTests: XCTestCase {
         return shown
     }
 
-    /// The eye, clicked: the field swaps for its twin and keeps what was typed.
+    /// The eye, pressed: the field swaps for its twin and keeps what was typed.
     func testTheEyeShowsAndHidesWhatWasTyped() async throws {
-        try await AXReadable.require()   // a click needs an unlocked screen
+        try await AXReadable.require()
+        let source = AXElementSource(screenName: { _, _, _ in "sample" })
         try await hosted(revealed: false) { window, fields in
-            // The button ends the 260-point row, centred in the window.
-            let eye = NSPoint(x: 271, y: 30)
-            @MainActor func click() throws {
-                let events = try [NSEvent.EventType.leftMouseDown, .leftMouseUp].map { type in
-                    try XCTUnwrap(NSEvent.mouseEvent(
-                        with: type, location: eye, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                        windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            await source.ready()
+            @MainActor func press(_ name: String) async throws {
+                let (_, elements) = try await ShownWindow.settled(window, by: source, "the button \(name)") { elements in
+                    elements.contains { $0.name == name }
                 }
-                // The release queued first: a button tracking the mouse finds it.
-                NSApp.postEvent(events[1], atStart: false)
-                window.sendEvent(events[0])
+                let button = try XCTUnwrap(elements.first { $0.name == name })
+                let target = try XCTUnwrap(source.element(button.handle))
+                XCTAssertEqual(AXUIElementPerformAction(target, kAXPressAction as CFString), .success, name)
             }
-            try click()
+            try await press("Show password")
             try await eventually("the plain field") { fields().first.map { !($0 is NSSecureTextField) } ?? false }
             XCTAssertEqual(fields().map(\.stringValue), ["s3cret"])
-            try click()
+            try await press("Hide password")
             try await eventually("the secure field again") { fields().first is NSSecureTextField }
             XCTAssertEqual(fields().map(\.stringValue), ["s3cret"])
         }

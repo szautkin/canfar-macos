@@ -236,6 +236,24 @@ final class UIElementRulesTests: XCTestCase {
         XCTAssertEqual(result.elements.filter { $0.id == "results.export" }.count, 1)
     }
 
+    /// A row is measured from its own top. On a grid of the screen, a window a
+    /// point lower had another first of two alike, and so other ids.
+    func testTheOrderAndTheIdsAreTheSameWhereverTheWindowIs() {
+        for moved in 0..<12 {
+            let y = 100 + CGFloat(moved)
+            let result = elements([
+                node("AXButton", rect(400, y), label: "Remove"),
+                node("AXButton", rect(200, y + 3, 80, 18), label: "Remove"),
+                node("AXTextField", rect(50, y, 120, 24)),
+                node("AXStaticText", rect(10, y + 4, 30, 16), text: "RA"),
+                node("AXButton", rect(10, y + 10), label: "Below"),
+            ])
+            XCTAssertEqual(result.elements.map(\.id), ["search/text/RA", "search/textField/RA", "search/button/Remove",
+                                                       "search/button/Remove#2", "search/button/Below"], "\(moved) lower")
+            XCTAssertEqual(result.elements.map(\.visible.minX), [10, 50, 200, 400, 10], "\(moved) lower")
+        }
+    }
+
     /// An item of a list — a group with a name — and a row lend their names
     /// to the controls in them, so each "Relaunch" says whose it is.
     func testAListsItemsAndRowsNameTheirControls() {

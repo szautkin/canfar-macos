@@ -70,8 +70,11 @@ final class SearchablePickerTests: XCTestCase {
         XCTAssertTrue(picker.closed)
         let opened = await presenter.setOpen(picker, true)
         XCTAssertTrue(opened.done)
-        try await eventually("the panel lists its rows") {
-            presenter.snapshot().elements.contains { $0.name == "image-3:latest" && $0.kind == .item }
+        // It opens at the current choice, the last of the list.
+        var listed: [String] = []
+        try await eventually("the panel at the current choice; its rows: \(listed)") {
+            listed = presenter.snapshot().elements.filter { $0.kind == .item }.compactMap(\.name)
+            return listed.contains("astroml:24.07")
         }
         let now = presenter.snapshot()
         XCTAssertEqual(now.elements.first { $0.name == "Container Image" }?.closed, false, "open")
@@ -80,7 +83,7 @@ final class SearchablePickerTests: XCTestCase {
         XCTAssertFalse(rows.isEmpty)
         XCTAssertLessThanOrEqual(rows.count, SearchableChoice.visibleRows + 1, "held to its height")
 
-        let pick = try XCTUnwrap(rows.first { $0.name == "image-3:latest" })
+        let pick = try XCTUnwrap(rows.first { $0.name == "image-39:latest" }, "the row before it: \(listed)")
         let chosen = await presenter.select(pick)
         XCTAssertTrue(chosen.selected)
         try await eventually("the choice is made and the panel gone") {
