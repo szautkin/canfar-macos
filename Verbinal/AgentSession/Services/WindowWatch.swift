@@ -27,7 +27,8 @@ final class WindowWatch {
     /// The desktop changed: a window there is in sight, or out of it.
     static let workspaceNotifications: [Notification.Name] = [NSWorkspace.activeSpaceDidChangeNotification]
 
-    private let read: () -> State
+    /// Where the windows are now; nil before there is an app to have any.
+    private let read: () -> State?
     private let tell: (State) -> Void
     /// Where the windows were at the last look.
     private(set) var told: State?
@@ -50,7 +51,7 @@ final class WindowWatch {
         }
     }
 
-    init(read: @escaping () -> State, tell: @escaping (State) -> Void) {
+    init(read: @escaping () -> State?, tell: @escaping (State) -> Void) {
         self.read = read
         self.tell = tell
     }
@@ -85,12 +86,12 @@ final class WindowWatch {
         }
     }
 
-    /// Tells where the windows are, when they moved since the last look.
+    /// Tells where the windows are, when they moved since the last look: the first is no news.
     func look() {
-        let now = read()
-        guard now != told else { return }
+        guard let now = read(), now != told else { return }
+        let first = told == nil
         told = now
-        tell(now)
+        if !first { tell(now) }
     }
 }
 
@@ -105,9 +106,12 @@ extension AXElementSource {
     static var anyShowing: Bool { windowState == .shown }
 
     /// Where Verbinal's windows are, as the person sees them: what
-    /// `window.changed` tells (plan 97 tier 3).
-    static var windowState: AppHappening.WindowState {
-        .of(hidden: NSApp.isHidden, ownWindows.map {
+    /// `window.changed` tells (plan 97 tier 3). Nil before the app is there:
+    /// SwiftUI on macOS 14 and 15 makes the app's state first, and `NSApp`
+    /// read then ended the app at launch.
+    static var windowState: AppHappening.WindowState? {
+        guard let app = NSApp else { return nil }
+        return .of(hidden: app.isHidden, ownWindows.map {
             .init(visible: $0.isVisible, minimized: $0.isMiniaturized, here: $0.isOnActiveSpace)
         })
     }

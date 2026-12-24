@@ -124,6 +124,33 @@ final class AppSourcesTests: XCTestCase {
         XCTAssertEqual(told.count, 4, "a stopped watch tells nothing")
     }
 
+    /// Started before the app is there, the watch has nothing to read: its first look is the first
+    /// that finds windows, and is no news.
+    func testAWatchStartedBeforeTheAppTellsOnlyTheMovesAfter() async throws {
+        let center = NotificationCenter(), workspace = NotificationCenter()
+        var state: AppHappening.WindowState?
+        var told: [AppHappening.WindowState] = []
+        let watch = WindowWatch(read: { state }) { told.append($0) }
+        watch.start(center: center, workspace: workspace)
+        state = .shown
+        center.post(name: NSWindow.didBecomeKeyNotification, object: nil)
+        try await eventually("the first look") { watch.told == .shown }
+        XCTAssertEqual(told, [])
+        state = .hidden
+        center.post(name: NSApplication.didHideNotification, object: nil)
+        try await eventually("the move told") { told == [.hidden] }
+        watch.stop()
+    }
+
+    /// SwiftUI on macOS 14 and 15 makes the app's state before the app: CI's macOS 15 ended at launch
+    /// (2026-12-24), where a later macOS makes it after. Without an app, all of it is made.
+    func testTheAppsStateIsMadeBeforeTheApp() {
+        let app = NSApp
+        NSApp = nil
+        defer { NSApp = app }
+        _ = AppState()
+    }
+
     /// Stopped with a look on its way, the watch tells nothing; started again, it hears.
     func testAWatchStoppedMidLookTellsNothingAndHearsWhenStartedAgain() async throws {
         let center = NotificationCenter(), workspace = NotificationCenter()
