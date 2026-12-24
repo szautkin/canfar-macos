@@ -187,13 +187,16 @@ final class ScreenOracleTests: XCTestCase {
                         .frame(width: 400, alignment: .leading), room) { host in
             Oracle.calibrate("U1: a control past the window") { try Self.seen("past the window", in: host) }
         }
-        LaidOut.window(segments(6).frame(width: 120), room) { host in
-            Oracle.calibrate("U1: a control narrower than it asks") { try Self.seen("narrower than it asks", in: host) }
-        }
         let overlapping = HStack(spacing: 0) { segments(2).fixedSize(); segments(2).fixedSize().padding(.leading, -40) }
         LaidOut.window(overlapping, room) { host in
             Oracle.calibrate("U1: a control over another") { try Self.seen("over another", in: host) }
         }
+        // By hand: laid out by SwiftUI in a narrower frame, they were not squeezed on macOS 15.
+        let squeezed = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
+        let six = NSSegmentedControl(labels: (0..<6).map { "Segment \($0)" }, trackingMode: .selectOne, target: nil, action: nil)
+        six.frame = NSRect(x: 10, y: 10, width: 120, height: 24)
+        squeezed.addSubview(six)
+        Oracle.calibrate("U1: a control narrower than it asks") { try Self.seen("narrower than it asks", in: squeezed) }
         // Panes and what is in them, set by hand: SwiftUI would lay them out right.
         let narrow = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
         narrow.addSubview(NSSplitView(frame: NSRect(x: 0, y: 0, width: 600, height: 200)))

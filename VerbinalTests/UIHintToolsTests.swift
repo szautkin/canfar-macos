@@ -46,8 +46,9 @@ final class UIHintToolsTests: XCTestCase {
                                          budget: ProposalBudget())
 
     /// More controls than this is every control, not a hand-picked few. Search's
-    /// form alone has 36, and the data train's columns are empty here.
-    private let everyControl = 30
+    /// form alone has 36, and the data train's columns are empty here; on a
+    /// screen of 1024 × 768, as CI's Mac has, 30 of them are in sight.
+    private let everyControl = 25
 
     private func call<T: AITool>(_ tool: T, _ json: String) async throws -> [String: Any] {
         guard case .data(let data) = await tool.invoke(arguments: Data(json.utf8), context: context) else {

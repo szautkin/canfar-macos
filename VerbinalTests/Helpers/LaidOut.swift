@@ -43,8 +43,12 @@ enum LaidOut {
     /// asked larger to the screen once it shows, and the window is read at another size than asked.
     /// The FITS panel, asked 1400 tall on a screen of 863, made the main thread wait on a lower
     /// priority as its window closed (plan 95, the retest after P13).
+    /// GitHub's Mac has a screen of 1024 × 768: `TEST_RUNNER_SCREEN_SIZE=1024x743 xcodebuild test …`
+    /// lays the windows out here as they are there.
     static let largest: CGSize = {
-        let visible = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1800, height: 1132)
+        let asked = ProcessInfo.processInfo.environment["SCREEN_SIZE"]?.split(separator: "x").compactMap { Double($0) } ?? []
+        let visible = asked.count == 2 ? NSRect(x: 0, y: 0, width: asked[0], height: asked[1])
+            : NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1800, height: 1132)
         let content = NSWindow.contentRect(forFrameRect: visible, styleMask: [.titled, .resizable]).size
         return CGSize(width: content.width.rounded(.down), height: content.height.rounded(.down))
     }()

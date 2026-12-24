@@ -16,7 +16,8 @@ final class SearchPointTargetsTests: XCTestCase {
         let state = AppState()
         state.currentMode = .search
         state.searchModel.selectedTab = .search
-        let targets = try await HostedContentView.pointTargets(state, waitingFor: "search.target", in: self)
+        // Scrolled out of sight too: on a small screen the last section is (CI's Mac, 1024 × 768).
+        let targets = try await HostedContentView.pointTargets(state, waitingFor: "search.target", includeScrolled: true, in: self)
         for id in ["search.observation", "search.spatial", "search.target", "search.temporal", "search.spectral",
                    "search.dataTrain", "search.run"] {
             XCTAssertTrue(targets.contains(id), "\(id) in \(targets.sorted())")

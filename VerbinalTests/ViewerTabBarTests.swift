@@ -99,7 +99,8 @@ final class ViewerTabBarTests: XCTestCase {
             _ = view.draggingUpdated(drag)
             XCTAssertTrue(view.prepareForDragOperation(drag) && view.performDragOperation(drag), name)
             view.concludeDragOperation(drag)
-            try await eventually("the \(name) Viewer to open both: \(paths())") { paths() == urls.map(\.path) }
+            // In whichever order SwiftUI reads them.
+            try await eventually("the \(name) Viewer to open both: \(paths())") { paths().sorted() == urls.map(\.path).sorted() }
         }
     }
 

@@ -15,8 +15,10 @@ enum HostedContentView {
     /// The hand-tagged ids `ContentView` shows for `state`, read as an
     /// assistant reads them — once `id` is among them, or after five seconds
     /// without it. The Terms stand accepted, for `test`.
-    static func pointTargets(_ state: AppState, waitingFor id: String, in test: XCTestCase) async throws -> Set<String> {
-        let shown = try await elements(state, until: { $0.contains { $0.stable && $0.id == id } }, in: test)
+    static func pointTargets(_ state: AppState, waitingFor id: String, includeScrolled: Bool = false,
+                             in test: XCTestCase) async throws -> Set<String> {
+        let shown = try await elements(state, includeScrolled: includeScrolled,
+                                       until: { $0.contains { $0.stable && $0.id == id } }, in: test)
         return Set(shown.filter(\.stable).map(\.id))
     }
 
