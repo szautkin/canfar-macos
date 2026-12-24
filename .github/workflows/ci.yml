@@ -104,7 +104,7 @@ jobs:
             PlaneSpectraTests PlotTests PlotSignalRangeTests PhotometryTableTests
             Spectrum1DPeaksTests SpectrumReaderConformanceTests SesameTests VizierASUTests
             CatalogueMirrorTests XMLTreeTests QueryEncodingTests MeasuredTextTests
-            UnitMachineTextTests
+            UnitMachineTextTests OpenDocumentsTests
           )
           only=()
           for t in "${classes[@]}"; do only+=("-only-testing:VerbinalKitTests/$t"); done
