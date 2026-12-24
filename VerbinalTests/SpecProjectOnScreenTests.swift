@@ -34,8 +34,8 @@ final class SpecProjectOnScreenTests: XCTestCase {
         host(TermsForTests.agreed(removedAfter: self).uiWindowPlace(.main).environment(state))
     }
 
-    private func host(_ view: some View) -> NSWindow {
-        ShownWindow.open(view, size: CGSize(width: 1162, height: 878))
+    private func host(_ view: some View, width: CGFloat = 1162) -> NSWindow {
+        ShownWindow.open(view, size: CGSize(width: width, height: 878))
     }
 
     private func project(_ state: AppState, adding: Bool) async throws -> String {
@@ -157,11 +157,16 @@ final class SpecProjectOnScreenTests: XCTestCase {
     /// right panel jump while switching from source to analyses and Project
     /// when the project does not have any source").
     func testTheSidePanesTabsStayPutInAnEmptyProject() async throws {
+        // Narrow too: there, a first source opened moved them (seen on CI's Mac, its screen 1024 wide).
+        for width in [1162.0, 1000, 850] { try await sidePanesTabsStayPut(width) }
+    }
+
+    private func sidePanesTabsStayPut(_ width: CGFloat) async throws {
         let state = AppState()
         _ = try await project(state, adding: false)
         defer { state.projectSession.closeProject() }
         state.currentMode = .remoteAnalysis
-        let window = window(state)
+        let window = host(RemoteAnalysisRootView().uiWindowPlace(.main).environment(state), width: width)
         defer { ShownWindow.close(window) }
         var first: NSRect?
         for holding in ["nothing", "a spectrum"] {
@@ -183,8 +188,8 @@ final class SpecProjectOnScreenTests: XCTestCase {
                     if now == last { frame = now; break }
                     last = now
                 }
-                let settled = try XCTUnwrap(frame, "holding \(holding), \(pane.rawValue): the tabs never settled")
-                if let first { XCTAssertEqual(settled, first, "holding \(holding), \(pane.rawValue): the tabs moved") } else { first = settled }
+                let settled = try XCTUnwrap(frame, "\(Int(width)) wide, holding \(holding), \(pane.rawValue): the tabs never settled")
+                if let first { XCTAssertEqual(settled, first, "\(Int(width)) wide, holding \(holding), \(pane.rawValue): the tabs moved") } else { first = settled }
             }
         }
     }

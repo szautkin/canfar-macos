@@ -61,6 +61,7 @@ again (plans 96 and 97). iPhone and iPad stay at 1.4.3: their fixes come with th
 - Files dragged onto the FITS Viewer did not open, though it said they would. The Cube Viewer took only the
   first of several.
 - The Cube Viewer's keys (← → Space V R) needed a click on the cube first.
+- In a project in a narrow window, the side pane changed its width as the first source opened.
 - **North Up** puts north up, on linked tabs too. The blink overlay is aligned to the image under it. Readouts,
   the crosshair and Go To were half a pixel off. The pixel scale of a rotated image was wrong.
 - An image compressed with fpack opens as an image, not as a table. Blank pixels are drawn as the darkest, never grey
