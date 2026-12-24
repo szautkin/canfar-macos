@@ -40,7 +40,8 @@ final class SearchablePickerTests: XCTestCase {
     }
 
     /// open_ui opens the panel, select_ui chooses a row in it — and the
-    /// choice is made, the panel gone.
+    /// choice is made, the panel gone. The panel opens under the pointer,
+    /// wherever it rests: the row there must not take the list from the choice.
     func testTheToolsOpenItAndChooseInIt() async throws {
         try await AXReadable.require()
         final class Choice: ObservableObject { @Published var image = "astroml:24.07" }
@@ -53,7 +54,10 @@ final class SearchablePickerTests: XCTestCase {
             }
         }
         let choice = Choice()
-        let window = NSWindow(contentRect: NSRect(x: 240, y: 200, width: 520, height: 480),
+        let pointer = NSEvent.mouseLocation, screen = NSScreen.main?.visibleFrame ?? .zero
+        let origin = NSPoint(x: min(max(pointer.x - 260, screen.minX), screen.maxX - 520),
+                             y: min(max(pointer.y - 280, screen.minY), screen.maxY - 520))
+        let window = NSWindow(contentRect: NSRect(origin: origin, size: CGSize(width: 520, height: 480)),
                               styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: Long(choice: choice))

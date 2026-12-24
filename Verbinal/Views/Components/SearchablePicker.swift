@@ -113,14 +113,24 @@ private struct SearchablePickerPanel<Value: Hashable>: View {
     private var matches: [Value] { SearchableChoice.matches(options, query: query, label: label) }
 
     var body: some View {
+        ScrollViewReader { panel($0) }
+    }
+
+    private func panel(_ proxy: ScrollViewProxy) -> some View {
         let matches = matches
-        VStack(alignment: .leading, spacing: 6) {
+        // Not by the pointer: the row under it is in sight already, and one that
+        // the panel opened under would take the list from the choice.
+        func highlight(_ option: Value?) {
+            highlighted = option
+            if let option { proxy.scrollTo(option) }
+        }
+        return VStack(alignment: .leading, spacing: 6) {
             TextField("Search", text: $query)
                 .textFieldStyle(.roundedBorder)
                 .focused($searching)
                 .accessibilityLabel(Text("Search"))
-                .onKeyPress(.downArrow) { highlighted = SearchableChoice.moved(highlighted, by: 1, in: matches); return .handled }
-                .onKeyPress(.upArrow) { highlighted = SearchableChoice.moved(highlighted, by: -1, in: matches); return .handled }
+                .onKeyPress(.downArrow) { highlight(SearchableChoice.moved(highlighted, by: 1, in: matches)); return .handled }
+                .onKeyPress(.upArrow) { highlight(SearchableChoice.moved(highlighted, by: -1, in: matches)); return .handled }
                 // The field would keep Escape to itself.
                 .onKeyPress(.escape) { close(); return .handled }
                 .onSubmit {
@@ -128,7 +138,7 @@ private struct SearchablePickerPanel<Value: Hashable>: View {
                 }
                 .onChange(of: query) { _, _ in
                     if let highlighted, matches.contains(highlighted) { return }
-                    highlighted = matches.first
+                    highlight(matches.first)
                 }
             Text("\(matches.count) of \(options.count)")
                 .font(.caption)
@@ -138,20 +148,15 @@ private struct SearchablePickerPanel<Value: Hashable>: View {
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, minHeight: SearchableChoice.rowHeight * 2)
             } else {
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(spacing: 0) {
-                            ForEach(matches, id: \.self) { option in
-                                row(option).id(option)
-                            }
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(matches, id: \.self) { option in
+                            row(option).id(option)
                         }
                     }
-                    .frame(height: CGFloat(min(matches.count, SearchableChoice.visibleRows)) * SearchableChoice.rowHeight)
-                    .onAppear { proxy.scrollTo(selection, anchor: .center) }
-                    .onChange(of: highlighted) { _, now in
-                        if let now { proxy.scrollTo(now) }
-                    }
                 }
+                .frame(height: CGFloat(min(matches.count, SearchableChoice.visibleRows)) * SearchableChoice.rowHeight)
+                .onAppear { proxy.scrollTo(selection, anchor: .center) }
             }
         }
         .padding(10)
