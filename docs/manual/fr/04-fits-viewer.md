@@ -20,8 +20,8 @@ en dessous.
 
 ## Ouvrir un fichier
 
-- **Ouvrir** (ou **Ouvrir un fichier FITS…** dans un onglet vide) choisit un fichier sur votre Mac.
-- Glissez un fichier FITS sur la visionneuse.
+- **Ouvrir** (ou **Ouvrir un fichier FITS…** dans un onglet vide) choisit un ou plusieurs fichiers sur votre Mac.
+- Glissez un ou plusieurs fichiers FITS sur la visionneuse.
 - Sans fichier ouvert, la visionneuse liste les fichiers ouverts récemment (**OUVERTS RÉCEMMENT**) ;
   cliquez sur l’un d’eux pour le rouvrir. Le panneau latéral des réglages apparaît une fois un fichier
   ouvert.
@@ -32,7 +32,16 @@ en dessous.
 Un fichier à trois axes, comme un cube spectral, demande d’abord : **Ouvrir comme…**
 **Visionneuse FITS (2D)** ou **Visionneuse Cube (3D)** (voir [Visionneuse Cube](05-cube-viewer.md)).
 
-Chaque fichier s’ouvre dans un onglet. ⌘T ouvre un onglet vide ; ⌘W, ou le × d’un onglet, le ferme.
+### Onglets
+
+Chaque fichier s’ouvre dans son propre onglet ; un fichier déjà ouvert revient au premier plan. ⌘T ouvre
+un onglet vide. ⌘W, ou le × d’un onglet, le ferme, et le fichier que vous regardiez avant revient. ⌃⇥ et
+⌃⇧⇥ passent au fichier suivant et au précédent.
+
+Un onglet indique quand son fichier s’ouvre encore, ou ne s’est pas ouvert. Deux fichiers de même nom
+montrent aussi leur dossier. Quand les onglets ne tiennent pas tous, la barre garde en vue celui du premier
+plan, et **Tous les fichiers ouverts**, à sa droite, les liste tous. Un clic droit sur un onglet propose
+**Fermer l'onglet**, **Fermer les autres onglets** et **Afficher dans le Finder**.
 
 ## L’affichage
 

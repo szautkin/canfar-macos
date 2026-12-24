@@ -1,7 +1,7 @@
 # Raccourcis clavier et menus
 
 Chaque menu de Verbinal, et chaque raccourci clavier, selon l’endroit où il fonctionne. Les menus que
-Verbinal partage avec toutes les apps Mac (Édition, Fenêtre) fonctionnent comme d’habitude.
+Verbinal partage avec toutes les apps Mac (Édition) fonctionnent comme d’habitude.
 
 ## Menus
 
@@ -17,6 +17,10 @@ Verbinal partage avec toutes les apps Mac (Édition, Fenêtre) fonctionnent comm
 
 | Élément | Raccourci | Ce qu’il fait |
 |---|---|---|
+| **Nouvel onglet** | ⌘T | Un onglet vide, dans la Visionneuse FITS et la Visionneuse Cube |
+| **Fermer l'onglet** | ⌘W | Ferme le fichier au premier plan. Dans la Visionneuse Spec, c’est **Fermer le fichier**. Sans fichier ouvert, ou dans une autre fenêtre, c’est **Fermer**, qui ferme la fenêtre |
+| **Fermer la fenêtre** | ⇧⌘W | Ferme la fenêtre, avec un fichier ouvert |
+| **Tout fermer** | ⌥⌘W | Ferme toutes les fenêtres |
 | **Tout exporter…** | ⇧⌘E | [Exporter les données](03-research.md#tout-exporter) : tout ce qui est à vous en un paquet : observations et notes, projets, marques, flux de travail, recherches, guides… |
 
 ### Présentation
@@ -49,6 +53,16 @@ Ils fonctionnent dans la Visionneuse FITS.
 
 Portail, Stockage et Analyse à distance demandent d’abord de se connecter quand vous ne l’êtes pas.
 
+### Fenêtre
+
+Les éléments de macOS, et deux qui passent d’un fichier ouvert à l’autre dans la Visionneuse FITS, Cube ou
+Spec :
+
+| Élément | Raccourci |
+|---|---|
+| **Afficher le fichier précédent** | ⌃⇧⇥ |
+| **Afficher le fichier suivant** | ⌃⇥ |
+
 ### Aide
 
 | Élément | Raccourci | Ce qu’il fait |
@@ -67,6 +81,15 @@ Portail, Stockage et Analyse à distance demandent d’abord de se connecter qua
 | ⌘B | Afficher ou masquer le navigateur de fichiers |
 | ⌘, | Réglages |
 | Esc (Échap) | Fermer une fenêtre de dialogue ; fermer toutes les indications d’un assistant |
+
+### Visionneuses FITS, Cube et Spec
+
+| Raccourci | Ce qu’il fait |
+|---|---|
+| ⌘T | Nouvel onglet (Visionneuses FITS et Cube) |
+| ⌘W | Fermer le fichier au premier plan |
+| ⇧⌘W | Fermer la fenêtre |
+| ⌃⇥, ⌃⇧⇥ | Le fichier ouvert suivant, ou le précédent |
 
 ### Rechercher
 
@@ -90,8 +113,6 @@ Portail, Stockage et Analyse à distance demandent d’abord de se connecter qua
 
 | Raccourci | Ce qu’il fait |
 |---|---|
-| ⌘T | Nouvel onglet |
-| ⌘W | Fermer l’onglet |
 | ⇧⌘L | Chercher dans l’archive au réticule |
 | ⇧⌘B | Blink |
 | Espace, ←, → | Pendant le blink : pause, image A, image B |

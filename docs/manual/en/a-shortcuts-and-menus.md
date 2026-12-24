@@ -1,7 +1,7 @@
 # Keyboard shortcuts and menus
 
 Every menu of Verbinal, and every keyboard shortcut, by where it works. The menus Verbinal shares with
-every Mac app (Edit, Window) work as usual.
+every Mac app (Edit) work as usual.
 
 ## Menus
 
@@ -17,6 +17,10 @@ every Mac app (Edit, Window) work as usual.
 
 | Item | Shortcut | What it does |
 |---|---|---|
+| **New Tab** | ⌘T | An empty tab, in the FITS Viewer and the Cube Viewer |
+| **Close Tab** | ⌘W | Closes the file in front. In the Spec Viewer it is **Close File**. With no file open, or in another window, it is **Close**, which closes the window |
+| **Close Window** | ⇧⌘W | Closes the window, with a file open |
+| **Close All** | ⌥⌘W | Closes every window |
 | **Export All…** | ⇧⌘E | [Export Data](03-research.md#exporting-everything): everything that is yours as a bundle: observations and notes, projects, marks, workflows, searches, guides… |
 
 ### View
@@ -49,6 +53,15 @@ These work in the FITS Viewer.
 
 Portal, Storage and Remote Analysis ask you to sign in first when you are signed out.
 
+### Window
+
+macOS's own items, and two that go between the files open in the FITS, Cube or Spec Viewer:
+
+| Item | Shortcut |
+|---|---|
+| **Show Previous File** | ⌃⇧⇥ |
+| **Show Next File** | ⌃⇥ |
+
 ### Help
 
 | Item | Shortcut | What it does |
@@ -67,6 +80,15 @@ Portal, Storage and Remote Analysis ask you to sign in first when you are signed
 | ⌘B | Show or hide the file browser |
 | ⌘, | Settings |
 | Esc | Close a dialog; close every hint an assistant put up |
+
+### FITS, Cube and Spec Viewer
+
+| Shortcut | What it does |
+|---|---|
+| ⌘T | New tab (FITS and Cube Viewer) |
+| ⌘W | Close the file in front |
+| ⇧⌘W | Close the window |
+| ⌃⇥, ⌃⇧⇥ | The next open file, or the one before |
 
 ### Search
 
@@ -90,8 +112,6 @@ Portal, Storage and Remote Analysis ask you to sign in first when you are signed
 
 | Shortcut | What it does |
 |---|---|
-| ⌘T | New tab |
-| ⌘W | Close the tab |
 | ⇧⌘L | Search the archive at the crosshair |
 | ⇧⌘B | Blink |
 | Space, ←, → | During blink: pause, image A, image B |

@@ -18,8 +18,8 @@ Below them, the side panel has the file's extensions, the display controls, and 
 
 ## Opening a file
 
-- **Open** (or **Open FITS File…** in an empty tab) chooses a file on your Mac.
-- Drag a FITS file onto the viewer.
+- **Open** (or **Open FITS File…** in an empty tab) chooses one or more files on your Mac.
+- Drag one or more FITS files onto the viewer.
 - With no file open, the viewer lists the files you opened recently (**RECENTLY OPENED**); click one
   to open it again. The side panel of controls appears once a file is open.
 - From [Research](03-research.md) (**Open in FITS Viewer**), from [Storage](09-storage.md) (**Open in
@@ -28,7 +28,15 @@ Below them, the side panel has the file's extensions, the display controls, and 
 A file with a third axis, such as a spectral cube, asks first: **Open as…** **FITS Viewer (2D)** or
 **Cube Viewer (3D)** (see [Cube Viewer](05-cube-viewer.md)).
 
-Each file opens in a tab. ⌘T opens an empty tab; ⌘W, or the × on a tab, closes it.
+### Tabs
+
+Each file opens in a tab of its own; a file that is open already comes to the front. ⌘T opens an empty
+tab. ⌘W, or the × on a tab, closes it, and the file you looked at before comes back. ⌃⇥ and ⌃⇧⇥ go to the
+next file and the one before.
+
+A tab says when its file is still opening, or did not open. Two files of the same name also show their
+folder. When the tabs do not all fit, the bar keeps the one in front in sight, and **All open files**, at
+its right, lists every one. Right-click a tab for **Close Tab**, **Close Other Tabs** and **Show in Finder**.
 
 ## The display
 

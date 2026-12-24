@@ -63,7 +63,13 @@ chapter, in both languages.
 
 | Item | Label | Chapter | Heading |
 |---|---|---|---|
+| `New Tab` | New Tab | a-shortcuts-and-menus.md | File |
+| `Close` | Close | a-shortcuts-and-menus.md | File |
+| `Close Window` | Close Window | a-shortcuts-and-menus.md | File |
+| `Close All` | Close All | a-shortcuts-and-menus.md | File |
 | `Export All…` | Export All… | a-shortcuts-and-menus.md | File |
+| `Show Previous File` | Show Previous File | a-shortcuts-and-menus.md | Window |
+| `Show Next File` | Show Next File | a-shortcuts-and-menus.md | Window |
 | `About Verbinal` | About Verbinal | a-shortcuts-and-menus.md | Verbinal |
 | `Go` | Go | a-shortcuts-and-menus.md | Go |
 | `Landing` | Landing | a-shortcuts-and-menus.md | Go |

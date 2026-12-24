@@ -139,7 +139,7 @@ every later agent is told; **read** = pure data.
 | Every side-panel control, playback, channel, camera, spectrum probe, figure export (with marks, PNG/PDF) | pre-existing (`set_cube_view`, `set_cube_camera`, `probe_cube_spectrum`, `export_cube_figure` `marks`/`format`) | mixed |
 | Auto / 99.9% / Full Range window buttons | `set_cube_view` `autoWindow` (`auto`, `percentile`, `full`) | live |
 | Recent cubes, spectrum inspector, channel profile, transfer curve | `list_recent_cubes`, `show_cube_spectrum`, `get_cube_channel_profile`, `set_cube_transfer` | read/live |
-| Cube document tabs | `switch_cube_tab`, `list_open_tabs` | live/read |
+| Cube document tabs, as the bar shows them (`state`: opening, failed with why); ⌃⇥, ⌃⇧⇥, ⌘W, **All open files** | `switch_cube_tab`, `close_tab`, `list_open_tabs` | live/read |
 | Draw a mark on the slice (Marks panel ▸ Draw) | `annotate_cube` | live |
 | Move, resize, rename, restyle, move to another channel | `update_annotation` `viewer: cube` | live |
 | Delete a mark, Clear All | `remove_annotation`, `clear_annotations` `viewer: cube` | live |

@@ -15,13 +15,14 @@ works without signing in. Open it from its Home tile, or **Go ▸ Cube Viewer** 
 
 ## Opening a cube
 
-- **Open Cube…** on the empty viewer, or drop a cube onto it. The empty viewer also lists the cubes you
+- **Open Cube…** on the empty viewer, or drop one or more cubes onto it. The empty viewer also lists the cubes you
   opened recently (**RECENTLY OPENED**); click one to open it again.
 - From [Research](03-research.md): **Open in Cube Viewer**.
 - Opening a file with a third axis anywhere else (the FITS Viewer, the file browser, Storage) asks
   **Open as…**: choose **Cube Viewer (3D)**.
 
-Each cube opens in a tab; the × on a tab closes it. A cube compressed with gzip (`.fits.gz`) opens
+Each cube opens in a tab, with the same [tabs](04-fits-viewer.md#tabs) and the same shortcuts as the FITS
+Viewer. A cube compressed with gzip (`.fits.gz`) opens
 uncompressed into a copy among the app's temporary files, once. A very large cube streams its slices
 from disk: the information panel then says **Streamed**, and the spectrum probe needs a cube held in
 memory (**Resident**).

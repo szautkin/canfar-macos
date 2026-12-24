@@ -25,6 +25,11 @@ again (plans 96 and 97). iPhone and iPad stay at 1.4.3: their fixes come with th
   - For clients of MCP 2026-07-28 with the events extension: `events/list`, `events/stream`, `events/poll`.
     For any other: the new tool `list_events`, which waits up to 40 s for the next.
   - An assistant is told when its tools change: a permission, a guide tool, a description.
+- **Moving between open files**, the same in the FITS, Cube and Spec Viewers: ⌃⇥ and ⌃⇧⇥ go to the next file and
+  the one before, and ⌘W closes the file in front. It closed the whole window in the Cube and Spec Viewers;
+  that is ⇧⌘W now. All are in the File and Window menus.
+- **The tabs** keep the file in front in sight, say when a file is still opening or did not open, and show the
+  folder of two files with one name. When they do not all fit, a menu lists every open file.
 - **conda environments** in what Image Content Discovery lists of an image. They were never found.
 - **Finder** offers Verbinal for `.fits.gz`, and knows `.fits`, `.fit`, `.fts` and `.fz` as FITS images.
 
@@ -32,6 +37,9 @@ again (plans 96 and 97). iPhone and iPad stay at 1.4.3: their fixes come with th
 - **Asked first:** Delete in the Research list, and Clear of recent searches, of saved queries and of the
   batch jobs' history.
 - Research's buttons go on to another line in a narrow window, at full size, instead of shrinking to icons.
+- **Open** in the FITS Viewer opens a tab. It replaced the image in the tab in front. It and the Cube Viewer's
+  take several files at once.
+- A file closed goes back to the one you looked at before, not to its neighbour.
 - Saved queries are kept until you delete them. The 21st used to remove the oldest.
 - A name that would write over another file gets a number: exports made in the same second, and downloads.
 - The analysis code is version 1.7.0. Your next run, or **Get Ready…**, puts it in your storage.
@@ -50,6 +58,9 @@ again (plans 96 and 97). iPhone and iPad stay at 1.4.3: their fixes come with th
 - An export with two attached files of the same name failed whole. Large exports no longer hold the window.
 
 **FITS, Cube and Spec viewers**
+- Files dragged onto the FITS Viewer did not open, though it said they would. The Cube Viewer took only the
+  first of several.
+- The Cube Viewer's keys (← → Space V R) needed a click on the cube first.
 - **North Up** puts north up, on linked tabs too. The blink overlay is aligned to the image under it. Readouts,
   the crosshair and Go To were half a pixel off. The pixel scale of a rotated image was wrong.
 - An image compressed with fpack opens as an image, not as a table. Blank pixels are drawn as the darkest, never grey
@@ -71,7 +82,8 @@ again (plans 96 and 97). iPhone and iPad stay at 1.4.3: their fixes come with th
 
 **Portal, batch jobs and sign-in**
 - A **Flexible** session relaunched from history was sent as fixed, with 2 cores and 8 GB.
-- The launch form keeps what you typed when the image list is refreshed under it.
+- The launch form keeps what you typed when the image list is refreshed under it. Its long lists open at your
+  choice when the pointer is over them too.
 - Signing out while a sign-in or a renewal is under way stays signed out. An expired session asks once.
 - The jobs list goes on after a sign-in is renewed. A job no longer listed has ended. Sessions still waiting to
   start are listed.

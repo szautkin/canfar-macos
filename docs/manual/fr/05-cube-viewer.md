@@ -17,13 +17,14 @@ fonctionne sans connexion. Ouvrez-la depuis sa tuile de l’accueil, ou par
 
 ## Ouvrir un cube
 
-- **Ouvrir un cube…** dans la visionneuse vide, ou déposez-y un cube. La visionneuse vide liste aussi
+- **Ouvrir un cube…** dans la visionneuse vide, ou déposez-y un ou plusieurs cubes. La visionneuse vide liste aussi
   les cubes ouverts récemment (**OUVERTS RÉCEMMENT**) ; cliquez sur l’un d’eux pour le rouvrir.
 - Depuis [Recherche](03-research.md) : **Ouvrir dans la visionneuse de cubes**.
 - Ouvrir ailleurs un fichier à trois axes (la Visionneuse FITS, le navigateur de fichiers, Stockage)
   demande **Ouvrir comme…** : choisissez **Visionneuse Cube (3D)**.
 
-Chaque cube s’ouvre dans un onglet ; le × d’un onglet le ferme. Un cube compressé avec gzip
+Chaque cube s’ouvre dans un onglet, avec les mêmes [onglets](04-fits-viewer.md#onglets) et les mêmes
+raccourcis que la Visionneuse FITS. Un cube compressé avec gzip
 (`.fits.gz`) s’ouvre décompressé dans une copie parmi les fichiers temporaires de l’app, une seule
 fois. Un très gros cube lit ses tranches depuis le disque : le panneau d’informations indique alors
 **Streamed**, et la sonde de spectre demande un cube tenu en mémoire (**Resident**).

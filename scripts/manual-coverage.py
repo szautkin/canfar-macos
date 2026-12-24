@@ -77,7 +77,8 @@ def enum_cases(source, enum_name):
 
 def menu_items():
     source = read('Verbinal', 'VerbinalApp.swift')
-    commands = source[source.index('.commands {'):source.index('Settings {')]
+    commands = (source[source.index('.commands {'):source.index('Settings {')]
+                + read('Verbinal', 'OpenFiles', 'OpenFilesCommands.swift'))
     return (re.findall(r'CommandMenu\("([^"]+)"\)', commands)
             + re.findall(r'Button\("([^"]+)"\)', commands))
 
