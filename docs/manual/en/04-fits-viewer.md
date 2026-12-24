@@ -31,8 +31,8 @@ A file with a third axis, such as a spectral cube, asks first: **Open as…** **
 ### Tabs
 
 Each file opens in a tab of its own; a file that is open already comes to the front. ⌘T opens an empty
-tab. ⌘W, or the × on a tab, closes it, and the file you looked at before comes back. ⌃⇥ and ⌃⇧⇥ go to the
-next file and the one before.
+tab, and the next file opens in it. ⌘W, or the × on a tab, closes it, and the file you looked at before
+comes back. ⌃⇥ and ⌃⇧⇥ go to the next file and the one before.
 
 A tab says when its file is still opening, or did not open. Two files of the same name also show their
 folder. When the tabs do not all fit, the bar keeps the one in front in sight, and **All open files**, at

@@ -74,7 +74,7 @@ extension AppEventCatalogue {
                     + "wait for the person to bring one back: this says when.",
                   fields: [EventField("state", .word(AppHappening.WindowState.allCases.map(\.rawValue)),
                                       "Where they are: shown, hidden, elsewhere (another desktop), minimized or closed.")]),
-        EventType("viewer.opened", "A tab opened in the FITS or Cube Viewer: list_open_tabs says what it shows.",
+        EventType("viewer.opened", "A file opened in a tab of the FITS or Cube Viewer: list_open_tabs says which, and how far it is.",
                   fields: [viewerField, tabField, EventField("index", .integer, "Its place among the viewer's tabs, from 0.")]),
         EventType("viewer.closed", "A tab of the FITS or Cube Viewer closed.", fields: [viewerField, tabField]),
         EventType("settings.changed",

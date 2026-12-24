@@ -59,6 +59,97 @@ final class OpenFilesTests: XCTestCase {
         XCTAssertEqual(host.tabCount, 2)
     }
 
+    // The person, 2026-12-24: New Tab, then a file, and "Untitled" stood beside it for as long as it loaded.
+
+    private func aFileOpensInTheEmptyTab<Host: ViewerTabHosting>(_ host: Host, _ urls: [URL]) async {
+        await host.openFile(url: urls[0])
+        host.newTab()
+        let empty = host.tabs[host.activeTabIndex]
+        XCTAssertTrue(empty.isBlank)
+        let opened = await host.openFile(url: urls[1])
+        XCTAssertTrue(opened === empty, "in it, so no other tab was ever there")
+        XCTAssertEqual(host.tabPaths, [urls[0].path, urls[1].path])
+
+        // An empty tab behind another file takes it too, and comes to the front.
+        host.newTab()
+        let behind = host.tabs[host.activeTabIndex]
+        host.activeTabIndex = 0
+        await host.openFiles([urls[2], urls[3]])
+        XCTAssertTrue(host.tabs[2] === behind)
+        XCTAssertEqual(host.tabPaths, urls.map(\.path), "the first in the empty tab, the next in its own")
+        XCTAssertEqual(host.activeTabIndex, 3)
+    }
+
+    func testAFileOpensInTheEmptyTab() async throws {
+        let images = try (0..<4).map { _ in try FITSTestFixtures.writeImage() }
+        let cubes = try (0..<4).map { _ in try FITSTestFixtures.writeCube() }
+        defer { for url in images + cubes { try? FileManager.default.removeItem(at: url) } }
+        await aFileOpensInTheEmptyTab(FITSTabHostModel(), images)
+        await aFileOpensInTheEmptyTab(CubeTabHostModel(), cubes)
+    }
+
+    /// Two at the same moment: the second does not take the tab of the first.
+    func testTwoFilesOpenedAtOnceHaveATabEach() async throws {
+        let host = FITSTabHostModel()
+        host.newTab()
+        let urls = try (0..<2).map { _ in try FITSTestFixtures.writeImage() }
+        defer { for url in urls { try? FileManager.default.removeItem(at: url) } }
+        let opens = urls.map { url in Task { await host.openFile(url: url) } }
+        for open in opens { _ = await open.value }
+        XCTAssertEqual(host.tabPaths.sorted(), urls.map(\.path).sorted())
+        XCTAssertTrue(host.tabs.allSatisfy(\.isLoaded))
+    }
+
+    /// The person's file that will not open says so in the tab that was empty; an assistant's leaves it empty again.
+    private func aFailedFileLeavesNoTabBesideIt<Host: ViewerTabHosting>(_ host: Host, good: URL, bad: URL) async {
+        await host.openFile(url: good)
+        host.newTab()
+        let empty = host.tabs[host.activeTabIndex]
+
+        let told = await host.openFileDiscardingFailure(url: bad)
+        XCTAssertNotNil(told)
+        XCTAssertEqual(host.tabs.count, 2)
+        XCTAssertTrue(empty.isBlank, "empty, as the person left it")
+        XCTAssertNil(empty.document.state.problem)
+        XCTAssertTrue(host.tabs[host.activeTabIndex] === empty)
+
+        host.activeTabIndex = 0
+        _ = await host.openFileDiscardingFailure(url: bad)
+        XCTAssertEqual(host.activeTabIndex, 0, "back to the file they were on")
+        XCTAssertTrue(empty.isBlank)
+
+        await host.openFile(url: bad)
+        XCTAssertEqual(host.tabPaths, [good.path, bad.path])
+        XCTAssertNotNil(empty.document.state.problem, "the person's own: why, with Retry")
+
+        host.newTab()
+        let next = host.tabs[host.activeTabIndex]
+        XCTAssertFalse(next === empty, "a tab that failed is not an empty one")
+    }
+
+    func testAFailedFileLeavesNoTabBesideIt() async throws {
+        let image = try FITSTestFixtures.writeImage(), cube = try FITSTestFixtures.writeCube(), bad = try FITSTestFixtures.writeNonFITSFile()
+        defer { for url in [image, cube, bad] { try? FileManager.default.removeItem(at: url) } }
+        await aFailedFileLeavesNoTabBesideIt(FITSTabHostModel(), good: image, bad: bad)
+        await aFailedFileLeavesNoTabBesideIt(CubeTabHostModel(), good: cube, bad: bad)
+    }
+
+    /// Emptied, a FITS tab holds nothing of its file.
+    func testAnEmptiedImageTabHoldsNothing() async throws {
+        let url = try FITSTestFixtures.writeImage()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let tab = FITSTabHostModel().addTab()
+        await tab.open(url: url)
+        tab.close()
+        XCTAssertTrue(tab.isBlank)
+        XCTAssertTrue(tab.pixels.isEmpty)
+        XCTAssertNil(tab.renderedImage)
+        XCTAssertNil(tab.file)
+        XCTAssertEqual(tab.document.state, .empty)
+        await tab.open(url: url)
+        XCTAssertTrue(tab.isLoaded, "and opens again")
+    }
+
     /// Several dropped, or chosen at once: each has its tab, one open already
     /// comes to the front, and one that will not open stops nothing.
     func testSeveralFilesOpenEachInATab() async throws {

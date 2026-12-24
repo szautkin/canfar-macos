@@ -148,9 +148,13 @@ final class PortalModelTests: XCTestCase {
         let host = TabHost()
         let empty = TabDocument(nil), other = TabDocument(URL(fileURLWithPath: "/tmp/other.fits"))
         host.tabs = [empty, other]
-        host.whileOpening = { host.activeTabIndex = 1 }
+        // The file opens in the empty tab: the only two there are while it does.
+        empty.whileOpening = {
+            XCTAssertEqual(host.tabs.map(\.fileURL?.lastPathComponent), ["new.fits", "other.fits"])
+            host.activeTabIndex = 1
+        }
         await host.openFile(url: URL(fileURLWithPath: "/tmp/new.fits"))
-        XCTAssertEqual(host.tabs.count, 2, "the empty tab goes")
+        XCTAssertEqual(host.tabs.count, 2)
         XCTAssertTrue(host.tabs[host.activeTabIndex] === other)
     }
 }
@@ -168,6 +172,11 @@ private final class TabDocument: ViewerDocument {
         document.send(.begin)
         whileOpening()
         document.send(.opened)
+    }
+
+    func close() {
+        fileURL = nil
+        document.send(.close)
     }
 }
 

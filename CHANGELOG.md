@@ -37,7 +37,7 @@ again (plans 96 and 97). iPhone and iPad stay at 1.4.3: their fixes come with th
 - **Asked first:** Delete in the Research list, and Clear of recent searches, of saved queries and of the
   batch jobs' history.
 - Research's buttons go on to another line in a narrow window, at full size, instead of shrinking to icons.
-- **Open** in the FITS Viewer opens a tab. It replaced the image in the tab in front. It and the Cube Viewer's
+- **Open** in the FITS Viewer opens a tab, or fills the empty one. It replaced the image in the tab in front. It and the Cube Viewer's
   take several files at once.
 - A file closed goes back to the one you looked at before, not to its neighbour.
 - Saved queries are kept until you delete them. The 21st used to remove the oldest.
@@ -61,6 +61,7 @@ again (plans 96 and 97). iPhone and iPad stay at 1.4.3: their fixes come with th
 - Files dragged onto the FITS Viewer did not open, though it said they would. The Cube Viewer took only the
   first of several.
 - The Cube Viewer's keys (← → Space V R) needed a click on the cube first.
+- An empty tab, "Untitled", stood beside a file for as long as it loaded, and stayed when the file did not open.
 - In a project in a narrow window, the side pane changed its width as the first source opened.
 - **North Up** puts north up, on linked tabs too. The blink overlay is aligned to the image under it. Readouts,
   the crosshair and Go To were half a pixel off. The pixel scale of a rotated image was wrong.

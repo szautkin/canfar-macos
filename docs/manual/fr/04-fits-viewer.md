@@ -35,8 +35,8 @@ Un fichier à trois axes, comme un cube spectral, demande d’abord : **Ouvrir c
 ### Onglets
 
 Chaque fichier s’ouvre dans son propre onglet ; un fichier déjà ouvert revient au premier plan. ⌘T ouvre
-un onglet vide. ⌘W, ou le × d’un onglet, le ferme, et le fichier que vous regardiez avant revient. ⌃⇥ et
-⌃⇧⇥ passent au fichier suivant et au précédent.
+un onglet vide, où s’ouvre le fichier suivant. ⌘W, ou le × d’un onglet, le ferme, et le fichier que vous
+regardiez avant revient. ⌃⇥ et ⌃⇧⇥ passent au fichier suivant et au précédent.
 
 Un onglet indique quand son fichier s’ouvre encore, ou ne s’est pas ouvert. Deux fichiers de même nom
 montrent aussi leur dossier. Quand les onglets ne tiennent pas tous, la barre garde en vue celui du premier

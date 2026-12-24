@@ -38,7 +38,8 @@ extension AppState {
     /// What the window shows and Settings say now.
     var surface: AppSurface {
         AppSurface(mode: currentMode,
-                   tabs: [.fits: fitsTabHost.tabs.map(\.id), .cube: cubeTabHost.tabs.map(\.id)],
+                   tabs: [.fits: fitsTabHost.tabs.map { $0.isBlank ? nil : $0.id },
+                          .cube: cubeTabHost.tabs.map { $0.isBlank ? nil : $0.id }],
                    online: networkPath.connectivity == .unknown ? nil : networkPath.connectivity == .satisfied,
                    interface: "\(networkPath.interface)",
                    // Kind by kind, in one order: a dictionary's own words differ between equal ones.

@@ -216,6 +216,17 @@ final class FITSViewerModel: Identifiable {
         }
     }
 
+    /// Empties the tab: no file, no image.
+    func close() {
+        loadCount += 1
+        forgetLastFile()
+        (file, fileURL, table) = (nil, nil, nil)
+        selectedHDUIndex = 0
+        pixels = []
+        renderedImage = nil
+        document.send(.close)
+    }
+
     func selectHDU(_ index: Int) async {
         // While a file is opening, `file` is still the one it replaces.
         guard !document.state.isOpening, let file, file.hdus.indices.contains(index),

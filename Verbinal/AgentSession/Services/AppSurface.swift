@@ -11,8 +11,9 @@ import Foundation
 /// then; `moves` says what changed since the last.
 struct AppSurface: Equatable {
     var mode: AppMode
-    /// Each viewer's tabs, in order, by id.
-    var tabs: [AppHappening.Viewer: [UUID]]
+    /// Each viewer's tabs, in order, by id; nil for an empty one, which is
+    /// told as opened once a file opens in it.
+    var tabs: [AppHappening.Viewer: [UUID?]]
     /// Nil: not known yet.
     var online: Bool?
     var interface: String
@@ -27,8 +28,8 @@ struct AppSurface: Equatable {
         if mode != before.mode { told.append(.screenChanged(mode: mode)) }
         for viewer in AppHappening.Viewer.allCases {
             let was = before.tabs[viewer] ?? [], now = tabs[viewer] ?? []
-            for tab in was where !now.contains(tab) { told.append(.viewerClosed(viewer, tab: tab)) }
-            for (index, tab) in now.enumerated() where !was.contains(tab) {
+            for case let tab? in was where !now.contains(tab) { told.append(.viewerClosed(viewer, tab: tab)) }
+            for case let (index, tab?) in now.enumerated() where !was.contains(tab) {
                 told.append(.viewerOpened(viewer, tab: tab, index: index))
             }
         }

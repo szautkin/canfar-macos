@@ -36,7 +36,8 @@ files in apps?... DRY and Orthogonality to follow?... like focus on active tab?.
 - **T2.** Closing the one in front shows the file used last before it.
 - **T3.** The tab in front is always in sight, and said to be selected.
 - **T4.** Every way of opening a file gives it its own tab: Open, a drop, a recent file, Research, Storage, an
-  assistant. A file open already comes to the front instead.
+  assistant. A file open already comes to the front instead. An empty tab takes the next file: it never stands
+  beside one loading (the person, 2026-12-24, on the first build with this plan).
 - **T5.** ⌘W closes the file in front, in every viewer; with none open, the window. It acts on the window in
   front: over Settings or a dialog it never closes a tab behind it.
 - **T6.** Spec Viewer keeps its list (spectra, images and photometry are grouped there), with the same

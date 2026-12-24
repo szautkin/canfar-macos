@@ -47,6 +47,14 @@ final class AppSourcesTests: XCTestCase {
         XCTAssertEqual(moved.moves(from: first), [], "tabs reordered open and close nothing")
         moved.interface = "wired"
         XCTAssertEqual(moved.moves(from: first), [.networkChanged(online: true, interface: "wired")])
+        // An empty tab is no news; a file opened in it is, at its place in the row.
+        var empty = first
+        empty.tabs = [.fits: [a, nil, b], .cube: [nil]]
+        XCTAssertEqual(empty.moves(from: first), [])
+        var filled = empty
+        filled.tabs = [.fits: [a, c, b], .cube: [nil]]
+        XCTAssertEqual(filled.moves(from: empty), [.viewerOpened(.fits, tab: c, index: 1)])
+        XCTAssertEqual(empty.moves(from: filled), [.viewerClosed(.fits, tab: c)])
     }
 
     /// A round's end, as assistants are told it: its time, and its line when it has one (plan 97 tier 2).
