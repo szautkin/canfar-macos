@@ -52,7 +52,7 @@ public enum FITSRenderEngine {
             applyStretchInPlace(data, count: count, mode: params.stretch)
 
             // Step 3: Apply the colormap, bottom row first
-            bitmap.withUnsafeMutableBytes { out in
+            bitmap.withUnsafeMutableBytes { (out: UnsafeMutableRawBufferPointer) in
                 for y in 0..<height {
                     let srcRow = height - 1 - y
                     for x in 0..<width {
