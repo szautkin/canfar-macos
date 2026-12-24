@@ -49,6 +49,8 @@ Packages/
 
 # Archives
 *.ipa
+# Generated from project.yml. Its shared schemes and Package.resolved are kept all the same
+# (added with git add -f): Xcode Cloud needs them.
 *.xcodeproj
 dev_info
 *.profraw

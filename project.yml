@@ -49,9 +49,9 @@ packages:
     path: shared/VerbinalKit
   GRDB:
     url: https://github.com/groue/GRDB.swift
-    # Pinned exactly — .xcodeproj/Package.resolved are gitignored, so this is the
-    # only tracked record of the version. GRDB links the OS system libsqlite3, so
-    # the on-disk SQLite file stays a standard, portable artifact.
+    # Pinned exactly. The project's Package.resolved says the same, for Xcode Cloud,
+    # which resolves nothing itself: change both together. GRDB links the OS system
+    # libsqlite3, so the on-disk SQLite file stays a standard, portable artifact.
     exactVersion: "7.11.0"
 targets:
   Verbinal:
@@ -116,7 +116,7 @@ targets:
           - $(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)
         script: |
           commit=$(git -C "$SRCROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)
-          if [ "$commit" != unknown ] && ! git -C "$SRCROOT" diff --quiet HEAD -- 2>/dev/null; then commit="$commit+"; fi
+          if [ "$commit" != unknown ] && ! git -C "$SRCROOT" diff --quiet HEAD -- . ':(exclude)Verbinal.xcodeproj' 2>/dev/null; then commit="$commit+"; fi
           plist="$TARGET_BUILD_DIR/$INFOPLIST_PATH"
           /usr/libexec/PlistBuddy -c "Set :VerbinalBuildCommit $commit" "$plist" 2>/dev/null \
             || /usr/libexec/PlistBuddy -c "Add :VerbinalBuildCommit string $commit" "$plist"
