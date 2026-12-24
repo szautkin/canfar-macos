@@ -25,47 +25,47 @@ final class FITSBlinkLifecycleTests: XCTestCase {
 
     func testTickIsNoOpWhenNotBlinking() {
         let host = FITSTabHostModel()
-        host.blink = .off
-        host.blinkOpacity = 0.3
-        host.tickBlink()
-        XCTAssertEqual(host.blinkOpacity, 0.3, "tick must not mutate opacity when not blinking")
+        host.blink.state = .off
+        host.blink.opacity = 0.3
+        host.blink.tick()
+        XCTAssertEqual(host.blink.opacity, 0.3, "tick must not mutate opacity when not blinking")
     }
 
     func testTickIsNoOpWhenPaused() {
         let host = FITSTabHostModel()
-        host.blink = .paused
-        host.blinkOpacity = 0.3
-        host.tickBlink()
-        XCTAssertEqual(host.blinkOpacity, 0.3, "tick must not mutate opacity while paused")
+        host.blink.state = .paused
+        host.blink.opacity = 0.3
+        host.blink.tick()
+        XCTAssertEqual(host.blink.opacity, 0.3, "tick must not mutate opacity while paused")
     }
 
     func testTickStepSize() {
         let host = FITSTabHostModel()
-        host.blinkInterval = 1.0           // step = 0.05 / max(1.0, 0.1) = 0.05
-        host.blink = .running
-        host.blinkOpacity = 0
+        host.blink.interval = 1.0           // step = 0.05 / max(1.0, 0.1) = 0.05
+        host.blink.state = .running
+        host.blink.opacity = 0
         // blinkFadeDirection defaults to +1 at construction, so the first
         // tick adds one step.
-        host.tickBlink()
-        XCTAssertEqual(host.blinkOpacity, 0.05, accuracy: 1e-9)
+        host.blink.tick()
+        XCTAssertEqual(host.blink.opacity, 0.05, accuracy: 1e-9)
     }
 
     func testTickBouncesWithinBounds() {
         let host = FITSTabHostModel()
-        host.blinkInterval = 1.0           // 20 ticks per transition
-        host.blink = .running
-        host.blinkOpacity = 0
+        host.blink.interval = 1.0           // 20 ticks per transition
+        host.blink.state = .running
+        host.blink.opacity = 0
 
         var hitTop = false
         var cameBackDown = false
-        var previous = host.blinkOpacity
+        var previous = host.blink.opacity
         for _ in 0..<60 {                  // 3 transitions worth
-            host.tickBlink()
-            XCTAssertGreaterThanOrEqual(host.blinkOpacity, 0.0)
-            XCTAssertLessThanOrEqual(host.blinkOpacity, 1.0)
-            if host.blinkOpacity >= 1.0 { hitTop = true }
-            if hitTop && host.blinkOpacity < previous { cameBackDown = true }
-            previous = host.blinkOpacity
+            host.blink.tick()
+            XCTAssertGreaterThanOrEqual(host.blink.opacity, 0.0)
+            XCTAssertLessThanOrEqual(host.blink.opacity, 1.0)
+            if host.blink.opacity >= 1.0 { hitTop = true }
+            if hitTop && host.blink.opacity < previous { cameBackDown = true }
+            previous = host.blink.opacity
         }
         XCTAssertTrue(hitTop, "opacity should reach the top of the range")
         XCTAssertTrue(cameBackDown, "opacity should reverse and fade back down")
@@ -92,47 +92,46 @@ final class FITSBlinkLifecycleTests: XCTestCase {
         let (host, tabA) = alignedPair()
         tabA.viewport.zoom = 1.25
         host.startBlink(tabA: 0, tabB: 1)
-        XCTAssertTrue(host.isBlinking)
-        XCTAssertNotNil(host.blinkTransform)
+        XCTAssertTrue(host.blink.isOn)
+        XCTAssertNotNil(host.blink.transform)
         XCTAssertNotEqual(tabA.viewport.zoom, 1.25, "framed on the shared field")
 
-        host.stopBlink()
+        host.blink.stop()
 
-        XCTAssertFalse(host.isBlinking)
-        XCTAssertNil(host.blinkTransform)
+        XCTAssertFalse(host.blink.isOn)
+        XCTAssertNil(host.blink.transform)
         XCTAssertEqual(tabA.viewport.zoom, 1.25)
     }
 
     func testStopBlinkResetsAllState() {
         let host = FITSTabHostModel()
-        host.blink = .paused
-        host.blinkOpacity = 0.7
-        host.blinkOverlayImage = onePixelImage()
+        host.blink.state = .paused
+        host.blink.opacity = 0.7
+        host.blink.overlay = onePixelImage()
 
-        host.stopBlink()
+        host.blink.stop()
 
-        XCTAssertFalse(host.isBlinking)
-        XCTAssertFalse(host.isBlinkPaused)
-        XCTAssertEqual(host.blinkOpacity, 0)
-        XCTAssertNil(host.blinkOverlayImage)
-        XCTAssertNil(host.blinkTransform)
+        XCTAssertFalse(host.blink.isOn)
+        XCTAssertFalse(host.blink.isPaused)
+        XCTAssertEqual(host.blink.opacity, 0)
+        XCTAssertNil(host.blink.overlay)
+        XCTAssertNil(host.blink.transform)
 
         // A subsequent tick must not revive opacity.
-        host.tickBlink()
-        XCTAssertEqual(host.blinkOpacity, 0, "tick after stop must be a no-op")
+        host.blink.tick()
+        XCTAssertEqual(host.blink.opacity, 0, "tick after stop must be a no-op")
     }
 
     func testCloseTabStopsBlinkWhenParticipant() {
         let host = FITSTabHostModel()
         _ = host.addTab()
         _ = host.addTab()
-        host.blink = .running
-        host.blinkTabA = 0
-        host.blinkTabB = 1
+        host.blink.state = .running
+        host.blink.pair = (host.tabs[0], host.tabs[1])
 
         host.closeTab(at: 0)   // closing a blink participant
 
-        XCTAssertFalse(host.isBlinking, "closing a blink tab must stop the blink session")
+        XCTAssertFalse(host.blink.isOn, "closing a blink tab must stop the blink session")
         XCTAssertEqual(host.tabCount, 1)
     }
 
@@ -141,28 +140,27 @@ final class FITSBlinkLifecycleTests: XCTestCase {
         _ = host.addTab() // 0
         _ = host.addTab() // 1
         _ = host.addTab() // 2
-        host.blink = .running
-        host.blinkTabA = 0
-        host.blinkTabB = 1
+        host.blink.state = .running
+        host.blink.pair = (host.tabs[0], host.tabs[1])
 
         host.closeTab(at: 2)   // not part of the blink pair
 
-        XCTAssertTrue(host.isBlinking, "closing an unrelated tab must not stop the blink")
-        host.stopBlink()       // cleanup
+        XCTAssertTrue(host.blink.isOn, "closing an unrelated tab must not stop the blink")
+        host.blink.stop()       // cleanup
     }
 
     /// Plan 38 P1d: off, running, paused — paused never outlives its session.
     func testBlinkIsOneStateAndPauseNeedsASession() {
         let host = FITSTabHostModel()
-        host.toggleBlinkPause()
-        XCTAssertEqual(host.blink, .off, "nothing to pause")
-        host.showBlinkA()
-        XCTAssertEqual(host.blink, .off, "showing A outside a session pauses nothing")
-        host.blink = .running
-        host.toggleBlinkPause()
-        XCTAssertEqual(host.blink, .paused)
-        host.stopBlink()
-        XCTAssertEqual(host.blink, .off)
-        XCTAssertFalse(host.isBlinkPaused, "no pause left over")
+        host.blink.togglePause()
+        XCTAssertEqual(host.blink.state, .off, "nothing to pause")
+        host.blink.showA()
+        XCTAssertEqual(host.blink.state, .off, "showing A outside a session pauses nothing")
+        host.blink.state = .running
+        host.blink.togglePause()
+        XCTAssertEqual(host.blink.state, .paused)
+        host.blink.stop()
+        XCTAssertEqual(host.blink.state, .off)
+        XCTAssertFalse(host.blink.isPaused, "no pause left over")
     }
 }

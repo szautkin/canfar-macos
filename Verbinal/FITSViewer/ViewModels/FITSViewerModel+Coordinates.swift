@@ -141,19 +141,4 @@ extension FITSViewerModel {
         logger.warning("scanPixelRange: degenerate pixel range (uniform or all-NaN data) — falling back to 0...1")
         return (0, 1, true)
     }
-
-    #if os(macOS)
-    func openWithPicker() async {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.data]
-        panel.allowsMultipleSelection = false
-        panel.title = String(localized: "Open FITS File")
-        // Filter in panel message since UTI for FITS doesn't exist natively
-        panel.message = String(localized: "Select a FITS file (.fits, .fit, .fts, .fz, .fits.gz)")
-
-        let response = await UIPresentations.shared.runModal(panel, "Open FITS File")
-        guard response == .OK, let url = panel.url else { return }
-        await open(url: url)
-    }
-    #endif
 }

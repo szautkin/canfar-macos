@@ -5,10 +5,11 @@
 // Copyright (C) 2025-2026 Serhii Zautkin
 
 import Foundation
+import VerbinalKit
 
 /// A document a viewer tab can hold (FITS image, spectral cube).
 @MainActor
-protocol ViewerDocument: AnyObject {
+protocol ViewerDocument: AnyObject, Identifiable {
     /// Noun for the generic failure message ("FITS file", "cube").
     static var documentKind: String { get }
     /// Empty, opening, failed, or open (plan 38): the one place a tab's
@@ -16,11 +17,15 @@ protocol ViewerDocument: AnyObject {
     var document: Machine<DocumentMachine> { get }
     /// The file this tab shows (set when the open starts).
     var fileURL: URL? { get }
+    func open(url: URL) async
 }
 
 extension ViewerDocument {
     /// True once the open produced data the viewer can show.
     var isLoaded: Bool { document.state.isOpen }
+
+    /// An empty tab: nothing was opened in it, nor is being.
+    var isBlank: Bool { fileURL == nil && !document.state.isOpening }
 
     /// Why the last open left no usable document, or nil when it loaded.
     var loadFailure: String? {
@@ -29,42 +34,88 @@ extension ViewerDocument {
     }
 }
 
-/// Multi-document host shared by the FITS and Cube viewers. Conformers
-/// supply the tab primitives; the open/rollback policy lives here once.
+/// A viewer that keeps its files in tabs, the FITS and the Cube Viewer:
+/// how a file is opened and closed, once for both (plan 99). Which tab is
+/// in front, and which comes back when it closes, is `OpenDocuments`'s; a
+/// host does what is its own when `documents` changes.
 @MainActor
-protocol ViewerTabHosting: AnyObject {
-    associatedtype Document: ViewerDocument
-    var tabs: [Document] { get }
-    var activeTabIndex: Int { get set }
-    /// Opens `url` in a new, focused tab and waits for the load.
+protocol ViewerTabHosting: DocumentRow where Document: ViewerDocument {
+    /// An empty document that tells this host what it needs to hear.
+    func makeDocument() -> Document
+    /// Opens `url` in a new tab, in front, and waits for the load.
     func openNewTab(url: URL) async -> Document
-    func closeTab(at index: Int)
+    /// Whether there are tabs to show.
+    var showsTabs: Bool { get }
 }
 
 extension ViewerTabHosting {
+    var showsTabs: Bool { !tabs.isEmpty }
+
+    // MARK: - Tabs
+
+    @discardableResult
+    func addTab() -> Document {
+        let tab = makeDocument()
+        documents.add(tab)
+        return tab
+    }
+
+    /// New Tab: the empty tab there is already, else another.
+    func newTab() {
+        if let blank = tabs.first(where: \.isBlank) { show(blank) } else { addTab() }
+    }
+
+    func show(_ tab: Document) { documents.show(tab.id) }
+
+    func closeTab(_ tab: Document) { documents.close(tab.id) }
+
+    func closeTab(at index: Int) {
+        guard tabs.indices.contains(index) else { return }
+        closeTab(tabs[index])
+    }
+
+    func closeActiveTab() {
+        if let front = documents.front { closeTab(front) }
+    }
+
+    /// One path per tab, index-aligned with `activeTabIndex` (a tab whose
+    /// load failed still has its path; a tab never opened has "").
+    var tabPaths: [String] { tabs.map { $0.fileURL?.path ?? "" } }
+
+    // MARK: - Opening
+
+    /// The UI keeps a failed tab, so its error and Retry stay in sight;
+    /// assistants use `openFileDiscardingFailure(url:)`. Callers go through
+    /// `openFile(url:)`, which reuses a tab already showing the file.
+    @discardableResult
+    func openNewTab(url: URL) async -> Document {
+        let tab = addTab()
+        await tab.open(url: url)
+        return tab
+    }
+
     /// Opens `url` — unless a tab already shows it, loaded or still
     /// loading: that tab is focused (and awaited) instead of a duplicate
     /// being added. A tab whose open failed does not count; the file is
-    /// opened afresh. Once it has loaded, the empty tab a viewer keeps
-    /// while nothing is open goes: it was a ghost beside the cube (QA N6).
+    /// opened afresh. Once it has loaded, the empty tabs that were there go:
+    /// one was a ghost beside the cube (QA N6).
     @discardableResult
     func openFile(url: URL) async -> Document {
         guard let existing = tab(showing: url) else {
+            let blank = tabs.filter(\.isBlank)
             let opened = await openNewTab(url: url)
-            if opened.isLoaded { closeEmptyTabs(besides: opened) }
+            if opened.isLoaded {
+                for tab in blank where tab.isBlank { closeTab(tab) }
+            }
             return opened
         }
-        if let index = tabs.firstIndex(where: { $0 === existing }) { activeTabIndex = index }
+        show(existing)
         // Waits on the state, not a poll; a second at a time, so a cancel lands.
         while existing.document.state.isOpening, !Task.isCancelled {
             _ = await existing.document.until({ !$0.isOpening }, timeout: .seconds(1))
         }
         return existing
     }
-
-    /// One path per tab, index-aligned with `activeTabIndex` (a tab whose
-    /// load failed still has its path; a tab never opened has "").
-    var tabPaths: [String] { tabs.map { $0.fileURL?.path ?? "" } }
 
     /// The tab showing `url`, when it loaded or is loading.
     func tab(showing url: URL) -> Document? {
@@ -75,48 +126,17 @@ extension ViewerTabHosting {
         }
     }
 
-    /// Closes the tabs nothing was ever opened in. The tab in front stays in
-    /// front — the person may have chosen another while `kept` loaded.
-    private func closeEmptyTabs(besides kept: Document) {
-        let front = focusedTab
-        for tab in tabs where tab !== kept && tab.fileURL == nil && !tab.document.state.isOpening {
-            closeTab(tab)
-        }
-        if let index = tabs.firstIndex(where: { $0 === front }) ?? tabs.firstIndex(where: { $0 === kept }) {
-            activeTabIndex = index
-        }
-    }
-
-    func closeTab(_ tab: Document) {
-        guard let index = tabs.firstIndex(where: { $0 === tab }) else { return }
-        closeTab(at: index)
-    }
-
     /// Agent path: like ``openFile(url:)``, but a failed load is rolled
-    /// back — the new tab is discarded and focus returns to the tab that
-    /// had it — so a dead document never stays active. The UI calls
-    /// ``openFile(url:)`` directly and keeps the failed tab for its error
-    /// and Retry.
+    /// back: its tab goes, and the tab used before it is in front again —
+    /// so a dead document never stays active.
     /// - Returns: the failure reason, or `nil` when the document loaded.
     func openFileDiscardingFailure(url: URL) async -> String? {
-        let previous = focusedTab
-        let existing = self.tab(showing: url)
+        let existing = tab(showing: url)
         let tab = await openFile(url: url)
         guard let failure = tab.loadFailure else { return nil }
         // A tab that was already there is the person's, and one still opening
         // (the wait was cancelled) has not failed: neither is closed.
-        if tab === existing || tab.document.state.isOpening { return failure }
-        // Only hand focus back if nobody moved it while the load ran.
-        let stillFocused = focusedTab === tab
-        closeTab(tab)
-        if stillFocused, let previous,
-           let index = tabs.firstIndex(where: { $0 === previous }) {
-            activeTabIndex = index
-        }
+        if tab !== existing, !tab.document.state.isOpening { closeTab(tab) }
         return failure
-    }
-
-    private var focusedTab: Document? {
-        tabs.indices.contains(activeTabIndex) ? tabs[activeTabIndex] : nil
     }
 }

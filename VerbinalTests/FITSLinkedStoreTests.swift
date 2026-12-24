@@ -403,9 +403,9 @@ final class FITSLinkedStoreTests: XCTestCase {
         host.linkedState.sharedCrosshair = WorldPosition(ra: 180.0, dec: 45.0)
 
         host.startBlink(tabA: 0, tabB: 1)
-        defer { host.stopBlink() }
+        defer { host.blink.stop() }
 
-        XCTAssertTrue(host.isBlinking)
+        XCTAssertTrue(host.blink.isOn)
         XCTAssertEqual(host.activeTabIndex, 0)
         XCTAssertNil(tabB.crosshairPixel)
     }

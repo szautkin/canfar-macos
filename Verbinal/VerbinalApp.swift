@@ -18,9 +18,14 @@ struct VerbinalApp: App {
     @State private var legal = LegalAgreementService()
 
     #if os(macOS)
+    @State private var frontWindow = FrontWindow()
+
     init() {
         // Settings opens by the main window, not where it last closed (QA 83, 83-H-4).
         SettingsPlacement.forgetSavedFrame()
+        // macOS's window tabs: every main window shows the same screen, and they
+        // would take ⌃⇥ and "tab" from the open files (plan 99).
+        NSWindow.allowsAutomaticWindowTabbing = false
     }
     #endif
 
@@ -47,6 +52,8 @@ struct VerbinalApp: App {
         }
         .defaultSize(width: 1200, height: 800)
         .commands {
+            OpenFilesCommands(appState: appState, frontWindow: frontWindow, isEnabled: legal.hasAcceptedCurrent)
+
             // File → Export All…
             CommandGroup(after: .saveItem) {
                 Divider()

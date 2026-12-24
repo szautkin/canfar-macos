@@ -191,12 +191,12 @@ struct FITSImageView: View {
     @ViewBuilder
     private func blinkOverlay(imgSize: CGSize, canvasSize: CGSize) -> some View {
         if let host = tabHost,
-           host.isBlinking,
+           host.blink.isOn,
            // On image A alone: on another tab there is nothing of B's to compare.
-           host.tabs.indices.contains(host.blinkTabA), host.tabs[host.blinkTabA] === model,
-           let overlayImage = host.blinkOverlayImage
+           host.blink.pair?.a === model,
+           let overlayImage = host.blink.overlay
         {
-            if let transform = host.blinkTransform {
+            if let transform = host.blink.transform {
                 // WCS-aligned overlay using the computed BlinkTransform.
                 Image(decorative: overlayImage, scale: 1)
                     .resizable()
@@ -217,7 +217,7 @@ struct FITSImageView: View {
                         x: canvasSize.width / 2 + transform.translateX,
                         y: canvasSize.height / 2 + transform.translateY
                     )
-                    .opacity(host.blinkOpacity)
+                    .opacity(host.blink.opacity)
                     .allowsHitTesting(false)
             } else {
                 // No WCS: unaligned overlay tracks image A's current zoom/pan.
@@ -236,7 +236,7 @@ struct FITSImageView: View {
                         x: canvasSize.width / 2 + model.viewport.panX,
                         y: canvasSize.height / 2 + model.viewport.panY
                     )
-                    .opacity(host.blinkOpacity)
+                    .opacity(host.blink.opacity)
                     .allowsHitTesting(false)
             }
         }

@@ -23,7 +23,11 @@ final class UIWindowPlaces {
     func set(_ place: PointableID.Window, for window: NSWindow) {
         places = places.filter { $0.value.window.window != nil }
         places[ObjectIdentifier(window)] = (WeakWindow(window: window), place)
+        NotificationCenter.default.post(name: Self.didPlace, object: window)
     }
+
+    /// A window has said which it is; it may have the keys already.
+    static let didPlace = Notification.Name("com.codebg.Verbinal.windowDidSayItsPlace")
 
     /// The windows showing at a place.
     func windows(_ place: PointableID.Window) -> [NSWindow] {

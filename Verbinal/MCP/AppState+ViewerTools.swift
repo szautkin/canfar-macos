@@ -79,7 +79,8 @@ extension AppState {
         host.tabs.enumerated().map { index, tab in
             .init(index: index, path: tab.fileURL?.path ?? "",
                   identity: tab.fileURL.flatMap { FileOrigins.shared.sharedIdentity(of: $0) },
-                  isActive: index == host.activeTabIndex)
+                  isActive: index == host.activeTabIndex,
+                  state: tab.document.state.stateName, problem: tab.document.state.problem?.message)
         }
     }
 

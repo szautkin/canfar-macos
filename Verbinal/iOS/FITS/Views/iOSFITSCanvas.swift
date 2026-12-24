@@ -105,8 +105,8 @@ struct iOSFITSCanvas: View {
     /// Mac's blink overlay, drawn the same way).
     @ViewBuilder
     private func blinkOverlay(size: CGSize, canvas: CGSize) -> some View {
-        if host.isBlinking, let overlay = host.blinkOverlayImage {
-            if let transform = host.blinkTransform {
+        if host.blink.isOn, let overlay = host.blink.overlay {
+            if let transform = host.blink.transform {
                 Image(decorative: overlay, scale: 1)
                     .resizable()
                     .interpolation(model.viewport.zoom >= 2 ? .none : .medium)
@@ -115,7 +115,7 @@ struct iOSFITSCanvas: View {
                     .rotationEffect(.radians(transform.rotation))
                     .scaleEffect(x: abs(transform.scaleX), y: transform.scaleY, anchor: .center)
                     .position(x: canvas.width / 2 + transform.translateX, y: canvas.height / 2 + transform.translateY)
-                    .opacity(host.blinkOpacity)
+                    .opacity(host.blink.opacity)
                     .allowsHitTesting(false)
             } else {
                 Image(decorative: overlay, scale: 1)
@@ -125,7 +125,7 @@ struct iOSFITSCanvas: View {
                     .scaleEffect(x: model.viewport.flipX ? -1 : 1, y: 1)
                     .rotationEffect(.radians(model.viewport.rotation))
                     .position(x: canvas.width / 2 + model.viewport.panX, y: canvas.height / 2 + model.viewport.panY)
-                    .opacity(host.blinkOpacity)
+                    .opacity(host.blink.opacity)
                     .allowsHitTesting(false)
             }
         }

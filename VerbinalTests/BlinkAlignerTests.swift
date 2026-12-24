@@ -258,9 +258,9 @@ final class BlinkAlignerTests: XCTestCase {
         _ = host.addTab()
         _ = host.addTab()
         host.startBlink(tabA: 0, tabB: 1)
-        XCTAssertTrue(host.isBlinking)
-        XCTAssertFalse(host.isBlinkPaused)
-        host.stopBlink()
+        XCTAssertTrue(host.blink.isOn)
+        XCTAssertFalse(host.blink.isPaused)
+        host.blink.stop()
     }
 
     @MainActor
@@ -272,7 +272,7 @@ final class BlinkAlignerTests: XCTestCase {
         host.startBlink(tabA: 0, tabB: 1)
         // Active tab should stay on A (0), not switch
         XCTAssertEqual(host.activeTabIndex, 0)
-        host.stopBlink()
+        host.blink.stop()
     }
 
     @MainActor
@@ -281,12 +281,12 @@ final class BlinkAlignerTests: XCTestCase {
         _ = host.addTab()
         _ = host.addTab()
         host.startBlink(tabA: 0, tabB: 1)
-        host.stopBlink()
-        XCTAssertFalse(host.isBlinking)
-        XCTAssertFalse(host.isBlinkPaused)
-        XCTAssertNil(host.blinkOverlayImage)
-        XCTAssertNil(host.blinkTransform)
-        XCTAssertEqual(host.blinkOpacity, 0)
+        host.blink.stop()
+        XCTAssertFalse(host.blink.isOn)
+        XCTAssertFalse(host.blink.isPaused)
+        XCTAssertNil(host.blink.overlay)
+        XCTAssertNil(host.blink.transform)
+        XCTAssertEqual(host.blink.opacity, 0)
     }
 
     @MainActor
@@ -295,10 +295,10 @@ final class BlinkAlignerTests: XCTestCase {
         _ = host.addTab()
         _ = host.addTab()
         host.startBlink(tabA: 0, tabB: 1)
-        host.showBlinkA()
-        XCTAssertEqual(host.blinkOpacity, 0)
-        XCTAssertTrue(host.isBlinkPaused)
-        host.stopBlink()
+        host.blink.showA()
+        XCTAssertEqual(host.blink.opacity, 0)
+        XCTAssertTrue(host.blink.isPaused)
+        host.blink.stop()
     }
 
     @MainActor
@@ -307,10 +307,10 @@ final class BlinkAlignerTests: XCTestCase {
         _ = host.addTab()
         _ = host.addTab()
         host.startBlink(tabA: 0, tabB: 1)
-        host.showBlinkB()
-        XCTAssertEqual(host.blinkOpacity, 1)
-        XCTAssertTrue(host.isBlinkPaused)
-        host.stopBlink()
+        host.blink.showB()
+        XCTAssertEqual(host.blink.opacity, 1)
+        XCTAssertTrue(host.blink.isPaused)
+        host.blink.stop()
     }
 
     @MainActor
@@ -318,7 +318,7 @@ final class BlinkAlignerTests: XCTestCase {
         let host = FITSTabHostModel()
         _ = host.addTab()
         host.startBlink(tabA: 0, tabB: 99)  // tabB out of range
-        XCTAssertFalse(host.isBlinking)
+        XCTAssertFalse(host.blink.isOn)
     }
 
     @MainActor
@@ -327,7 +327,7 @@ final class BlinkAlignerTests: XCTestCase {
         _ = host.addTab()
         _ = host.addTab()
         host.startBlink(tabA: 0, tabB: 0)  // same tab
-        XCTAssertFalse(host.isBlinking)
+        XCTAssertFalse(host.blink.isOn)
     }
 
     @MainActor
@@ -336,8 +336,8 @@ final class BlinkAlignerTests: XCTestCase {
         _ = host.addTab()
         _ = host.addTab()
         host.startBlink(tabA: 0, tabB: 1)
-        XCTAssertTrue(host.isBlinking)
+        XCTAssertTrue(host.blink.isOn)
         host.closeTab(at: 1)
-        XCTAssertFalse(host.isBlinking, "Closing a blink tab should stop blink")
+        XCTAssertFalse(host.blink.isOn, "Closing a blink tab should stop blink")
     }
 }

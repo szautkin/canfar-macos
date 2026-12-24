@@ -11,6 +11,7 @@ import SwiftUI
 struct CubeViewerView: View {
     @Bindable var model: CubeViewerModel
     @Environment(AppState.self) private var appState
+    @FocusState private var hasKeys: Bool
 
     private var marks: MarkEditor { appState.cubeMarkEditor }
 
@@ -61,7 +62,11 @@ struct CubeViewerView: View {
                 .frame(minWidth: 240, idealWidth: 270, maxWidth: 340)
         }
         .focusable()
+        .focused($hasKeys)
         .focusEffectDisabled()
+        // Opened, or gone to from another tab, the cube takes its keys: no
+        // click on it first (plan 99).
+        .onAppear { hasKeys = true }
         .onKeyPress { press in handleKey(press) }
     }
 

@@ -149,6 +149,8 @@ targets:
           - "CubeViewer/Views/**"
           - "Storage/Views/**"
           - "RemoteCompute/Views/**"
+          # The Mac's tab bar, menu items and file panel; iOS lists its open files in its title menu.
+          - "OpenFiles/**"
           # Verbinal's data in VOSpace (plan 34 V): over the Storage client.
           - "StorageSync/**"
           - "MCP/**"

@@ -33,9 +33,12 @@ final class SpecViewerModel {
     var selectedID: SpecSource.ID? {
         didSet {
             guard selectedID != oldValue else { return }
+            if let selectedID { used.use(selectedID) }
             showAfresh()
         }
     }
+    /// What was shown before what is: closing one brings the last back (plan 99).
+    @ObservationIgnored private var used = RecentlyUsed<SpecSource.ID>()
     /// Another spectrum is shown: what was in view of the last one is let go.
     /// Told once, not once a field.
     private func showAfresh() {
@@ -372,8 +375,9 @@ final class SpecViewerModel {
         sources.removeAll { $0.id == sourceID }
         images.removeAll { $0.id == sourceID }
         photometry.removeAll { $0.id == sourceID }
+        used.forget(sourceID)
         if selectedID == sourceID {
-            selectedID = sources.last?.id ?? images.last?.id ?? photometry.last?.id
+            selectedID = used.latest ?? sources.last?.id ?? images.last?.id ?? photometry.last?.id
         } else if selected?.id != shownBefore {
             showAfresh()
         }

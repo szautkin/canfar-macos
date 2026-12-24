@@ -61,11 +61,7 @@ struct SpecViewerRootView<SourceAction: View>: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .top) { SpecProblemBanner(model: model) }
-        .dropDestination(for: URL.self) { urls, _ in
-            guard !urls.isEmpty else { return false }
-            Task { for url in urls { await model.open(url) } }
-            return true
-        }
+        .opensDroppedFiles { for url in $0 { await model.open(url) } }
         .environment(\.controlIDPrefix, Self.idPrefix)
     }
 

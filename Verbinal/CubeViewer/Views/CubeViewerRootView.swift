@@ -21,7 +21,7 @@ struct CubeViewerRootView: View {
     var body: some View {
         VStack(spacing: 0) {
             if tabHost.showsTabs {
-                cubeTabs
+                ViewerTabBar(host: tabHost)
             }
             Group {
                 switch model.document.state {
@@ -35,11 +35,7 @@ struct CubeViewerRootView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .top) { errorBanner }
         .overlay(alignment: .bottom) { toastView }
-        .dropDestination(for: URL.self) { urls, _ in
-            guard let url = urls.first else { return false }
-            Task { await tabHost.openFile(url: url) }
-            return true
-        }
+        .opensDroppedFiles { await tabHost.openFiles($0) }
         .uiPresented("Cube Viewer Guide", .sheet, isPresented: Bindable(model).showGuide)
         .sheet(isPresented: Binding(get: { model.showGuide }, set: { model.showGuide = $0 })) {
             CubeGuideView()
@@ -52,45 +48,25 @@ struct CubeViewerRootView: View {
         }
     }
 
-    private var cubeTabs: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 2) {
-                ForEach(Array(tabHost.tabs.enumerated()), id: \.element.id) { index, tab in
-                    HStack(spacing: 3) {
-                        Button(tab.fileName.isEmpty ? String(localized: "Untitled") : tab.fileName) {
-                            tabHost.activeTabIndex = index
-                        }
-                        .buttonStyle(.plain)
-                        Button { tabHost.closeTab(at: index) } label: {
-                            Image(systemName: "xmark").font(.caption2)
-                        }
-                        .accessibilityLabel(Text("Close tab"))
-                        // Which tab, as the FITS Viewer's says (QA 84).
-                        .accessibilityHint(Text("Close \(tab.fileName.isEmpty ? String(localized: "Untitled") : tab.fileName)"))
-                        .buttonStyle(.plain)
-                    }
-                    .font(.caption)
-                    .padding(.horizontal, 7).padding(.vertical, 4)
-                    .background(index == tabHost.activeTabIndex ? Color.accentColor.opacity(0.15) : .clear)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-                }
-            }
-            .padding(.horizontal, 5)
-        }
-        .frame(height: 29)
-        .background(.bar)
-    }
-
     private var emptyState: some View {
         ViewerEmptyState(icon: "cube.transparent", title: "Cube Viewer",
                          message: "Open or drop a FITS spectral cube to explore it as native-resolution slices and a GPU-rendered 3D volume.",
-                         recents: model.recentFiles, recentsTag: "cube.recentlyOpened", openRecent: { model.openRecent($0) }) {
+                         recents: model.recentFiles, recentsTag: "cube.recentlyOpened", openRecent: openRecent) {
             #if os(macOS)
-            Button("Open Cube…") { Task { await model.openWithPicker() } }
+            Button("Open Cube…") { Task { await tabHost.openFiles(FileChoice.cube.ask()) } }
                 .buttonStyle(.borderedProminent)
                 .opens("Open Cube")
             #endif
         }
+    }
+
+    /// A recent cube, in a tab of its own, by its security-scoped bookmark.
+    private func openRecent(_ recent: RecentFile) {
+        guard let url = model.recentFiles.resolve(recent) else {
+            model.toast = String(localized: "“\(recent.name)” is no longer available.")
+            return
+        }
+        Task { await tabHost.openFile(url: url) }
     }
 
     private func loadingView(stage: String, progress: Double?) -> some View {

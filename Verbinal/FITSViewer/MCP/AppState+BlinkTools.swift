@@ -25,7 +25,7 @@ extension AppState {
                     origin: .external(clientID: "start_blink")))
                 return .started(.init(
                     tabA: tabA, tabB: tabB,
-                    alignedWithWCS: host.blinkTransform != nil))
+                    alignedWithWCS: host.blink.transform != nil))
             }
         })
     }
@@ -36,17 +36,17 @@ extension AppState {
             guard let self else { return "App state unavailable" }
             return await MainActor.run {
                 let host = self.fitsTabHost
-                guard host.isBlinking else {
+                guard host.blink.isOn else {
                     return "No blink session is running — call start_blink first"
                 }
-                if let interval = args.intervalSeconds { host.blinkInterval = interval }
+                if let interval = args.intervalSeconds { host.blink.interval = interval }
                 if let show = args.show {
-                    if show == "a" { host.showBlinkA() } else { host.showBlinkB() }
+                    if show == "a" { host.blink.showA() } else { host.blink.showB() }
                 }
                 // Applied after `show` so an explicit paused value wins
                 // over show's implicit pause.
-                if let paused = args.paused, paused != host.isBlinkPaused {
-                    host.toggleBlinkPause()
+                if let paused = args.paused, paused != host.blink.isPaused {
+                    host.blink.togglePause()
                 }
                 activity.append(.live(
                     kind: "set_blink",
@@ -63,8 +63,8 @@ extension AppState {
             guard let self else { return "App state unavailable" }
             return await MainActor.run {
                 let host = self.fitsTabHost
-                guard host.isBlinking else { return "No blink session is running" }
-                host.stopBlink()
+                guard host.blink.isOn else { return "No blink session is running" }
+                host.blink.stop()
                 activity.append(.live(
                     kind: "stop_blink",
                     summary: "Stopped the blink session",
@@ -86,12 +86,12 @@ extension AppState {
                 }
                 switch action {
                 case "stop", "pause", "resume":
-                    guard host.isBlinking else { return .rejected("No blink session is running") }
-                    if let interval = args.intervalSeconds { host.blinkInterval = interval }
+                    guard host.blink.isOn else { return .rejected("No blink session is running") }
+                    if let interval = args.intervalSeconds { host.blink.interval = interval }
                     if action == "stop" {
-                        host.stopBlink()
-                    } else if host.isBlinkPaused != (action == "pause") {
-                        host.toggleBlinkPause()
+                        host.blink.stop()
+                    } else if host.blink.isPaused != (action == "pause") {
+                        host.blink.togglePause()
                     }
                 case "start":
                     let partner = args.partnerTab ?? (host.activeTabIndex == 0 ? 1 : 0)
@@ -102,7 +102,7 @@ extension AppState {
                 }
                 activity.append(.live(kind: "blink_fits_tabs", summary: "Blink: \(action)",
                                       origin: .external(clientID: "blink_fits_tabs")))
-                return .applied(.init(applied: true, isBlinking: host.isBlinking, paused: host.isBlinkPaused, state: host.blink.rawValue))
+                return .applied(.init(applied: true, isBlinking: host.blink.isOn, paused: host.blink.isPaused, state: host.blink.state.rawValue))
             }
         })
     }
@@ -115,9 +115,9 @@ extension AppState {
             return "tab index out of range 0…\(host.tabs.count - 1)"
         }
         guard tabA != tabB else { return "The two tabs to blink must differ" }
-        if let interval { host.blinkInterval = interval }
+        if let interval { host.blink.interval = interval }
         if currentMode != .fitsViewer { navigateTo(.fitsViewer) }
         host.startBlink(tabA: tabA, tabB: tabB)
-        return host.isBlinking ? nil : "Blink failed to start"
+        return host.blink.isOn ? nil : "Blink failed to start"
     }
 }

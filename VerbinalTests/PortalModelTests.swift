@@ -160,28 +160,26 @@ private final class TabDocument: ViewerDocument {
     static var documentKind: String { "file" }
     let document = Machine<DocumentMachine>(.empty)
     var fileURL: URL?
+    var whileOpening: () -> Void = {}
     init(_ url: URL?) { fileURL = url }
+
+    func open(url: URL) async {
+        fileURL = url
+        document.send(.begin)
+        whileOpening()
+        document.send(.opened)
+    }
 }
 
 @MainActor
 private final class TabHost: ViewerTabHosting {
-    var tabs: [TabDocument] = []
-    var activeTabIndex = 0
+    var documents = OpenDocuments<TabDocument>()
     var whileOpening: () -> Void = {}
 
-    func openNewTab(url: URL) async -> TabDocument {
-        let tab = TabDocument(url)
-        tabs.append(tab)
-        activeTabIndex = tabs.count - 1
-        tab.document.send(.begin)
-        whileOpening()
-        tab.document.send(.opened)
+    func makeDocument() -> TabDocument {
+        let tab = TabDocument(nil)
+        tab.whileOpening = whileOpening
         return tab
-    }
-
-    func closeTab(at index: Int) {
-        tabs.remove(at: index)
-        activeTabIndex = min(activeTabIndex, max(tabs.count - 1, 0))
     }
 }
 

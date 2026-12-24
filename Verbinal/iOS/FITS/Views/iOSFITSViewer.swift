@@ -73,7 +73,7 @@ struct iOSFITSViewer: View {
                 .toolbar(chromeHidden ? .hidden : .automatic, for: .tabBar)
                 .statusBarHidden(chromeHidden)
                 // VoiceOver turns Compare on with no finger to lift: it ends with the screen.
-                .onDisappear { host.stopBlink() }
+                .onDisappear { host.blink.stop() }
                 .sheet(isPresented: $showControls) {
                     iOSFITSControls(model: model)
                         .presentationDetents([.fraction(0.45), .large])
@@ -124,12 +124,12 @@ struct iOSFITSViewer: View {
     /// The file name's menu (in the bar's title): the open images, Open…, the file's page.
     @ViewBuilder
     private var titleMenu: some View {
-        ForEach(Array(host.tabs.enumerated()), id: \.element.id) { index, tab in
+        ForEach(host.tabs) { tab in
             Button {
-                host.stopBlink()
-                host.activeTabIndex = index
+                host.blink.stop()
+                host.show(tab)
             } label: {
-                if index == host.activeTabIndex {
+                if tab === host.activeTab {
                     Label(tab.displayName, systemImage: "checkmark")
                 } else {
                     Text(tab.displayName)
@@ -143,7 +143,7 @@ struct iOSFITSViewer: View {
 
     /// Closes the image shown; the last one brings back Open.
     private func close() {
-        host.stopBlink()
+        host.blink.stop()
         host.closeActiveTab()
         if host.tabs.isEmpty { onClosedAll() }
     }
@@ -152,7 +152,7 @@ struct iOSFITSViewer: View {
 
     /// Hold to see the other open image, aligned by WCS (the Mac's blink).
     private var compareButton: some View {
-        Image(systemName: host.isBlinking ? "square.on.square.fill" : "square.on.square")
+        Image(systemName: host.blink.isOn ? "square.on.square.fill" : "square.on.square")
             .font(.title3)
             .frame(width: 48, height: 48)
             .background(.regularMaterial, in: Circle())
@@ -160,12 +160,12 @@ struct iOSFITSViewer: View {
             .padding(.bottom, 60)
             .onLongPressGesture(minimumDuration: 0, maximumDistance: 60) {
             } onPressingChanged: { pressing in
-                pressing ? startCompare() : host.stopBlink()
+                pressing ? startCompare() : host.blink.stop()
             }
-            .sensoryFeedback(.impact(weight: .light), trigger: host.isBlinking)
+            .sensoryFeedback(.impact(weight: .light), trigger: host.blink.isOn)
             .accessibilityLabel(Text("Compare"))
             .accessibilityHint(Text("Hold to see the other open image"))
-            .accessibilityAction { host.isBlinking ? host.stopBlink() : startCompare() }
+            .accessibilityAction { host.blink.isOn ? host.blink.stop() : startCompare() }
     }
 
     private func startCompare() {
@@ -173,7 +173,7 @@ struct iOSFITSViewer: View {
         let other = active == 0 ? 1 : active - 1
         guard other < host.tabs.count else { return }
         host.startBlink(tabA: active, tabB: other)
-        host.showBlinkB()
+        host.blink.showB()
     }
 }
 

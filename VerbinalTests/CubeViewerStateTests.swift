@@ -133,10 +133,10 @@ final class CubeViewerStateTests: XCTestCase {
     func testARefusedBlinkChangesNoInterval() async {
         let state = AppState()
         _ = state.fitsTabHost.addTab()
-        let interval = state.fitsTabHost.blinkInterval
+        let interval = state.fitsTabHost.blink.interval
         for json in [#"{"intervalSeconds":60}"#, #"{"intervalSeconds":3}"#, #"{"intervalSeconds":3,"action":"pause"}"#] {
             assertInvalid(await call(state.makeBlinkFITSTabsTool(), json))
         }
-        XCTAssertEqual(state.fitsTabHost.blinkInterval, interval)
+        XCTAssertEqual(state.fitsTabHost.blink.interval, interval)
     }
 }

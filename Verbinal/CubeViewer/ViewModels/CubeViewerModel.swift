@@ -10,7 +10,6 @@ import os
 import VerbinalKit
 #if os(macOS)
 import AppKit
-import UniformTypeIdentifiers
 #endif
 
 /// Per-cube view model: owns one `CubeModel` (the VerbinalKit actor), drives
@@ -251,31 +250,9 @@ final class CubeViewerModel: Identifiable, PhaseOwner {
         clearProbe()
     }
 
-    /// Re-open a recent cube by resolving its security-scoped bookmark.
-    func openRecent(_ recent: RecentFile) {
-        guard let url = recentFiles.resolve(recent) else {
-            toast = "“\(recent.name)” is no longer available."
-            return
-        }
-        Task { await open(url: url) }
-    }
-
     private func addRecent(_ url: URL) {
         recentFiles.add(url)
     }
-
-    #if os(macOS)
-    func openWithPicker() async {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = false
-        panel.allowedContentTypes = ["fits", "fit", "fts", "gz"].compactMap { UTType(filenameExtension: $0) }  // gz: a .fits.gz (QA 76 V2)
-        panel.message = "Choose a FITS spectral cube"
-        guard await UIPresentations.shared.runModal(panel, "Open Cube") == .OK, let url = panel.url else { return }
-        await open(url: url)
-    }
-    #endif
 
     // MARK: - Channel scrubbing
 

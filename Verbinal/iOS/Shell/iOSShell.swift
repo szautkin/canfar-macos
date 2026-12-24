@@ -157,22 +157,12 @@ struct iOSShell: View {
         }
     }
 
-    /// Shows a local cube in the cube viewer: the tab that has it, the empty
-    /// first tab, or a new one.
+    /// Shows a local cube in the cube viewer: the tab that has it, or a new one.
     private func viewCube(_ url: URL) {
         let host = appState.cubeTabHost
         appState.iOSDashboardTab = .cube
         cubeViewerShown = true
-        if let index = host.tabs.firstIndex(where: { $0.fileURL == url }) {
-            host.activeTabIndex = index
-        } else if let index = host.tabs.firstIndex(where: { !$0.hasData && !$0.document.state.isOpening }) {
-            host.activeTabIndex = index
-            // The tab itself: tabs can close before the task runs.
-            let tab = host.tabs[index]
-            Task { await tab.open(url: url) }
-        } else {
-            Task { _ = await host.openNewTab(url: url) }
-        }
+        Task { await host.openFile(url: url) }
     }
 
     /// Opens `file` in Spec: at once when it is on this device; from storage,
@@ -216,11 +206,7 @@ struct iOSShell: View {
         let host = appState.fitsTabHost
         appState.iOSDashboardTab = .fits
         fitsViewerShown = true
-        if let index = host.tabs.firstIndex(where: { $0.fileURL == url }) {
-            host.activeTabIndex = index
-        } else {
-            Task { _ = await host.openNewTab(url: url) }
-        }
+        Task { await host.openFile(url: url) }
     }
 
     private func rescheduleReminders() {
@@ -458,15 +444,11 @@ extension iOSShell {
         let isGone: (URL?) -> Bool = { url in url.map { gone.contains($0.resolvingSymlinksInPath().path) } ?? false }
 
         let fits = appState.fitsTabHost
-        for index in fits.tabs.indices.reversed() where isGone(fits.tabs[index].fileURL) {
-            fits.closeTab(at: index)
-        }
+        for tab in fits.tabs where isGone(tab.fileURL) { fits.closeTab(tab) }
         if fits.tabs.isEmpty { fitsViewerShown = false }
 
         let cubes = appState.cubeTabHost
-        for index in cubes.tabs.indices.reversed() where isGone(cubes.tabs[index].fileURL) {
-            cubes.closeTab(at: index)
-        }
+        for tab in cubes.tabs where isGone(tab.fileURL) { cubes.closeTab(tab) }
         if !cubes.tabs.contains(where: { $0.hasData || $0.document.state.isOpening }) { cubeViewerShown = false }
 
         for (inspection, place) in [(openedFITS, AppState.iOSDashboardTab.fits), (openedCube, .cube)] {

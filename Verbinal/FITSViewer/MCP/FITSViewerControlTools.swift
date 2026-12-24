@@ -449,12 +449,16 @@ struct ListOpenTabsTool: JSONReadTool {
             /// Where it came from, as get_fits_view's `identity`.
             var identity: String?
             let isActive: Bool
+            /// As the tab shows it: empty, opening, failed or open.
+            let state: String
+            /// Why it failed, as the tab says it.
+            var problem: String?
         }
     }
 
     let definition = AIToolDefinition.withStaticSchema(
         name: "list_open_tabs",
-        description: "List open viewer documents: FITS and Cube Viewer tabs (0-based index, path, `identity` — `vos:<path>` for a file from the person's storage, `caom:` for a Research record's — and active flag), plus active document summaries.",
+        description: "List open viewer documents: FITS and Cube Viewer tabs (0-based index, path, `identity` — `vos:<path>` for a file from the person's storage, `caom:` for a Research record's — active flag, and `state`: `empty`, `opening`, `failed` with its `problem`, or `open`), plus active document summaries.",
         schema: #"""
         {
           "type": "object",

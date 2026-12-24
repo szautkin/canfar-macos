@@ -256,12 +256,12 @@ struct iOSCubeViewer: View {
     /// The file name's menu (in the bar's title): the open cubes, Open…, the file's page.
     @ViewBuilder
     private var titleMenu: some View {
-        ForEach(Array(host.tabs.enumerated()), id: \.element.id) { index, tab in
+        ForEach(host.tabs) { tab in
             if tab.hasData {
                 Button {
-                    host.activeTabIndex = index
+                    host.show(tab)
                 } label: {
-                    if index == host.activeTabIndex { Label(tab.fileName, systemImage: "checkmark") } else { Text(tab.fileName) }
+                    if tab === host.activeTab { Label(tab.fileName, systemImage: "checkmark") } else { Text(tab.fileName) }
                 }
             }
         }
@@ -279,16 +279,10 @@ struct iOSCubeViewer: View {
         momentImage = nil
         momentFailure = nil
         mode = .slice
-        host.closeTab(at: host.activeTabIndex)
-        // A cube still opening keeps its tab.
-        if let index = host.tabs.firstIndex(where: \.hasData)
-            ?? host.tabs.firstIndex(where: { $0.document.state.isOpening }) {
-            host.activeTabIndex = index
-        } else {
-            host.tabs = [CubeViewerModel()]
-            host.activeTabIndex = 0
-            onClosedAll()
-        }
+        host.closeTab(model)
+        // A cube still opening keeps its tab; one that failed is not listed, so it goes too.
+        for tab in host.tabs where !tab.hasData && !tab.document.state.isOpening { host.closeTab(tab) }
+        if !host.showsTabs { onClosedAll() }
     }
 }
 

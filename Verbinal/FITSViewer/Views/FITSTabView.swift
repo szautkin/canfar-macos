@@ -31,45 +31,8 @@ struct FITSTabView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Tab bar
-            if tabHost.tabCount > 0 {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 0) {
-                        ForEach(Array(tabHost.tabs.enumerated()), id: \.element.id) { index, tab in
-                            tabButton(index: index, tab: tab)
-                        }
-
-                        // New tab button (⌘T — standard macOS new-tab shortcut)
-                        Button {
-                            _ = tabHost.addTab()
-                        } label: {
-                            Image(systemName: "plus")
-                                .font(.caption)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                        }
-                        .accessibilityLabel(Text("New tab"))
-                        .buttonStyle(.plain)
-                        .keyboardShortcut("t", modifiers: [.command])
-                        .help(Text("New tab (⌘T)"))
-                    }
-                    .padding(.horizontal, 4)
-                }
-                .frame(height: 28)
-                .background(.bar)
-                .background(
-                    // Hidden close-active-tab shortcut (⌘W).
-                    // Disabled when there are no tabs to avoid swallowing
-                    // ⌘W from other parts of the window.
-                    Button("") {
-                        if tabHost.tabCount > 0 { tabHost.closeActiveTab() }
-                    }
-                    .keyboardShortcut("w", modifiers: [.command])
-                    .opacity(0)
-                    .frame(width: 0, height: 0)
-                    .disabled(tabHost.tabCount == 0)
-                    .accessibilityHidden(true)
-                )
+            if tabHost.showsTabs {
+                ViewerTabBar(host: tabHost)
 
                 // Linked controls — always visible, disabled when < 2 tabs
                 HStack(spacing: 8) {
@@ -94,8 +57,8 @@ struct FITSTabView: View {
 
                     Divider().frame(height: 12)
 
-                    if tabHost.isBlinking {
-                        Button { tabHost.stopBlink() } label: {
+                    if tabHost.blink.isOn {
+                        Button { tabHost.blink.stop() } label: {
                             Label("Stop", systemImage: "stop.fill")
                                 .font(.caption2)
                         }
@@ -103,29 +66,29 @@ struct FITSTabView: View {
                         .controlSize(.mini)
                         .keyboardShortcut(.escape, modifiers: [])
 
-                        Button { tabHost.toggleBlinkPause() } label: {
-                            Label(tabHost.isBlinkPaused ? "Resume" : "Pause", systemImage: tabHost.isBlinkPaused ? "play.fill" : "pause.fill")
+                        Button { tabHost.blink.togglePause() } label: {
+                            Label(tabHost.blink.isPaused ? "Resume" : "Pause", systemImage: tabHost.blink.isPaused ? "play.fill" : "pause.fill")
                                 .font(.caption2)
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.mini)
 
-                        Button("A") { tabHost.showBlinkA() }
+                        Button("A") { tabHost.blink.showA() }
                             .font(.caption2).buttonStyle(.bordered).controlSize(.mini)
                             .help("Show image A")
-                        Button("B") { tabHost.showBlinkB() }
+                        Button("B") { tabHost.blink.showB() }
                             .font(.caption2).buttonStyle(.bordered).controlSize(.mini)
                             .help("Show image B")
 
-                        Slider(value: Bindable(tabHost).blinkInterval, in: 0.5...5.0, step: 0.5) {
-                            Text(String(format: "%.1fs", tabHost.blinkInterval))
+                        Slider(value: Bindable(tabHost.blink).interval, in: 0.5...5.0, step: 0.5) {
+                            Text(String(format: "%.1fs", tabHost.blink.interval))
                                 .font(.caption2)
                                 .frame(width: 30)
                         }
                         .frame(width: 120)
                         .help("Blink interval (0.5–5.0 seconds)")
 
-                        if tabHost.blinkTransform == nil {
+                        if tabHost.blink.transform == nil {
                             Label("No WCS — unaligned", systemImage: "exclamationmark.triangle")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
@@ -208,7 +171,7 @@ struct FITSTabView: View {
                                 hduList(activeModel)
                                 if activeModel.table == nil {
                                     FITSRenderControlsView(model: activeModel, marks: appState.marks, canvas: appState.fitsMarkEditor,
-                                                           isBlinking: tabHost.isBlinking)
+                                                           isBlinking: tabHost.blink.isOn)
                                         // Its own per tab: a switch is not a change of this one's values.
                                         .id(activeModel.id)
                                 }
@@ -244,9 +207,10 @@ struct FITSTabView: View {
                 emptyState
             }
         }
+        .opensDroppedFiles { await tabHost.openFiles($0) }
         #if os(macOS)
         // `initial`: a blink still runs when the viewer is come back to.
-        .onChange(of: tabHost.isBlinking, initial: true) { _, blinking in
+        .onChange(of: tabHost.blink.isOn, initial: true) { _, blinking in
             if blinking {
                 installBlinkKeyMonitor()
             } else {
@@ -273,7 +237,7 @@ struct FITSTabView: View {
     private func installBlinkKeyMonitor() {
         guard blinkKeyMonitor == nil else { return }
         blinkKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard tabHost.isBlinking else {
+            guard tabHost.blink.isOn else {
                 removeBlinkKeyMonitor()
                 return event
             }
@@ -282,13 +246,13 @@ struct FITSTabView: View {
                   !(event.window?.firstResponder is NSTextView) else { return event }
             switch event.keyCode {
             case 49: // Space
-                tabHost.toggleBlinkPause()
+                tabHost.blink.togglePause()
                 return nil
             case 123: // Left arrow
-                tabHost.showBlinkA()
+                tabHost.blink.showA()
                 return nil
             case 124: // Right arrow
-                tabHost.showBlinkB()
+                tabHost.blink.showB()
                 return nil
             default:
                 return event
@@ -304,48 +268,13 @@ struct FITSTabView: View {
     }
     #endif
 
-    // MARK: - Tab Button
-
-    private func tabButton(index: Int, tab: FITSViewerModel) -> some View {
-        let title = tab.displayName
-        return HStack(spacing: 4) {
-            Button {
-                tabHost.activeTabIndex = index
-            } label: {
-                Text(title)
-                    .font(.caption)
-                    .lineLimit(1)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-            }
-            .buttonStyle(.plain)
-            .background(index == tabHost.activeTabIndex ? Color.accentColor.opacity(0.15) : Color.clear)
-            .clipShape(RoundedRectangle(cornerRadius: 4))
-            .accessibilityLabel(Text(title))
-            .accessibilityHint(Text("Switch to this FITS tab"))
-
-            // Every tab, the last too: closed, the viewer is empty, with its
-            // recent files (QA 83, 83-H-7).
-            Button {
-                tabHost.closeTab(at: index)
-            } label: {
-                Image(systemName: "xmark").font(.caption2)
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .accessibilityLabel(Text("Close tab"))
-            .accessibilityHint(Text("Close \(title)"))
-        }
-        .padding(.horizontal, 2)
-    }
-
     // MARK: - Sidebar Components
 
     private func fitsToolbar(_ model: FITSViewerModel) -> some View {
         HStack {
             #if os(macOS)
             Button {
-                Task { await model.openWithPicker() }
+                Task { await tabHost.openFiles(FileChoice.fits.ask()) }
             } label: {
                 Label("Open", systemImage: "doc.badge.plus").font(.caption)
             }
@@ -417,7 +346,7 @@ struct FITSTabView: View {
             }
         }) {
             #if os(macOS)
-            Button("Open FITS File…") { Task { await (tabHost.activeTab ?? tabHost.addTab()).openWithPicker() } }
+            Button("Open FITS File…") { Task { await tabHost.openFiles(FileChoice.fits.ask()) } }
                 .buttonStyle(.borderedProminent)
                 .opens("Open FITS File")
             #endif

@@ -371,6 +371,16 @@
         }
       }
     },
+    "All open files" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tous les fichiers ouverts"
+          }
+        }
+      }
+    },
     "Another project was opened or closed before this one had loaded." : {
       "localizations" : {
         "fr" : {
@@ -466,6 +476,16 @@
         }
       }
     },
+    "Choose a FITS spectral cube" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez un cube spectral FITS"
+          }
+        }
+      }
+    },
     "Claude’s config is not valid JSON — correct the file, then check again." : {
       "localizations" : {
         "fr" : {
@@ -512,6 +532,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le rejet ne laisserait pas assez de canaux pour l’ajustement : la ligne de base est celle d’avant."
+          }
+        }
+      }
+    },
+    "Close File" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fermer le fichier"
+          }
+        }
+      }
+    },
+    "Close Other Tabs" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fermer les autres onglets"
+          }
+        }
+      }
+    },
+    "Close Window" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fermer la fenêtre"
           }
         }
       }
@@ -961,6 +1011,16 @@
         }
       }
     },
+    "New Tab" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nouvel onglet"
+          }
+        }
+      }
+    },
     "No code to show: this analysis is not one of Verbinal's recipes." : {
       "localizations" : {
         "fr" : {
@@ -1185,6 +1245,26 @@
         }
       }
     },
+    "Show Next File" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher le fichier suivant"
+          }
+        }
+      }
+    },
+    "Show Previous File" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher le fichier précédent"
+          }
+        }
+      }
+    },
     "Show the Bars" : {
       "localizations" : {
         "fr" : {
@@ -1302,6 +1382,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stockage : %@"
+          }
+        }
+      }
+    },
+    "Switch to this tab" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passer à cet onglet"
           }
         }
       }
@@ -32648,16 +32738,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Somme des canaux…"
-          }
-        }
-      }
-    },
-    "Switch to this FITS tab" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Passer à cet onglet FITS"
           }
         }
       }

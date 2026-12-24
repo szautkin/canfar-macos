@@ -79,10 +79,10 @@ final class FITSMarksReviewTests: XCTestCase {
         let a = host.addTab(), b = host.addTab()
         host.startBlink(tabA: 1, tabB: 2)
         host.closeTab(at: 0)
-        XCTAssertTrue(host.isBlinking)
-        XCTAssertTrue(host.tabs[host.blinkTabA] === a)
-        XCTAssertTrue(host.tabs[host.blinkTabB] === b)
-        host.stopBlink()
+        XCTAssertTrue(host.blink.isOn)
+        XCTAssertTrue(host.blink.pair?.a === a)
+        XCTAssertTrue(host.blink.pair?.b === b)
+        host.blink.stop()
     }
 
     func testANegativeTabDoesNotBlink() {
@@ -90,7 +90,7 @@ final class FITSMarksReviewTests: XCTestCase {
         _ = host.addTab()
         _ = host.addTab()
         host.startBlink(tabA: -1, tabB: 1)
-        XCTAssertFalse(host.isBlinking)
+        XCTAssertFalse(host.blink.isOn)
     }
 
     func testAClickWithNoSkyForgetsTheSkyClickedBefore() {
