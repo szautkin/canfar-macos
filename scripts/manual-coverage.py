@@ -103,6 +103,10 @@ def shortcuts():
                 args = m.group(1)
                 if 'defaultAction' in args or 'cancelAction' in args:
                     continue
+                # Held only under a condition: `when ? KeyboardShortcut(.escape, modifiers: []) : nil`.
+                held = re.search(r'\bKeyboardShortcut\(((?:[^()]|\([^()]*\))*)\)', args)
+                if held:
+                    args = held.group(1)
                 key = re.match(r'\s*(?:KeyEquivalent\()?\s*(?:"([^"]+)"|\.(\w+))', args)
                 if not key:
                     problem(f'{os.path.relpath(path, ROOT)}: cannot read the key of .keyboardShortcut({args})')
