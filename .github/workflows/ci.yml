@@ -2,7 +2,8 @@ name: CI
 
 on:
   push:
-    branches: [master, main]
+    # A release branch too: it is checked before its archive, not after the store has it.
+    branches: [master, main, "release/**"]
   pull_request:
     branches: [master, main]
 
