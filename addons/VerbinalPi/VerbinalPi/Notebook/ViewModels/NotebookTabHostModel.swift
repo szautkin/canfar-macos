@@ -6,6 +6,7 @@
 
 import Foundation
 import Observation
+import VerbinalKit
 #if os(macOS)
 import AppKit
 #endif
@@ -13,24 +14,19 @@ import AppKit
 /// Manages multiple notebook tabs.
 @Observable
 @MainActor
-final class NotebookTabHostModel {
+final class NotebookTabHostModel: DocumentRow {
     enum CloseDecision { case save, discard, cancel }
 
-    var tabs: [NotebookModel] = []
-    var activeTabIndex: Int = 0
+    var documents = OpenDocuments<NotebookModel>()
     var lastError: String?
     let recentNotebooks = RecentNotebooksService()
     /// Asked before a tab with unsaved changes closes.
     @ObservationIgnored var confirmClose: @MainActor (NotebookModel) -> CloseDecision = NotebookTabHostModel.askToClose
 
-    var activeTab: NotebookModel? {
-        guard activeTabIndex >= 0, activeTabIndex < tabs.count else { return nil }
-        return tabs[activeTabIndex]
-    }
+    var activeTab: NotebookModel? { documents.front }
 
     private func add(_ model: NotebookModel) {
-        tabs.append(model)
-        activeTabIndex = tabs.count - 1
+        documents.add(model)
         model.startAutoSave()
     }
 
@@ -40,8 +36,8 @@ final class NotebookTabHostModel {
 
     func openFile(url: URL) throws {
         // Check if already open
-        if let idx = tabs.firstIndex(where: { $0.filePath?.standardizedFileURL == url.standardizedFileURL }) {
-            activeTabIndex = idx
+        if let open = tabs.first(where: { $0.filePath?.standardizedFileURL == url.standardizedFileURL }) {
+            documents.show(open.id)
             return
         }
         let model = NotebookModel()
@@ -84,14 +80,10 @@ final class NotebookTabHostModel {
                 if model.isDirty { return }
             }
         }
-        guard let current = tabs.firstIndex(where: { $0.id == model.id }) else { return }
+        guard documents.contains(model.id) else { return }
         model.stopAutoSave()
         Task { await model.stopKernel() }
-        tabs.remove(at: current)
-        if current < activeTabIndex { activeTabIndex -= 1 }
-        if activeTabIndex >= tabs.count {
-            activeTabIndex = max(0, tabs.count - 1)
-        }
+        documents.close(model.id)
     }
 
     #if os(macOS)
