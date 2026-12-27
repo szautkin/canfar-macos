@@ -1,0 +1,50 @@
+QA 100 — Verbinal 1.4.4, Part 1 completion (T13–T14; T1–T10 in 2026-12-24-1038.txt, T11–T12 in 2026-12-26-0808.txt)
+Date: 2026-12-27 06:01 EST (11:01 UTC)
+Version: 1.4.4 (bridge 1.4.4), buildCommit: 7ad2433a (branch release/1.4.4, no otherVerbinals)
+Assistant: Antigravity · Model: Gemini 4 Neon (High) · Session: 0DD70651-DE81-4086-8CA8-BD4012D91409
+
+T13  FAIL  Opening qa100-same.fits from two Storage folders (qa100-dir-a and qa100-dir-b) disambiguated the tabs with internal temp UUID folders ("qa100-same.fits — verbinal-download-0BE5E726-..." / "verbinal-download-E2813F74-...") instead of the Storage folder names (qa100-dir-a / qa100-dir-b), making them indistinguishable on screen. Screenshot: 100-2-t13-storage-tabs.png. See Problem 100-2.
+T14  PASS  In Cube Viewer with GNz11_HeII_Hgamma_subcube.fits open, ⌘T → Open Cube… → jw01558-o002_t004_miri_ch3-short_s3d.fits took the empty tab cleanly (2 tabs total, activeCubeTabIndex: 1), with no extra empty tab and no flicker of the first cube.
+
+## Problems (Part 1: T1–T14)
+
+### 100-1 — Tab hover shows no visual tooltip for the file's full path (Fix soon)
+- **Case:** T8
+- **Steps:** Open any FITS file in FITS Viewer, focus the Verbinal window, rest the mouse pointer over the tab's filename text for ~2 seconds.
+- **Expected:** A tooltip displays the file's full path (matching AX `help`, which holds `/Users/.../filename.fits`).
+- **Actual:** No visual tooltip appears on screen (even while Verbinal is focused; right-click context menu works as expected).
+- **Frequency:** Every time.
+
+### 100-2 — Duplicate filenames opened from two Storage folders disambiguate with internal temp UUID folder instead of Storage folder name (Fix soon)
+- **Case:** T13
+- **Steps:** Upload the same FITS file under the same name into two Storage folders (`qa100-dir-a/qa100-same.fits` and `qa100-dir-b/qa100-same.fits`), then open both from Storage in the FITS Viewer.
+- **Expected:** Each tab adds its Storage folder name (`qa100-dir-a` / `qa100-dir-b`), and its path tooltip shows the Storage path, so the person can tell the two apart.
+- **Actual:** Tabs display the internal sandbox temp directory (`qa100-same.fits — verbinal-download-0BE5E726-…` and `qa100-same.fits — verbinal-download-E2813F74-…`, truncated on screen to `qa100-same.fits —…42-C4BFD8E2ADFF` and `qa100-same.fits —…47A-8F4AF2A38E10`), and AX `help` shows `/Users/.../Data/tmp/verbinal-download-<UUID>/…`, even though `list_open_tabs` already knows their VOSpace identities (`vos:qa100-dir-a/qa100-same.fits` and `vos:qa100-dir-b/qa100-same.fits`).
+- **Picture:** `docs/plans/100-qa/reports/100-2-t13-storage-tabs.png`
+- **Frequency:** Every time.
+
+### 100-3 — "Bookmarks" button truncates to "Book..." in the FITS Viewer left-pane toolbar at 720 pt window width (Polish)
+- **Case:** T1 / T2 / T6 / T13 (observed across screenshots)
+- **Steps:** Open any FITS image in the FITS Viewer at ~720 pt window width and inspect the row of four buttons (`Open`, `Header`, `Bookmarks`, `Marks`).
+- **Expected:** All four button labels remain readable without mid-word ellipsis.
+- **Actual:** `Bookmarks` truncates to `Book...` (while `Open`, `Header`, and `Marks` fit).
+- **Picture:** `docs/plans/100-qa/reports/100-2-t13-storage-tabs.png`
+- **Frequency:** Every time at ~720 pt width.
+
+### 100-4 — Cuts Min/Max numeric fields slightly clip the last digit on the right in FITS Viewer (Polish)
+- **Case:** T2 / T6 / T13 (observed across screenshots)
+- **Steps:** Open a FITS image with 4-digit + 5-decimal cut values (e.g. `6,046.47216…`) in FITS Viewer at 720 pt width.
+- **Expected:** Full formatted value fits cleanly inside the Cuts text field.
+- **Actual:** The trailing digit clips against the right edge of the 80 pt text field (`6,046.47216|`).
+- **Picture:** `docs/plans/100-qa/reports/100-2-t13-storage-tabs.png`
+- **Frequency:** Every time with 9+ character cut values.
+
+## Ideas
+1. **Storage: double-click and/or toolbar/row "Open" button for FITS files** — during T13, opening a FITS file from Storage required discovering the right-click context menu; double-clicking a FITS row (or an inline/toolbar **Open** button) would match macOS expectations.
+2. **Show VOSpace provenance cleanly in tab subtitle/tooltip** — beyond fixing 100-2 for duplicate names, showing `Storage · qa100-dir-a/qa100-same.fits` instead of the sandbox `tmp/verbinal-download-<UUID>` path in the tab tooltip/menu makes cloud-backed tabs far clearer.
+
+## Clean-up
+- Created and removed in CANFAR Storage: `qa100-broken.fits`, `qa100-dir-a/` (with `qa100-same.fits`), `qa100-dir-b/` (with `qa100-same.fits`) — all deleted (`applied: true`).
+- Note for person: `/Users/szautkin/Downloads/qa100-broken.fits` (21 bytes, downloaded for T12) remains in Downloads for you to delete when convenient.
+
+Part done (Part 1, T1–T14: 12 PASS, 1 PARTIAL, 1 FAIL).

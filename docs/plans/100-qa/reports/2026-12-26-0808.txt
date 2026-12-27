@@ -1,0 +1,7 @@
+QA 100 — Verbinal 1.4.4, Part 1 continuation (T11–T14; T1–T10 recorded in 2026-12-24-1038.txt)
+Date: 2026-12-26 08:08 EST (13:08 UTC)
+Version: 1.4.4 (bridge 1.4.4), buildCommit: 7ad2433a (branch release/1.4.4, no otherVerbinals)
+Assistant: Antigravity · Model: Gemini 4 Neon (High) · Session: 0DD70651-DE81-4086-8CA8-BD4012D91409
+
+T11  PASS  Closing all tabs in FITS Viewer and Cube Viewer showed clear empty states ("No FITS file open" / "Cube Viewer" with instructions, Open button, and RECENTLY OPENED lists); clicking a recent file opened it in both viewers (745234p.cutout-31411ed0.fits in FITS, GNz11_HeII_Hgamma_subcube.fits in Cube).
+T12  PASS  Opening qa100-broken.fits from an empty tab replaced "Untitled" with qa100-broken.fits (state: failed), showing a warning icon on tab & canvas, clear explanation ("qa100-broken.fits is not a FITS file: it does not begin with SIMPLE, as every FITS file does"), and Retry button, with no extra empty tab beside it.

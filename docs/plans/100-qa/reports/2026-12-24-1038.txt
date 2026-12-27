@@ -1,0 +1,15 @@
+QA 100 — Verbinal 1.4.4, Part 1: Open files and tabs (T1–T14)
+Date: 2026-12-24 10:38 EST (15:38 UTC)
+Version: 1.4.4 (bridge 1.4.4), buildCommit: 7ad2433a (branch release/1.4.4, no otherVerbinals)
+Assistant: Antigravity · Model: Gemini 4 Neon (High) · Session: 0DD70651-DE81-4086-8CA8-BD4012D91409
+
+T1  PASS  MegaPipe.016.263.U.MP9301.fits replaced "Untitled" immediately with spinner and loading message; no "Untitled" tab during or after load (extra jcmts20120913 tab was also open; also noted minor Polish: "Bookmarks" truncates to "Book..." in the FITS toolbar at 720 pt width).
+T2  PASS  Multi-opening two C130512 files from an empty tab placed the first in the empty tab and gave the second its own tab: 3 tabs total (MegaPipe.016.263.U.MP9301.fits, C130512_0053_SCI.cutout-d47e1601.fits, C130512_0053_SCI.fits), no "Untitled" tab.
+T3  PASS  Re-opening MegaPipe.016.263.U.MP9301.fits from Downloads while another tab was active brought Tab 0 to the front (activeFITSTabIndex: 0) with no duplicate tab created.
+T4  PASS  Dragging two FITS files (C130512_0053_SCI.fits and C130512_0093_SCI.fits) from Finder onto FITS Viewer opened both in their own tabs while keeping the existing two tabs open (4 tabs total).
+T5  PASS  Viewing 3rd tab (C130512_0053_SCI.fits), switching to 1st tab (MegaPipe.016.263.U.MP9301.fits), and closing 1st tab with × returned to C130512_0053_SCI.fits (activeFITSTabIndex: 1), not its neighbour.
+T6  PASS  Control+Tab and Control+Shift+Tab cycle forward and backward through tabs wrapping at both ends; active tab (C130512_0053_SCI.cutout-d47e1601.fits, index 0) is plainly highlighted with blue pill and bottom accent underline.
+T7  PASS  With 11 open FITS tabs, Control+Tab kept the active tab in sight, long names middle-truncated without overlap (dao_r122_1990_0016...), and the "11" ("All open files") menu at the right edge listed all 11 open files.
+T8  PARTIAL  Right-click on a tab shows Close Tab, Close Other Tabs, and Show in Finder as expected, but hovering over a tab (with Verbinal focused) shows no visual tooltip for the file's full path (even though AX help holds the path). See Problem 100-1.
+T9  PASS  In Spec, Cube, and FITS Viewers: File menu shows "Close File" (Spec) / "Close Tab" (Cube, FITS) for ⌘W and "Close Window" for ⇧⌘W; ⌘W closed only the front document in each viewer (verified via get_spec_view and list_open_tabs), and ⇧⌘W closed the window.
+T10  PASS  Pressing ⌘W with Settings focused closed Settings only; FITS Viewer tab (C130512_0053_SCI.cutout-d47e1601.fits) stayed open behind it.
