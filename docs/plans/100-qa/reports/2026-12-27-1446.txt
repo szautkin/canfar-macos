@@ -1,0 +1,55 @@
+QA 100 — Verbinal 1.4.4, Fix Verification (V11, V12, S1, S4, S12)
+Date: 2026-12-27 14:46 EST (19:46 UTC)
+Version: 1.4.4, buildCommit: 89f17a4d+ (single Verbinal instance, signed in)
+Assistant: Antigravity · Model: Gemini 4 Neon (High)
+
+V11  PARTIAL  Min/Max display whole with no clipped digits, lowering Max below Min now pulls Min under it (-0.04531722) and turns the image nearly all white, and Auto restores the image (0.2662675 / 0.3569129) — however, typing `1.5e-18` into Max fails mid-input: as soon as `1.5e-1` is typed, the field live-reformats it to `0.15` under the cursor, so the final `8` produces `0.158` instead of `1.5E-18` (100-1).
+
+V12  PASS  At minimum width (720 px), the FITS bottom status bar stays a fixed 3-line height with every value whole before click, after click (red crosshair line populated), and while hovering/leaving the image; neither click nor pointer changes its height or moves the image. (Side find during drag: user reported click-and-drag panning on the FITS image moves inverted/opposite to the mouse pointer — logged as 100-2.)
+
+S1  PASS  At minimum width (720 px), typing "ten" in Integration Time and pressing Search sends nothing and displays the full validation sentence above the buttons without truncation ("Integration Time: “ten” cannot be searched. Write a number, a range as 1..2 or a bound as > 1, with a unit where the field takes one").
+
+S4  PASS  Empty cells sort LAST in both ascending and descending directions for both numeric column IQ (0.0839… / 6.0 on page 1, blank on page 300) and text column Obs. Type (ACQUISITION / SPECTROSCOPIC on page 1, blank on page 300); headings clearly display ^ and v.
+
+S12  PASS  At minimum width (720 px) with 30,000 rows (limit reached), Export and Columns are both whole on one line, and the page controls (< 1/300 > and 100) sit cleanly underneath them, whole too. (Polish UX note: Columns is borderless/gray right next to bordered Export, so it doesn't look like a button — logged as 100-3.)
+
+## Problems
+
+100-1  Fix soon  Typing scientific notation (`1.5e-18`) into FITS Cuts Max fails mid-input because `1.5e-1` live-reformats to `0.15` under the cursor
+- Case: V11
+- Steps: Open `jw06882-o043_t047_niriss_clear-f115w_i2d.fits` in FITS Viewer, click the **Max** field under Cuts, and type `1.5e-18` character by character.
+- Expected: User can finish typing `1.5e-18`, press Tab, and see `1.5E-18` with **Min** moved just below it and the image nearly all white.
+- Actual: As soon as `1.5e-1` is typed, the field commits/reformats live to `0.15`, overwriting the text under the cursor; typing the final `8` produces `0.158` instead of `1.5E-18`. (Lowering Max below Min *does* now pull Min below it to `-0.04531722` and turns the image nearly all white, and **Auto** restores it cleanly.)
+- Picture: `2026-12-27-1446-v11-typing-1.5e-18.png`
+- Frequency: Always when typing a two-digit negative exponent like `1.5e-18` (pasting all at once avoids the intermediate `1.5e-1` state).
+- Severity: Fix soon
+
+100-2  Fix soon  Click-and-drag panning in FITS Viewer moves the image opposite to the mouse pointer (inverted direction)
+- Case: V12 (side observation while interacting with the FITS canvas)
+- Steps: Open a zoomed-in FITS image in FITS Viewer (`jw06882-o043_t047_niriss_clear-f115w_i2d.fits`) and click-and-drag to pan the image.
+- Expected: Direct-manipulation grab: dragging right moves the image right with the pointer; dragging down moves the image down with the pointer.
+- Actual: The image moves inverted (opposite to the drag direction, like scrolling rather than grabbing the image).
+- Frequency: Always during click-and-drag pan.
+- Severity: Fix soon
+
+100-3  Polish  Results toolbar `Columns` button looks like muted static text rather than a button next to bordered `Export`
+- Case: S12
+- Steps: Open Search → Results and look at the toolbar beside **Export**.
+- Expected: **Columns** has clear button affordance matching **Export** (bordered button style and primary label contrast).
+- Actual: **Export** sits in a rounded gray pill with dark text, while **Columns** right beside it is borderless and light gray, looking like a non-interactive label or disabled item.
+- Picture: `2026-12-27-1446-s12-columns-button-style.png`
+- Frequency: Always in Search → Results.
+- Severity: Polish
+
+## Ideas
+
+1. **Defer Cuts text-field reformatting until commit (Return / Tab / focus loss):** Keep raw user text untouched while the Min/Max field has keyboard focus so scientific notation (`1.5e-18`, `-2.5e-12`) can be typed naturally without jumping mid-keystroke.
+2. **Match `Columns` button chrome to `Export`:** Give `Columns` the same `.bordered` button style (and matching foreground contrast) as `Export` right next to it in the Results toolbar.
+
+## Clean-up
+
+- Reset Search Results sort and column visibility back to defaults after S4.
+- Restored `jw06882-o043_t047_niriss_clear-f115w_i2d.fits` cuts via **Auto**; no temporary files or Storage folders created.
+- Saved two evidence screenshots alongside this report: `2026-12-27-1446-v11-typing-1.5e-18.png` and `2026-12-27-1446-s12-columns-button-style.png`.
+
+Part done
