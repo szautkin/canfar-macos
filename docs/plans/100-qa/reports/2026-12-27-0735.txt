@@ -20,3 +20,50 @@ S7  PASS  Clicking Delete on FUOri opened "Delete \"FUOri\"? / This will remove 
 S8  PASS  At Research's minimum window width (720 px), all nine action buttons wrap cleanly onto three lines at full size with full labels and icons; nothing shrinks to an icon or gets cut off.
 
 S9  PASS  Verified all three icons are present: Research's "Remove File…" (⊖), folder access warning sign in Storage (orange exclamation shield on .config/.globus/.globusonline; blue folder icons in File Browser), and "About" in Settings (ⓘ).
+
+S10  PASS  Two rapid export_search_results(format:"csv") calls in the same second created two distinct files in Downloads — verbinal-results-20261227-141011.csv and verbinal-results-20261227-141011-2.csv (with -2 suffix) — and returned each file's full destination path. (Note: MCP export does not show a UI toast banner; tested via MCP as S10 is not marked ✋.)
+
+S11  PASS  Started two downloads concurrently (dao_c182_2022_011029 and dao_c122_2022_004197); they overlapped in flight (19:15:17Z–19:15:28Z), each had its own Activity entry, progress, and completion (51 s and 14 s), and both landed in Research with local files present.
+
+## Problems
+
+100-1  Fix soon  Search form validation error truncates after 2 lines at 720 px width, hiding syntax examples
+- Case: S1
+- Steps: In Search at 720 px window width, enter `ten` in **Integration Time** and press **Search**.
+- Expected: Nothing is sent, and a full readable sentence by **Search** names the field, quotes what was typed, and shows how to write a valid value (`1..2`, `> 1`, etc.).
+- Actual: Nothing is sent, and the red message names `Integration Time` and quotes `“ten”`, but in the `170×25 pt` area next to the Reset button it truncates at 2 lines to `Integration Time: “ten” cannot be searched. Write a number,…` with no tooltip, cutting off the syntax examples.
+- Picture: `2026-12-27-0735-s1-truncated-error.png`
+- Frequency: Always at ~720 px window width.
+- Severity: Fix soon
+
+100-2  Fix soon  Sorting a text column ascending puts empty cells FIRST instead of last
+- Case: S4
+- Steps: Run a search with empty cells in a text column (e.g. `3C 273`, `> 100 GHz`, column **Obs. Type**), then sort **Obs. Type** ascending (`^`) and descending (`v`).
+- Expected: Empty cells sort **last** in both ascending and descending order; column heading shows sort direction.
+- Actual: Column heading shows `^` / `v` clearly and numeric column **IQ** puts empty cells last when ascending, **but** text column **Obs. Type** puts empty cells **first** when sorted ascending (Page 1 of 300 is entirely blank; non-empty values appear on Page 300). Descending puts empty cells last.
+- Picture: `2026-12-27-0735-s4-empty-first.png`
+- Frequency: Always on text columns with empty cells when sorted ascending.
+- Severity: Fix soon
+
+100-3  Polish  Results toolbar squeezes `Export` → `Ex…` and wraps `Columns` → `Col-umns` at 720 px width when 30,000-row limit warning is shown
+- Case: S2 (also visible in S4)
+- Steps: Run a search returning 30,000 rows (limit reached) at 720 px window width.
+- Expected: Toolbar controls remain readable without mid-word wrapping (`Col-umns`) or clipping (`Ex…`).
+- Actual: The orange `30000 rows (limit reached)` badge pushes the toolbar tight, truncating `Export` to `Ex…` and splitting `Columns` across two lines as `Col-umns`.
+- Frequency: Always at 720 px width whenever the 30,000-row limit warning appears.
+- Severity: Polish
+
+## Ideas
+
+1. **Full-width validation banner in Search:** Place the Search form validation error in a full-width strip above or below the Search/Reset bar (or add a tooltip/expandable text) so longer guidance never clips at minimum window width (720 px).
+2. **Accurate session-expiry wording:** When an active assistant session reaches its 1-hour wall-clock timeout while making regular calls, avoid saying `"ended after 1 hour without a call"` — say `"ended after 1 hour"` (or reserve `"without a call"` strictly for idle timeouts).
+3. **Auto-delete assistant-made Research downloads cleanly:** Allow `delete_downloaded_observation(deleteFile: true)` to apply under "Remove what an assistant made" when both the Research record and downloaded file were created in the same session (currently it still waits in Pending).
+
+## Clean-up
+
+- Reset Results table sort and column visibility back to defaults after S4.
+- Withdrew Pending delete proposal `7E6B1666-A121-4D09-8DAA-DCA8137DA187`; Pending queue is empty (`0`).
+- Left on Mac (created during S10 & S11, safe to delete anytime): three small CSV exports in `~/Downloads` (`verbinal-results-20261227-141000.csv`, `verbinal-results-20261227-141011.csv`, `verbinal-results-20261227-141011-2.csv`) and two small DAO test observations in Research (`dao_c182_2022_011029`, `dao_c122_2022_004197`).
+- Saved two evidence screenshots alongside this report: `2026-12-27-0735-s1-truncated-error.png` and `2026-12-27-0735-s4-empty-first.png`.
+
+Part done
