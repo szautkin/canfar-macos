@@ -132,6 +132,10 @@ the longest cut did not fit in 96 points. The fields of the cuts are 104 wide no
   write. It has lines of its own now, above the buttons, and under them in the ADQL editor.
 - **Empty cells in a column of words** (S4) came first: they were sorted as a word. They go last both ways now, as in a
   column of numbers.
+- **Over the results** (100-3 there), in the narrowest window, "30000 rows (limit reached)" squeezed Export to "Ex…" and
+  broke Columns in two. The page controls go to a second line now, and every control keeps its size.
+- S10 and S11 pass, on the build of `6457f24a`; no fix since is about exports or downloads.
+- An assistant's session does end only after an hour without a call: each call starts the hour again. Nothing to fix.
 
 ## Risk
 

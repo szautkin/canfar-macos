@@ -53,6 +53,7 @@ again (plans 96 and 97). iPhone and iPad stay at 1.4.3: their fixes come with th
 - The search form refuses a number it cannot read, and says whole what to write instead. It reads a radius written
   apart from its unit.
 - Cells without a value sort last, in columns of words too.
+- The controls over the results wrap in a narrow window: Export was cut short, and Columns broke in two.
 - CSV results with Windows line endings were read as one line.
 - Downloads that ended at the same moment under one name could replace one another, with no error.
 - A note could be lost when its move to another record failed, and a Research file when two moves or removals of

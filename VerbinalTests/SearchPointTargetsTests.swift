@@ -38,6 +38,33 @@ final class SearchPointTargetsTests: XCTestCase {
         }
     }
 
+    /// In the narrowest window the controls over the results wrap at their full size: beside "30000 rows
+    /// (limit reached)", Export was cut to "Ex…" and Columns broke in two (QA 100, part 3).
+    func testTheResultsControlsKeepTheirSizeInTheNarrowestWindow() async throws {
+        let ids = ["results.export", "results.columns", "results.rowsPerPage", "results.pages"]
+        for language in ["en_CA", "fr_CA"] {
+            func sizes(_ width: CGFloat) async throws -> [String: CGSize] {
+                let state = AppState()
+                state.currentMode = .search
+                state.searchModel.resultsModel.loadResults(headers: ["Collection", "Target Name"],
+                                                           rows: Array(repeating: ["HST", "M31"], count: 30_000),
+                                                           query: "SELECT 1", maxRec: 30_000)
+                state.searchModel.selectedTab = .results
+                let shown = try await HostedContentView.elements(
+                    state, size: CGSize(width: width, height: 700), settle: .seconds(1), locale: Locale(identifier: language),
+                    until: { Set(ids).isSubset(of: Set($0.map(\.id))) }, in: self)
+                for id in ids { XCTAssertEqual(shown.filter { $0.id == id }.count, 1, "\(id), at \(Int(width)) in \(language)") }
+                return Dictionary(shown.filter { ids.contains($0.id) }.map { ($0.id, $0.frame.size) }, uniquingKeysWith: { a, _ in a })
+            }
+            let (narrow, wide) = (try await sizes(720), try await sizes(1000))
+            for id in ids {
+                let (now, full) = (try XCTUnwrap(narrow[id]), try XCTUnwrap(wide[id]))
+                XCTAssertGreaterThanOrEqual(now.width, full.width - 1, "\(id) in \(language)")
+                XCTAssertEqual(now.height, full.height, accuracy: 1, "\(id) in \(language)")
+            }
+        }
+    }
+
     /// A cell with no value is still a button: it had no name (QA 80, 80-Z-3,
     /// eight in Proposal ID and P.I. Name). It says its column and that it is empty.
     func testAnEmptyCellIsNamed() async throws {

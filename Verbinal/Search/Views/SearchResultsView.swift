@@ -135,8 +135,33 @@ struct SearchResultsView: View {
 
     // MARK: - Info Bar
 
+    /// One line; in a narrow window two, every control at its full size: beside "30000 rows (limit
+    /// reached)", Export was cut and Columns broke in the middle (QA 100, part 3).
     private var infoBar: some View {
-        HStack {
+        ViewThatFits(in: .horizontal) {
+            HStack {
+                rowCount
+                Spacer()
+                pageControls
+                exportMenu
+                columnsMenu
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    rowCount
+                    Spacer()
+                    exportMenu
+                    columnsMenu
+                }
+                HStack { pageControls }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+    }
+
+    private var rowCount: some View {
+        Group {
             if resultsModel.totalRows > 0 {
                 // Interpolations coerce Int → String so catalog keys are
                 // `%@ of %@ results` / `%@ rows (limit reached)` / `%@ results`
@@ -163,9 +188,12 @@ struct SearchResultsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+        }
+        .fixedSize()
+    }
 
-            Spacer()
-
+    private var pageControls: some View {
+        Group {
             // Pagination — show page controls only when needed; always expose
             // the page-size picker so the user can change it even on page 1 of 1.
             if resultsModel.totalPages > 1 {
@@ -214,12 +242,7 @@ struct SearchResultsView: View {
                 .help(Text("Rows per page"))
                 .pointable("results.rowsPerPage")
             }
-
-            exportMenu
-            columnsMenu
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
     }
 
     private var exportMenu: some View {
@@ -248,6 +271,7 @@ struct SearchResultsView: View {
                     .font(.caption)
             }
         }
+        .fixedSize()
         .disabled(resultsModel.results.isEmpty || isExporting)
         .keyboardShortcut("e", modifiers: [.command, .shift])
         .pointable("results.export")
@@ -261,6 +285,7 @@ struct SearchResultsView: View {
                 .font(.caption)
         }
         .buttonStyle(.borderless)
+        .fixedSize()
         .help(Text("Choose visible columns"))
         .uiPresented("Columns", .popover, isPresented: $showColumnsPicker)
         .popover(isPresented: $showColumnsPicker, arrowEdge: .top) {
