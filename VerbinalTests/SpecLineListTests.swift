@@ -4,6 +4,7 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
+import SwiftUI
 import XCTest
 import VerbinalKit
 @testable import Verbinal
@@ -103,5 +104,30 @@ final class SpecLineListTests: XCTestCase {
         XCTAssertTrue(refused.text.contains("nebular"), "names the lists there are: \(refused.text)")
         let hidden = try await state.callDirectly("set_spec_view", #"{"lineLists":[],"lineMedium":"file"}"#)
         XCTAssertEqual((hidden.body["display"] as? [String: Any])?["lineLists"] as? [String], [])
+    }
+
+    /// A redshift typed a key at a time is the one that comes out: a field that takes its number at each key
+    /// rewrites "0." as "0", as the FITS Viewer's cuts did (QA 100, V11).
+    func testARedshiftTypedKeyByKeyIsTheOneTyped() throws {
+        for (text, wanted) in [("0.3", 0.3), ("0.05", 0.05), ("-0.001", -0.001), ("1.02", 1.02)] {
+            let model = try self.model()
+            model.display.lineLists = ["nebular"]
+            let bar = SpecPlotToolbar(model: model).environment(\.controlIDPrefix, "spec")
+            try LaidOut.window(bar.frame(width: 900, height: 160), CGSize(width: 900, height: 160)) { host in
+                let field = try XCTUnwrap(LaidOut.views(NSTextField.self, in: host).first(where: \.isEditable))
+                let window = try XCTUnwrap(field.window)
+                XCTAssertTrue(window.makeFirstResponder(field))
+                let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
+                editor.selectAll(nil)
+                for (typed, key) in zip(1..., text) {
+                    editor.insertText(String(key), replacementRange: editor.selectedRange())
+                    LaidOut.spin(0.1)
+                    XCTAssertEqual(editor.string, String(text.prefix(typed)), "the field rewrote what was being typed")
+                }
+                window.makeFirstResponder(nil)
+                LaidOut.spin(0.2)
+            }
+            XCTAssertEqual(model.display.redshift, wanted, accuracy: 1e-9, text)
+        }
     }
 }

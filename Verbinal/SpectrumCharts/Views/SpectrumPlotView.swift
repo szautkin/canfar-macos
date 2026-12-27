@@ -117,7 +117,7 @@ struct SpectrumPlotView<Model: SpectrumChartModel>: View {
                 if abs(dx) > abs(dy) {
                     model.pan(by: -Double(dx) / width)
                 } else if dy != 0 {
-                    model.zoom(by: exp(Double(dy) * 0.01), around: hovered())
+                    model.zoom(by: exp(-Double(dy) * 0.01), around: hovered())
                 }
             },
             onDrag: { dx, _ in model.pan(by: -Double(dx) / width) },

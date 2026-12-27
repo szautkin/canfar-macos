@@ -74,6 +74,9 @@ again (plans 96 and 97). iPhone and iPad stay at 1.4.3: their fixes come with th
   over the FITS Viewer's controls keeps its whole name in a narrow window.
 - A Max cut under Min, or a Min over Max, left the image as it was, not what the cuts said. The cut you set takes the
   other along now.
+- A cut typed in Min or Max is taken when you press Return or leave the field. It was taken at each key, and rewritten
+  as you typed: 0.3 became 3. In the Spec Viewer, a redshift typed below zero lost its minus the same way.
+- Dragging or scrolling up and down in the FITS and Cube Viewers moved the image the wrong way. It goes with your hand.
 - In a narrow window, the bar under a FITS image ran the crosshair's position down the screen, one character a
   line. It takes two or three lines, and no longer moves the image as the pointer goes over it.
 - Cubes in the SIN, STG and ZEA projections, as many radio cubes are, had wrong sky positions.

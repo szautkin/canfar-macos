@@ -4,7 +4,8 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
-import Foundation
+import SwiftUI
+import VerbinalKit
 
 /// How the FITS Viewer's Min and Max fields write a cut: seven digits, which
 /// is all a pixel's value has, and in scientific form when it is very small or
@@ -32,4 +33,22 @@ struct CutStyle: ParseableFormatStyle {
     /// Whether the field writes `a` and `b` alike: gone through, or typed
     /// again as it was, a field changes nothing.
     func writesAlike(_ a: Float, _ b: Float) -> Bool { format(a) == format(b) }
+}
+
+/// A cut in seven digits. The value under them is kept until another is typed. Each is made for one file
+/// (`.id`): going to another tab leaves what was typed with its own.
+struct CutField: View {
+    let model: FITSViewerModel
+    let cut: WritableKeyPath<FITSRenderParams, Float>
+
+    var body: some View {
+        let style = CutStyle(), value = model.renderParams[keyPath: cut]
+        TypedField(shown: style.format(value)) { words in
+            guard let read = try? style.parseStrategy.parse(words), read.isFinite, !style.writesAlike(read, value) else { return }
+            model.moveCut(cut, to: read)
+        }
+        .textFieldStyle(.roundedBorder)
+        .font(.system(.caption2, design: .monospaced))
+        .frame(width: CutStyle.fieldWidth)
+    }
 }

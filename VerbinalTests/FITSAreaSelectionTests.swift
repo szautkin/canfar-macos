@@ -138,6 +138,53 @@ final class FITSAreaSelectionTests: XCTestCase {
         XCTAssertEqual(seen.ended.count, 1)
     }
 
+    /// What is dragged or scrolled goes with the hand, both ways: up and down were turned around in the
+    /// FITS and Cube Viewers (the person, QA 100, V12).
+    func testADragAndAScrollMoveTheImageWithTheHand() throws {
+        let view = canvasView(armed: false, Seen())
+        var moved = CGSize.zero
+        view.onDrag = { moved = CGSize(width: moved.width + $0, height: moved.height + $1) }
+        view.mouseDown(with: mouse(.leftMouseDown, CGPoint(x: 240, y: 140)))
+        for point in [CGPoint(x: 260, y: 170), CGPoint(x: 300, y: 260), CGPoint(x: 290, y: 240)] {
+            view.mouseDragged(with: mouse(.leftMouseDragged, point))
+        }
+        view.mouseUp(with: mouse(.leftMouseUp, CGPoint(x: 290, y: 240)))
+        XCTAssertEqual(moved, CGSize(width: 50, height: 100), "right and down, as far as the pointer")
+
+        // Fingers going right and down: macOS's own scroll views show what is above, so it comes down.
+        let wheel = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 30, wheel2: 10, wheel3: 0))
+        var panned = CGSize.zero
+        view.onPan = { panned = CGSize(width: $0, height: $1) }
+        view.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: wheel)))
+        XCTAssertEqual(panned, CGSize(width: 10, height: 30))
+    }
+
+    /// In the viewer itself: the pixel taken is the pixel under the pointer all along.
+    func testThePixelTakenStaysUnderThePointer() throws {
+        let model = tab()
+        model.renderedImage = CGContext(data: nil, width: 100, height: 100, bitsPerComponent: 8, bytesPerRow: 0,
+                                        space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)?.makeImage()
+        let canvas = CGSize(width: 400, height: 300)
+        try LaidOut.window(FITSImageView(model: model), canvas) { host in
+            let view = try XCTUnwrap(LaidOut.views(ScrollCaptureNSView.self, in: host).first)
+            let size = view.bounds.size, image = try XCTUnwrap(model.imageSize)
+            func event(_ type: NSEvent.EventType, _ point: CGPoint) -> NSEvent {
+                NSEvent.mouseEvent(with: type, location: view.convert(CGPoint(x: point.x, y: size.height - point.y), to: nil),
+                                   modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0,
+                                   clickCount: 1, pressure: 1)!
+            }
+            let from = CGPoint(x: 150, y: 100), to = CGPoint(x: 190, y: 170)
+            let taken = model.screenToImage(from, imgSize: image, canvasSize: size)
+            view.mouseDown(with: event(.leftMouseDown, from))
+            view.mouseDragged(with: event(.leftMouseDragged, CGPoint(x: 170, y: 120)))
+            view.mouseDragged(with: event(.leftMouseDragged, to))
+            view.mouseUp(with: event(.leftMouseUp, to))
+            let now = model.screenToImage(to, imgSize: image, canvasSize: size)
+            XCTAssertEqual(now.x, taken.x, accuracy: 0.01)
+            XCTAssertEqual(now.y, taken.y, accuracy: 0.01)
+        }
+    }
+
     func testArmedEveryDragDrawsABox() {
         let seen = Seen()
         let view = canvasView(armed: true, seen)

@@ -21,6 +21,7 @@ import SwiftUI
 /// `area`: while it is armed, or with ⌘ held, a drag draws a box.
 struct ScrollCaptureView: NSViewRepresentable {
     let onScroll: (CGFloat, CGPoint) -> Void
+    /// How far what is shown moves, right and down, as the scroll or the drag goes.
     var onPan: ((CGFloat, CGFloat) -> Void)?
     var onClick: ((CGPoint) -> Void)?
     var onDrag: ((CGFloat, CGFloat) -> Void)?
@@ -114,6 +115,8 @@ class ScrollCaptureNSView: NSView {
     var takesKeyFocus = true
 
     private var mouseDownLocation: CGPoint?
+    /// Where the pointer was at the drag's last step; nil before the first.
+    private var lastDragLocation: CGPoint?
     private var didDrag = false
     /// The press went to `pointer`.
     private var pointerHasPress = false
@@ -148,7 +151,7 @@ class ScrollCaptureNSView: NSView {
         // Bare scroll = pan: a trackpad or Magic Mouse scrolls sideways too.
         let dx = abs(event.scrollingDeltaX) > 0.1 ? event.scrollingDeltaX : 0
         let dy = abs(event.scrollingDeltaY) > 0.1 ? event.scrollingDeltaY : 0
-        if dx != 0 || dy != 0 { onPan?(dx, -dy) }
+        if dx != 0 || dy != 0 { onPan?(dx, dy) }
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -162,6 +165,7 @@ class ScrollCaptureNSView: NSView {
         pointerHasPress = pointer?.press(location) ?? false
         guard !pointerHasPress else { return }
         mouseDownLocation = location
+        lastDragLocation = nil
         didDrag = false
     }
 
@@ -184,7 +188,10 @@ class ScrollCaptureNSView: NSView {
         let dy = current.y - start.y
         if !didDrag && sqrt(dx * dx + dy * dy) < Self.dragThreshold { return }
         didDrag = true
-        onDrag?(event.deltaX, -event.deltaY)
+        // By where the pointer is, so what was taken stays under it.
+        let last = lastDragLocation ?? start
+        lastDragLocation = current
+        onDrag?(current.x - last.x, current.y - last.y)
     }
 
     override func mouseUp(with event: NSEvent) {

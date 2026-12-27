@@ -137,6 +137,17 @@ the longest cut did not fit in 96 points. The fields of the cuts are 104 wide no
 - S10 and S11 pass, on the build of `6457f24a`; no fix since is about exports or downloads.
 - An assistant's session does end only after an hour without a call: each call starts the hour again. Nothing to fix.
 
+**And from the session on the build of `89f17a4d`** (V12, S1, S4 and S12 pass, V11 in part):
+
+- **A cut was taken at each key** (V11). Typed in Max, "0.3" was 0 on its way, which took Min along since this plan's
+  change, and the field rewrote "0." as "0", so that 3 came out. A cut is taken on Return or when the field is left.
+- **The Spec Viewer's redshift** was made the same way: a "-" typed first became "0", so -0.001 came out as 0.001. Both
+  are one field now, `TypedField`.
+- **Up and down were turned around** (100-2, the person's): since April 2026 a drag or a scroll up moved the image down,
+  in the FITS and the Cube Viewer. macOS counts both downwards, and the code took them for upwards. The image goes with
+  the hand now. In the Spec Viewer nothing changes.
+- Left for the next release: Columns, beside Export, does not look like a button (100-3).
+
 ## Risk
 
 Small. Fix 1 changes what a tab says, not what it opens. Fix 3 is a layout already used in Research. Fix 4 is the one

@@ -180,11 +180,13 @@ struct SpecPlotToolbar<Model: SpectrumChartModel>: View {
 
     /// The redshift the lists are drawn at: typed, or stepped.
     private var redshiftField: some View {
-        HStack(spacing: 3) {
+        let style = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...6))
+        return HStack(spacing: 3) {
             Text("z").italic().foregroundStyle(.secondary).accessibilityHidden(true)
-            TextField("z", value: Binding(get: { model.display.redshift },
-                                          set: { model.display.redshift = SpecDisplay.redshift(typed: $0) }),
-                      format: .number.precision(.fractionLength(0...6)))
+            TypedField("z", shown: model.display.redshift.formatted(style)) { words in
+                guard let z = try? style.parseStrategy.parse(words), z.isFinite else { return }
+                model.display.redshift = SpecDisplay.redshift(typed: z)
+            }
                 .textFieldStyle(.roundedBorder)
                 .multilineTextAlignment(.trailing)
                 .frame(width: 70)

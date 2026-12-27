@@ -84,6 +84,84 @@ final class CutFieldTests: XCTestCase {
         }
     }
 
+    /// Types `text` a key at a time, as a person does; the field is not left.
+    private func type(_ text: String, keyByKeyIn field: NSTextField) throws {
+        let window = try XCTUnwrap(field.window)
+        XCTAssertTrue(window.makeFirstResponder(field))
+        let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
+        editor.selectAll(nil)
+        for (typed, key) in zip(1..., text) {
+            editor.insertText(String(key), replacementRange: editor.selectedRange())
+            LaidOut.spin(0.1)
+            XCTAssertEqual(editor.string, String(text.prefix(typed)), "the field rewrote what was being typed")
+        }
+    }
+
+    /// Key by key, "0.3" was 0 on its way, and took Min down with it for good;
+    /// "1.5e-18" was rewritten at "1.5e-1" (QA 100, V11 on 89f17a4d).
+    func testWhatIsTypedIsTheCutOnceItIsWhole() throws {
+        for (text, wanted) in [("0.3", 0.3), ("1.5e-18", 1.5e-18), ("-0.25", -0.25)] as [(String, Float)] {
+            try fields(min: 0.2662675, max: 0.3569129) { fields, tab in
+                try type(text, keyByKeyIn: fields[1])
+                XCTAssertEqual(tab.renderParams.maxCut, 0.3569129, "nothing is cut while \(text) is typed")
+                XCTAssertEqual(tab.renderParams.minCut, 0.2662675)
+                fields[1].window?.makeFirstResponder(nil)
+                LaidOut.spin(0.2)
+                XCTAssertEqual(tab.renderParams.maxCut, wanted)
+                if wanted > 0.2662675 { XCTAssertEqual(tab.renderParams.minCut, 0.2662675, "Min was not passed: it stays") }
+                XCTAssertEqual(fields[1].stringValue, CutStyle().format(wanted))
+            }
+        }
+    }
+
+    /// No number leaves the cut as it was; Auto, pressed while a cut is typed, is the cut.
+    func testWordsThatAreNoCutChangeNothing() throws {
+        try fields(min: 0.25, max: 0.5) { fields, tab in
+            try type("abc", keyByKeyIn: fields[1])
+            fields[1].window?.makeFirstResponder(nil)
+            LaidOut.spin(0.2)
+            XCTAssertEqual(tab.renderParams.maxCut, 0.5)
+            XCTAssertEqual(fields[1].stringValue, CutStyle().format(0.5))
+            try type("0.4", keyByKeyIn: fields[1])
+            tab.setCuts((0.1, 0.9))
+            LaidOut.spin(0.2)
+            fields[1].window?.makeFirstResponder(nil)
+            LaidOut.spin(0.2)
+            XCTAssertEqual(tab.renderParams.maxCut, 0.9)
+        }
+    }
+
+    @Observable @MainActor
+    final class Front {
+        var tab: FITSViewerModel
+        init(_ tab: FITSViewerModel) { self.tab = tab }
+    }
+
+    private struct FrontControls: View {
+        let front: Front
+        var body: some View { FITSRenderControlsView(model: front.tab, marks: nil) }
+    }
+
+    /// Going to another tab leaves the field: what was typed is the first file's cut, never the other's.
+    func testACutTypedBeforeATabIsChangedIsItsOwnFiles() throws {
+        let (first, second) = (FITSViewerModel(), FITSViewerModel())
+        for (tab, path) in [(first, "/tmp/first.fits"), (second, "/tmp/second.fits")] {
+            FITSTestFixtures.loadRamp(into: tab, path: path)
+            (tab.renderParams.minCut, tab.renderParams.maxCut) = (0.25, 0.75)
+        }
+        let front = Front(first)
+        try LaidOut.window(FrontControls(front: front).frame(width: 260), CGSize(width: 260, height: 700)) { host in
+            let all = LaidOut.views(NSTextField.self, in: host).filter(\.isEditable)
+                .sorted { $0.convert($0.bounds, to: nil).maxY > $1.convert($1.bounds, to: nil).maxY }
+            try type("0.5", keyByKeyIn: all[1])
+            front.tab = second
+            LaidOut.spin(0.3)
+        }
+        XCTAssertEqual(first.renderParams.maxCut, 0.5)
+        XCTAssertEqual(second.renderParams.maxCut, 0.75)
+        XCTAssertEqual(second.renderParams.minCut, 0.25)
+    }
+
     /// The longest values, in both of the app's languages: read back as they were written, and no wider than the field.
     func testBothLanguagesFitAndAreReadBack() throws {
         let field = NSTextField(string: "")
