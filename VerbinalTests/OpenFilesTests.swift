@@ -34,6 +34,27 @@ final class OpenFilesTests: XCTestCase {
                        "one file, failed once and opened again")
     }
 
+    /// Opened from Storage, a file is a copy in a temporary folder of its own: the
+    /// tab says where the person's file is, never the copy's folder (QA 100, T13).
+    func testAFileFromStorageSaysItsFolderThere() {
+        func copy(_ path: String) -> String {
+            let copy = "/tmp/verbinal-download-\(UUID().uuidString)/\((path as NSString).lastPathComponent)"
+            FileOrigins.shared.noteFromStorage(URL(fileURLWithPath: copy), path: path)
+            return copy
+        }
+        XCTAssertEqual(names(copy("night1/image.fits"), copy("night2/image.fits")),
+                       ["image.fits — night1", "image.fits — night2"])
+        let storage = String(localized: "Storage")
+        XCTAssertEqual(names(copy("image.fits"), copy("night1/image.fits")),
+                       ["image.fits — \(storage)", "image.fits — night1"], "one at the top of Storage")
+        XCTAssertEqual(names(copy("night1/image.fits"), "/data/night1/image.fits"),
+                       ["image.fits — \(storage)", "image.fits — data"], "one in Storage, one on the Mac")
+        XCTAssertEqual(names(copy("night1/image.fits")), ["image.fits"])
+        // What the tab says when the pointer rests on it.
+        XCTAssertEqual(FileOrigins.shared.place(of: URL(fileURLWithPath: copy("/night1/image.fits"))), "\(storage)/night1/image.fits")
+        XCTAssertEqual(FileOrigins.shared.place(of: URL(fileURLWithPath: "/data/night1/image.fits")), "/data/night1/image.fits")
+    }
+
     // MARK: - Opening and closing
 
     func testClosingATabGoesBackToTheOneUsedLast() async throws {

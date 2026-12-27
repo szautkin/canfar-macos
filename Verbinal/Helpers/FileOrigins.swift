@@ -74,6 +74,16 @@ final class FileOrigins {
         research(url) ?? fromStorage[FileIdentity.key(url)] ?? FileIdentity.key(url)
     }
 
+    /// Where the person's file is, as a tab says it: its path here, or
+    /// `Storage/night1/image.fits` for one opened from their storage. That one
+    /// is read as a copy in a temporary folder, whose name says nothing (QA 100, T13).
+    func place(of url: URL) -> String {
+        guard let path = fromStorage[FileIdentity.key(url)].flatMap(Self.storagePath) else {
+            return url.standardizedFileURL.path
+        }
+        return ([String(localized: "Storage")] + path.split(separator: "/").map(String.init)).joined(separator: "/")
+    }
+
     /// The identity of the file at `url` when every device knows it — from
     /// storage, or a Research record's — nil for one only this Mac has.
     func sharedIdentity(of url: URL) -> String? {

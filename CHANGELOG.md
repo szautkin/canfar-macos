@@ -29,7 +29,8 @@ again (plans 96 and 97). iPhone and iPad stay at 1.4.3: their fixes come with th
   the one before, and ⌘W closes the file in front. It closed the whole window in the Cube and Spec Viewers;
   that is ⇧⌘W now. All are in the File and Window menus.
 - **The tabs** keep the file in front in sight, say when a file is still opening or did not open, and show the
-  folder of two files with one name. When they do not all fit, a menu lists every open file.
+  folder of two files with one name, on the Mac or in Storage. When they do not all fit, a menu lists every
+  open file.
 - **conda environments** in what Image Content Discovery lists of an image. They were never found.
 - **Finder** offers Verbinal for `.fits.gz`, and knows `.fits`, `.fit`, `.fts` and `.fz` as FITS images.
 
@@ -67,6 +68,8 @@ again (plans 96 and 97). iPhone and iPad stay at 1.4.3: their fixes come with th
   the crosshair and Go To were half a pixel off. The pixel scale of a rotated image was wrong.
 - An image compressed with fpack opens as an image, not as a table. Blank pixels are drawn as the darkest, never grey
   or white. An image all of one value is drawn, instead of nothing.
+- The Min and Max cuts are written whole, and very small ones as they are: 1.5E-18 was written 0. **Bookmarks**
+  over the FITS Viewer's controls keeps its whole name in a narrow window.
 - Cubes in the SIN, STG and ZEA projections, as many radio cubes are, had wrong sky positions.
 - A second cube of the same size showed the first one's volume.
 - Filter names keep their prime: g', r', i'. SPECSYS is read everywhere. Text spectra with a `segment` column

@@ -72,10 +72,7 @@ struct FITSRenderControlsView: View {
                             .foregroundStyle(.secondary)
                             .frame(width: 28, alignment: .trailing)
                         Slider(value: cut(\.minCut), in: cutRange)
-                        TextField("", value: cut(\.minCut), format: .number)
-                            .textFieldStyle(.roundedBorder)
-                            .font(.system(.caption2, design: .monospaced))
-                            .frame(width: 80)
+                        cutField(\.minCut)
                         Stepper("", value: cut(\.minCut), in: cutRange, step: cutStep)
                             .labelsHidden()
                             .controlSize(.mini)
@@ -88,10 +85,7 @@ struct FITSRenderControlsView: View {
                             .foregroundStyle(.secondary)
                             .frame(width: 28, alignment: .trailing)
                         Slider(value: cut(\.maxCut), in: cutRange)
-                        TextField("", value: cut(\.maxCut), format: .number)
-                            .textFieldStyle(.roundedBorder)
-                            .font(.system(.caption2, design: .monospaced))
-                            .frame(width: 80)
+                        cutField(\.maxCut)
                         Stepper("", value: cut(\.maxCut), in: cutRange, step: cutStep)
                             .labelsHidden()
                             .controlSize(.mini)
@@ -334,6 +328,18 @@ struct FITSRenderControlsView: View {
             model.renderParams[keyPath: path] = value
             model.renderImageDebounced()
         })
+    }
+
+    /// A cut in seven digits. The value under them is kept until another is typed.
+    private func cutField(_ path: WritableKeyPath<FITSRenderParams, Float>) -> some View {
+        let style = CutStyle(), exact = cut(path)
+        let typed = Binding(get: { exact.wrappedValue }, set: { value in
+            if !style.writesAlike(value, exact.wrappedValue) { exact.wrappedValue = value }
+        })
+        return TextField("", value: typed, format: style)
+            .textFieldStyle(.roundedBorder)
+            .font(.system(.caption2, design: .monospaced))
+            .frame(width: CutStyle.fieldWidth)
     }
 
     /// Esc stops a blink, or puts down a mark tool or a picked-out mark,

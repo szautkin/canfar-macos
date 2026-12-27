@@ -35,8 +35,9 @@ tab, and the next file opens in it. ⌘W, or the × on a tab, closes it, and the
 comes back. ⌃⇥ and ⌃⇧⇥ go to the next file and the one before.
 
 A tab says when its file is still opening, or did not open. Two files of the same name also show their
-folder. When the tabs do not all fit, the bar keeps the one in front in sight, and **All open files**, at
-its right, lists every one. Right-click a tab for **Close Tab**, **Close Other Tabs** and **Show in Finder**.
+folder, on the Mac or in Storage. When the tabs do not all fit, the bar keeps the one in front in sight, and
+**All open files**, at its right, lists every one. Right-click a tab for **Close Tab**, **Close Other Tabs** and
+**Show in Finder**.
 
 ## The display
 

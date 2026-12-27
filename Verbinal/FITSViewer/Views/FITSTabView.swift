@@ -164,7 +164,9 @@ struct FITSTabView: View {
                 HSplitView {
                     // Sidebar: HDU list + controls + header
                     VStack(alignment: .leading, spacing: 0) {
-                        fitsToolbar(activeModel)
+                        FITSPanelButtons(showHeader: $showHeader, showBookmarks: $showBookmarks, showMarks: $showMarks) {
+                            Task { await tabHost.openFiles(FileChoice.fits.ask()) }
+                        }
                         Divider()
                         ScrollView {
                             VStack(alignment: .leading, spacing: 0) {
@@ -269,44 +271,6 @@ struct FITSTabView: View {
     #endif
 
     // MARK: - Sidebar Components
-
-    private func fitsToolbar(_ model: FITSViewerModel) -> some View {
-        HStack {
-            #if os(macOS)
-            Button {
-                Task { await tabHost.openFiles(FileChoice.fits.ask()) }
-            } label: {
-                Label("Open", systemImage: "doc.badge.plus").font(.caption)
-            }
-            .buttonStyle(.bordered).controlSize(.small)
-            .opens("Open FITS File")
-            #endif
-
-            Button { showHeader.toggle() } label: {
-                Label("Header", systemImage: "list.bullet.rectangle")
-                    .font(.caption)
-            }
-            .buttonStyle(.bordered).controlSize(.small)
-            .help("Toggle FITS header panel")
-
-            Button { showBookmarks.toggle() } label: {
-                Label("Bookmarks", systemImage: "bookmark")
-                    .font(.caption)
-            }
-            .buttonStyle(.bordered).controlSize(.small)
-            .help("Toggle coordinate bookmarks panel")
-
-            Button { showMarks.toggle() } label: {
-                Label("Marks", systemImage: "pencil.and.outline")
-                    .font(.caption)
-            }
-            .buttonStyle(.bordered).controlSize(.small)
-            .help("Toggle the marks panel: draw, list and export marks")
-
-            Spacer()
-        }
-        .padding(8)
-    }
 
     private func hduList(_ model: FITSViewerModel) -> some View {
         Group {

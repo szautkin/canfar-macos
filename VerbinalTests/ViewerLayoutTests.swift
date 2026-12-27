@@ -227,6 +227,38 @@ final class ViewerLayoutTests: XCTestCase {
         }
     }
 
+    /// Open, Header, Bookmarks and Marks keep their words at every width the panel can have, in both
+    /// languages: "Bookmarks" was "Book…" at 293 points (QA 100, 100-3). Read as an assistant reads
+    /// them: SwiftUI draws them, so no AppKit control says it is squeezed.
+    func testTheFITSPanelsButtonsKeepTheirWords() async throws {
+        try await AXReadable.require()
+        for (language, bookmarks) in [("en", "Bookmarks"), ("fr", "Signets")] {
+            func buttons(in room: CGFloat) async throws -> [String: CGRect] {
+                let view = FITSPanelButtons(showHeader: .constant(false), showBookmarks: .constant(false),
+                                            showMarks: .constant(false), open: {})
+                let window = ShownWindow.open(view.environment(\.locale, Locale(identifier: language))
+                    .frame(width: room).uiWindowPlace(.main), size: CGSize(width: room, height: 200))
+                defer { ShownWindow.close(window) }
+                let source = AXElementSource(screenName: { _, _, _ in "fits" })
+                await source.ready()
+                let (_, elements) = try await ShownWindow.settled(window, by: source, "the four buttons") {
+                    $0.filter { $0.kind == .button && $0.name != nil }.count == 4
+                }
+                return Dictionary(uniqueKeysWithValues: elements.filter { $0.kind == .button }.map { ($0.name ?? "", $0.frame) })
+            }
+            let whole = try await buttons(in: 700)
+            XCTAssertNotNil(whole[bookmarks], "\(whole.keys)")
+            for room in [220.0, 260, 293, 320] {
+                let now = try await buttons(in: room)
+                for (name, frame) in now {
+                    XCTAssertGreaterThanOrEqual(frame.width, (whole[name]?.width ?? .infinity) - 1, "\(name), in \(Int(room)) points")
+                }
+                let all = now.values.reduce(CGRect.null) { $0.union($1) }
+                XCTAssertLessThanOrEqual(all.width, room - 15, "\(language): inside the panel's \(Int(room)) points")
+            }
+        }
+    }
+
     /// Both viewers, in a window of the person's size and a smaller one: the
     /// side panel keeps every control inside its pane, on first showing and
     /// after a trip to another screen and back — the person's steps

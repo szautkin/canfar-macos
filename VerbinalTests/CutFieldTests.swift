@@ -1,0 +1,99 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Copyright (C) 2025-2026 Serhii Zautkin
+
+import AppKit
+import SwiftUI
+import XCTest
+@testable import Verbinal
+
+/// The FITS Viewer's Min and Max fields say the cut they hold, whatever its
+/// size, and going through one changes nothing (QA 100, 100-4).
+@MainActor
+final class CutFieldTests: XCTestCase {
+
+    /// The two fields of a panel of `width`, over an image cut from `min` to `max`.
+    private func fields(min: Float, max: Float, width: CGFloat = 220,
+                        _ body: ([NSTextField], FITSViewerModel) throws -> Void) rethrows {
+        let state = AppState()
+        let tab = state.fitsTabHost.addTab()
+        FITSTestFixtures.loadRamp(into: tab, path: "/tmp/cuts.fits")
+        tab.pixels = [min, max]
+        (tab.pixelMin, tab.pixelMax) = (min, max)
+        tab.renderParams.minCut = min
+        tab.renderParams.maxCut = max
+        let panel = FITSRenderControlsView(model: tab, marks: state.marks, canvas: state.fitsMarkEditor)
+        try LaidOut.window(panel.frame(width: width), CGSize(width: width, height: 700)) { host in
+            let all = LaidOut.views(NSTextField.self, in: host).filter(\.isEditable)
+                .sorted { $0.convert($0.bounds, to: nil).maxY > $1.convert($1.bounds, to: nil).maxY }
+            try body(Array(all.prefix(2)), tab)
+        }
+    }
+
+    func testAValueIsWrittenWholeInItsField() {
+        for (min, max) in [(4552.01123, 6046.47216796875), (-12345.678912, 65535), (-1.234568e-18, 1.5e-18),
+                           (-0.001234568, 0.1234567), (-9_999_999, 1.677722e7)] as [(Float, Float)] {
+            fields(min: min, max: max) { fields, _ in
+                XCTAssertEqual(fields.count, 2)
+                for (field, value) in zip(fields, [min, max]) {
+                    let said = field.stringValue
+                    let read = (try? Float(said, format: .number)) ?? .nan
+                    XCTAssertLessThanOrEqual(abs(read - value), abs(value) * 1e-6, "\(value) is written “\(said)”")
+                    let words = (said as NSString).size(withAttributes: [.font: field.font as Any]).width
+                    // What AppKit's own cell asks for the words, with its insets.
+                    XCTAssertLessThanOrEqual(field.cell?.cellSize.width ?? .infinity, field.bounds.width + 0.5,
+                                             "“\(said)”, \(Int(words)) points of words, in \(Int(field.bounds.width))")
+                }
+            }
+        }
+    }
+
+    /// The longest values, in both of the app's languages: read back as they were written, and no wider than the field.
+    func testBothLanguagesFitAndAreReadBack() throws {
+        let field = NSTextField(string: "")
+        field.font = .monospacedSystemFont(ofSize: NSFont.preferredFont(forTextStyle: .caption2).pointSize, weight: .regular)
+        for language in ["en_CA", "fr_CA", "fr_FR"] {
+            let style = CutStyle(locale: Locale(identifier: language))
+            for value in [0, -1.234568e-18, 1.5e-18, -0.001234568, 0.00099999, 6046.472, -9_999_999, 1e7, -3.402823e38] as [Float] {
+                let said = style.format(value)
+                XCTAssertEqual(style.format(try style.parseStrategy.parse(said)), said, language)
+                XCTAssertEqual(try style.parseStrategy.parse(said), value, accuracy: abs(value) * 1e-6, "“\(said)” in \(language)")
+                field.stringValue = said
+                XCTAssertLessThanOrEqual(field.cell?.cellSize.width ?? .infinity, CutStyle.fieldWidth, "“\(said)” in \(language)")
+            }
+            XCTAssertThrowsError(try style.parseStrategy.parse("abc"))
+        }
+        XCTAssertEqual(CutStyle(locale: Locale(identifier: "en_CA")).format(1.5e-18), "1.5E-18")
+        XCTAssertEqual(CutStyle(locale: Locale(identifier: "fr_CA")).format(1.5e-18), "1,5E-18")
+    }
+
+    /// The field writes seven digits: left as it was written, or typed again
+    /// as it was, the cut keeps the value it had.
+    func testGoingThroughAFieldKeepsTheCut() throws {
+        let min: Float = -12345.678912, max: Float = 1_234_567.25
+        try fields(min: min, max: max) { fields, tab in
+            let window = try XCTUnwrap(fields.first?.window)
+            for field in fields {
+                XCTAssertTrue(window.makeFirstResponder(field))
+                let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
+                let said = editor.string
+                editor.selectAll(nil)
+                editor.insertText(said, replacementRange: editor.selectedRange())
+                window.makeFirstResponder(nil)
+                LaidOut.spin(0.2)
+            }
+            XCTAssertEqual(tab.renderParams.minCut, min)
+            XCTAssertEqual(tab.renderParams.maxCut, max)
+            let field = try XCTUnwrap(fields.first)
+            XCTAssertTrue(window.makeFirstResponder(field))
+            let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
+            editor.selectAll(nil)
+            editor.insertText("-3E-5", replacementRange: editor.selectedRange())
+            window.makeFirstResponder(nil)
+            LaidOut.spin(0.2)
+            XCTAssertEqual(tab.renderParams.minCut, -3e-5, "a value typed is the cut")
+        }
+    }
+}

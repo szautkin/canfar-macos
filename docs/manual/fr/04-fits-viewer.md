@@ -39,9 +39,9 @@ un onglet vide, où s’ouvre le fichier suivant. ⌘W, ou le × d’un onglet, 
 regardiez avant revient. ⌃⇥ et ⌃⇧⇥ passent au fichier suivant et au précédent.
 
 Un onglet indique quand son fichier s’ouvre encore, ou ne s’est pas ouvert. Deux fichiers de même nom
-montrent aussi leur dossier. Quand les onglets ne tiennent pas tous, la barre garde en vue celui du premier
-plan, et **Tous les fichiers ouverts**, à sa droite, les liste tous. Un clic droit sur un onglet propose
-**Fermer l'onglet**, **Fermer les autres onglets** et **Afficher dans le Finder**.
+montrent aussi leur dossier, sur le Mac ou dans Stockage. Quand les onglets ne tiennent pas tous, la barre
+garde en vue celui du premier plan, et **Tous les fichiers ouverts**, à sa droite, les liste tous. Un clic
+droit sur un onglet propose **Fermer l'onglet**, **Fermer les autres onglets** et **Afficher dans le Finder**.
 
 ## L’affichage
 

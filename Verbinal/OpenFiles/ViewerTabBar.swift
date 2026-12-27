@@ -151,7 +151,7 @@ private struct ViewerTabButton<Document: ViewerDocument>: View {
         .overlay(alignment: .bottom) {
             if isInFront { Capsule().fill(Color.accentColor).frame(height: 2).padding(.horizontal, 6) }
         }
-        .help(Text(verbatim: tab.fileURL?.path ?? name))
+        .help(Text(verbatim: tab.fileURL.map(FileOrigins.shared.place(of:)) ?? name))
         .contextMenu {
             Button("Close Tab", action: close)
             Button("Close Other Tabs", action: closeOthers).disabled(isAlone)
