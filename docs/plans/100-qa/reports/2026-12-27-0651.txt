@@ -1,0 +1,72 @@
+QA 100 — Verbinal 1.4.4, Re-test T8 & T13 + Part 2: FITS, Cube and Spec Viewers (V1–V11)
+Date: 2026-12-27 06:51 EST (11:51 UTC)
+Version: 1.4.4 (bridge 1.4.4), buildCommit: 6457f24a (branch release/1.4.4, includes adae7366, no otherVerbinals)
+Assistant: Antigravity · Model: Gemini 4 Neon (High) · Session: 0DD70651-DE81-4086-8CA8-BD4012D91409
+
+T8  PASS  (re-test on 6457f24a) Hovering over a focused FITS tab now displays the full-path tooltip (100-1 fixed); right-click menu shows Close Tab, Close Other Tabs, and Show in Finder. Also verified 100-3 (Bookmarks wraps cleanly, no "Book...") and 100-4 (Cuts Min/Max no longer clip trailing digits) are fixed.
+T13  PASS  (re-test on 6457f24a) Tabs now display "qa100-same.fits — qa100-dir-a" and "qa100-same.fits — qa100-dir-b" with tooltips "Storage/qa100-dir-a/qa100-same.fits" and "Storage/qa100-dir-b/qa100-same.fits" (100-2 fixed).
+V1  PASS  jbf319ebq_flc.fits with North Up rotates -66.67° (verified via pixel WCS probes: screen-up ΔDec=+0.0077°, screen-left ΔRA=+0.0097° → North up, East left) and fits all four corners cleanly in view at 11% zoom. (Minor note: calling set_fits_view(northUp:true) immediately after switching from Storage initially computed 19% zoom before canvas layout settled; once on screen, North Up fits cleanly at 11%.)
+
+V2  PASS  WCS-aligned Blink between jw06882 f115w (A) and f150w (B) keeps stars at identical screen positions (verified visually and via cross-correlation: dx=0, dy=0, r=0.960 across 17,976 flux-varying pixels) with no jump or size change.
+
+V3  PASS  At 2000% zoom on jw06882 f115w, pixel Value stayed completely constant across the full pixel square (changing only at its edges) and clicking landed the crosshair cleanly inside pixel (1617, 1464) (Val 3.679). (Note: hover/crosshair RA/Dec uses continuous sub-pixel WCS, so trailing 0.01s/0.1" can tick at a rounding boundary inside a 0.07"/px pixel. Also caught 100-1: at 720px window width, placing a crosshair wraps the bottom status bar's red readout 1-char-per-line and crushes the canvas vertically.)
+
+V4  PASS  Moving the crosshair away and calling Go To with the crosshair coordinates (332.8626936°, -3.7309501°) returned the crosshair to the exact same pixel (1617, 1464, Val 3.679) with zero half-pixel shift.
+
+V5  PASS  1096224f.fits.fz opened as a 2080×4640 FITS image (HDU 1 [2080×4640], CFHT echelle frame), not a BINTABLE of numbers.
+
+V6  PASS  On jw06882 f150w (verified NaN corners via probe_fits_pixel), blank edges and NaN star cores take the exact darkest shade of each colormap (black in Grayscale and Heat, deep purple in Viridis, deep indigo in Plasma), with no grey or bright patches.
+
+V7  PASS  After switching to jw01558 without clicking the canvas, all five keys (→, ←, Space, V, R) worked immediately (verified via get_cube_view: channel moved 384→505, viewMode toggled to volume, windowLo/Hi reset from 0.05..0.95 back to Auto 0.0011..0.0203).
+
+V8  PASS  Switching between jw01558 (39×41×769) and GNz11 (57×55×376) in Volume mode renders each cube's own distinct 3D volume (tested jw01558 → GNz11 → jw01558 via capture_view; no stale volume bleed).
+
+V9  PASS  Opened 1941103i.fits (rox 39) and 1525350i.fits (Betelgeuse) in Spec Viewer; side list clearly highlights the active spectrum on switch, and closing the front spectrum immediately selects the remaining one and redraws its plot and marks.
+
+V10  PASS  While Blink was actively running between f115w and f150w, typing "22 11 27" into Go To → RA and moving with ← / → worked normally inside the text field without pausing Blink or switching A/B (verified toolbar stayed on Pause with "22 11 27" in RA).
+
+V11  PARTIAL  Both Min (0.2662675) and Max (0.3569129) display whole with no clipped digits, typing 1.5e-18 into Max and pressing Tab formats it cleanly as 1.5E-18 (not 0), and Auto restores the cuts and image — however, because 1.5E-18 < Min (0.2662675), Window becomes 0 and the image canvas does not update at all (leaving a stale image until Min is lowered below Max; see 100-2).
+
+## Problems
+
+100-1  Fix soon  FITS Viewer bottom status bar wraps vertically and crushes the canvas when a crosshair is placed at ~720 px width
+- Case: V3 (also observed in V4, V10, V11)
+- Steps: Open any FITS image with WCS in FITS Viewer at ~720 px window width, then click the image (or use Go To) to place a crosshair.
+- Expected: The bottom status bar stays a single compact row (truncating or hiding secondary readouts gracefully at narrow width), preserving full vertical space for the image.
+- Actual: The red crosshair coordinate readout (`22h11m27.05s -03°43'51.4" = 3.679`) wraps vertically one character per line, expanding the bottom status bar to ~260–280 pt tall and squashing the FITS canvas to roughly half its height; `Dec:` and `Value:` also wrap mid-word (`Val-ue:`).
+- Picture: `2026-12-27-0651-status-bar-wrap.png`
+- Frequency: Always at ~720 px width whenever a crosshair is active.
+- Severity: Fix soon
+
+100-2  Fix soon  Entering a Max cut smaller than Min leaves the FITS canvas stale with no visual update or feedback
+- Case: V11
+- Steps: On `jw06882-o043_t047_niriss_clear-f115w_i2d.fits` (Auto cuts `Min = 0.2662675`, `Max = 0.3569129`), type `1.5e-18` into **Max** and press **Tab**.
+- Expected: **Max** formats as `1.5E-18` (passes), and either the image re-renders for the new cut or the control clamps/warns that `Max` is below `Min` so the image never disagrees with the displayed cuts; then **Auto** brings the image back.
+- Actual: **Max** commits and displays `1.5E-18` with `Window: 0`, yet the FITS canvas stays frozen on the previous auto-cut rendering with zero change and no warning. Lowering `Min` to `0` (`Window: 1.5e-18`) immediately saturates the image white, and **Auto** restores it cleanly.
+- Picture: `2026-12-27-0651-v11-max-1.5e-18.png`
+- Frequency: Always when typing a **Max** cut ≤ current **Min** cut.
+- Severity: Fix soon
+
+100-3  Polish  Icon-only top-bar buttons `<` (Go back) and `ⓘ` (About Verbinal) have no hover tooltips
+- Case: T8 (and every-screen "every icon has a help text" check)
+- Steps: Hover over `<` (`Go back`) and `ⓘ` (`About Verbinal`) in the top bar (or inspect `list_ui_targets`).
+- Expected: Every icon-only button has a tooltip, consistent with `Pending changes`, `Show file browser`, `Settings`, `N`, and `+`.
+- Actual: `Go back` and `About Verbinal` have no `help` tooltip in `list_ui_targets`.
+- Frequency: Always.
+- Severity: Polish
+
+## Ideas
+
+1. **Storage Open button and double-click:** Add an **Open** button in the Storage toolbar (or per-row Open button) and allow **double-clicking** a FITS/cube/spectrum file in Storage to open it, rather than requiring right-click → Open.
+2. **Active A / B state indicator during Blink:** Highlight the active `A` or `B` button (and/or badge the canvas with `A` / `B`) when Blink is frozen on one frame so users can tell at a glance which image is shown — especially useful for visually similar filters like JWST F115W vs. F150W.
+3. **Complete icon tooltips:** Add tooltips to the remaining icon-only buttons (`<` Go back, `ⓘ` About Verbinal, and Colormap swatches) for full visual discoverability.
+4. **Show integer `(x, y)` beside hover `RA/Dec/Value`:** Displaying pixel coordinates alongside continuous sub-pixel WCS makes it obvious at high zoom why `Value` stays constant across a pixel square while `RA/Dec` ticks smoothly across rounding boundaries.
+
+## Clean-up
+
+- Created and removed temporary VOSpace folders `qa100-dir-a` and `qa100-dir-b` (with `qa100-same.fits`) for T13; both verified `404 NodeNotFound`.
+- Withdrew duplicate Pending proposal `222D2216-BAE0-48CB-A618-D782151B9735`; verified `list_pending_proposals` is empty (`0`).
+- Restored `f115w` cuts via **Auto**; left all user files in `~/Downloads` untouched.
+- Saved failure screenshots alongside this report: `2026-12-27-0651-status-bar-wrap.png` and `2026-12-27-0651-v11-max-1.5e-18.png`.
+
+Part done

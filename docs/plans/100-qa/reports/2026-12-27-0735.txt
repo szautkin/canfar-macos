@@ -1,0 +1,22 @@
+QA 100 — Verbinal 1.4.4, Part 3: Search and Research (S1–S11)
+Date: 2026-12-27 07:35 EST (12:35 UTC)
+Version: 1.4.4, buildCommit: 6457f24a+
+Assistant: Antigravity · Model: Gemini 4 Neon (High)
+
+S1  PARTIAL  Nothing was sent and the red message appeared by Search naming "Integration Time" and quoting “ten”, but at 720px width it truncates after 2 lines ("Write a number,…") with no tooltip, hiding the syntax examples (100-1).
+
+S2  PASS  Correcting Integration Time to "> 10" and searching near M31 cleared the validation error, switched to Results (30,000 rows, M31 observations), and added "M31 — Dec 27, 2026 at 7:36" to Recent Searches.
+
+S3  PASS  Searching near 3C 273 with Spectral Coverage "> 100 GHz" generated `Plane.energy_bounds_lower <= 0.002997925` (< 3 mm) and returned observations at 0.255 µm–0.815 mm (including JCMT Millimeter), with zero results above 3 mm.
+
+S4  FAIL  Column heading clearly shows sort direction (^ / v) and numeric column IQ puts empty cells last ascending, but text column Obs. Type puts empty cells FIRST on ascending sort (empty rows on page 1, non-empty on page 300; descending puts empty cells last) (100-2).
+
+S5  PASS  Ran three distinct ADQL queries from the ADQL editor (M31, CFHT 1941103, CFHT 1525350); all three appeared as separate entries at the top of Recent Searches (fromEditor: true), with none replacing an earlier one.
+
+S6  PASS  Clear in Recent Searches asked to confirm removing 63 items and Clear in Saved Queries asked to confirm removing 19 items; after Cancel on both, all 63 recent searches and all 19 saved queries remained intact.
+
+S7  PASS  Clicking Delete on FUOri opened "Delete \"FUOri\"? / This will remove its files from disk. This cannot be undone."; after Cancel, all 250 files remained and FUOri stayed selected.
+
+S8  PASS  At Research's minimum window width (720 px), all nine action buttons wrap cleanly onto three lines at full size with full labels and icons; nothing shrinks to an icon or gets cut off.
+
+S9  PASS  Verified all three icons are present: Research's "Remove File…" (⊖), folder access warning sign in Storage (orange exclamation shield on .config/.globus/.globusonline; blue folder icons in File Browser), and "About" in Settings (ⓘ).
