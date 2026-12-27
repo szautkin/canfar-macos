@@ -13,8 +13,9 @@ import Foundation
 struct CutStyle: ParseableFormatStyle {
     var locale = Locale.autoupdatingCurrent
 
-    /// The width of a field that holds the longest it writes, "-1.234568E-18".
-    static let fieldWidth: CGFloat = 96
+    /// The width of a field that holds the longest it writes, "-1.234568E-18": 80 points of words, and
+    /// the 22 around them that macOS 15's field asks for (macOS 27's asks for 12).
+    static let fieldWidth: CGFloat = 104
 
     private var plain: FloatingPointFormatStyle<Float> {
         .number.locale(locale).precision(.significantDigits(1...7))

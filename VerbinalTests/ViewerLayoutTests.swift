@@ -259,6 +259,36 @@ final class ViewerLayoutTests: XCTestCase {
         }
     }
 
+    /// The bar under the image says every value whole, on as many lines as the window's width asks, and
+    /// neither the pointer nor a crosshair changes its height: in a 720-point window a crosshair's place
+    /// ran down it one character a line, and the bar was 320 points tall (the person, 2026-12-27).
+    func testTheBarUnderTheImageKeepsItsHeight() {
+        let tab = FITSViewerModel()
+        FITSTestFixtures.loadRamp(into: tab, wcsCards: [
+            ("CTYPE1", "RA---TAN"), ("CTYPE2", "DEC--TAN"), ("CRVAL1", "332.8"), ("CRVAL2", "-3.7"),
+            ("CRPIX1", "50"), ("CRPIX2", "50"), ("CDELT1", "-0.0001"), ("CDELT2", "0.0001"),
+        ], path: "/tmp/bar.fits")
+        XCTAssertNotNil(tab.wcs)
+        func height(_ width: CGFloat, _ language: String) -> CGFloat {
+            let bar = FITSCoordinateBar(model: tab).environment(\.locale, Locale(identifier: language))
+            return NSHostingView(rootView: bar.frame(width: width)).fittingSize.height
+        }
+        let place = ("22h11m27.05s", "-03°43'51.1\"", "-1.235e-05")
+        for language in ["en", "fr"] {
+            // 400: the image's least width, in the narrowest window beside the widest panel.
+            for width in stride(from: 400.0, through: 1000, by: 50) {
+                (tab.cursorRA, tab.cursorDec, tab.cursorPixelValue) = ("", "", "")
+                (tab.crosshairRA, tab.crosshairDec, tab.crosshairValue) = ("", "", "")
+                let idle = height(width, language)
+                XCTAssertLessThanOrEqual(idle, 70, "three lines at most, at \(Int(width)) in \(language)")
+                (tab.cursorRA, tab.cursorDec, tab.cursorPixelValue) = place
+                XCTAssertEqual(height(width, language), idle, accuracy: 0.5, "the pointer over the image, at \(Int(width)) in \(language)")
+                (tab.crosshairRA, tab.crosshairDec, tab.crosshairValue) = place
+                XCTAssertEqual(height(width, language), idle, accuracy: 0.5, "a crosshair placed, at \(Int(width)) in \(language)")
+            }
+        }
+    }
+
     /// Both viewers, in a window of the person's size and a smaller one: the
     /// side panel keeps every control inside its pane, on first showing and
     /// after a trip to another screen and back — the person's steps

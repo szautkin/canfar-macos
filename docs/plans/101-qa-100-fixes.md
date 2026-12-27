@@ -105,6 +105,34 @@ Before step 1, `Localizable.xcstrings` is put back: Xcode has rewritten it, and 
 - In French, a decimal typed with a point, `1.5`, is read as 1: it is how macOS's own number reader reads it, which
   these fields used before and use still. Left as it is.
 
+## Added on 2026-12-27: the bar under the image
+
+The person, and the agent in the same minute, on the new build: in the narrowest window, a crosshair's position ran
+down the bar one character a line, and took half the screen. All of the bar was on one line that could shrink.
+
+- Measured apart from the app: 29 points tall with no crosshair, 320 with one, beside an image 427 points wide. Below
+  850 points the bar also grew and shrank as the pointer went over the image, and the image moved with it.
+- Now: one line, or two, or three, by the window's width alone (29, 47 or 64 points). Each value keeps the room of
+  its longest, so nothing moves.
+- The Cube Viewer's bar has one line always, and shortens with "…" when it is narrow. Left as it is.
+
+**And from part 2's report** (T8 and T13 pass again, V1 to V10 pass, V11 in part):
+
+- **A Max cut under Min** (V11) left the old image on screen: between crossed cuts nothing can be drawn. The cut that
+  is set is kept now, and takes the other along, a thousandth of the values' range apart.
+- **Go back**, the arrow at the top left, had no tooltip. About, which the report names too, has one.
+- Left for the next release: pixel numbers beside the position under the pointer; which image a frozen blink shows.
+
+**And from GitHub's run, on macOS 15:** a field there asks for 22 points around its words, not 12 as on macOS 27, so
+the longest cut did not fit in 96 points. The fields of the cuts are 104 wide now.
+
+**And from part 3's report** (S1 in part, S4 failed):
+
+- **Why a search was not sent** (S1) was cut off after two lines beside the buttons, before the part that says what to
+  write. It has lines of its own now, above the buttons, and under them in the ADQL editor.
+- **Empty cells in a column of words** (S4) came first: they were sorted as a word. They go last both ways now, as in a
+  column of numbers.
+
 ## Risk
 
 Small. Fix 1 changes what a tab says, not what it opens. Fix 3 is a layout already used in Research. Fix 4 is the one

@@ -62,16 +62,16 @@ struct ADQLEditorView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.large)
                 .disabled(editableQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-
-                if let error = searchModel.searchError {
-                    Label(error, systemImage: "exclamationmark.triangle")
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                        .lineLimit(2)
-                }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
+
+            if let error = searchModel.searchError {
+                SearchErrorLine(error: error)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
+            }
 
             Divider()
 

@@ -52,6 +52,7 @@ extension ContentView {
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Go back")
+                .help("Go back")
             }
 
             Image("VerbinalIcon")

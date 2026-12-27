@@ -320,14 +320,10 @@ struct FITSRenderControlsView: View {
     }
     #endif
 
-    /// A cut as its slider, field and stepper set it: a change is drawn once,
-    /// after the drag's wait. Another writer of the cuts draws for itself.
+    /// A cut as its slider, field and stepper set it. Another writer of the
+    /// cuts draws for itself.
     private func cut(_ path: WritableKeyPath<FITSRenderParams, Float>) -> Binding<Float> {
-        Binding(get: { model.renderParams[keyPath: path] }, set: { value in
-            guard value != model.renderParams[keyPath: path] else { return }
-            model.renderParams[keyPath: path] = value
-            model.renderImageDebounced()
-        })
+        Binding(get: { model.renderParams[keyPath: path] }, set: { model.moveCut(path, to: $0) })
     }
 
     /// A cut in seven digits. The value under them is kept until another is typed.

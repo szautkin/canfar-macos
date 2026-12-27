@@ -362,6 +362,22 @@ final class FITSViewerModel: Identifiable {
         (renderParams.minCut, renderParams.maxCut) = LinearCut.opened(lo: cuts.min, hi: cuts.max)
     }
 
+    /// One cut set by hand, drawn once after a drag's wait. Past the other, it takes the other along, a
+    /// thousandth of the values' range apart: between crossed cuts nothing can be drawn (QA 100, V11).
+    func moveCut(_ cut: WritableKeyPath<FITSRenderParams, Float>, to value: Float) {
+        guard value != renderParams[keyPath: cut] else { return }
+        renderParams[keyPath: cut] = value
+        if renderParams.maxCut <= renderParams.minCut {
+            let apart = (pixelMax - pixelMin) / 1000
+            if cut == \.minCut {
+                renderParams.maxCut = max(value + apart, value.nextUp)
+            } else {
+                renderParams.minCut = min(value - apart, value.nextDown)
+            }
+        }
+        renderImageDebounced()
+    }
+
     /// Current render task — cancelled when a new render is requested.
     private var renderTask: Task<Void, Never>?
     /// Debounce task for slider-driven renders.

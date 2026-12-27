@@ -6,6 +6,7 @@
 
 import AppKit
 import SwiftUI
+import VerbinalKit
 import XCTest
 @testable import Verbinal
 
@@ -47,6 +48,39 @@ final class CutFieldTests: XCTestCase {
                                              "“\(said)”, \(Int(words)) points of words, in \(Int(field.bounds.width))")
                 }
             }
+        }
+    }
+
+    /// A cut typed past the other takes it along: with Max under Min nothing can be drawn, and the image
+    /// stayed as it was, not what the fields said (QA 100, V11).
+    func testACutTypedPastTheOtherTakesItAlong() throws {
+        func type(_ text: String, in field: NSTextField) throws {
+            let window = try XCTUnwrap(field.window)
+            XCTAssertTrue(window.makeFirstResponder(field))
+            let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
+            editor.selectAll(nil)
+            editor.insertText(text, replacementRange: editor.selectedRange())
+            window.makeFirstResponder(nil)
+            LaidOut.spin(0.2)
+        }
+        func drawn(_ tab: FITSViewerModel) -> Bool {
+            FITSRenderEngine.render(pixels: [0, 1], width: 2, height: 1, params: tab.renderParams) != nil
+        }
+        try fields(min: 0.2662675, max: 0.3569129) { fields, tab in
+            try type("1.5E-18", in: fields[1])
+            XCTAssertEqual(tab.renderParams.maxCut, 1.5e-18, "what was typed is kept")
+            XCTAssertLessThan(tab.renderParams.minCut, 1.5e-18)
+            XCTAssertTrue(drawn(tab))
+            try type("7", in: fields[0])
+            XCTAssertEqual(tab.renderParams.minCut, 7)
+            XCTAssertGreaterThan(tab.renderParams.maxCut, 7)
+            XCTAssertTrue(drawn(tab))
+        }
+        // So large that a thousandth of the values' range is lost in it.
+        try fields(min: 0, max: 1) { fields, tab in
+            try type("1E9", in: fields[0])
+            XCTAssertGreaterThan(tab.renderParams.maxCut, 1e9)
+            XCTAssertTrue(drawn(tab))
         }
     }
 

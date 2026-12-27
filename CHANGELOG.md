@@ -50,8 +50,9 @@ again (plans 96 and 97). iPhone and iPad stay at 1.4.3: their fixes come with th
 - **A frequency or energy limit was searched the wrong way round**: "> 100 GHz" found what is below it. One
   limit alone was concerned, in Spectral Coverage and Rest-frame Energy; a range was right.
 - Each query run from the ADQL editor replaced the last one in Recent Searches.
-- The search form refuses a number it cannot read, and reads a radius written apart from its unit. Cells
-  without a value sort last.
+- The search form refuses a number it cannot read, and says whole what to write instead. It reads a radius written
+  apart from its unit.
+- Cells without a value sort last, in columns of words too.
 - CSV results with Windows line endings were read as one line.
 - Downloads that ended at the same moment under one name could replace one another, with no error.
 - A note could be lost when its move to another record failed, and a Research file when two moves or removals of
@@ -70,6 +71,10 @@ again (plans 96 and 97). iPhone and iPad stay at 1.4.3: their fixes come with th
   or white. An image all of one value is drawn, instead of nothing.
 - The Min and Max cuts are written whole, and very small ones as they are: 1.5E-18 was written 0. **Bookmarks**
   over the FITS Viewer's controls keeps its whole name in a narrow window.
+- A Max cut under Min, or a Min over Max, left the image as it was, not what the cuts said. The cut you set takes the
+  other along now.
+- In a narrow window, the bar under a FITS image ran the crosshair's position down the screen, one character a
+  line. It takes two or three lines, and no longer moves the image as the pointer goes over it.
 - Cubes in the SIN, STG and ZEA projections, as many radio cubes are, had wrong sky positions.
 - A second cube of the same size showed the first one's volume.
 - Filter names keep their prime: g', r', i'. SPECSYS is read everywhere. Text spectra with a `segment` column

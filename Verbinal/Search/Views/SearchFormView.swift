@@ -59,6 +59,16 @@ struct SearchFormView: View {
 
     /// Fixed action bar at the bottom of the form — always visible.
     private var actionBar: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let error = searchModel.searchError { SearchErrorLine(error: error) }
+            actions
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(.bar)
+    }
+
+    private var actions: some View {
         HStack(spacing: 12) {
             Button {
                 Task { await searchModel.executeSearch() }
@@ -101,16 +111,22 @@ struct SearchFormView: View {
             .pointable("search.reset")
 
             Spacer()
-
-            if let error = searchModel.searchError {
-                Label(error, systemImage: "exclamationmark.triangle")
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .lineLimit(2)
-            }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .background(.bar)
+    }
+}
+
+/// Why the last search failed or was not sent, on lines of its own: beside the buttons, a narrow window
+/// cut off the part that says what to write (QA 100, S1). A service's long answer ends after eight
+/// lines, whole in the tooltip.
+struct SearchErrorLine: View {
+    let error: String
+
+    var body: some View {
+        Label(error, systemImage: "exclamationmark.triangle")
+            .font(.caption)
+            .foregroundStyle(.red)
+            .lineLimit(8)
+            .fixedSize(horizontal: false, vertical: true)
+            .help(error)
     }
 }

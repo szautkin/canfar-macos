@@ -4,6 +4,7 @@
 //
 // Copyright (C) 2025-2026 Serhii Zautkin
 
+import SwiftUI
 import XCTest
 @testable import Verbinal
 
@@ -327,5 +328,30 @@ final class SearchSortFilterTests: XCTestCase {
         XCTAssertEqual(model.fullFilteredSortedResults.map { $0.rawValues[0] }, ["2", "10", ""])
         model.toggleSort("value")
         XCTAssertEqual(model.fullFilteredSortedResults.map { $0.rawValues[0] }, ["10", "2", ""])
+    }
+
+    /// A column of words as one of numbers: its empty cells came first (QA 100, S4).
+    func testEmptyWordsStayLastWhicheverWayTheyAreSorted() {
+        let model = SearchResultsModel(unitStore: InMemoryColumnUnitStore(), visibilityStore: InMemoryColumnVisibilityStore())
+        model.loadResults(headers: ["\"Collection\""], rows: [["HST"], [""], ["CFHT"], [" "], ["JWST"]], query: "SELECT *", maxRec: 100)
+        func words() -> [String] {
+            model.fullFilteredSortedResults.map { $0.rawValues[0].trimmingCharacters(in: .whitespaces) }
+        }
+        model.toggleSort("collection")
+        XCTAssertEqual(words(), ["CFHT", "HST", "JWST", "", ""])
+        model.toggleSort("collection")
+        XCTAssertEqual(words(), ["JWST", "HST", "CFHT", "", ""])
+    }
+
+    /// What to write instead is the end of the message, and a narrow window cut it off (QA 100, S1).
+    func testWhyASearchWasNotSentIsReadWhole() {
+        let said = "Integration Time: “ten” cannot be searched. Write a number, a range as 1..2 or a bound as > 1, "
+            + "with a unit where the field takes one"
+        for width in stride(from: 300.0, through: 900, by: 100) {
+            let whole = Label(said, systemImage: "exclamationmark.triangle").font(.caption)
+                .fixedSize(horizontal: false, vertical: true)
+            XCTAssertEqual(NSHostingView(rootView: SearchErrorLine(error: said).frame(width: width)).fittingSize.height,
+                           NSHostingView(rootView: whole.frame(width: width)).fittingSize.height, accuracy: 0.5, "at \(Int(width))")
+        }
     }
 }

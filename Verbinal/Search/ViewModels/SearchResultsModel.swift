@@ -479,7 +479,7 @@ final class SearchResultsModel {
         case text(String)
         case integer(Int)
         case number(Double)
-        /// Missing, non-finite or not of the column's kind.
+        /// Empty, non-finite or not of the column's kind.
         case unread(String)
 
         var isUnread: Bool { if case .unread = self { true } else { false } }
@@ -487,7 +487,7 @@ final class SearchResultsModel {
 
     private static func sortKey(_ raw: String, kind: ColumnKind) -> SortKey {
         let key: SortKey? = switch kind {
-        case .text: .text(raw)
+        case .text: raw.allSatisfy(\.isWhitespace) ? nil : .text(raw)
         case .integer: Int(raw).map(SortKey.integer)
         // `finiteDouble` is the single canonical numeric guard used
         // across formatters and the comparator.
@@ -498,8 +498,8 @@ final class SearchResultsModel {
         return key ?? .unread(raw)
     }
 
-    /// Core comparator — pure, testable. Non-finite numbers (NaN/Inf) and
-    /// missing parses sort *after* valid values.
+    /// Core comparator — pure, testable. Empty cells, non-finite numbers
+    /// (NaN/Inf) and missing parses sort *after* valid values.
     static func compare(_ a: String, _ b: String, kind: ColumnKind) -> ComparisonResult {
         compare(sortKey(a, kind: kind), sortKey(b, kind: kind))
     }
