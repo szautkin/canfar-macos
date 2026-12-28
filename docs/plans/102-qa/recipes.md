@@ -27,8 +27,7 @@ part is one session. Both builds say 1.4.4 (21): tell them apart by the version 
    For parts 3 and 4, open `~/Library/Caches/verbinal-recipes-worktree/Verbinal.xcodeproj` instead, and run it. **Never
    archive for the store from there.**
 2. Quit every other Verbinal. Sign in to CADC. Settings ▸ AI Agent: **Allow external AI agents** on.
-3. Copy the folder `docs/plans/102-qa/data` into Downloads and name it `qa102`.
-4. Leave these in Downloads, where they are already: `1525350i.fits` and `1573200i.fits` (Betelgeuse, February and
+3. Leave these in Downloads, where they are already: `1525350i.fits` and `1573200i.fits` (Betelgeuse, February and
    September 2012), `1117542i.fits` (Vega), `1941103i.fits` (rox 39),
    `hst_12038_cos_3c273_g130m_lbgl_cspec.fits` (3C 273),
    `jcmth20260506_00030_01_reduced001_obs_000.fits` (CO in IRAS 16293-2422).
@@ -43,6 +42,10 @@ To start each session, open a **new chat** and paste:
 
 - **Every session, first,** write down the build commit and the version of the analysis code. If they are not the ones
   the part needs, or another Verbinal is running too, stop and tell the person.
+- **Which part:** analysis code 1.8.0 with seven analyses is right for parts 1 and 2; run those, and leave 3 and 4.
+  Code 1.9.0 with nine analyses is for parts 3 and 4.
+- **The test files** are in `docs/plans/102-qa/data`. Verbinal's tools can open files in Downloads, and not there. So
+  if Downloads has no folder `qa102`, copy that folder there yourself, under that name. The person has nothing to copy.
 - **Use the screen as a person would:** choose the analysis, fill its form, press **Run**, read **Result**. L6, L7,
   E12 and R8 do the same through your own tools.
 - **Compare numbers.** *Right* means within the σ given beside the expected number, unless a case says otherwise. Copy

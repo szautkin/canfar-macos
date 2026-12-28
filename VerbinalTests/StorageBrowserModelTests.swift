@@ -354,6 +354,23 @@ final class StorageBrowserNavigationTests: XCTestCase {
         XCTAssertEqual(model.vospaceURI(for: node), "vos://cadc.nrc.ca~arc/home/testuser/sub/obs.fits")
     }
 
+    /// QA 100, 100-2: a folder holding a name with an accent was shown as "Empty folder".
+    func testAFolderThatCannotBeReadSaysSoAndIsNotShownEmpty() async {
+        let calls = Locked(0)
+        let model = makeModel { request in
+            let whole = self.okListingXML(childName: "folder_a")
+            let body = calls.increment() == 1 ? whole : whole.prefix(whole.count / 2)
+            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(body))
+        }
+        await model.loadCurrentFolder()
+        await model.navigateTo("folder_a")
+
+        XCTAssertEqual(model.currentPath, "", "still where it can be read")
+        XCTAssertEqual(model.nodes.map(\.name), ["folder_a"])
+        XCTAssertEqual(model.listing.problem?.message.contains("“folder_a”"), true, model.statusMessage)
+        XCTAssertEqual(model.statusMessage, model.listing.problem?.message)
+    }
+
     func testNavigateSuccessCommitsPath() async {
         let calls = Locked(0)
         let model = makeModel { request in

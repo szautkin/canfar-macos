@@ -55,8 +55,11 @@ enum VOSpaceXMLParser {
         return nil
     }
 
-    /// Parse a VOSpace container listing XML into child nodes.
-    static func parseNodeList(_ xml: String) -> [VOSpaceNode] {
+    /// The child nodes of a VOSpace container listing; none when it is empty, and nil when the text is no whole
+    /// listing. Storage says 200, then writes a listing name by name: at a name it cannot write, the answer ends
+    /// there. Read as empty, a full folder was shown as "Empty folder" (QA 100, 100-2).
+    static func parseNodeList(_ xml: String) -> [VOSpaceNode]? {
+        guard let root = SimpleXML.root(in: xml), ["node", "nodes"].contains(root.name) else { return nil }
         // Scope `<vos:property>` lookups to each `<vos:node>` subtree —
         // a flat `elements(localName: "property", …)` over the whole
         // document made every node share the LAST property of each
@@ -82,7 +85,8 @@ enum VOSpaceXMLParser {
 
     /// The node a GET answers — a folder or a file itself, not its
     /// children: ask with `limit=0` so it has none (plan 34 V). A child's
-    /// properties are not its own, should one come anyway.
+    /// properties are not its own, should one come anyway. Nil when the
+    /// text is no node, which does not say that none is there.
     static func parseNode(_ xml: String) -> VOSpaceNode? {
         guard let root = SimpleXML.root(in: xml), root.name == "node" else { return nil }
         return node(attributes: root.attributes,

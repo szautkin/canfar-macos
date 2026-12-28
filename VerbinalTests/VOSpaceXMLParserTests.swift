@@ -44,10 +44,10 @@ final class VOSpaceXMLParserTests: XCTestCase {
           </vos:node>
         </vos:nodes>
         """
-        XCTAssertEqual(VOSpaceXMLParser.parseNodeList(xml).map(\.isPublic), [true])
+        XCTAssertEqual(VOSpaceXMLParser.parseNodeList(xml)?.map(\.isPublic), [true])
     }
 
-    func testParseNodeListReadsDateAndMtime() {
+    func testParseNodeListReadsDateAndMtime() throws {
         let xml = """
         <?xml version="1.0" encoding="UTF-8"?>
         <vos:node xmlns:vos="http://www.ivoa.net/xml/VOSpace/v2.0"
@@ -72,7 +72,7 @@ final class VOSpaceXMLParserTests: XCTestCase {
           </vos:nodes>
         </vos:node>
         """
-        let nodes = VOSpaceXMLParser.parseNodeList(xml)
+        let nodes = try XCTUnwrap(VOSpaceXMLParser.parseNodeList(xml))
         XCTAssertEqual(nodes.count, 2)
         XCTAssertEqual(nodes[0].lastModified, Date(timeIntervalSince1970: march), "#date must populate Modified")
         // #mtime wins over the older #date on the same node.
@@ -115,7 +115,7 @@ final class VOSpaceXMLParserTests: XCTestCase {
     /// F-14 regression: every node previously inherited the LAST
     /// `<vos:property>` of each kind from the entire document, so
     /// `sizeBytes` was constant across siblings.
-    func testParseNodeListScopesPropertiesPerNode() {
+    func testParseNodeListScopesPropertiesPerNode() throws {
         let xml = """
         <?xml version="1.0" encoding="UTF-8"?>
         <vos:nodes xmlns:vos="http://www.ivoa.net/xml/VOSpace/v2.1"
@@ -139,7 +139,7 @@ final class VOSpaceXMLParserTests: XCTestCase {
         </vos:nodes>
         """
 
-        let nodes = VOSpaceXMLParser.parseNodeList(xml)
+        let nodes = try XCTUnwrap(VOSpaceXMLParser.parseNodeList(xml))
 
         XCTAssertEqual(nodes.count, 3)
         XCTAssertEqual(nodes[0].name, "a.fits")
@@ -157,7 +157,7 @@ final class VOSpaceXMLParserTests: XCTestCase {
     /// A node without any `<vos:property>` children must keep `sizeBytes`
     /// as `nil` — not default to 0, which would render as "0 bytes" in
     /// the UI and read as a real value to agents over MCP.
-    func testParseNodeListLeavesSizeNilForPropertylessNode() {
+    func testParseNodeListLeavesSizeNilForPropertylessNode() throws {
         let xml = """
         <?xml version="1.0" encoding="UTF-8"?>
         <vos:nodes xmlns:vos="http://www.ivoa.net/xml/VOSpace/v2.1"
@@ -168,7 +168,7 @@ final class VOSpaceXMLParserTests: XCTestCase {
         </vos:nodes>
         """
 
-        let nodes = VOSpaceXMLParser.parseNodeList(xml)
+        let nodes = try XCTUnwrap(VOSpaceXMLParser.parseNodeList(xml))
         XCTAssertEqual(nodes.count, 1)
         XCTAssertNil(nodes[0].sizeBytes)
         XCTAssertNil(nodes[0].contentType)
@@ -181,7 +181,7 @@ final class VOSpaceXMLParserTests: XCTestCase {
     /// as a child — that made every folder look like it contained itself
     /// (`run_code_test` inside `run_code_test`) and each click appended
     /// another duplicate breadcrumb segment.
-    func testParseNodeListExcludesRootContainerFromChildren() {
+    func testParseNodeListExcludesRootContainerFromChildren() throws {
         let xml = """
         <?xml version="1.0" encoding="UTF-8"?>
         <vos:node xmlns:vos="http://www.ivoa.net/xml/VOSpace/v2.0"
@@ -204,7 +204,7 @@ final class VOSpaceXMLParserTests: XCTestCase {
         </vos:node>
         """
 
-        let nodes = VOSpaceXMLParser.parseNodeList(xml)
+        let nodes = try XCTUnwrap(VOSpaceXMLParser.parseNodeList(xml))
         XCTAssertEqual(nodes.map(\.name), ["index.html", "nested"],
                        "root container must not be listed as its own child")
         XCTAssertEqual(nodes[0].sizeBytes, 42)
@@ -226,7 +226,7 @@ final class VOSpaceXMLParserTests: XCTestCase {
         </vos:node>
         """
 
-        XCTAssertTrue(VOSpaceXMLParser.parseNodeList(xml).isEmpty)
+        XCTAssertEqual(VOSpaceXMLParser.parseNodeList(xml)?.count, 0)
     }
 }
 

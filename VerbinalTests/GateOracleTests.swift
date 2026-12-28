@@ -336,10 +336,11 @@ final class GateOracleTests: XCTestCase {
     func testG1AFolderIsAnAssistantsOnlyWhenStorageListsAllInIt() async throws {
         let crowded = (1...501).map { String(format: "crowded/f%03d.csv", $0) }
         let folders: [String: [(String, Bool)]] = [
-            "": [("other.txt", false), ("results", true), ("crowded", true)],
+            "": [("other.txt", false), ("results", true), ("crowded", true), ("cut", true)],
             "results": [("results/table.csv", false), ("results/sub", true)],
             "results/sub": [("results/sub/deep.csv", false)],
             "crowded": crowded.map { ($0, false) },
+            "cut": [("cut/mine.csv", false)],
         ]
         MockURLProtocol.requestHandler = { request in
             let url = try XCTUnwrap(request.url)
@@ -350,8 +351,10 @@ final class GateOracleTests: XCTestCase {
             guard let children = folders[folder] else {
                 return (HTTPURLResponse(url: url, statusCode: 404, httpVersion: nil, headerFields: nil)!, Data("NodeNotFound".utf8))
             }
+            // Storage ends a listing at a name it cannot write, after its 200: what follows is not told.
+            let listing = Self.listing(folder, children.prefix(limit))
             return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!,
-                    Data(Self.listing(folder, children.prefix(limit)).utf8))
+                    Data((folder == "cut" ? listing.components(separatedBy: "</vos:nodes>")[0] : listing).utf8))
         }
         defer { MockURLProtocol.requestHandler = nil }
         let files = VOSpaceBrowserService(network: NetworkClient(session: MockURLProtocol.mockSession()))
@@ -388,6 +391,13 @@ final class GateOracleTests: XCTestCase {
         XCTAssertNotEqual(full, .removeAssistantMade, "O2 G1: the 501st file, the person's, is in the folder too")
         let over = try await kind("upload_text_to_vospace", ["vospacePath": try XCTUnwrap(crowded.last), "content": "x"])
         XCTAssertEqual(over, .removeFromStorage, "O2 G1: an upload over the person's 501st file replaces it")
+
+        // A folder whose listing storage cut short (QA 100, 100-2) was taken for one with nothing in it.
+        try assistantMade(["cut"])
+        let cut = try await deleting("cut")
+        XCTAssertNotEqual(cut, .removeAssistantMade, "O2 G1: what the listing did not tell may be the person's")
+        let into = try await kind("upload_text_to_vospace", ["vospacePath": "cut/mine.csv", "content": "x"])
+        XCTAssertEqual(into, .removeFromStorage, "O2 G1: an upload over the person's file in it replaces it")
     }
 
     /// A folder's listing as VOSpace answers it.

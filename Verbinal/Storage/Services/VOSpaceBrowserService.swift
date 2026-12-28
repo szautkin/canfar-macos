@@ -93,10 +93,10 @@ actor VOSpaceBrowserService {
         // a listing or a file read again after a write was answered from
         // the URL cache, and the sync took its own write for lost.
         let (data, _) = try await network.get(urlString, accept: "text/xml", fresh: true)
-        guard let xml = String(data: data, encoding: .utf8) else {
-            throw VOSpaceError.invalidResponse
+        guard let nodes = String(data: data, encoding: .utf8).flatMap(VOSpaceXMLParser.parseNodeList) else {
+            throw VOSpaceError.unreadable(path: relative)
         }
-        return VOSpaceXMLParser.parseNodeList(xml)
+        return nodes
     }
 
     /// The node at `path` itself — its size, date, and whether anyone may
@@ -106,8 +106,10 @@ actor VOSpaceBrowserService {
         let basePath = relative.isEmpty ? Self.encodeSegment(username) : "\(Self.encodeSegment(username))/\(Self.encodePath(relative))"
         do {
             let (data, _) = try await network.get("\(nodesBase)/\(basePath)?detail=max&limit=0", accept: "text/xml", fresh: true)
-            guard let xml = String(data: data, encoding: .utf8) else { throw VOSpaceError.invalidResponse }
-            return VOSpaceXMLParser.parseNode(xml)
+            guard let node = String(data: data, encoding: .utf8).flatMap(VOSpaceXMLParser.parseNode) else {
+                throw VOSpaceError.unreadable(path: relative)
+            }
+            return node
         } catch NetworkError.httpError(404, _) {
             return nil
         }
@@ -499,6 +501,9 @@ struct VOSpaceRequestFailure: LocalizedError {
 
 enum VOSpaceError: LocalizedError, Equatable {
     case invalidResponse
+    /// Storage's answer about the folder or file at `path` is not whole, or is no answer of its own: what is
+    /// there is not known, so it is neither empty nor missing.
+    case unreadable(path: String)
     case invalidPath
     case operationFailed(String)
     /// Recursive walk hit the safety cap; `deleted` nodes are already gone.
@@ -510,6 +515,9 @@ enum VOSpaceError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .invalidResponse: return "Invalid VOSpace response"
+        case .unreadable(let path):
+            let name = path.split(separator: "/").last.map(String.init) ?? String(localized: "Home")
+            return String(localized: "Storage's answer for “\(name)” could not be read. A name in it with an accent or a special character can cause this: rename it in a session.")
         case .invalidPath: return "Invalid path"
         case .operationFailed(let msg): return msg
         case .unsafeName(let why): return why

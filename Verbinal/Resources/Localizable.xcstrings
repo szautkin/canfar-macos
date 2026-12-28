@@ -1386,6 +1386,16 @@
         }
       }
     },
+    "Storage's answer for “%@” could not be read. A name in it with an accent or a special character can cause this: rename it in a session." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La réponse du stockage pour « %@ » n’a pas pu être lue. Un nom accentué ou avec un caractère spécial peut en être la cause : renommez-le dans une session."
+          }
+        }
+      }
+    },
     "Storage: %@" : {
       "localizations" : {
         "fr" : {

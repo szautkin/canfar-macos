@@ -93,6 +93,8 @@ again (plans 96 and 97). iPhone and iPad stay at 1.4.3: their fixes come with th
 - Permissions could not be changed on names with a space or a special character. A transfer that fails in
   passing is tried again. Your home folder cannot be deleted by a tool.
 - A collection whose folder in your storage is public is not synced, and says so.
+- A folder that CANFAR's storage could not list whole, as one holding a name with an accent made in a session, was
+  shown as "Empty folder". It says now that it could not be read. Its delete stops, and an assistant's asks you first.
 
 **Portal, batch jobs and sign-in**
 - A **Flexible** session relaunched from history was sent as fixed, with 2 cores and 8 GB.

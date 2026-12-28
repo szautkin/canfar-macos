@@ -48,7 +48,11 @@ fails says why, with **Try Again** and **Dismiss**; the listing you had stays.
 
 ![New Folder](../images/en/09-storage/storage-new-folder.png)
 
-**New Folder** asks for the **Folder name**; **Create** makes it in the folder you are in.
+**New Folder** asks for the **Folder name**; **Create** makes it in the folder you are in. CANFAR's storage
+takes no spaces and no letters with accents in a name, and Verbinal says so before it asks.
+
+A session can still make such a name. When Storage says that its answer for a folder could not be read, look
+for one there: open a session, rename it, then press **Try Again**.
 
 **Delete** asks first. A folder is deleted with everything in it, and the progress shows as it goes.
 This cannot be undone.

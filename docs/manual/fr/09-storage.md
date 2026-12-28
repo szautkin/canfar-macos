@@ -50,7 +50,11 @@ Un transfert montre sa progression au bas de la liste, avec un bouton pour l’a
 
 ![Nouveau dossier](../images/fr/09-storage/storage-new-folder.png)
 
-**Nouveau dossier** demande le **Nom du dossier** ; **Créer** le crée dans le dossier où vous êtes.
+**Nouveau dossier** demande le **Nom du dossier** ; **Créer** le crée dans le dossier où vous êtes. Le
+stockage CANFAR n’accepte ni espaces ni lettres accentuées dans un nom, et Verbinal le dit avant de demander.
+
+Une session peut tout de même créer un tel nom. Quand Stockage dit que la réponse pour un dossier n’a pas pu
+être lue, cherchez-en un dans ce dossier : ouvrez une session, renommez-le, puis appuyez sur **Réessayer**.
 
 **Supprimer** demande d’abord confirmation. Un dossier est supprimé avec tout son contenu, et la
 progression s’affiche au fur et à mesure. C’est irréversible.

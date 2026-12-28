@@ -154,6 +154,13 @@ the longest cut did not fit in 96 points. The fields of the cuts are 104 wide no
   secs". Eight places each worded a past time by themselves. They have one rule now, `SharedFormatters.ago`: never
   later than now, and "now" for this very second.
 - P6 asked for names that CANFAR's storage does not take (a space, an accent). It asks for the refusal now.
+- **A folder that could not be read was shown empty** (100-2 there; P6 failed on it). Storage says 200, then writes a
+  listing name by name, and at a name with an accent, made in a session, the answer is broken off. Verbinal took a
+  broken answer for a folder with nothing in it: on the screen, in `list_vospace_path`, in a folder's delete, and where
+  it decides whether an assistant's delete asks first. A single file or folder was taken for missing. It is an error
+  now, said in words, everywhere: `VOSpaceError.unreadable`. P11 checks it.
+- Left for the next release: names with a space, made in a session, are shown with `%20`, and storage answers 500 about
+  each of them (100-3 there).
 
 ## Risk
 
