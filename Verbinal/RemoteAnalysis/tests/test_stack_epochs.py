@@ -362,5 +362,48 @@ class ScalingTests(unittest.TestCase):
             self.assertAlmostEqual(float(numpy.mean(scales)), 0.5, delta=0.02, msg=f"S/N {first}, {second}")
 
 
+@unittest.skipUnless(HAVE_SCIENCE, "needs numpy, scipy and astropy: runs on the compute image")
+class GapTests(unittest.TestCase):
+    """What an epoch did not measure — a detector's gap, channels its file marks bad, which are not
+    read — it says nothing of."""
+
+    def test_a_gap_over_the_line_leaves_it_to_the_other_epoch(self):
+        x = numpy.linspace(6500.0, 6600.0, 1001)
+        flux = 1.0 - 0.8 * numpy.exp(-0.5 * ((x - 6550.0) / 1.0) ** 2)
+        have = (x < 6547.0) | (x > 6553.0)
+        sigma = numpy.full_like(x, 0.01)
+        for errors in (True, False):
+            found = recipe.stack_epochs([x, x[have]], [flux, flux[have]], [sigma, sigma[have]] if errors else [None, None],
+                                        grid="first", scale=False)
+            numpy.testing.assert_allclose(found["flux"], flux, atol=1e-9)
+            within = (found["x"] > 6547.1) & (found["x"] < 6552.9)
+            self.assertTrue(numpy.all(found["used"][within] == 1))
+            self.assertTrue(numpy.all(found["used"][~within & (abs(found["x"] - 6550.0) > 3.2)] == 2))
+
+    def test_a_gap_in_the_spectrum_the_grid_is_of_is_filled_by_the_others(self):
+        x = numpy.linspace(6500.0, 6600.0, 1001)
+        flux = 1.0 - 0.8 * numpy.exp(-0.5 * ((x - 6550.0) / 1.0) ** 2)
+        have = (x < 6547.0) | (x > 6553.0)
+        sigma = numpy.full_like(x, 0.01)
+        found = recipe.stack_epochs([x[have], x], [flux[have], flux], [sigma[have], sigma], grid="first", scale=False)
+        numpy.testing.assert_allclose(found["x"], x, atol=1e-6)
+        numpy.testing.assert_allclose(found["flux"], flux, atol=2e-4)
+        # Where none measured, the stack has no points: two arms far apart are not joined by empty ones.
+        both = recipe.stack_epochs([x[have], x[have]], [flux[have]] * 2, [sigma[have]] * 2, grid="first", scale=False)
+        numpy.testing.assert_allclose(both["x"], x[have])
+        numpy.testing.assert_allclose(both["flux"], flux[have], atol=1e-9)
+        self.assertEqual({len(epoch) for epoch in both["epochs"]}, {int(have.sum())})
+
+    def test_uneven_steps_are_no_gap(self):
+        # Orders that overlap, their points interleaved; a grid that coarsens; one channel missing.
+        a = numpy.linspace(6500.0, 6560.0, 601)
+        orders = numpy.sort(numpy.concatenate([a, numpy.linspace(6540.013, 6600.013, 601)]))
+        coarser = 6500.0 * numpy.exp(numpy.linspace(0.0, 0.12, 400) ** 2)
+        for name, x in (("orders", orders), ("coarser", coarser), ("one missing", numpy.delete(a, 300))):
+            edges = numpy.linspace(x[1], x[-2], 60)
+            flux, _ = recipe.resample(x, numpy.ones_like(x), None, edges)
+            numpy.testing.assert_allclose(flux, 1.0, err_msg=name)
+
+
 if __name__ == "__main__":
     unittest.main()

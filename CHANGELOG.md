@@ -113,6 +113,8 @@ again (plans 96 and 97). iPhone and iPad stay at 1.4.3: their fixes come with th
 - **Stack epochs** scaled a radio line's epochs by the ratio of their noise. Two of unequal noise gave up to 2.5
   times the line's flux, with nothing said. Epochs that do not stand out of their noise are stacked as they are, and
   the run says so. A faint continuum is scaled by its brightness.
+- **Stack epochs** filled a gap in one epoch, or channels its file marks bad, from the channels beside it: a line there
+  came out half as strong. The gap is left to the epochs that measured it.
 - **Fit line profile** could settle beside a narrow line in a wide band. It finds lines of any width now.
 - **Template redshift** gave a galaxy compared with stars alone a redshift near 0. It says that none matches.
 - The output of a run stayed on its spinner when the run chosen before it had ended the same way.

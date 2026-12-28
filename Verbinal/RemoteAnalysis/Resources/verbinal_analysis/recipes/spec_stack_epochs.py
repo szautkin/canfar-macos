@@ -49,6 +49,8 @@ RATIO_SNR = 5.0
 # baseline's level is no brightness.
 FEWEST_RATIOS = 8
 FAINTEST = 0.3
+# A step this many times the ones about it is a gap: nothing was measured there. One channel missing is not.
+GAP_STEPS = 2.5
 # The share of a spectrum the stack may leave out before it is said.
 LEFT_OUT = 0.01
 
@@ -233,6 +235,7 @@ def stack_epochs(xs, ys, sigmas, combine="mean", grid="coarsest", scale=True, fr
     centres = numpy.unique(xs[base][(xs[base] >= lower) & (xs[base] <= upper)])
     if len(centres) < 3:
         raise InvalidInput("sources", "The stretch all the spectra share holds fewer than 3 points.")
+    centres, filled = _gaps_filled(centres)
     edges = _edges(centres)
 
     epochs, variances = [], []
@@ -240,6 +243,10 @@ def stack_epochs(xs, ys, sigmas, combine="mean", grid="coarsest", scale=True, fr
         flux, variance = resample(x, y, sigma, edges)
         epochs.append(flux)
         variances.append(variance)
+    # Across the grid's own gaps, only what another measured.
+    there = ~filled | numpy.isfinite(numpy.vstack(epochs)).any(axis=0)
+    centres = centres[there]
+    epochs, variances = [flux[there] for flux in epochs], [None if v is None else v[there] for v in variances]
     scales = [1.0] * count
     if scale:
         for index in range(1, count):
@@ -393,11 +400,9 @@ def _edges(centres):
     return numpy.concatenate([[centres[0] - (middle[0] - centres[0])], middle, [centres[-1] + (centres[-1] - middle[-1])]])
 
 
-def resample(x, y, sigma, edges):
-    """``y`` over ``x`` into the bins ``edges`` bound, conserving flux: each
-    bin's value is the mean over it of ``y`` taken as constant across each
-    of its own bins; its variance from ``sigma`` by the same weights. A bin
-    not wholly covered by channels with a value (and a σ, when given) is NaN."""
+def overlaps(x, edges):
+    """How much of each bin ``edges`` bound each channel of ``x`` covers, as a
+    sparse matrix, a row per bin: its rows sum to 1 where ``x`` reaches."""
     import numpy
     from scipy import sparse
 
@@ -411,7 +416,68 @@ def resample(x, y, sigma, edges):
     columns = first[rows] + numpy.arange(len(rows)) - numpy.repeat(numpy.cumsum(counts) - counts, counts)
     overlap = numpy.minimum(high[rows], source[columns + 1]) - numpy.maximum(low[rows], source[columns])
     rows, columns, overlap = rows[overlap > 0], columns[overlap > 0], overlap[overlap > 0]
-    weights = sparse.csr_matrix((overlap / (high - low)[rows], (rows, columns)), shape=(len(low), len(x)))
+    return sparse.csr_matrix((overlap / (high - low)[rows], (rows, columns)), shape=(len(low), len(x)))
+
+
+def _gaps(x):
+    """The steps of ``x`` that are gaps, by the point before each — more than
+    ``GAP_STEPS`` times what the steps about it are at their widest — and what
+    those are there."""
+    import numpy
+    from scipy.ndimage import percentile_filter
+
+    steps = numpy.diff(x)
+    if len(steps) < 3:
+        return numpy.empty(0, dtype=int), numpy.empty(0)
+    # Their 90th in a hundred: a gap or two among them is not it, and orders interleaved have it whole.
+    usual = percentile_filter(steps, 90, size=min(21, len(steps)), mode="nearest")
+    gaps = numpy.flatnonzero(steps > GAP_STEPS * usual)
+    return gaps, usual[gaps]
+
+
+def _gaps_filled(x):
+    """``x`` with points across its gaps at the step about each, and which
+    of them those are: another spectrum may have measured there."""
+    import numpy
+
+    gaps, usual = _gaps(x)
+    if len(gaps) == 0:
+        return x, numpy.zeros(len(x), dtype=bool)
+    runs, last = [], 0
+    for gap, step in zip(gaps, usual):
+        more = max(int(round((x[gap + 1] - x[gap]) / step)) - 1, 1)
+        runs += [(x[last:gap + 1], False), (numpy.linspace(x[gap], x[gap + 1], more + 2)[1:-1], True)]
+        last = gap + 1
+    runs.append((x[last:], False))
+    return numpy.concatenate([run for run, _ in runs]), numpy.concatenate([numpy.full(len(run), new) for run, new in runs])
+
+
+def _gaps_kept(x, y, sigma):
+    """``x``, ``y`` and ``sigma`` with channels of no value in each gap of
+    ``x``. Else the channels beside a gap would each reach half across it."""
+    import numpy
+
+    gaps, usual = _gaps(x)
+    if len(gaps) == 0:
+        return x, y, sigma
+    # Two channels without a value, each a usual step in from a measured one, whose own width that leaves as it is.
+    inside = numpy.column_stack([x[gaps] + usual, x[gaps + 1] - usual]).ravel()
+    at = numpy.repeat(gaps + 1, 2)
+    none = numpy.full(len(inside), numpy.nan)
+    return numpy.insert(x, at, inside), numpy.insert(numpy.asarray(y, dtype=float), at, none), \
+        None if sigma is None else numpy.insert(numpy.asarray(sigma, dtype=float), at, none)
+
+
+def resample(x, y, sigma, edges):
+    """``y`` over ``x`` into the bins ``edges`` bound, conserving flux: each
+    bin's value is the mean over it of ``y`` taken as constant across each
+    of its own bins; its variance from ``sigma`` by the same weights. A bin
+    not wholly covered by channels with a value (and a σ, when given) is NaN,
+    as is one over a gap in ``x``: nothing was measured there."""
+    import numpy
+
+    x, y, sigma = _gaps_kept(x, y, sigma)
+    weights = overlaps(x, edges)
     # A channel without a value or a σ covers nothing: counted, it pulled its bin towards 0.
     good = numpy.isfinite(y) if sigma is None else numpy.isfinite(y) & numpy.isfinite(sigma)
     covered = weights @ good.astype(float)
