@@ -43,7 +43,7 @@ again (plans 96 and 97). iPhone and iPad stay at 1.4.3: their fixes come with th
 - A file closed goes back to the one you looked at before, not to its neighbour.
 - Saved queries are kept until you delete them. The 21st used to remove the oldest.
 - A name that would write over another file gets a number: exports made in the same second, and downloads.
-- The analysis code is version 1.7.0. Your next run, or **Get Ready…**, puts it in your storage.
+- The analysis code is version 1.8.0. Your next run, or **Get Ready…**, puts it in your storage.
 
 ### Fixed
 **Search and Research**
@@ -107,6 +107,14 @@ again (plans 96 and 97). iPhone and iPad stay at 1.4.3: their fixes come with th
   Storage ran could be lost. Two projects opened quickly one after the other no longer mix.
 - The checks before a run now read bands given in km/s. Fits of very small fluxes are drawn at their scale.
   Stacking refuses a mixture of units.
+- **Radial velocity** took the deep lines of a clean spectrum for cosmic rays and left them out: at S/N 100, three
+  quarters of their depth. Its velocities were several times less exact than the spectra allow, and further off
+  than their σ said. It takes less than half as long, too.
+- **Stack epochs** scaled a radio line's epochs by the ratio of their noise. Two of unequal noise gave up to 2.5
+  times the line's flux, with nothing said. Epochs that do not stand out of their noise are stacked as they are, and
+  the run says so. A faint continuum is scaled by its brightness.
+- **Fit line profile** could settle beside a narrow line in a wide band. It finds lines of any width now.
+- **Template redshift** gave a galaxy compared with stars alone a redshift near 0. It says that none matches.
 - The output of a run stayed on its spinner when the run chosen before it had ended the same way.
 - Image discovery kept a probe that failed as a success with no packages.
 

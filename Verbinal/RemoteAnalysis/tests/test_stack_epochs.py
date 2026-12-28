@@ -333,5 +333,34 @@ class StackEdgeTests(unittest.TestCase):
         with self.assertRaises(recipe.InvalidInput):
             recipe.same_units([])
 
+@unittest.skipUnless(HAVE_SCIENCE, "needs numpy, scipy and astropy: runs on the compute image")
+class ScalingTests(unittest.TestCase):
+    """The ratio of two spectra is their brightnesses' only where they stand out of the noise."""
+
+    def setUp(self):
+        self.x = numpy.linspace(230.50, 230.58, 2000)
+        self.line = numpy.exp(-0.5 * ((self.x - 230.54) / 0.002) ** 2)
+
+    def stack(self, first, second, noises, errors=True, seed=1):
+        rng = numpy.random.default_rng(seed)
+        ys = [y + rng.normal(0, noise, self.x.size) for y, noise in zip((first, second), noises)]
+        return recipe.stack_epochs([self.x, self.x], ys, [numpy.full_like(self.x, n) if errors else None for n in noises])
+
+    def test_a_line_on_a_zero_baseline_keeps_its_flux_whatever_each_epochs_noise(self):
+        for noises in ((0.1, 0.02), (0.02, 0.1), (0.1, 0.1)):
+            for errors in (True, False):
+                found = self.stack(self.line, self.line, noises, errors)
+                self.assertEqual(found["scales"][1], 1.0, (noises, errors))
+                self.assertIn("notScaled", [code for code, _, _ in found["warnings"]])
+                self.assertAlmostEqual(float(numpy.nansum(found["flux"]) / self.line.sum()), 1.0, delta=0.1)
+
+    def test_a_faint_continuum_is_scaled_by_its_brightness_not_its_noise(self):
+        flat = numpy.ones_like(self.x)
+        for first, second in ((1, 1), (1, 5), (5, 1), (2, 5), (20, 20)):
+            scales = [self.stack(flat, 2 * flat, (1 / first, 2 / second), errors, seed)["scales"][1]
+                      for seed in range(12) for errors in (True, False)]
+            self.assertAlmostEqual(float(numpy.mean(scales)), 0.5, delta=0.02, msg=f"S/N {first}, {second}")
+
+
 if __name__ == "__main__":
     unittest.main()

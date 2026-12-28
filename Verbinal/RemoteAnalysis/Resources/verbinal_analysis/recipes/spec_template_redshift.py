@@ -45,7 +45,7 @@ from ..logspectrum import (C_KMS, FEWEST_BINS, VERTEX, WEAK_PEAK, clear_of_tellu
                            stretch_spread, vertex)
 
 ANALYSIS = "spec_template_redshift"
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 NEEDS = ["numpy", "scipy", "astropy"]
 
 KINDS = ("all", "galaxy", "quasar", "star")
@@ -363,9 +363,11 @@ def _candidates(fits, step):
     found = []
     for fit in fits:
         score = fit["score"]
-        # The ends of the reach count: a match beyond it rises to one, and is said to be at the edge.
-        rises = numpy.concatenate([[True], score[1:] > score[:-1]])
-        holds = numpy.concatenate([score[:-1] >= score[1:], [True]])
+        # The ends of the reach count when they are a match: one beyond it rises to an end, and is said to be at
+        # the edge. Chance rises to one as often: a galaxy among stars alone was given z -0.0025, of 0.07 alike.
+        ends = fit["peak"][[0, -1]] >= WEAK_PEAK
+        rises = numpy.concatenate([ends[:1], score[1:] > score[:-1]])
+        holds = numpy.concatenate([score[:-1] >= score[1:], ends[1:]])
         tops = numpy.flatnonzero(rises & holds)
         for index in tops[numpy.argsort(score[tops])[::-1][:10]]:
             found.append({"lag": int(fit["lags"][index]), "z": math.expm1(int(fit["lags"][index]) * step),

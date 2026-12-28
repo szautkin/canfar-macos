@@ -45,13 +45,13 @@ from .. import frames
 from ..stats import seeded_rng
 # Its tests' names for what moved to frames (plan 59 1.3: its test file passes unchanged).
 from ..frames import air_to_vacuum as _air_to_vacuum, observation_time as _time  # noqa: F401
-from ..logspectrum import (C_KMS, FEWEST_BINS, VERTEX, WEAK_PEAK, aligned as _aligned,
+from ..logspectrum import (C_KMS, FEWEST_BINS, VERTEX, WEAK_PEAK, OnGrid, aligned as _aligned,
                            clear_of_telluric as _clear_of_telluric, correlation as _correlation, pixel_of as _pixel,
-                           prepared as _prepared, stretch_spread as _stretch_spread, vertex as _vertex)
+                           stretch_spread as _stretch_spread, vertex as _vertex)
 from .spec_stack_epochs import in_first_units
 
 ANALYSIS = "spec_radial_velocity"
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 NEEDS = ["numpy", "scipy", "astropy"]
 
 CORRECTIONS = ("auto", "none")
@@ -239,7 +239,10 @@ def radial_velocities(xs, ys, sigmas, reach=200.0, correction="auto", telluric=T
     keep = _clear_of_telluric(numpy.exp(grid)) if telluric else numpy.ones(len(grid), dtype=bool)
     if keep.sum() < FEWEST_BINS:
         raise InvalidInput("telluric", "Telluric bands cover this stretch: turn Leave out telluric bands off, or choose another.")
-    prepared = [_prepared(x, y, sigma, grid, step, pixel, keep) for x, y, sigma, pixel in zip(xs, ys, sigmas, pixels)]
+    onto = [OnGrid(x, sigma, grid, step, pixel, keep) for x, sigma, pixel in zip(xs, sigmas, pixels)]
+    # A cosmic ray is left out once, of the spectrum and so of every draw on it.
+    ys = [place.without_spikes(y) for place, y in zip(onto, ys)]
+    prepared = [place(y) for place, y in zip(onto, ys)]
 
     span = int(math.ceil(math.log1p(reach / C_KMS) / step))
     span = max(min(span, len(grid) // 2 - 1), VERTEX + 1)
@@ -305,7 +308,7 @@ def radial_velocities(xs, ys, sigmas, reach=200.0, correction="auto", telluric=T
             def again(i):
                 # A draw of the errors on the spectrum's own pixels, made ready as the data were (plan 59 S4).
                 y = models[i]
-                return _prepared(xs[i], y + rng.standard_normal(len(y)) * sigmas[i], sigmas[i], grid, step, pixels[i], keep)
+                return onto[i](y + rng.standard_normal(len(y)) * sigmas[i])
             spread = _drawn_spread(lambda: again(0), lambda: again(index), int(lags[top]),
                                    max(VERTEX + 1, int(math.ceil(width))), draws)
         else:
@@ -420,6 +423,8 @@ def _drawn_spread(draw_reference, draw_target, top, search, draws):
     import numpy
 
     near = numpy.arange(top - search, top + search + 1)
+    # The peak is some search / 3 bins at its half: looked at every so many, then each beside the best.
+    stride = max(1, search // 3)
     found = []
     for _ in range(draws):
         try:
@@ -427,10 +432,16 @@ def _drawn_spread(draw_reference, draw_target, top, search, draws):
             b, wb, _ = draw_target()
         except InvalidInput:
             continue
-        values = _correlation(a, wa, b, wb, near)
+        values = numpy.full(len(near), numpy.nan)
+        values[::stride] = _correlation(a, wa, b, wb, near[::stride])
         if not numpy.isfinite(values).any():
             continue
-        best = min(max(int(numpy.nanargmax(values)), VERTEX), len(near) - 1 - VERTEX)
+        best = int(numpy.nanargmax(values))
+        for reach in (stride - 1, VERTEX):
+            beside = numpy.arange(max(best - reach, 0), min(best + reach, len(near) - 1) + 1)
+            beside = beside[numpy.isnan(values[beside])]
+            values[beside] = _correlation(a, wa, b, wb, near[beside])
+            best = min(max(int(numpy.nanargmax(values)), VERTEX), len(near) - 1 - VERTEX)
         window = slice(best - VERTEX, best + VERTEX + 1)
         if numpy.isfinite(values[window]).all():
             found.append(_vertex(near[window], values[window])[0])

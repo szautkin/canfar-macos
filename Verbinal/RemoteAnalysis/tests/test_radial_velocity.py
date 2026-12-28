@@ -8,6 +8,7 @@
 These need numpy, scipy and astropy: they run on the compute image, through
 Verbinal, and are skipped elsewhere."""
 
+import math
 import os
 import unittest
 
@@ -20,7 +21,7 @@ if HAVE_SCIENCE:
 from verbinal_analysis import envelope
 
 if HAVE_SCIENCE:
-    from verbinal_analysis import inputs
+    from verbinal_analysis import inputs, logspectrum
     from verbinal_analysis.recipes import spec_radial_velocity as recipe
 
 C = 299792.458
@@ -396,6 +397,69 @@ class SigmaChoiceTests(unittest.TestCase):
         self.assertNotIn("peakAtEdge", [code for code, *_ in again["warnings"]], f"widened to {wider}")
         self.assertAlmostEqual(again["rv"][1], 3.7, delta=0.05)
         self.assertLess(wider, 50.0, "to the peak, not to the far end")
+
+@unittest.skipUnless(HAVE_SCIENCE, "needs numpy, scipy and astropy: runs on the compute image")
+class CleanSpectrumTests(unittest.TestCase):
+    """A clean spectrum with few lines: most channels depart by next to nothing, so against
+    their median every line's core is far out. It is the signal, not a cosmic ray."""
+
+    def setUp(self):
+        self.x = numpy.exp(numpy.arange(math.log(5005.0), math.log(5395.0), 1.45 / C))
+        rng = numpy.random.default_rng(5)
+        self.centres, self.depths = numpy.sort(rng.uniform(5000.0, 5400.0, 60)), rng.uniform(0.1, 0.7, 60)
+
+    def star(self, velocity=0.0):
+        rest = self.x / (1 + velocity / C)
+        return 1.0 - sum(d * numpy.exp(-0.5 * ((rest - c) / 0.12) ** 2) for c, d in zip(self.centres, self.depths))
+
+    def measure(self, a, b, sigma=None, **given):
+        return recipe.radial_velocities([self.x, self.x], [a, b], [sigma, sigma], correction="none", telluric=False,
+                                        **{"draws": 0, **given})
+
+    def test_no_line_is_left_out_for_being_deep(self):
+        for snr in (30, 100, 1000):
+            noise = numpy.random.default_rng(snr).normal(0, 1 / snr, self.x.size)
+            pixel = logspectrum.pixel_of(self.x, self.x[0], self.x[-1])
+            grid = numpy.arange(math.log(self.x[0]), math.log(self.x[-1]), pixel / 2)
+            _, weights, _ = logspectrum.prepared(self.x, self.star() + noise, None, grid, pixel / 2, pixel,
+                                                 numpy.ones(len(grid), dtype=bool))
+            depth = 1.0 - numpy.interp(grid, numpy.log(self.x), self.star())
+            self.assertLess(float(depth[weights == 0].sum() / depth.sum()), 0.01, f"S/N {snr}")
+
+    def test_the_velocity_comes_back_to_metres_a_second(self):
+        for velocity in (0.3, 1.0, -7.7, 12.3):
+            found = self.measure(self.star(), self.star(velocity))
+            self.assertAlmostEqual(found["rv"][1], velocity, delta=0.002, msg=str(velocity))
+            self.assertGreater(found["peak"][1], 0.9995, str(velocity))
+
+    def test_the_error_is_what_the_photons_allow_and_what_is_claimed(self):
+        # What 390 Å of these lines at S/N 100 can give (Bouchy 2001): c / (Q √N S/N).
+        slope = numpy.gradient(self.star(), numpy.log(self.x))
+        photons = math.sqrt(2) * C * 0.01 / math.sqrt(float(numpy.sum(slope ** 2)))
+        sigma, pulls, errors = numpy.full_like(self.x, 0.01), [], []
+        for trial in range(30):
+            rng = numpy.random.default_rng(trial)
+            velocity = rng.uniform(-15.0, 15.0)
+            found = self.measure(self.star() + rng.normal(0, 0.01, self.x.size), self.star(velocity) + rng.normal(0, 0.01, self.x.size),
+                                 sigma, draws=40, sigmaFrom="errors", seed=str(trial))
+            errors.append(found["rv"][1] - velocity)
+            pulls.append(errors[-1] / found["sigma"][1])
+        self.assertLess(float(numpy.std(errors)), 1.4 * photons)
+        self.assertTrue(0.7 < math.sqrt(float(numpy.mean(numpy.square(pulls)))) < 1.35, pulls)
+
+    def test_a_cosmic_ray_is_still_left_out(self):
+        rng = numpy.random.default_rng(3)
+        clean = [self.star() + rng.normal(0, 0.01, self.x.size), self.star(5.0) + rng.normal(0, 0.01, self.x.size)]
+        quiet = self.measure(*clean)["rv"][1]
+        for wide in (1, 2):
+            struck = [y.copy() for y in clean]
+            for y in struck:
+                for at in rng.integers(10, self.x.size - 10, 25):
+                    y[at:at + wide] += rng.uniform(5.0, 60.0)
+            found = self.measure(*struck)
+            self.assertAlmostEqual(found["rv"][1], quiet, delta=0.03, msg=f"{wide} channels wide")
+            self.assertGreater(found["peak"][1], 0.95)
+
 
 if __name__ == "__main__":
     unittest.main()

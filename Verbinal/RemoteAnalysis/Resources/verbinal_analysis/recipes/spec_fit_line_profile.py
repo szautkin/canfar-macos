@@ -24,6 +24,7 @@ or, with no draws, the fit's covariance.
 
 import itertools
 import math
+import warnings
 
 from .. import inputs
 from ..envelope import Failure, InvalidInput, Result, remedy
@@ -31,7 +32,7 @@ from ..known_answers import case
 from ..stats import FWHM_PER_SIGMA, seeded_rng
 
 ANALYSIS = "spec_fit_line_profile"
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 NEEDS = ["numpy", "scipy", "astropy"]
 
 #: Where σ comes from (plan 59 A1).
@@ -39,6 +40,10 @@ SIGMA_FROM = ("auto", "errors", "scaled")
 #: How many parameters each component and continuum has.
 COMPONENT_PARAMETERS = {"gaussian": 3, "voigt": 4}
 CONTINUUM_PARAMETERS = {"none": 0, "constant": 1, "linear": 2}
+
+#: A Monte Carlo refit's most looks at its χ². Most take under 10; a Gaussian line fitted as a Voigt took some 180,
+#: along widths that change neither its centre, its width nor its flux.
+REFIT_LOOKS = 50
 
 
 def run(request, workdir):
@@ -201,14 +206,12 @@ def fit_profile(x, y, sigma, components=1, profile="gaussian", continuum="linear
         if not -1.0 <= position <= 1.0:
             raise InvalidInput("centres", f"The starting centre {centre} is outside the band.")
         starts.append(position)
-    model = _initial_model(t, f, components, profile, continuum, starts)
-
-    best, fitter = _fit(model, t, f, scaled_sigma)
+    best = _best_fit(t, f, scaled_sigma, components, profile, continuum, starts)
     if scaled_sigma is None:
         # No error array: σ from the scatter around a first fit, said.
         scatter = _scatter(f - best(t), free)
         scaled_sigma = numpy.full_like(f, scatter if scatter > 0 else 1e-12)
-        best, fitter = _fit(best, t, f, scaled_sigma)
+        best = _fit(best, t, f, scaled_sigma)
         warnings.append(("noErrorColumn", "The spectrum has no error column: each σ comes from the scatter around "
                                           "the fit, and χ²ᵣ is 1 by construction.", {}))
     chi2r = float(numpy.sum(((f - best(t)) / scaled_sigma) ** 2) / max(len(t) - free, 1))
@@ -283,9 +286,56 @@ def _narrower(values, lower, upper):
     return low, high
 
 
-def _initial_model(t, f, components, profile, continuum, starts):
+def _best_fit(t, f, scaled_sigma, components, profile, continuum, starts):
+    """The best of the fits from two first guesses, by their χ²: components
+    a tenth of the band wide at its largest departures, and each where a
+    line of some width stands out most. The first alone went astray on a
+    line that fills little of the band, and said nothing."""
+    import numpy
+
+    fits, failure = [], None
+    for matched in (False, True):
+        try:
+            fits.append(_fit(_initial_model(t, f, scaled_sigma, components, profile, continuum, starts, matched),
+                             t, f, scaled_sigma))
+        except Failure as failed:
+            failure = failure or failed
+    if not fits:
+        raise failure
+    weight = 1.0 if scaled_sigma is None else 1.0 / scaled_sigma
+    return min(fits, key=lambda model: float(numpy.sum(((f - model(t)) * weight) ** 2)))
+
+
+def _standing_out(t, departure, weight, position=None):
+    """The line that stands out most of ``departure``, or most at
+    ``position``: its centre, σ and height, by a matched filter of Gaussians
+    from a channel to a third of the band wide."""
+    import numpy
+    from scipy.signal import fftconvolve
+
+    count = len(t)
+    at = None if position is None else int(numpy.argmin(numpy.abs(t - position)))
+    best = (0.0, count // 2, 1.0, 0.0)
+    width = 0.6
+    while width <= max(count / 6.0, 1.0):
+        reach = min(int(math.ceil(4 * width)), (count - 1) // 2)
+        shape = numpy.exp(-0.5 * (numpy.arange(-reach, reach + 1) / width) ** 2)
+        over = numpy.maximum(fftconvolve(weight, shape ** 2, mode="same"), 1e-12 * float(weight.sum()))
+        along = fftconvolve(weight * departure, shape, mode="same")
+        score = along ** 2 / over
+        index = int(numpy.argmax(score)) if at is None else at
+        if score[index] > best[0]:
+            best = (float(score[index]), index, width, float(along[index] / over[index]))
+        width *= 1.5
+    _, index, width, height = best
+    step = float(numpy.gradient(t)[index]) or 2.0 / max(count - 1, 1)
+    return float(t[index]) if position is None else position, max(width * step, 1e-4), height
+
+
+def _initial_model(t, f, scaled_sigma, components, profile, continuum, starts, matched):
     """A first guess: the continuum through the band's edges; components at
-    the starting centres, else at the largest departures from it."""
+    the starting centres, else at the largest departures from it — or, when
+    ``matched``, where and as wide as a line stands out most."""
     import numpy
     from astropy.modeling import models
 
@@ -303,16 +353,26 @@ def _initial_model(t, f, components, profile, continuum, starts):
         baseline = level + slope * t
         result = models.Linear1D(slope=slope, intercept=level)
     departure = f - baseline
-    remaining = departure.copy()
-    width = 0.1 / components
-    positions = list(starts)
-    while len(positions) < components:
-        peak = int(numpy.argmax(numpy.abs(remaining)))
-        positions.append(float(t[peak]))
-        remaining[numpy.abs(t - t[peak]) < 2 * width] = 0
-    for position in positions:
-        nearest = int(numpy.argmin(numpy.abs(t - position)))
-        height = float(departure[nearest]) or 1e-3
+    guesses = []
+    if matched:
+        weight = numpy.ones_like(f) if scaled_sigma is None else (scaled_sigma.min() / scaled_sigma) ** 2
+        remaining = departure.copy()
+        for index in range(components):
+            centre, width, height = _standing_out(t, remaining, weight, starts[index] if index < len(starts) else None)
+            guesses.append((centre, min(width, 2.0), height or 1e-3))
+            remaining -= height * numpy.exp(-0.5 * ((t - centre) / width) ** 2)
+    else:
+        remaining = departure.copy()
+        width = 0.1 / components
+        positions = list(starts)
+        while len(positions) < components:
+            peak = int(numpy.argmax(numpy.abs(remaining)))
+            positions.append(float(t[peak]))
+            remaining[numpy.abs(t - t[peak]) < 2 * width] = 0
+        for position in positions:
+            nearest = int(numpy.argmin(numpy.abs(t - position)))
+            guesses.append((position, width, float(departure[nearest]) or 1e-3))
+    for position, width, height in guesses:
         if profile == "gaussian":
             component = models.Gaussian1D(amplitude=height, mean=position, stddev=width,
                                           bounds={"mean": (-1.2, 1.2), "stddev": (1e-4, 2.0)})
@@ -323,16 +383,22 @@ def _initial_model(t, f, components, profile, continuum, starts):
     return result
 
 
-def _fit(model, t, f, scaled_sigma):
+def _fit(model, t, f, scaled_sigma, most=None):
+    """``model`` fitted to ``f``. ``most``, for a refit that starts from the
+    best fit: it stops after so many looks, and what it has is taken."""
     from astropy.modeling import fitting
+    from astropy.utils.exceptions import AstropyUserWarning
 
-    fitter = fitting.TRFLSQFitter(calc_uncertainties=True)
+    fitter = fitting.TRFLSQFitter(calc_uncertainties=most is None)
     weights = None if scaled_sigma is None else 1.0 / scaled_sigma
-    best = fitter(model, t, f, weights=weights, maxiter=5000)
+    with warnings.catch_warnings():
+        # Whether it converged is asked below, and said; a refit cut short is no news, 200 times over.
+        warnings.simplefilter("ignore", AstropyUserWarning)
+        best = fitter(model, t, f, weights=weights, maxiter=most or 5000)
     status = (fitter.fit_info or {}).get("status")
-    if status is not None and status <= 0:
+    if status is not None and (status < 0 or status == 0 and most is None):
         raise Failure("fitDiverged", f"The fit did not converge: {(fitter.fit_info or {}).get('message', '')}".strip())
-    return best, fitter
+    return best
 
 
 def _component(model, index, continuum):
@@ -391,7 +457,7 @@ def _uncertainties(best, t, f, scaled_sigma, components, profile, continuum, xs,
         for _ in range(draws):
             noisy = f + rng.normal(0.0, scaled_sigma)
             try:
-                refit, _ = _fit(best.copy(), t, noisy, scaled_sigma)
+                refit = _fit(best.copy(), t, noisy, scaled_sigma, most=REFIT_LOOKS)
             except Exception:
                 failed += 1
                 continue

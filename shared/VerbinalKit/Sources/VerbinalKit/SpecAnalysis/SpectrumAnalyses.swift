@@ -14,7 +14,7 @@ public enum SpectrumAnalyses {
     /// native one-Gaussian fit, which is another analysis with another name.
     public static let fitLineProfile = AnalysisDescriptor(
         id: "spec_fit_line_profile",
-        version: "1.3.0",
+        version: "1.4.0",
         title: "Fit line profile",
         summary: "Fits one to three Gaussian or Voigt components and their continuum to a line in a band, each value with its σ.",
         method: "astropy.modeling Gaussian1D or Voigt1D components on a constant or linear continuum, fitted by trust-region least squares on scaled data; each σ from refits of Monte Carlo draws of the per-channel errors, widened by √χ²ᵣ when χ²ᵣ is beyond three times its spread above 1, unless asked otherwise",
@@ -175,7 +175,7 @@ public enum SpectrumAnalyses {
     /// combined, on CANFAR.
     public static let stackEpochs = AnalysisDescriptor(
         id: "spec_stack_epochs",
-        version: "1.5.0",
+        version: "1.6.0",
         title: "Stack epochs",
         summary: "Puts several spectra of one source on one grid and combines them.",
         method: "Spectra put in the first's units (astropy), air in vacuum when both are there, each not yet in a frame in the barycentric one (astropy) unless asked otherwise, resampled conserving flux onto the coarsest one's points over the stretch all share, optionally scaled to the first by the median ratio, then combined by the inverse-variance weighted mean or the median",
@@ -215,7 +215,7 @@ public enum SpectrumAnalyses {
     /// by cross-correlation, on CANFAR.
     public static let radialVelocity = AnalysisDescriptor(
         id: "spec_radial_velocity",
-        version: "1.3.0",
+        version: "1.4.0",
         title: "Radial velocity",
         summary: "Measures each spectrum's velocity against the first, to see whether a star's velocity changes.",
         method: "Spectra on one logarithmic grid, telluric bands left out and the continuum taken off, cross-correlated with the first, each channel weighted by its σ; astropy's barycentric correction for those not already in a frame; each σ from Monte Carlo draws of the per-channel errors on each spectrum's own pixels, lightly smoothed, each draw prepared and measured as the data, or from the scatter between stretches of the spectrum when that is well beyond them",
@@ -257,7 +257,7 @@ public enum SpectrumAnalyses {
 
     public static let templateRedshift = AnalysisDescriptor(
         id: "spec_template_redshift",
-        version: "1.2.0",
+        version: "1.3.0",
         title: "Template redshift",
         summary: "Finds a spectrum's redshift from the quasar, galaxy or star in CADC's archive that it looks most like.",
         method: "The spectrum and a small library of real spectra from CADC on one logarithmic grid, continua taken off and strong lines softened; each template's best amplitude fitted at every redshift, weighted by the spectrum's σ; σ from the fit's curvature, or from the scatter between stretches of the spectrum when that is well beyond it, with the library's own 250 km/s added",

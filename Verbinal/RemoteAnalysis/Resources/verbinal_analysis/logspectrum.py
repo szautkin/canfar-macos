@@ -20,8 +20,11 @@ C_KMS = 299792.458
 CONTINUUM_KMS = 500.0
 # Further than this from a pixel of its own, in pixels, a bin is a gap.
 GAP_PIXELS = 3.0
-# Channels this many median deviations out are spikes (cosmic rays).
+# A channel this many median deviations out, and alone there, is a spike (a cosmic ray).
 SPIKE = 20.0
+# Alone: the median of it and its two neighbours each side goes less than this share of the way with it. A line
+# sampled as finely as its spectrograph resolves takes them along; a cosmic ray of one or two channels does not.
+ALONE = 1.0 / 3.0
 # No channel counts for more than this many of the median one.
 WEIGHT_CAP = 10.0
 FEWEST_BINS = 32
@@ -38,8 +41,9 @@ FEWEST_STRETCHES = 4
 STRETCH_SEARCH_KMS = 20.0
 # Past this many lags the correlation's sums are taken by FFT: the same numbers, sooner.
 FFT_LAGS = 256
-# By FFT, a variance below this share of its sum of squares is rounding: the channels are flat.
+# A variance below this share of its sum of squares is rounding, by FFT or summed: the channels are flat.
 FFT_FLAT = 1e-10
+FLAT = 1e-13
 # In Å, where the atmosphere absorbs: O2 γ, B and A, and water.
 TELLURIC = ((6270.0, 6340.0), (6860.0, 6960.0), (7150.0, 7350.0), (7590.0, 7720.0), (8120.0, 8350.0),
             (8950.0, 9850.0), (11000.0, 11600.0), (13400.0, 15000.0), (18000.0, 19500.0))
@@ -84,43 +88,105 @@ def prepared(x, y, sigma, grid, step, pixel, keep, continuum_kms=CONTINUUM_KMS, 
     """One spectrum on the grid, its continuum taken off and scaled to it:
     (values, each bin's weight, each bin's σ or None). ``continuum_kms`` is
     the moving mean's width, wider than any line to keep; ``spike``, how
-    many median deviations out a bin is thrown away, None to keep them all —
-    a strong emission line is the very thing a redshift is measured from."""
-    import numpy
-    from scipy.ndimage import uniform_filter1d
+    many median deviations out a channel alone there is thrown away, None to
+    keep them all — a strong emission line is the very thing a redshift is
+    measured from."""
+    onto = OnGrid(x, sigma, grid, step, pixel, keep, continuum_kms)
+    return onto(y if spike is None else onto.without_spikes(y, spike))
 
-    _positive(x)
-    if len(x) < 2:
-        raise InvalidInput("sources", "A spectrum has too few points in the stretch they share.")
-    ln_x = numpy.log(x)
-    flux = numpy.interp(grid, ln_x, y)
-    right = numpy.clip(numpy.searchsorted(ln_x, grid), 1, len(ln_x) - 1)
-    near = numpy.minimum(numpy.abs(grid - ln_x[right - 1]), numpy.abs(ln_x[right] - grid)) <= GAP_PIXELS * pixel
-    valid = near & keep & numpy.isfinite(flux)
-    if valid.sum() < FEWEST_BINS:
-        raise InvalidInput("sources", "A spectrum has too few usable points in the stretch they share.")
-    width = max(int(round(math.log1p(continuum_kms / C_KMS) / step)) | 1, 5)
-    share = uniform_filter1d(valid.astype(float), width, mode="nearest")
-    level = uniform_filter1d(numpy.where(valid, flux, 0.0), width, mode="nearest") / numpy.maximum(share, 1e-9)
-    scale = float(numpy.median(numpy.abs(level[valid])))
-    if not scale > 0:
-        raise InvalidInput("sources", "A spectrum has no continuum to measure against.")
-    values = numpy.where(valid, (flux - level) / scale, 0.0)
-    deviation = float(numpy.median(numpy.abs(values[valid])))
-    if spike is not None and deviation > 0:
-        valid &= numpy.abs(values) <= spike * deviation
-        values = numpy.where(valid, values, 0.0)
-        if valid.sum() < FEWEST_BINS:
+
+class OnGrid:
+    """What puts one spectrum on the grid: all that follows from its axis and
+    its errors, found once. Called with a flux on that axis — the spectrum's,
+    or a draw of its errors — it gives what ``prepared`` does."""
+
+    def __init__(self, x, sigma, grid, step, pixel, keep, continuum_kms=CONTINUUM_KMS):
+        import numpy
+
+        _positive(x)
+        if len(x) < 2:
+            raise InvalidInput("sources", "A spectrum has too few points in the stretch they share.")
+        self.grid = grid
+        self.ln_x = numpy.log(x)
+        self.right = numpy.clip(numpy.searchsorted(self.ln_x, grid), 1, len(self.ln_x) - 1)
+        before, after = numpy.abs(grid - self.ln_x[self.right - 1]), numpy.abs(self.ln_x[self.right] - grid)
+        self.nearest = numpy.where(before <= after, self.right - 1, self.right)
+        self.usable = (numpy.minimum(before, after) <= GAP_PIXELS * pixel) & keep
+        self.width = max(int(round(math.log1p(continuum_kms / C_KMS) / step)) | 1, 5)
+        self.noise = None if sigma is None else numpy.interp(grid, self.ln_x, sigma)
+        self._found = None
+
+    def __call__(self, y):
+        import numpy
+
+        flux, valid, level, scale = self._levelled(y)
+        values = numpy.where(valid, (flux - level) / scale, 0.0)
+        if self.noise is None:
+            return values, valid.astype(float), None
+        noise = self.noise / scale
+        usable = valid & (noise > 0)
+        if not usable.any():
+            raise InvalidInput("sources", "A spectrum has no usable errors in the stretch they share.")
+        typical = float(numpy.median(noise[usable]))
+        weights = numpy.where(usable, numpy.minimum((typical / numpy.where(noise > 0, noise, typical)) ** 2, WEIGHT_CAP), 0.0)
+        return numpy.where(usable, values, 0.0), weights, numpy.where(usable, noise, 0.0)
+
+    def without_spikes(self, y, spike=SPIKE):
+        """``y`` with its spikes put at their neighbours' level, their bins
+        left out from here on, of this flux and of every draw on it. Far from
+        the continuum is not enough: on a clean spectrum with few lines most
+        channels depart by next to nothing, and every line's core is as far
+        out as a cosmic ray. A spike is alone there."""
+        import numpy
+
+        flux, valid, level, scale = self._levelled(y)
+        departure = (flux - level) / scale
+        deviation = float(numpy.median(numpy.abs(departure[valid])))
+        far = numpy.flatnonzero(valid & (numpy.abs(departure) > spike * deviation)) if deviation > 0 else []
+        if len(far) == 0:
+            return y
+        channel, first = numpy.unique(self.nearest[far], return_index=True)
+        # Past an end, the neighbours on the other side stand for those it does not have.
+        last = len(y) - 1
+        around = numpy.abs(channel[:, None] + numpy.arange(-2, 3))
+        around = numpy.clip(numpy.where(around > last, 2 * last - around, around), 0, last)
+        middle, ground = numpy.median(numpy.asarray(y)[around], axis=1), level[far[first]]
+        own = numpy.asarray(y)[channel] - ground
+        alone = (own != 0) & ((middle - ground) / numpy.where(own != 0, own, 1.0) < ALONE)
+        if not alone.any():
+            return y
+        out = numpy.array(y, dtype=float)
+        out[channel[alone]] = middle[alone]
+        struck = numpy.zeros(len(out), dtype=bool)
+        struck[channel[alone]] = True
+        self.usable = self.usable & ~(struck[self.right - 1] | struck[self.right])
+        self._found = None
+        if (self.usable & numpy.isfinite(flux)).sum() < FEWEST_BINS:
             raise InvalidInput("sources", "A spectrum has too few usable points once its spikes are left out.")
-    if sigma is None:
-        return values, valid.astype(float), None
-    noise = numpy.interp(grid, ln_x, sigma) / scale
-    usable = valid & (noise > 0)
-    if not usable.any():
-        raise InvalidInput("sources", "A spectrum has no usable errors in the stretch they share.")
-    typical = float(numpy.median(noise[usable]))
-    weights = numpy.where(usable, numpy.minimum((typical / numpy.where(noise > 0, noise, typical)) ** 2, WEIGHT_CAP), 0.0)
-    return numpy.where(usable, values, 0.0), weights, numpy.where(usable, noise, 0.0)
+        return out
+
+    def _levelled(self, y):
+        """``y`` on the grid, which bins hold it, its moving mean, and the
+        scale of that."""
+        import numpy
+        from scipy.ndimage import uniform_filter1d
+
+        flux = numpy.interp(self.grid, self.ln_x, y)
+        finite = numpy.isfinite(flux)
+        if finite.all() and self._found is not None:
+            valid, share = self._found
+        else:
+            valid = self.usable & finite
+            if valid.sum() < FEWEST_BINS:
+                raise InvalidInput("sources", "A spectrum has too few usable points in the stretch they share.")
+            share = numpy.maximum(uniform_filter1d(valid.astype(float), self.width, mode="nearest"), 1e-9)
+            if finite.all():
+                self._found = valid, share
+        level = uniform_filter1d(numpy.where(valid, flux, 0.0), self.width, mode="nearest") / share
+        scale = float(numpy.median(numpy.abs(level[valid])))
+        if not scale > 0:
+            raise InvalidInput("sources", "A spectrum has no continuum to measure against.")
+        return flux, valid, level, scale
 
 
 def aligned(n, lag):
@@ -138,17 +204,23 @@ def correlation(a, wa, b, wb, lags):
     if len(lags) > FFT_LAGS:
         return _correlation_by_fft(a, wa, b, wb, lags)
     curve = numpy.full(len(lags), numpy.nan)
+
+    def summed(p, q):
+        # numpy's own loop, on one thread: BLAS starts one for each of the host's cores, not the session's.
+        return float(numpy.einsum("i,i->", p, q))
+
+    first, second = (wa, wa * a, wa * a * a), (wb, wb * b, wb * b * b)
     for index, lag in enumerate(lags):
         left, right = aligned(len(a), int(lag))
-        w = wa[left] * wb[right]
-        total = w.sum()
+        w, wx, wxx = (term[left] for term in first)
+        v, vy, vyy = (term[right] for term in second)
+        total = summed(w, v)
         if total <= 0:
             continue
-        da = a[left] - (w * a[left]).sum() / total
-        db = b[right] - (w * b[right]).sum() / total
-        denominator = math.sqrt((w * da * da).sum() * (w * db * db).sum())
-        if denominator > 0:
-            curve[index] = (w * da * db).sum() / denominator
+        sum_a, sum_b, square_a, square_b = summed(wx, v), summed(w, vy), summed(wxx, v), summed(w, vyy)
+        variance_a, variance_b = square_a - sum_a ** 2 / total, square_b - sum_b ** 2 / total
+        if variance_a > FLAT * square_a and variance_b > FLAT * square_b:
+            curve[index] = (summed(wx, vy) - sum_a * sum_b / total) / math.sqrt(variance_a * variance_b)
     return curve
 
 

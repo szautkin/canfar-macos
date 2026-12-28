@@ -13,8 +13,12 @@ grid over the stretch all of them cover — the coarsest one's points there,
 so nothing is made finer than it was measured — by flux-conserving
 resampling: each new bin's flux is the mean of what falls in it, its σ
 carried through. Each may be scaled to the first by the median ratio where
-they overlap. They are combined by their inverse-variance weighted mean
-(their plain mean without σ), or their median.
+they overlap — of means over as many points as it takes for both to stand
+out of their noise. Where they do not, as a radio line's epochs on a zero
+baseline, that ratio is one noise over the other's, not a brightness: they
+are stacked as they are, and it is said. They are combined by their
+inverse-variance weighted mean (their plain mean without σ), or their
+median.
 
 Before any of that they are put in one medium and one frame (plan 59 1.3,
 A2): air in vacuum when both are there, and each epoch not yet in a frame
@@ -30,14 +34,21 @@ from .. import inputs
 from ..envelope import InvalidInput, Result
 from ..frames import OBSERVED, air_to_vacuum, correction, media, shifted
 from ..known_answers import case
+from ..stats import MAD_PER_SIGMA
 
 ANALYSIS = "spec_stack_epochs"
-VERSION = "1.5.0"
+VERSION = "1.6.0"
 NEEDS = ["numpy", "scipy", "astropy"]
 
 COMBINES = ("mean", "median")
 GRIDS = ("coarsest", "first")
 FRAMES = ("correct", "asTheyAre")
+# A ratio is taken of points, or means of points, this many σ from nothing...
+RATIO_SNR = 5.0
+# ...in at least so many of them, and never of a spectrum whose typical point is under this many σ: a leftover
+# baseline's level is no brightness.
+FEWEST_RATIOS = 8
+FAINTEST = 0.3
 # The share of a spectrum the stack may leave out before it is said.
 LEFT_OUT = 0.01
 
@@ -232,14 +243,12 @@ def stack_epochs(xs, ys, sigmas, combine="mean", grid="coarsest", scale=True, fr
     scales = [1.0] * count
     if scale:
         for index in range(1, count):
-            both = numpy.isfinite(epochs[0]) & numpy.isfinite(epochs[index]) & (epochs[index] != 0)
-            ratio = epochs[0][both] / epochs[index][both]
-            ratio = ratio[numpy.isfinite(ratio) & (ratio > 0)]
-            if len(ratio) == 0:
+            ratio = _brightness_ratio(epochs[0], variances[0], epochs[index], variances[index])
+            if ratio is None:
                 warnings.append(("notScaled", f"Spectrum {index + 1} could not be scaled to the first: it is stacked "
                                               f"as it is.", {"spectrum": index + 1}))
                 continue
-            scales[index] = float(numpy.median(ratio))
+            scales[index] = ratio
             epochs[index] = epochs[index] * scales[index]
             if variances[index] is not None:
                 variances[index] = variances[index] * scales[index] ** 2
@@ -251,7 +260,7 @@ def stack_epochs(xs, ys, sigmas, combine="mean", grid="coarsest", scale=True, fr
     sigma = None
     if combine == "median":
         with numpy.errstate(all="ignore"):
-            flux = numpy.nanmedian(numpy.where(finite, data, numpy.nan), axis=0)
+            flux = _where_any(numpy.nanmedian, data, used)
             if have_sigma:
                 # The median's σ for normal errors: √(π/2) × the mean's.
                 var = numpy.vstack(variances)
@@ -265,8 +274,7 @@ def stack_epochs(xs, ys, sigmas, combine="mean", grid="coarsest", scale=True, fr
             flux = numpy.where(total > 0, (numpy.where(finite, data, 0) * weights).sum(axis=0) / total, numpy.nan)
             sigma = numpy.where(total > 0, 1.0 / numpy.sqrt(total), numpy.nan)
     else:
-        with numpy.errstate(all="ignore"):
-            flux = numpy.nanmean(numpy.where(finite, data, numpy.nan), axis=0)
+        flux = _where_any(numpy.nanmean, data, used)
         warnings.append(("noErrorColumn", "A spectrum has no error column: the stack is the plain mean, with no σ.", {}))
     snr = None
     if sigma is not None:
@@ -276,6 +284,57 @@ def stack_epochs(xs, ys, sigmas, combine="mean", grid="coarsest", scale=True, fr
     return {"x": centres, "flux": flux, "sigma": sigma, "used": used, "epochs": epochs, "scales": scales,
             "corrections": corrections, "frames": frames_in,
             "count": count, "lower": float(edges[0]), "upper": float(edges[-1]), "snr": snr, "warnings": warnings}
+
+
+def _where_any(combined, data, used):
+    """``combined`` of each point's epochs, NaN where none has one."""
+    import numpy
+
+    flux = numpy.full(data.shape[1], numpy.nan)
+    some = used > 0
+    flux[some] = combined(numpy.where(numpy.isfinite(data[:, some]), data[:, some], numpy.nan), axis=0)
+    return flux
+
+
+def _brightness_ratio(first, first_variance, other, variance):
+    """How many times brighter ``first`` is than ``other``: the median ratio
+    of their points, or of means over runs of them long enough that both
+    stand ``RATIO_SNR`` σ from nothing. None when they do not: too faint, or
+    on a zero baseline."""
+    import numpy
+
+    both = numpy.isfinite(first) & numpy.isfinite(other)
+    if both.sum() < 2:
+        return None
+    a, b = first[both], other[both]
+    faintest = min(_typical_snr(a, None if first_variance is None else first_variance[both]),
+                   _typical_snr(b, None if variance is None else variance[both]))
+    if faintest < FAINTEST:
+        return None
+    run = int(numpy.ceil((RATIO_SNR / faintest) ** 2)) if faintest < RATIO_SNR else 1
+    if run > 1:
+        count = len(a) // run
+        if count < FEWEST_RATIOS:
+            return None
+        a, b = (values[:count * run].reshape(count, run).mean(axis=1) for values in (a, b))
+    with numpy.errstate(all="ignore"):
+        ratio = a / b
+    ratio = ratio[numpy.isfinite(ratio) & (ratio > 0)]
+    return float(numpy.median(ratio)) if len(ratio) else None
+
+
+def _typical_snr(values, variance):
+    """How far ``values`` typically are from nothing, in σ: their own, else
+    the scatter of each about its neighbour."""
+    import numpy
+
+    if variance is not None:
+        good = variance > 0
+        return float(abs(numpy.median(values[good] / numpy.sqrt(variance[good])))) if good.any() else 0.0
+    steps = numpy.diff(values)
+    noise = MAD_PER_SIGMA * float(numpy.median(numpy.abs(steps - numpy.median(steps)))) / 2 ** 0.5
+    level = float(abs(numpy.median(values)))
+    return level / noise if noise > 0 else (float("inf") if level > 0 else 0.0)
 
 
 def _in_one_frame(xs, observations, frames, warnings):

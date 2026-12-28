@@ -308,5 +308,36 @@ class FitLineProfileTests(unittest.TestCase):
         self.assertEqual(report["cases"], [{"name": "spec_fit_line_profile", "status": "ok"}])
 
 
+@unittest.skipUnless(HAVE_SCIENCE, "needs numpy, scipy and astropy: runs on the compute image")
+class FindingTheLineTests(unittest.TestCase):
+    """Without starting centres the fit finds the line itself, however little of the band it fills."""
+
+    def found(self, profile, width, channels, trials=25):
+        right = 0
+        for trial in range(trials):
+            rng = numpy.random.default_rng(trial)
+            x = numpy.arange(channels, dtype=float)
+            centre, sign = rng.uniform(0.25, 0.75) * channels, rng.choice([-1, 1])
+            y = 10 + sign * gaussian(x, 1.0, centre, width / FWHM) + rng.normal(0, 0.1, channels)
+            component = recipe.fit_profile(x, y, numpy.full(channels, 0.1), profile=profile, draws=0)["components"][0]
+            right += abs(component["centre"] - centre) < width / 2 and 0.5 < component["fwhm"] / width < 2.0
+        return right
+
+    def test_a_line_of_any_width_is_found(self):
+        for profile in ("gaussian", "voigt"):
+            for width in (3, 6, 20, 200, 600):
+                self.assertEqual(self.found(profile, width, 2000), 25, f"{profile}, {width} channels")
+
+    def test_two_narrow_lines_far_apart_are_both_found(self):
+        for trial in range(15):
+            rng = numpy.random.default_rng(trial)
+            x = numpy.arange(2000, dtype=float)
+            y = 5 + gaussian(x, 1.0, 420.0, 2.0) - gaussian(x, 0.8, 1510.0, 3.0) + rng.normal(0, 0.08, 2000)
+            found = recipe.fit_profile(x, y, numpy.full(2000, 0.08), components=2, draws=0)
+            first, second = sorted(component["centre"] for component in found["components"])
+            self.assertAlmostEqual(first, 420.0, delta=2.0, msg=str(trial))
+            self.assertAlmostEqual(second, 1510.0, delta=2.0, msg=str(trial))
+
+
 if __name__ == "__main__":
     unittest.main()
