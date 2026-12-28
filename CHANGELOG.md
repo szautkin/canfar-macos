@@ -118,6 +118,7 @@ again (plans 96 and 97). iPhone and iPad stay at 1.4.3: their fixes come with th
 
 **And more**
 - Going to the Portal from another screen could make the window's least size wrong, or end Verbinal.
+- What had just happened was said as still to come: "Images cached in 0 secs", "the last in 5 seconds". It says "now".
 - Three icons were not drawn: Remove File in Research, a folder's access in the file browser, About in Settings.
 - And many more: `docs/plans/98-neon-fixes/README.md` has every finding and what became of it.
 

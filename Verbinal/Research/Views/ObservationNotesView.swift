@@ -27,12 +27,6 @@ struct ObservationNotesView: View {
         _editor = State(initialValue: NoteEditingModel(store: store))
     }
 
-    private static let relativeFormatter: RelativeDateTimeFormatter = {
-        let f = RelativeDateTimeFormatter()
-        f.unitsStyle = .short
-        return f
-    }()
-
     var body: some View {
         @Bindable var editor = editor
         return VStack(alignment: .leading, spacing: 10) {
@@ -100,7 +94,7 @@ struct ObservationNotesView: View {
             #endif
             Spacer()
             if let modifiedAt = editor.modifiedAt {
-                Text("Edited \(Self.relativeFormatter.localizedString(for: modifiedAt, relativeTo: Date()))")
+                Text("Edited \(SharedFormatters.ago(modifiedAt, units: .short))")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
             }

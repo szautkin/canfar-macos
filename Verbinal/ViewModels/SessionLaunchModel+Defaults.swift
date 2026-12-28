@@ -143,15 +143,8 @@ extension SessionLaunchModel {
         }
     }
 
-    private static let cacheAgeFormatter: RelativeDateTimeFormatter = {
-        let f = RelativeDateTimeFormatter()
-        f.unitsStyle = .short
-        return f
-    }()
-
     /// Relative description of when the image cache was last updated, e.g. "3h ago".
     var cacheAgeDescription: String? {
-        guard let timestamp = cacheService?.cacheTimestamp else { return nil }
-        return Self.cacheAgeFormatter.localizedString(for: timestamp, relativeTo: Date())
+        cacheService?.cacheTimestamp.map { SharedFormatters.ago($0, units: .short) }
     }
 }

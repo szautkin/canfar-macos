@@ -148,6 +148,13 @@ the longest cut did not fit in 96 points. The fields of the cuts are 104 wide no
   the hand now. In the Spec Viewer nothing changes.
 - Left for the next release: Columns, beside Export, does not look like a button (100-3).
 
+**And from part 4's report** (P1–P5 and P7–P10 pass, P6 not told yet):
+
+- **What had just happened was said as still to come** (100-1 there): "the last in 5 seconds", "Images cached in 0
+  secs". Eight places each worded a past time by themselves. They have one rule now, `SharedFormatters.ago`: never
+  later than now, and "now" for this very second.
+- P6 asked for names that CANFAR's storage does not take (a space, an accent). It asks for the refusal now.
+
 ## Risk
 
 Small. Fix 1 changes what a tab says, not what it opens. Fix 3 is a layout already used in Research. Fix 4 is the one

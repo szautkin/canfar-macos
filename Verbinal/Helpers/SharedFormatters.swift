@@ -55,6 +55,23 @@ enum SharedFormatters {
         iso8601.date(from: text) ?? iso8601Fractional.date(from: text)
     }
 
+    /// How long ago `date` was, for the person: "5 minutes ago", "yesterday",
+    /// and "now" for this very second. A view's `now` can be older than what
+    /// it tells of — a call answered since its last tick — and what has
+    /// happened is never "in 5 seconds" (QA 100, 100-1).
+    static func ago(_ date: Date, now: Date = Date(), units: RelativeDateTimeFormatter.UnitsStyle = .full) -> String {
+        relative.use {
+            $0.unitsStyle = units
+            return $0.localizedString(for: min(date, now), relativeTo: now)
+        }
+    }
+
+    private static let relative: OneAtATime<RelativeDateTimeFormatter> = {
+        let f = RelativeDateTimeFormatter()
+        f.dateTimeStyle = .named
+        return OneAtATime(f)
+    }()
+
     /// `yyyy-MM-dd` UTC, no time-of-day. Use for date-only display.
     static let yyyyMMddUTC: DateFormatter = {
         let f = DateFormatter()

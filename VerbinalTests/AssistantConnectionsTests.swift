@@ -115,6 +115,11 @@ final class AssistantConnectionsTests: XCTestCase {
         XCTAssertEqual(summary.bridge, "Bridge 5206, launched by claude (5181), from Verbinal 1.4.2")
         XCTAssertTrue(summary.calls.hasPrefix("Calls: 3, the last "), summary.calls)
         XCTAssertEqual(summary.marks, [])
+        // A call since the view's last tick is of now, not to come (QA 100, 100-1).
+        connection.lastCall = start.addingTimeInterval(125)
+        let late = AssistantConnectionSummary(connection, session: .active(approval), asking: nil,
+                                              appVersion: "1.4.2", now: start.addingTimeInterval(120))
+        XCTAssertEqual(late.calls, "Calls: 3, the last \(SharedFormatters.ago(start, now: start))")
     }
 
     func testWithoutTheAssistantsWordsTheClientNamesIt() {

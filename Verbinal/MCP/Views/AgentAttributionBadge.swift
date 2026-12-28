@@ -88,11 +88,8 @@ private struct AgentAttributionPopover: View {
         }
     }
 
-    private static let relative = RelativeDateTimeFormatter()
-
     private func absoluteAndRelative(_ date: Date) -> String {
         let abs = DateFormatter.localizedString(from: date, dateStyle: .medium, timeStyle: .short)
-        let rel = Self.relative.localizedString(for: date, relativeTo: Date())
-        return "\(abs) (\(rel))"
+        return "\(abs) (\(SharedFormatters.ago(date)))"
     }
 }

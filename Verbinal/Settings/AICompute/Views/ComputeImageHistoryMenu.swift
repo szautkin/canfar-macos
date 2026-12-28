@@ -42,16 +42,13 @@ struct ComputeImageHistoryMenu: View {
         .pointable("settings.aiCompute.recentImages")
     }
 
-    /// One for every row: a formatter is costly to make.
-    private static let relativeTime = RelativeDateTimeFormatter()
-
     /// "verbinal-execution:0.0.2 — default · running now · used 2 hours ago".
     static func line(_ entry: ComputeImageHistory.Listed, runningNow: String?, now: Date = Date()) -> String {
         var said: [String] = []
         if entry.isDefault { said.append(String(localized: "default")) }
         if let runningNow, runningNow == entry.image { said.append(String(localized: "running now")) }
         if let used = entry.lastUsed {
-            let when = relativeTime.localizedString(for: used, relativeTo: now)
+            let when = SharedFormatters.ago(used, now: now)
             said.append(String(localized: "used \(when)"))
         }
         let name = ComputeImageHistory.shortName(entry.image)

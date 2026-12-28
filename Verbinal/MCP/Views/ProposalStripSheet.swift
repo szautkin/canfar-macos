@@ -140,8 +140,7 @@ struct ProposalStripSheet: View {
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
-                    Label(Self.relativeTime.localizedString(for: entry.timestamp,
-                                                             relativeTo: Date()),
+                    Label(SharedFormatters.ago(entry.timestamp, units: .abbreviated),
                           systemImage: "clock")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
@@ -254,7 +253,7 @@ struct ProposalStripSheet: View {
                 Label(originLabel(proposal.origin), systemImage: "personalhotspot")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
-                Label(Self.relativeTime.localizedString(for: proposal.createdAt, relativeTo: Date()),
+                Label(SharedFormatters.ago(proposal.createdAt, units: .abbreviated),
                       systemImage: "clock")
                     .font(.caption2)
                     .foregroundStyle(.secondary)

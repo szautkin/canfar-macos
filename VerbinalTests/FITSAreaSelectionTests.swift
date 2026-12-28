@@ -168,7 +168,7 @@ final class FITSAreaSelectionTests: XCTestCase {
         try LaidOut.window(FITSImageView(model: model), canvas) { host in
             let view = try XCTUnwrap(LaidOut.views(ScrollCaptureNSView.self, in: host).first)
             let size = view.bounds.size, image = try XCTUnwrap(model.imageSize)
-            func event(_ type: NSEvent.EventType, _ point: CGPoint) -> NSEvent {
+            @MainActor func event(_ type: NSEvent.EventType, _ point: CGPoint) -> NSEvent {
                 NSEvent.mouseEvent(with: type, location: view.convert(CGPoint(x: point.x, y: size.height - point.y), to: nil),
                                    modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0,
                                    clickCount: 1, pressure: 1)!
