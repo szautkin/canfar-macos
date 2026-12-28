@@ -177,11 +177,6 @@ public struct AnalysisCatalog: Sendable, Equatable {
                 if !ids.contains(value) { problems.append("parameter \(name)'s default is not one of its options") }
             case .numbers(_, let max):
                 if max < 1 { problems.append("parameter \(name) takes no numbers") }
-                if case .bandPeaks(let countFrom?)? = parameter.suggested {
-                    if case .integer? = parameters.first(where: { $0.name == countFrom })?.kind {} else {
-                        problems.append("parameter \(name)'s suggestion counts by \(countFrom), which is not one of its whole numbers")
-                    }
-                }
             case .ranges(_, let max):
                 if max < 1 { problems.append("parameter \(name) takes no ranges") }
             case .flag:
@@ -193,7 +188,7 @@ public struct AnalysisCatalog: Sendable, Equatable {
 
     private static func fits(_ suggestion: AnalysisParameter.Suggestion, _ parameter: AnalysisParameter) -> Bool {
         switch (suggestion, parameter.kind) {
-        case (.bandPeaks, .numbers), (.bandMarks, .ranges): true
+        case (.bandMarks, .ranges): true
         case (.fromRun, _): isNumeric(parameter)
         default: false
         }

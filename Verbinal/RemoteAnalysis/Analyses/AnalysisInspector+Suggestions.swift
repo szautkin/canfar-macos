@@ -8,15 +8,16 @@ import Foundation
 import MCPCore
 import VerbinalKit
 
-/// What the form suggests: a line's starting centres from the band's
-/// strongest peaks, following the band, the spectrum and the count; a
-/// baseline's line windows from the spectrum's band marks (plan 68 T7); and
-/// the values an earlier run of the same source answered — Baseline's rms
-/// and channels for Line moments (plan 68 T5). All in the unit shown.
+/// What the form suggests: a baseline's line windows from the spectrum's
+/// band marks (plan 68 T7), and the values an earlier run of the same source
+/// answered — Baseline's rms and channels for Line moments (plan 68 T5). All
+/// in the unit shown. Never a line's starting centres: the band's strongest
+/// channel is often the noise beside a faint broad line, and the fit finds
+/// the line better without it.
 extension AnalysisInspector {
     /// What a suggestion depends on: the analysis, the spectrum, the band,
-    /// whether the run is on it, the unit shown, the count it follows, the
-    /// marks and the project's runs.
+    /// whether the run is on it, the unit shown, the marks and the project's
+    /// runs.
     struct SuggestionKey: Hashable {
         let analysis: String
         let source: UUID?
@@ -24,38 +25,27 @@ extension AnalysisInspector {
         let band: [Double]?
         let onBand: Bool
         let unit: String?
-        let counts: [Int?]
         let marks: [String]
         let runs: [String]
     }
 
     static func suggestionKey(_ descriptor: AnalysisDescriptor, _ viewer: SpecViewerModel,
                               _ model: AnalysisInspectorModel, projects: SpecProjectStore, marks: [Mark] = []) -> SuggestionKey {
-        let counts: [Int?] = descriptor.parameters.compactMap { parameter in
-            guard case .bandPeaks(let countFrom?)? = parameter.suggested, let counting = descriptor.parameter(countFrom) else { return nil }
-            return AnalysisParameterField.integer(model.value(of: counting, in: descriptor.id))
-        }
         let bands = marks.filter { $0.kind == .band }.map { "\($0.id)|\($0.anchor.x)|\($0.extent?.halfWidth ?? 0)" }
         return SuggestionKey(analysis: descriptor.id, source: viewer.selected?.id, choice: viewer.selected?.chosen,
                              band: viewer.display.band.map { [$0.lowerBound, $0.upperBound] },
-                             onBand: model.usesBand(descriptor), unit: viewer.shownSpectralUnit?.id, counts: counts,
+                             onBand: model.usesBand(descriptor), unit: viewer.shownSpectralUnit?.id,
                              marks: bands, runs: projects.open?.project.runs.map(\.id) ?? [])
     }
 
     /// Fills each parameter its descriptor says can be suggested from what
-    /// is on screen — a line's starting centres from the band's strongest
-    /// peaks, by the recipe's own rule; a baseline's windows from the band
-    /// marks (`marks`: the selected spectrum's) — in the unit shown; the
-    /// person's own values stay.
+    /// is on screen — a baseline's windows from the band marks (`marks`: the
+    /// selected spectrum's) — in the unit shown; the person's own values stay.
     static func suggest(_ descriptor: AnalysisDescriptor, _ viewer: SpecViewerModel, _ model: AnalysisInspectorModel,
                         marks: [Mark] = []) {
         model.follow(viewer.shownSpectralUnit)
         for parameter in descriptor.parameters {
             switch parameter.suggested {
-            case .bandPeaks(let countFrom)?:
-                let count = countFrom.flatMap { descriptor.parameter($0) }
-                    .flatMap { AnalysisParameterField.integer(model.value(of: $0, in: descriptor.id)) } ?? 1
-                model.suggest(peaks(viewer, count: count).map { .array($0.map { .double($0) }) }, for: parameter, in: descriptor.id)
             case .bandMarks?:
                 let inside = model.usesBand(descriptor) ? viewer.display.band : nil
                 model.suggest(bandMarks(marks, in: viewer, inside: inside).map { windows in
@@ -65,18 +55,6 @@ extension AnalysisInspector {
                 break
             }
         }
-    }
-
-    /// The band's strongest departures, in the unit shown; nil without a
-    /// spectrum and a band.
-    static func peaks(_ viewer: SpecViewerModel, count: Int) -> [Double]? {
-        // The form is in the unit shown, km/s too (plan 68 D2): the run's setup converts.
-        guard let spectrum = viewer.selected?.spectrum, let band = viewer.selectedBand, let unit = viewer.shownSpectralUnit,
-              let range = try? CanfarEngine.range(of: band, in: spectrum.spectralUnit) else { return nil }
-        let found = spectrum.strongestDepartures(in: range, count: count).compactMap {
-            SpectralUnit.convert($0, from: spectrum.spectralUnit, to: unit)
-        }
-        return found.isEmpty ? nil : found
     }
 
     /// The band marks of `marks`, as ranges in the unit shown, along the

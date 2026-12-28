@@ -17,7 +17,7 @@ final class AnalysisCatalogCheckTests: XCTestCase {
                           reach: .init(rest: 0...1, leastZ: -2, zmax: "flag"), errorsParameter: "gone"),
             parameters: [
                 .init("flag", "Flag", .flag(default: false), help: " ", suggested: .bandMarks),
-                .init("centres", "Centres", .numbers(unit: .spectral, max: 2), help: "C.", suggested: .bandPeaks(countFrom: "flag")),
+                .init("centres", "Centres", .numbers(unit: .spectral, max: 2), help: "C.", suggested: .bandMarks),
             ],
             outputs: [.init("n", " ", .value(.none))], usualSeconds: 1...2, cautions: [.noErrorColumn])
         let problems = AnalysisCatalog.problems(in: [bad])
@@ -28,7 +28,7 @@ final class AnalysisCatalogCheckTests: XCTestCase {
             "spec_bad: its reach is not of real wavelengths",
             "spec_bad: parameter flag has no title or help",
             "spec_bad: parameter flag is of a kind its suggestion cannot fill",
-            "spec_bad: parameter centres's suggestion counts by flag, which is not one of its whole numbers",
+            "spec_bad: parameter centres is of a kind its suggestion cannot fill",
             "spec_bad: output n has no title",
             "spec_bad: caution noErrorColumn is of spectra: it takes \(SourceKind.image.said.several)",
             "spec_bad: it corrects frames by gone x, which is not one of its choices",

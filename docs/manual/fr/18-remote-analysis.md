@@ -132,9 +132,9 @@ arrêtiez la session (voir [Calcul à distance](10-remote-compute.md)).
   vous avez saisi la suit. Sur un axe de vitesse, une exécution est préparée dans l’unité propre du spectre
   (le GHz pour un spectre radio), car elle ne garde pas de repos, et son relevé dit l’unité. Certaines
   valeurs sont remplies pour vous, ce que dit le texte sous le champ, jusqu’à ce que vous saisissiez les
-  vôtres : les **Centres de départ** d’une raie d’après les pics les plus forts de la bande ; **Laisser de
-  côté** d’après les marques de bande du spectre, celles dans la bande quand l’exécution porte sur elle ; et
-  le **rms par canal** et les **Canaux de la ligne de base** de **Moments de raie** d’après l’exécution de
+  vôtres : **Laisser de côté** d’après les marques de bande du spectre, celles dans la bande quand
+  l’exécution porte sur elle ; et le **rms par canal** et les **Canaux de la ligne de base** de **Moments de
+  raie** d’après l’exécution de
   **Ligne de base** du spectre — « D’après Ligne de base, exécution … ». Le rms n’est rempli que pour un
   spectre sans erreurs, et les canaux que sur le **Spectre soustrait** de Ligne de base, celui dont sa ligne
   de base a été retirée.
@@ -227,3 +227,12 @@ lissé ou rééchantillonné. **Ligne de base** sans fenêtres trouve la raie pa
 l’écrêtage ne peut pas faire : une ligne de base courbe (ordre 3 ou plus) qui peut suivre une raie large, et
 un écrêtage qui ne s’est pas stabilisé. Une fenêtre qui ne contient aucun des canaux du spectre est
 signalée, et des fenêtres qui n’en contiennent aucune sont refusées.
+
+**Ajuster le profil de raie** trouve les raies de lui-même. Ne saisissez des **Centres de départ** que s’il
+s’arrête sur la mauvaise : l’ajustement part alors de là.
+
+**Décalage vers le rouge par gabarit** dit quand sa réponse est à revoir. Sa bibliothèque ne va pas plus loin
+que ses spectres : un décalage est essayé là où un gabarit couvre la moitié de votre spectre, et le résultat
+dit d’où à où, quand c’est moins que ce que vous avez demandé. Sur un court intervalle de l’ultraviolet, la
+bibliothèque est mince, et une seule raie forte peut être prise pour une autre : confirmez ce décalage avec
+une raie que vous connaissez, ou utilisez un spectre plus long.

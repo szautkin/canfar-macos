@@ -22,6 +22,15 @@ Stars are only tried near rest, galaxies to z 1.5, quasars as far as asked.
 What it gives: z with its σ, the correlation at the match, the template, the
 next-best redshifts, and a warning when one of them is nearly as good.
 
+It also says what it could not do. A redshift is tried only where a template
+covers half of the spectrum, so on a far-ultraviolet one it stops early: when
+that is short of what was asked, it says from where to where it went. And the
+library is thin there, its nearby galaxies crossed by our own Galaxy's lines:
+of its spectra moved to other redshifts and matched with the rest, 45 of 122
+came out wrong on stretches of the ultraviolet shorter than a factor of two,
+most with nothing to show it, and none of 11 from 1150 to 3000 Å. Such a
+stretch is said to be one.
+
 Each σ comes from the curvature of the fit, unless z differs between
 stretches of the spectrum by well more than that explains; then it is that
 scatter, and it says so, as Radial velocity does. To either is added what
@@ -67,6 +76,9 @@ APART_KMS = 3000.0
 ALTERNATIVES = 5
 # The next answer this share of the best is nearly as good.
 AMBIGUOUS = 0.9
+# A spectrum that ends below this (Å) and spans less than this factor is a short stretch of the ultraviolet.
+ULTRAVIOLET = 3200.0
+SHORT_STRETCH = 2.0
 # The scatter this many times the fit's σ is more than it explains.
 MORE_THAN_FIT = 3.0
 # What the library allows, measured on CADC spectra outside it.
@@ -215,6 +227,15 @@ def template_redshift(x, y, sigma, templates="all", zmax=2.0, telluric=True, med
     if not fits:
         raise InvalidInput("sources", "The spectrum shares too little with any template in that range of redshifts: widen "
                                       "the range, or use a longer stretch.")
+    tried = _short_of_asked(fits, among, zmax, step)
+    if tried is not None:
+        low, high = max(tried[0], 0.0), tried[1]
+        warnings.append(("notAllTried", f"Only redshifts from {low:.3g} to {high:.3g} were tried: outside them, no template "
+                                        f"covers half of this spectrum.", {"low": low, "high": high}))
+    if templates != "star" and float(numpy.max(x)) < min(ULTRAVIOLET, SHORT_STRETCH * float(numpy.min(x))):
+        warnings.append(("shortUltraviolet", "This is a short stretch of the ultraviolet, where the library is thin: in checks "
+                                             "with its own spectra, more than one redshift in three was wrong. Confirm it with "
+                                             "a line you know, or use a longer spectrum.", {}))
     candidates = _candidates(fits, step)
     if not candidates:
         raise InvalidInput("sources", "No template matches this spectrum at any redshift in the range.")
@@ -353,6 +374,22 @@ def _fit(values, weights, first, template, step, z_max, fewest):
     peak = numpy.where(amplitude > 0, a / numpy.sqrt(b * numpy.maximum(f, 1e-30)), 0.0)
     return {"template": template, "lags": lags, "score": score, "peak": peak, "amplitude": amplitude, "total": f, "shared": n,
             "first": template_first, "template_values": t, "template_weights": valid}
+
+
+def _short_of_asked(fits, among, z_max, step):
+    """The redshifts tried, (lowest, highest), when they stop short of those
+    asked by more than ``APART_KMS``; None when they do not. Stars are only
+    ever tried near rest: they say nothing of the rest of the range."""
+    far = [template["class"] for template in among if template["class"] != "star"]
+    if not far:
+        return None
+    lags = [fit["lags"] for fit in fits if fit["template"]["class"] != "star"] or [fit["lags"] for fit in fits]
+    low, high = min(int(own.min()) for own in lags) * step, max(int(own.max()) for own in lags) * step
+    most = max(_reach(kind, z_max)[1] for kind in far)
+    apart = math.log1p(APART_KMS / C_KMS)
+    if low - math.log1p(LEAST_Z) <= apart and math.log1p(most) - high <= apart:
+        return None
+    return math.expm1(low), math.expm1(high)
 
 
 def _candidates(fits, step):

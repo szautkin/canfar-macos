@@ -265,7 +265,7 @@ struct AnalysisInspector: View {
                                        revision: model.suggestionRevision)
             }
         }
-        // A band selected, the count, the marks or the project's runs changed: the suggestion follows.
+        // A band selected, the marks or the project's runs changed: the suggestion follows.
         .task(id: Self.suggestionKey(descriptor, viewer, model, projects: appState.projectSession.projects, marks: marks)) {
             Self.suggest(descriptor, viewer, model, marks: marks)
             await Self.suggestFromRuns(descriptor, viewer, model, projects: appState.projectSession.projects)
@@ -281,15 +281,15 @@ struct AnalysisInspector: View {
 
     /// Where a suggested value came from, under its field.
     static func suggestionSaid(_ parameter: AnalysisParameter, run: String?,
-                               catalog: AnalysisCatalog = .standard) -> String {
+                               catalog: AnalysisCatalog = .standard) -> String? {
         switch parameter.suggested {
         case .fromRun(let analysis, _, _)?:
             let title = catalog[analysis].map { Analyses.said($0.title) } ?? analysis
             return String(localized: "From \(title), run \(run ?? "—"): type another to use it instead.")
         case .bandMarks?:
             return String(localized: "From the band marks on the spectrum: type others to leave out other channels.")
-        case .bandPeaks?, nil:
-            return String(localized: "From the band's strongest peaks: type others to start elsewhere.")
+        case nil:
+            return nil
         }
     }
 

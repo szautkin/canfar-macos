@@ -38,10 +38,6 @@ public struct AnalysisParameter: Sendable, Equatable {
 
     /// A value a viewer offers before the person types one.
     public enum Suggestion: Sendable, Equatable {
-        /// The band's strongest departures from its edges' line
-        /// (`Spectrum1D.strongestDepartures`), as many as the parameter
-        /// `countFrom` says, else one.
-        case bandPeaks(countFrom: String?)
         /// The value `value` that a run of `analysis` answered for the same
         /// source, by `rule` (plan 68 T5): Baseline's rms and channels for
         /// Line moments. Never another source's. The form fills it, and an

@@ -112,8 +112,7 @@ you choose an image with the runner and stop the session (see [Remote Compute](1
   range as you would write it, `6555–6570, 6580–6590`, a hyphen or `to` too. Change the unit and what you
   typed follows it. A run is set up in the spectrum's own unit on a velocity axis (GHz for a radio
   spectrum), as it keeps no rest, and its record says the unit. Some values are filled for you, said under
-  the field, until you type your own: a line's **Starting centres** from the band's strongest peaks;
-  **Leave out** from the spectrum's band marks, those inside the band when the run is on it; and **Line
+  the field, until you type your own: **Leave out** from the spectrum's band marks, those inside the band when the run is on it; and **Line
   moments**' **Channel rms** and **Baseline's channels** from the spectrum's **Baseline** run — "From
   Baseline, run …". The rms is filled only for a spectrum without errors, and the channels only on
   Baseline's own **Subtracted** spectrum, the one its baseline was taken off.
@@ -196,3 +195,11 @@ channels of a smoothed or regridded spectrum. **Baseline** without windows finds
 says what clipping cannot do: a curved baseline (order 3 or more) that can follow a broad line, and clipping
 that has not settled. A window that holds none of the spectrum's channels is said, and windows that all hold
 none are refused.
+
+**Fit line profile** finds the lines itself. Type **Starting centres** only when it settles on the wrong one:
+the fit then starts there.
+
+**Template redshift** says when its answer needs a second look. Its library reaches only so far: a redshift is
+tried where a template covers half of your spectrum, and the result says from where to where that was, when it
+is less than you asked. On a short stretch of the ultraviolet the library is thin, and one strong line can be
+matched to the wrong one: confirm that redshift with a line you know, or use a longer spectrum.

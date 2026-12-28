@@ -92,6 +92,13 @@ enum AnalysisWarnings {
             return String(localized: "The spectrum has no error column: every channel counts the same.")
         case ("spec_template_redshift", "mediumUnknown"):
             return String(localized: "The spectrum does not say whether it is in air or vacuum: its redshift may be off by 0.0003.")
+        case ("spec_template_redshift", "notAllTried"):
+            if let low = note.number("low"), let high = note.number("high") {
+                let from = String(format: "%.3g", low), to = String(format: "%.3g", high)
+                return String(localized: "Only redshifts from \(from) to \(to) were tried: outside them, no template covers half of this spectrum.")
+            }
+        case ("spec_template_redshift", "shortUltraviolet"):
+            return String(localized: "This is a short stretch of the ultraviolet, where the library is thin: in checks with its own spectra, more than one redshift in three was wrong. Confirm it with a line you know, or use a longer spectrum.")
         case ("spec_template_redshift", "atEdge"):
             if let z = note.number("z") {
                 let shown = String(format: "%.4g", z)

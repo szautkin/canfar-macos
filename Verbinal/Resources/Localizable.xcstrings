@@ -1112,6 +1112,16 @@
         }
       }
     },
+    "Only redshifts from %@ to %@ were tried: outside them, no template covers half of this spectrum." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seuls les décalages de %@ à %@ ont été essayés : en dehors, aucun gabarit ne couvre la moitié de ce spectre."
+          }
+        }
+      }
+    },
     "Only the end of this long text is shown. Copy takes all of it." : {
       "localizations" : {
         "fr" : {
@@ -1512,6 +1522,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ce fichier n’est plus à sa place."
+          }
+        }
+      }
+    },
+    "This is a short stretch of the ultraviolet, where the library is thin: in checks with its own spectra, more than one redshift in three was wrong. Confirm it with a line you know, or use a longer spectrum." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "C’est un court intervalle de l’ultraviolet, où la bibliothèque est mince : lors de vérifications avec ses propres spectres, plus d’un décalage sur trois était faux. Confirmez-le avec une raie que vous connaissez, ou utilisez un spectre plus long."
           }
         }
       }
@@ -15467,17 +15487,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "D’après les marques de bande sur le spectre : saisissez-en d’autres pour laisser de côté d’autres canaux."
-          }
-        }
-      }
-    },
-    "From the band's strongest peaks: type others to start elsewhere." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "D’après les pics les plus forts de la bande : saisissez-en d’autres pour partir d’ailleurs."
           }
         }
       }
@@ -38541,13 +38550,13 @@
         }
       }
     },
-    "Where each component starts; without them, at the band's strongest peaks." : {
+    "Where each component starts. Left empty, the fit finds the lines itself." : {
       "extractionState" : "stale",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Où chaque composante commence ; sans eux, aux pics les plus forts de la bande."
+            "value" : "Où chaque composante commence. Laissé vide, l’ajustement trouve les raies de lui-même."
           }
         }
       }

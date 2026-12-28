@@ -139,6 +139,44 @@ class RedshiftTests(unittest.TestCase):
         self.assertIn("ambiguous", [code for code, _, _ in found["warnings"]])
         self.assertTrue(found["alternatives"])
 
+    def test_redshifts_that_could_not_be_tried_are_said(self):
+        """3C 273's far-ultraviolet spectrum, z 0.158: asked to z 2, nothing past 0.130 was tried, and it
+        was given z 0.019 with nothing said."""
+        def codes(low, high, **asked):
+            x = axis(low, high)
+            found = recipe.template_redshift(x, emission(x, 0.05), None, telluric=False, among=[template(emission)], **asked)
+            return {code: data for code, _, data in found["warnings"]}
+        # The template begins at 3000 Å: it covers half of 3200 to 5000 Å up to z 0.333.
+        said = codes(3200.0, 5000.0, zmax=1.0)
+        self.assertAlmostEqual(said["notAllTried"]["high"], 1 / 3, delta=0.01)
+        self.assertEqual(said["notAllTried"]["low"], 0.0, "from rest, not from the little below it")
+        self.assertNotIn("notAllTried", codes(3200.0, 5000.0, zmax=0.3), "all that was asked was tried")
+        # One with lines all the way to 9500 Å covers half of 9000 to 14000 Å only from z 0.18 on.
+        def everywhere(x):
+            return 1.0 + 0.5 * numpy.sin(numpy.log(x) * 900.0 + 40.0 * numpy.sin(numpy.log(x) * 11.0))
+        x = axis(9000.0, 14000.0)
+        found = recipe.template_redshift(x, everywhere(x / 1.6), None, telluric=False, zmax=1.0, among=[template(everywhere)])
+        self.assertAlmostEqual({code: data for code, _, data in found["warnings"]}["notAllTried"]["low"], 0.18, delta=0.01)
+
+    def test_stars_tried_near_rest_are_not_all_that_was_tried(self):
+        x = axis(3200.0, 5000.0)
+        both = [template(emission), template(emission, kind="star", name="star")]
+        for among, expected in ((both, True), (both[1:], False)):
+            found = recipe.template_redshift(x, emission(x), None, telluric=False, zmax=1.0, among=among)
+            self.assertEqual("notAllTried" in [code for code, _, _ in found["warnings"]], expected)
+
+    def test_a_short_stretch_of_the_ultraviolet_is_said_to_be_one(self):
+        def said(low, high, **asked):
+            mrk = next(entry for entry in recipe.library("quasar") if entry["id"] == "agn_broad_mrk817")
+            x = axis(low, high)
+            y = numpy.interp(x / 1.1, mrk["wavelength"], mrk["flux"])
+            found = recipe.template_redshift(x, y, None, telluric=False, **asked)
+            return "shortUltraviolet" in [code for code, _, _ in found["warnings"]]
+        self.assertTrue(said(1250.0, 1700.0))
+        self.assertTrue(said(2200.0, 3100.0))
+        self.assertFalse(said(1250.0, 3000.0), "long enough: none was wrong in the checks")
+        self.assertFalse(said(3800.0, 7000.0), "the visible")
+
     def test_too_little_shared_is_refused(self):
         x = axis(20000.0, 21000.0)
         with self.assertRaises(envelope.InvalidInput) as raised:

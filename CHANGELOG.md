@@ -115,8 +115,13 @@ again (plans 96 and 97). iPhone and iPad stay at 1.4.3: their fixes come with th
   the run says so. A faint continuum is scaled by its brightness.
 - **Stack epochs** filled a gap in one epoch, or channels its file marks bad, from the channels beside it: a line there
   came out half as strong. The gap is left to the epochs that measured it.
-- **Fit line profile** could settle beside a narrow line in a wide band. It finds lines of any width now.
+- **Fit line profile** could settle beside a narrow line in a wide band, or on the noise beside a faint broad one,
+  as the form gave it the strongest channel to start from. It finds the lines itself now, of any width:
+  **Starting centres** stays empty until you type your own.
 - **Template redshift** gave a galaxy compared with stars alone a redshift near 0. It says that none matches.
+- **Template redshift** gave the quasar 3C 273 z 0.019 from its far-ultraviolet spectrum, with nothing said; it is
+  0.158. It still cannot find that one, and says why: which redshifts it could not try, and that on a short stretch
+  of the ultraviolet more than one answer in three was wrong when it was checked.
 - The output of a run stayed on its spinner when the run chosen before it had ended the same way.
 - Image discovery kept a probe that failed as a success with no packages.
 
